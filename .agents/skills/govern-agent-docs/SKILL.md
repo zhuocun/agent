@@ -102,9 +102,9 @@ The entry file, such as `AGENTS.md`, states directly or indexes the core methodo
 - **Entry test.** A line may move out of the entry file if deleting it would leave the executor's permissions, obligations and judgement on applicable tasks unchanged and would leave every required canonical source findable.
 - **Order and budget.** Put hard constraints, the authority order and required routes first. For each host, start location and configuration in use, check what loads automatically and its budget, and tell hard limits apart from length advice.
 - **Nested entries.** Add one only where a subtree really differs, holding only the routes the subtree adds and tightenings of the parent's rules; approved exceptions take effect in the project register. When a version-controlled shared task entry exists, route to it. Omit that route otherwise.
-- **Index line.** Write the trigger first and the target second. Build the trigger from the action words, domain nouns, terms, code paths and package roots that appear in tasks, in every language the team writes tasks in. Point the target to a specific file and section and say what it decides, never "read the relevant parts of" a document. Use this form:
+- **Index line.** Write the trigger first and the target second. Build the trigger from the action words, domain nouns, terms, code paths and package roots that appear in tasks. Point the target to a specific file and section and say what it decides, never "read the relevant parts of" a document. Use this form:
 
-  > When the task 〈modifies / reviews / troubleshoots〉 〈domain noun, in each task language〉, or changes 〈path〉, first read 〈file#section〉 (decides 〈what〉).
+  > When the task 〈modifies / reviews / troubleshoots〉 〈domain noun〉, or changes 〈path〉, first read 〈file#section〉 (decides 〈what〉).
 
   ✗ `Follow docs/rules.md before development.` (no trigger, no section)
 - **Skill routes.** Route each required skill explicitly, giving its name, canonical path, trigger and what it decides:

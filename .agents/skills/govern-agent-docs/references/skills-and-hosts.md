@@ -36,4 +36,4 @@ When two skills share a name but differ in content, rename one or reference it e
 - In the Agent Skills format, `description` must contain 1–1,024 characters. Aim for fewer than 500 lines in the main file and fewer than 5,000 tokens in its body.
 - For Claude Code, account for the configurable skill-listing cap on the combined `description` and `when_to_use` text. The default is 1,536 characters.
 - Put task action words, domain nouns and key rules first.
-- Cover every language the team writes tasks in, and state the domain-level cases the skill covers and excludes.
+- State the domain-level cases the skill covers and excludes.

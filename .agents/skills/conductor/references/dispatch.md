@@ -92,7 +92,7 @@ Route each reviewer and verifier (see **Reviewer** in `SKILL.md`), and each subt
 **Tiers.** Delegated work runs on the top tier: each provider's standard full-capability line, including its newer versions and any successor the provider presents as replacing it at the same place in its lineup. Today that line is Opus on Anthropic, Sol on OpenAI and Gemini 4 Neon on Google. The rule covers sidecar explorers too: read-only scouts probing in parallel, off the integration path. Place every model a provider offers, whatever its brand, against that line by the provider's own model list and description. Delegated work may not use:
 
 - **Too-cheap edge**: every model below the line, such as `*-mini`, `*-haiku`-class, Sonnet-class, GPT Luna, Gemini 4 Hydrogen and Gemini 3.8 Flash today.
-- **Too-expensive edge**: every tier above the line, whose cost outruns its marginal value for delegated work, such as Fable and Mythos on Anthropic, Astra on OpenAI and Gemini 4 Carbon on Google today. A delegated role may be as strong as the orchestrator but is capped at the top tier, so this edge stays forbidden even when the orchestrator runs on it.
+- **Too-expensive edge**: every tier above the line, whose cost outruns its marginal value for delegated work, such as Fable on Anthropic, Astra on OpenAI and Gemini 4 Carbon on Google today. A delegated role may be as strong as the orchestrator but is capped at the top tier, so this edge stays forbidden even when the orchestrator runs on it.
 - **Unclear or superseded**: any model whose place stays unclear, or that the provider presents as superseded.
 - **Gemini 4 Argon**: Google's efficient Gemini 4 frontier model beside Gemini 4 Neon, outside the Gemini line selected for delegated work.
 

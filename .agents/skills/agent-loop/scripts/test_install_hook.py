@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fixture tests for install_hook.py.
 
-Each case runs the installer as a subprocess with a temporary HOME, CODEX_HOME
-and workspace, so no real configuration is read or written. Run from anywhere;
-the scripts are located relative to this file.
+Each case runs the installer as a subprocess with a temporary HOME, CODEX_HOME,
+GROK_HOME and workspace, so no real configuration is read or written. Run from
+anywhere; the scripts are located relative to this file.
 """
 import copy
 import json
@@ -19,20 +19,23 @@ import unittest
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 INSTALLER = os.path.join(SCRIPTS, "install_hook.py")
 HOOK = os.path.realpath(os.path.join(SCRIPTS, "loop_hook.py"))
-HOSTS = ("codex", "cursor", "antigravity", "devin")
+HOSTS = ("codex", "grok", "antigravity", "devin")
 SCOPES = ("user", "project")
 CASES = [(host, scope) for host in HOSTS for scope in SCOPES]
-STRIP_ENV = ("CODEX_HOME", "CLAUDE_PROJECT_DIR", "CURSOR_PROJECT_DIR", "DEVIN_PROJECT_DIR",
-             "CLAUDE_PLUGIN_ROOT", "CLAUDE_SKILL_DIR")
+STRIP_ENV = ("CODEX_HOME", "GROK_HOME", "GROK_WORKSPACE_ROOT", "CLAUDE_PROJECT_DIR",
+             "DEVIN_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_SKILL_DIR")
 OTHER = {"type": "command", "command": "echo other", "timeout": 5}
+OTHER2 = {"type": "command", "command": "echo second", "timeout": 5}
 WRITTEN = "Removed the agent-loop hook from %s and wrote the file.\n"
 DELETED = "Removed the agent-loop hook from %s and deleted the file, which held nothing else.\n"
 NOTHING = "No agent-loop hook for %s found in %s; nothing changed.\n"
 ACTIVATION = {
     "codex": "Approve the hook in Codex with /hooks (select it, press t); project hooks "
              "also need a trusted project.",
-    "cursor": "Cursor runs stop hooks in its interactive CLI; print mode (agent -p) is not "
-              "established to run them. The workspace must be trusted.",
+    "grok": "Trust the workspace with /hooks-trust or --trust for project hooks "
+            "(in an untrusted folder, interactive sessions also wait for folder trust "
+            "for user hooks). Check an interactive session with /hooks; grok inspect "
+            "lists what a headless run loads.",
     "antigravity": "If the CLI asks whether to trust the workspace, choose \"Yes, I trust this folder\".",
     "devin": "The workspace must be trusted; the SessionStart hook tells each new session "
              "its ID.",
@@ -44,10 +47,7 @@ def command(host, hook=HOOK):
 
 
 def ours(host, hook=HOOK):
-    entry = {"type": "command", "command": command(host, hook), "timeout": 30}
-    if host == "cursor":
-        entry["loop_limit"] = None
-    return entry
+    return {"type": "command", "command": command(host, hook), "timeout": 30}
 
 
 def old_entry(host):
@@ -58,10 +58,8 @@ def old_entry(host):
 
 def shape(host, scope, handlers):
     """The host's configuration with handlers in our single event list or group."""
-    if host == "codex":
+    if host in ("codex", "grok"):
         return {"hooks": {"Stop": [{"hooks": handlers}]}}
-    if host == "cursor":
-        return {"version": 1, "hooks": {"stop": handlers}}
     if host == "antigravity":
         return {"agent-loop": {"Stop": handlers}}
     events = {"Stop": [{"matcher": "", "hooks": handlers}],
@@ -75,9 +73,11 @@ def render(data):
 
 def stop_event(host, workspace):
     """A minimal turn-end event the host's adapter accepts."""
-    if host == "cursor":
-        return {"hook_event_name": "stop", "conversation_id": "s1", "status": "completed",
-                "loop_count": 0, "workspace_roots": [workspace]}
+    if host == "grok":
+        return {"hook_event_name": "Stop", "hookEventName": "stop", "session_id": "s1",
+                "sessionId": "s1", "stop_hook_active": False, "stopHookActive": False,
+                "reason": "end_turn", "cwd": workspace, "workspaceRoot": workspace,
+                "backgroundTasks": []}
     if host == "antigravity":
         return {"conversationId": "s1", "workspacePaths": [workspace]}
     return {"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": False,
@@ -90,6 +90,7 @@ class Base(unittest.TestCase):
         base = os.path.realpath(self._tmp.name)
         self.home = os.path.join(base, "home")
         self.codex_home = os.path.join(base, "codex-home")
+        self.grok_home = os.path.join(base, "grok-home")
         self.workspace = os.path.join(base, "work")
         os.makedirs(self.home)
         os.makedirs(self.workspace)
@@ -97,13 +98,15 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def env(self, codex_home=True):
+    def env(self, codex_home=True, grok_home=True):
         env = {k: v for k, v in os.environ.items() if k not in STRIP_ENV}
         env["HOME"] = self.home
         # Keep git discovery inside this test's directory even when TMPDIR is in a checkout.
         env["GIT_CEILING_DIRECTORIES"] = os.path.dirname(self.workspace)
         if codex_home:
             env["CODEX_HOME"] = self.codex_home
+        if grok_home:
+            env["GROK_HOME"] = self.grok_home
         return env
 
     def run_installer(self, *args, env=None, cwd=None, installer=INSTALLER):
@@ -122,10 +125,10 @@ class Base(unittest.TestCase):
     def path(self, host, scope):
         if scope == "project":
             return os.path.join(self.workspace, {
-                "codex": ".codex/hooks.json", "cursor": ".cursor/hooks.json",
+                "codex": ".codex/hooks.json", "grok": ".grok/hooks/agent-loop.json",
                 "antigravity": ".agents/hooks.json", "devin": ".devin/hooks.v1.json"}[host])
         return {"codex": os.path.join(self.codex_home, "hooks.json"),
-                "cursor": os.path.join(self.home, ".cursor", "hooks.json"),
+                "grok": os.path.join(self.grok_home, "hooks", "agent-loop.json"),
                 "antigravity": os.path.join(self.home, ".gemini", "config", "hooks.json"),
                 "devin": os.path.join(self.home, ".config", "devin", "config.json")}[host]
 
@@ -164,15 +167,13 @@ class InstallTest(Base):
                 self.write(path, json.dumps(original))
                 self.install(host, scope)
                 expected = copy.deepcopy(original)
-                if host in ("cursor", "antigravity"):
-                    key = "stop" if host == "cursor" else "Stop"
-                    group = expected["hooks"] if host == "cursor" else expected["agent-loop"]
-                    group[key].append(ours(host))
+                if host == "antigravity":
+                    expected["agent-loop"]["Stop"].append(ours(host))
                 else:
                     events = expected if host == "devin" and scope == "project" else expected["hooks"]
-                    names = ("Stop",) if host == "codex" else ("Stop", "SessionStart")
+                    names = ("Stop",) if host in ("codex", "grok") else ("Stop", "SessionStart")
                     for name in names:
-                        group = {"hooks": [ours(host)]} if host == "codex" else \
+                        group = {"hooks": [ours(host)]} if host in ("codex", "grok") else \
                             {"matcher": "", "hooks": [ours(host)]}
                         events[name].append(group)
                 self.assertEqual(json.loads(self.read(path)), expected)
@@ -182,7 +183,7 @@ class InstallTest(Base):
         for host, scope in CASES:
             with self.subTest(host=host, scope=scope):
                 foreign = "python3 /x/loop_hook.py --host %s" % (
-                    "cursor" if host != "cursor" else "codex")
+                    "grok" if host != "grok" else "codex")
                 other_host = {"type": "command", "command": foreign}
                 path = self.path(host, scope)
                 self.write(path, json.dumps(
@@ -202,12 +203,54 @@ class InstallTest(Base):
                 self.assertEqual(self.read(self.path(host, scope)), first)
 
     def test_keeps_permission_bits(self):
-        path = self.path("cursor", "project")
+        path = self.path("grok", "project")
         self.write(path, "{}")
         os.chmod(path, 0o640)
-        self.install("cursor", "project")
+        self.install("grok", "project")
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o640)
-        self.assertEqual(sorted(os.listdir(os.path.dirname(path))), ["hooks.json"])
+        self.assertEqual(sorted(os.listdir(os.path.dirname(path))), ["agent-loop.json"])
+
+    def test_grok_lowercase_stop_is_replaced_without_duplicate(self):
+        for scope in SCOPES:
+            with self.subTest(scope=scope):
+                path = self.path("grok", scope)
+                self.write(path, json.dumps({"hooks": {"stop": [{"hooks": [OTHER, old_entry("grok")]}]}}))
+                self.install("grok", scope)
+                first = self.read(path)
+                expected = {"hooks": {"stop": [{"hooks": [OTHER, ours("grok")]}]}}
+                self.assertEqual(first, render(expected))
+                self.install("grok", scope)
+                self.assertEqual(self.read(path), first)
+
+    def test_grok_both_stop_spellings_consolidate_to_Stop(self):
+        for scope in SCOPES:
+            with self.subTest(scope=scope):
+                path = self.path("grok", scope)
+                self.write(path, json.dumps({
+                    "hooks": {
+                        "Stop": [{"hooks": [old_entry("grok")]}],
+                        "stop": [{"hooks": [OTHER, old_entry("grok"), OTHER2]}],
+                    }
+                }))
+                self.install("grok", scope)
+                expected = {
+                    "hooks": {
+                        "Stop": [{"hooks": [ours("grok")]}],
+                        "stop": [{"hooks": [OTHER, OTHER2]}],
+                    }
+                }
+                first = self.read(path)
+                self.assertEqual(first, render(expected))
+                self.install("grok", scope)
+                self.assertEqual(self.read(path), first)
+                self.write(path, json.dumps({
+                    "hooks": {
+                        "Stop": [{"hooks": [old_entry("grok")]}],
+                        "stop": [{"hooks": [old_entry("grok")]}],
+                    }
+                }))
+                self.install("grok", scope)
+                self.assertEqual(self.read(path), render(shape("grok", scope, [ours("grok")])))
 
 
 class UninstallTest(Base):
@@ -216,7 +259,7 @@ class UninstallTest(Base):
             with self.subTest(host=host, scope=scope):
                 foreign = {"type": "command",
                            "command": "python3 /x/loop_hook.py --host %s" % (
-                               "cursor" if host != "cursor" else "codex")}
+                               "grok" if host != "grok" else "codex")}
                 path = self.path(host, scope)
                 self.write(path, json.dumps(shape(host, scope, [OTHER, old_entry(host), foreign])))
                 self.install(host, scope, "--uninstall")
@@ -228,16 +271,12 @@ class UninstallTest(Base):
                 path = self.path(host, scope)
                 self.install(host, scope)
                 proc = self.install(host, scope, "--uninstall")
-                if host == "cursor":
-                    self.assertEqual(proc.stdout, WRITTEN % path)
-                    self.assertEqual(self.read(path), render({"version": 1}))
-                else:
-                    self.assertEqual(proc.stdout, DELETED % path)
-                    self.assertFalse(os.path.exists(path))
+                self.assertEqual(proc.stdout, DELETED % path)
+                self.assertFalse(os.path.exists(path))
 
     def test_restores_unrelated_keys_and_drops_created_containers(self):
         unrelated = {"codex": {"model": "example"},
-                     "cursor": {"version": 1, "model": "example"},
+                     "grok": {"model": "example"},
                      "antigravity": {"lint": {"PreToolUse": [OTHER]}}}
         for host, scope in CASES:
             with self.subTest(host=host, scope=scope):
@@ -258,26 +297,13 @@ class UninstallTest(Base):
             if host == "antigravity" or (host == "devin" and scope == "project"):
                 continue
             with self.subTest(host=host, scope=scope):
-                handlers = [OTHER] if host == "cursor" else [{"matcher": "Bash", "hooks": [OTHER]}]
+                handlers = [{"matcher": "Bash", "hooks": [OTHER]}]
                 original = {"hooks": {"PreToolUse": handlers}}
-                if host == "cursor":
-                    original = {"version": 1, "hooks": {"preToolUse": handlers}}
                 path = self.path(host, scope)
                 self.write(path, render(original))
                 self.install(host, scope)
                 self.install(host, scope, "--uninstall")
                 self.assertEqual(self.read(path), render(original))
-
-    def test_cursor_version_keeps_file(self):
-        for version in (1, 2, "1", 1.0, True):
-            for scope in SCOPES:
-                with self.subTest(version=version, scope=scope):
-                    path = self.path("cursor", scope)
-                    self.write(path, render({"version": version}))
-                    self.install("cursor", scope)
-                    proc = self.install("cursor", scope, "--uninstall")
-                    self.assertEqual(proc.stdout, WRITTEN % path)
-                    self.assertEqual(self.read(path), render({"version": version}))
 
     def test_no_match_reports_and_leaves_file_byte_identical(self):
         for host, scope in CASES:
@@ -308,6 +334,37 @@ class UninstallTest(Base):
                 self.assertEqual(proc.stdout, NOTHING % (host, self.path(host, scope)))
                 self.assertFalse(os.path.exists(self.path(host, scope)))
 
+    def test_grok_uninstall_removes_lowercase_and_both_spellings(self):
+        for scope in SCOPES:
+            with self.subTest(scope=scope, case="lowercase-only"):
+                path = self.path("grok", scope)
+                self.write(path, json.dumps({"hooks": {"stop": [{"hooks": [old_entry("grok")]}]}}))
+                proc = self.install("grok", scope, "--uninstall")
+                self.assertEqual(proc.stdout, DELETED % path)
+                self.assertFalse(os.path.exists(path))
+            with self.subTest(scope=scope, case="both-spellings"):
+                path = self.path("grok", scope)
+                self.write(path, json.dumps({
+                    "hooks": {
+                        "Stop": [{"hooks": [old_entry("grok")]}],
+                        "stop": [{"hooks": [OTHER, old_entry("grok")]}],
+                    }
+                }))
+                proc = self.install("grok", scope, "--uninstall")
+                self.assertEqual(proc.stdout, WRITTEN % path)
+                self.assertEqual(self.read(path), render({"hooks": {"stop": [{"hooks": [OTHER]}]}}))
+            with self.subTest(scope=scope, case="both-spellings-empty"):
+                path = self.path("grok", scope)
+                self.write(path, json.dumps({
+                    "hooks": {
+                        "Stop": [{"hooks": [old_entry("grok")]}],
+                        "stop": [{"hooks": [old_entry("grok")]}],
+                    }
+                }))
+                proc = self.install("grok", scope, "--uninstall")
+                self.assertEqual(proc.stdout, DELETED % path)
+                self.assertFalse(os.path.exists(path))
+
 
 class RefuseTest(Base):
     def test_refuses_jsonc_and_non_objects(self):
@@ -326,15 +383,18 @@ class RefuseTest(Base):
 
     def test_refuses_wrong_nested_types(self):
         cases = [("codex", '{"hooks": []}'), ("codex", '{"hooks": {"Stop": {}}}'),
-                 ("cursor", '{"hooks": {"stop": {}}}'), ("antigravity", '{"agent-loop": []}'),
+                 ("grok", '{"hooks": []}'), ("grok", '{"hooks": {"Stop": {}}}'),
+                 ("grok", '{"hooks": {"stop": {}}}'),
+                 ("antigravity", '{"agent-loop": []}'),
                  ("devin", '{"hooks": {"SessionStart": "x"}}')]
         for host, text in cases:
             with self.subTest(host=host, text=text):
                 path = self.path(host, "user")
                 self.write(path, text)
-                proc = self.run_installer("--host", host, "--scope", "user")
-                self.assertEqual(proc.returncode, 1)
-                self.assertEqual(self.read(path), text)
+                for extra in ([], ["--uninstall"]) if host in ("codex", "grok") else ([],):
+                    proc = self.run_installer("--host", host, "--scope", "user", *extra)
+                    self.assertEqual(proc.returncode, 1)
+                    self.assertEqual(self.read(path), text)
 
     def test_claude_refused(self):
         for scope in SCOPES:
@@ -387,8 +447,7 @@ class DryRunTest(Base):
                 self.install(host, scope)
                 text = self.read(path)
                 proc = self.install(host, scope, "--dry-run", "--uninstall")
-                result = render({"version": 1}) if host == "cursor" else "delete\n"
-                self.assertEqual(proc.stdout, "path: %s\n%s" % (path, result))
+                self.assertEqual(proc.stdout, "path: %s\ndelete\n" % path)
                 self.assertEqual(self.read(path), text)
                 kept = shape(host, scope, [OTHER, ours(host)])
                 self.write(path, json.dumps(kept))
@@ -406,13 +465,20 @@ class LocationTest(Base):
         path = os.path.join(self.home, ".codex", "hooks.json")
         self.assertEqual(self.read(path), render(shape("codex", "user", [ours("codex")])))
 
+    def test_grok_home_defaults_to_home(self):
+        proc = self.run_installer("--host", "grok", "--scope", "user",
+                                  env=self.env(grok_home=False))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        path = os.path.join(self.home, ".grok", "hooks", "agent-loop.json")
+        self.assertEqual(self.read(path), render(shape("grok", "user", [ours("grok")])))
+
     @unittest.skipIf(shutil.which("git") is None, "git is not installed")
     def test_workspace_defaults_to_git_top_level_else_cwd(self):
         sub = os.path.join(self.workspace, "src", "pkg")
         os.makedirs(sub)
-        proc = self.run_installer("--host", "cursor", "--scope", "project", cwd=sub)
+        proc = self.run_installer("--host", "grok", "--scope", "project", cwd=sub)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertTrue(os.path.isfile(os.path.join(sub, ".cursor", "hooks.json")))
+        self.assertTrue(os.path.isfile(os.path.join(sub, ".grok", "hooks", "agent-loop.json")))
         subprocess.run(["git", "init", "-q", self.workspace], check=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         proc = self.run_installer("--host", "devin", "--scope", "project", cwd=sub)

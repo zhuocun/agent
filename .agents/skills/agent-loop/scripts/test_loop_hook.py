@@ -5,6 +5,7 @@ Each case runs the hook as a subprocess against a temporary workspace. Run from
 the skill directory (python3 scripts/test_loop_hook.py) or from anywhere else;
 the hook and SKILL.md are located relative to this file.
 """
+import importlib.util
 import json
 import os
 import re
@@ -591,7 +592,7 @@ class FrontmatterCommandTest(Base):
         self.assertFalse(os.path.exists(self.sidecar))
 
 
-HOST_ENV_KEYS = HOOK_ENV_KEYS + ("CURSOR_PROJECT_DIR", "DEVIN_PROJECT_DIR")
+HOST_ENV_KEYS = HOOK_ENV_KEYS + ("GROK_WORKSPACE_ROOT", "DEVIN_PROJECT_DIR")
 
 
 def host_env(**extra):
@@ -609,13 +610,27 @@ def codex_event(root, session=OWNER, continued=False, **extra):
     return ev
 
 
-def cursor_event(root, session=OWNER, loop_count=0, **extra):
-    """A Cursor stop payload as the interactive client builds it."""
-    ev = {"conversation_id": session, "session_id": session, "generation_id": "gen-1",
-          "hook_event_name": "stop", "cursor_version": "2026.11.05",
-          "workspace_roots": [root], "user_email": None, "transcript_path": None,
-          "model": "example-model", "status": "completed", "loop_count": loop_count,
-          "input_tokens": 100, "output_tokens": 10}
+def load_hook_module():
+    spec = importlib.util.spec_from_file_location("loop_hook_under_test", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def grok_event(root, session=OWNER, continued=False, **extra):
+    """A Grok Build Stop payload with the fields observed on the host."""
+    ev = {"hookEventName": "stop", "hook_event_name": "Stop",
+          "sessionId": session, "session_id": session,
+          "cwd": root, "workspaceRoot": root,
+          "timestamp": "2026-12-01T08:54:06Z",
+          "transcriptPath": "/home/u/.grok/agent-host/projects/p/%s.jsonl" % session,
+          "transcript_path": "/home/u/.grok/agent-host/projects/p/%s.jsonl" % session,
+          "promptId": "prompt-1", "permissionMode": "bypassPermissions",
+          "permission_mode": "bypassPermissions", "reason": "end_turn",
+          "stopHookActive": continued, "stop_hook_active": continued,
+          "lastAssistantMessage": "Finished this pass.",
+          "last_assistant_message": "Finished this pass.",
+          "backgroundTasks": [], "sessionCrons": []}
     ev.update(extra)
     return ev
 
@@ -748,97 +763,125 @@ class CodexTest(HostBase):
         self.assert_stop(self.codex(codex_event(self.root, background_tasks=[])))
 
 
-class CursorTest(HostBase):
-    CONTINUE_KEY = ("followup_message",)
+class GrokTest(HostBase):
+    CONTINUE_KEY = ("reason", "block")
 
-    def cursor(self, ev, env=None):
-        return self.run_host("cursor", ev, env=env)
+    def grok(self, ev, env=None):
+        return self.run_host("grok", ev, env=env)
 
     def control_output(self):
-        return self.cursor(cursor_event(self.root))
+        return self.grok(grok_event(self.root))
 
     def test_continue_exact_output(self):
         self.write_state()
-        self.assertEqual(self.cursor(cursor_event(self.root)),
-                         {"followup_message": active_text(self.state)})
+        self.assertEqual(self.grok(grok_event(self.root)),
+                         {"decision": "block", "reason": active_text(self.state)})
 
     def test_non_owner_and_stop_set(self):
         self.accepted()
         self.write_state(owner="sess-other")
-        self.assert_stop(self.cursor(cursor_event(self.root)))
+        self.assert_stop(self.grok(grok_event(self.root)))
         self.write_state(stop="done")
-        self.assert_stop(self.cursor(cursor_event(self.root)))
+        self.assert_stop(self.grok(grok_event(self.root)))
 
     def test_wrong_event_name(self):
         self.accepted()
-        for name in ("Stop", "afterAgentResponse", "sessionEnd", None):
+        for name in ("stop", "SubagentStop", "SessionEnd", None):
             with self.subTest(name=name):
                 self.write_state()
-                self.assert_stop(self.cursor(cursor_event(self.root, hook_event_name=name)))
+                self.assert_stop(self.grok(grok_event(self.root, hook_event_name=name)))
 
-    def test_subagent_stop_rejected(self):
+    def test_non_end_turn_reason_rejected(self):
         self.accepted()
-        self.write_state()
-        self.assert_stop(self.cursor(cursor_event(self.root, hook_event_name="subagentStop",
-                                                  subagent_id="sub-1")))
-
-    def test_non_completed_status(self):
-        self.accepted()
-        for status in ("aborted", "error", None):
-            with self.subTest(status=status):
+        for reason in ("shutdown", "channel_closed", "", None):
+            with self.subTest(reason=reason):
                 self.write_state()
-                self.assert_stop(self.cursor(cursor_event(self.root, status=status)))
+                self.assert_stop(self.grok(grok_event(self.root, reason=reason)))
+                self.assertFalse(os.path.exists(self.sidecar))
+        self.write_state()
+        ev = grok_event(self.root)
+        del ev["reason"]
+        self.assert_stop(self.grok(ev))
 
-    def test_bad_loop_count(self):
+    def test_subagent_and_agent_id_rejected(self):
         self.accepted()
-        for value in (-1, True, False, "0", 1.0, None):
+        for key, value in (("subagentType", "explore"), ("subagentType", ""),
+                           ("agent_id", "agent-1")):
+            with self.subTest(key=key, value=value):
+                self.write_state()
+                self.assert_stop(self.grok(grok_event(self.root, **{key: value})))
+        for key in ("subagentType", "agent_id"):
+            with self.subTest(key=key, value=None):
+                self.write_state()
+                self.message(self.grok(grok_event(self.root, **{key: None})), "reason", "block")
+
+    def test_stop_hook_active_must_be_bool(self):
+        self.accepted()
+        for value in ("true", 1, 0, None):
             with self.subTest(value=value):
                 self.write_state()
-                self.assert_stop(self.cursor(cursor_event(self.root, loop_count=value)))
+                self.assert_stop(self.grok(grok_event(self.root, stop_hook_active=value)))
         self.write_state()
-        ev = cursor_event(self.root)
-        del ev["loop_count"]
-        self.assert_stop(self.cursor(ev))
+        ev = grok_event(self.root)
+        del ev["stop_hook_active"]
+        self.assert_stop(self.grok(ev))
 
-    def test_conversation_id_required(self):
-        self.accepted()
-        for value in ("", None, 7):
+    def test_session_id_required(self):
+        hook = load_hook_module()
+        self.assertIsNotNone(hook.grok_event(grok_event(self.root)))
+        for value in ("", None, 7, ["sess-owner"]):
             with self.subTest(value=value):
-                self.write_state()
-                self.assert_stop(self.cursor(cursor_event(self.root, conversation_id=value)))
+                self.assertIsNone(hook.grok_event(grok_event(self.root, session=value)))
+        ev = grok_event(self.root)
+        del ev["session_id"]
+        self.assertIsNone(hook.grok_event(ev))
 
-    def test_loop_counts_continue_until_budget(self):
+    def test_automatic_turns_continue_until_budget(self):
         self.write_state(budget=3)
-        for count in (0, 1, 2):
-            self.assertIn("turn %d/3" % (count + 1), self.message(
-                self.cursor(cursor_event(self.root, loop_count=count)), "followup_message"))
-        self.assert_stop(self.cursor(cursor_event(self.root, loop_count=3)))
+        self.message(self.grok(grok_event(self.root)), "reason", "block")
+        for turn in (2, 3):
+            self.assertIn("turn %d/3" % turn, self.message(
+                self.grok(grok_event(self.root, continued=True)), "reason", "block"))
+        self.assert_stop(self.grok(grok_event(self.root, continued=True)))
 
-    def test_workspace_roots_then_project_dir(self):
+    def test_roots_cwd_then_workspace_root_then_env(self):
+        sub = os.path.join(self.root, "src")
+        os.mkdir(sub)
         self.write_state()
-        ev = cursor_event(self.root, workspace_roots=[7, self.elsewhere, os.path.join(self.root, "x")])
-        os.mkdir(os.path.join(self.root, "x"))
-        self.message(self.cursor(ev), "followup_message")
+        self.message(self.grok(grok_event(sub, workspaceRoot=self.elsewhere)), "reason", "block")
         self.write_state()
-        ev = cursor_event(self.root, workspace_roots=[self.elsewhere])
-        self.assert_stop(self.cursor(ev))
-        self.message(self.cursor(ev, env=host_env(CURSOR_PROJECT_DIR=self.root)),
-                     "followup_message")
+        self.message(self.grok(grok_event(self.elsewhere, workspaceRoot=self.root)),
+                     "reason", "block")
+        self.write_state()
+        ev = grok_event(self.elsewhere, workspaceRoot=self.elsewhere)
+        self.assert_stop(self.grok(ev, env=host_env(CLAUDE_PROJECT_DIR=self.root)))
+        self.message(self.grok(ev, env=host_env(GROK_WORKSPACE_ROOT=self.root)),
+                     "reason", "block")
 
     def test_two_valid_roots_choose_first(self):
         self.write_state()
         self.write_rival_state()
-        ev = cursor_event(self.root, workspace_roots=[self.root, self.elsewhere])
-        self.assertEqual(self.cursor(ev), {"followup_message": active_text(self.state)})
+        expected = {"decision": "block", "reason": active_text(self.state)}
+        self.assertEqual(self.grok(grok_event(self.root, workspaceRoot=self.elsewhere)), expected)
         self.write_state()
-        ev = cursor_event(self.root, workspace_roots=[self.root])
-        self.assertEqual(self.cursor(ev, env=host_env(CURSOR_PROJECT_DIR=self.elsewhere)),
-                         {"followup_message": active_text(self.state)})
+        self.assertEqual(
+            self.grok(grok_event("", workspaceRoot=self.root),
+                      env=host_env(GROK_WORKSPACE_ROOT=self.elsewhere)),
+            expected)
 
-    def test_no_waiter_signal(self):
-        self.accepted()
-        self.write_state(items=WAITING)
-        self.assert_stop(self.cursor(cursor_event(self.root, background_tasks=[])))
+    def test_background_tasks_waiter_signal(self):
+        self.write_state(items="\n".join([WAITING, USER]))
+        running = grok_event(self.root, backgroundTasks=[
+            {"id": "1", "type": "shell", "status": "running", "description": "sleep 15"}])
+        self.assert_stop(self.grok(running))
+        self.assertFalse(os.path.exists(self.sidecar))
+        ev = grok_event(self.root)
+        del ev["backgroundTasks"]
+        self.assert_stop(self.grok(ev))
+        self.assert_stop(self.grok(grok_event(self.root, backgroundTasks="none")))
+        text = self.message(self.grok(grok_event(self.root)), "reason", "block")
+        self.assertIn("1 waiting item(s) but no background task is running", text)
+        self.assert_stop(self.grok(grok_event(self.root, continued=True)))
 
 
 class AntigravityTest(HostBase):
@@ -1120,7 +1163,7 @@ class DevinTest(HostBase):
         ev = {"hook_event_name": "SessionStart", "session_id": OWNER, "cwd": self.root}
         self.write_state()
         self.assertIn("hookSpecificOutput", self.devin(ev))
-        for host in ("claude", "codex", "cursor", "antigravity"):
+        for host in ("claude", "codex", "grok", "antigravity"):
             with self.subTest(host=host):
                 expected = {"decision": "stop"} if host == "antigravity" else {}
                 self.assertEqual(self.run_host(host, ev), expected)

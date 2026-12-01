@@ -26,7 +26,7 @@ assignment into a different shell unchanged.
 - [Rules for every CLI](#rules-for-every-cli)
 - [Claude Code: `claude -p`](#claude-code-claude--p)
 - [Codex: `codex exec`](#codex-codex-exec)
-- [Cursor: `agent -p`](#cursor-agent--p)
+- [Grok Build: `grok -p`](#grok-build-grok--p)
 - [Devin: `devin -p`](#devin-devin--p)
 - [Antigravity: `agy -p`](#antigravity-agy--p)
 
@@ -62,12 +62,12 @@ assignment into a different shell unchanged.
   model, effort and speed instructions in each source's section of this file:
   the version they name is this selected version. Use an alias only when its
   verified mapping selects the required version and tier. Use neither a bare
-  family or partial name such as `gpt`, a router such as Cursor Auto or Devin
-  `adaptive`, nor a Devin `fusion` lead/sidekick pairing. If the CLI rejects a
-  delegated role's model ID, exclude that ID for this dispatch and apply steps
-  5–7 of that procedure again on the same CLI, which selects the next-newest
-  eligible listed ID of the same model line. For an advisor dispatch that
-  fails at run time, follow **Advisor model** in `advisor.md`.
+  family or partial name such as `gpt`, a router such as Grok Build's Auto or
+  Devin `adaptive`, nor a Devin `fusion` lead/sidekick pairing. If the CLI
+  rejects a delegated role's model ID, exclude that ID for this dispatch and
+  apply steps 5–7 of that procedure again on the same CLI, which selects the
+  next-newest eligible listed ID of the same model line. For an advisor
+  dispatch that fails at run time, follow **Advisor model** in `advisor.md`.
 - **Speed**: apply **Speed modes** in `dispatch.md` to select Standard, Fast or
   Ultrafast from the user's explicit scope and current source support. A Fast
   control does not establish Ultrafast support. Saved settings and defaults can
@@ -95,8 +95,9 @@ assignment into a different shell unchanged.
   own disposable `git worktree` or artifact copy, holding the exact artifact
   under review, uncommitted changes included, and the access needed for tests,
   builds or reproductions. Where supported and authorized, use Codex workspace-write with
-  required network access, Cursor allow rules or force, or Claude acceptEdits
-  plus shell allow rules. Verify the host's effective enforcement. The brief
+  required network access, Grok Build allow rules under the `workspace` sandbox
+  profile, or Claude acceptEdits plus shell allow rules. Verify the host's
+  effective enforcement. The brief
   prohibits editing the deliverable; never grant write access to the shared tree.
   If it cannot execute, its verdict is low confidence.
 - **Leaf delegates**: a non-bare child can load home and project instructions,
@@ -112,8 +113,10 @@ assignment into a different shell unchanged.
   from `thread.started.thread_id` (capture `--json`, without `--ephemeral`, when
   rework is possible).
   Put exec-level options such as `--sandbox` before `resume` when its subcommand
-  lacks them. Cursor's supported `--resume <chatId>` uses output `session_id`;
-  Devin's supported resume form is `-r <SESSION_ID>`; Antigravity uses
+  lacks them. Grok Build uses `-r <sessionId>` with JSON `.sessionId` (the
+  closing `end` event's `sessionId` on `streaming-json`, or `session_id` on
+  `stream-json` events); Devin's supported resume form is
+  `-r <SESSION_ID>`; Antigravity uses
   `--conversation <conversation_id>` from JSON `.conversation_id` (or
   `stream-json` `init` `.conversation_id` / `result` `.result.conversation_id`).
   Check print-mode resume
@@ -298,74 +301,144 @@ before relying on a sandbox mode.
   `priority`, but API-key auth alone does not establish how this build transmits
   its configured tier.
 
-## Cursor: `agent -p`
+## Grok Build: `grok -p`
 
-Check the [permissions](https://cursor.com/docs/cli/reference/permissions) and
-[headless](https://cursor.com/docs/cli/headless) references against the installed
-build. Their current descriptions conflict about behavior without `--force`;
-omission is not a read-only guarantee.
-Use the [configuration reference](https://cursor.com/docs/cli/reference/configuration)
-to discover active global and project settings, including supported
-`CURSOR_CONFIG_DIR` or platform-specific `XDG_CONFIG_HOME` overrides.
+Check the [headless](https://docs.grok.com/build/cli/headless-scripting),
+[CLI reference](https://docs.grok.com/build/cli/reference),
+[permissions](https://docs.grok.com/build/features/permissions),
+[sandbox](https://docs.grok.com/build/features/sandbox) and
+[settings](https://docs.grok.com/build/settings/reference) references, and the
+user guide that the installed build extracts to `docs/user-guide/` under the
+Grok home, against the installed build. The Grok home is `~/.grok` unless
+`GROK_HOME` relocates it, and user settings live in its `config.toml`. A
+project's `.grok/config.toml` contributes only the sections that the guide
+lists for project scope, such as `[permission]` rules, and managed
+`requirements.toml` values override both. `grok inspect` shows the
+configuration the CLI discovers for a directory.
 
-- **Invocation**: `agent -p "<prompt>" --model <model-id>
-  --output-format stream-json --trust < /dev/null`. Probe `agent` and its legacy
-  name `cursor-agent`; identify a generic `agent` binary from its product help
-  or version output before using Cursor commands. Prompt stdin is undocumented,
-  so use an argument and close stdin.
-- **Model**: copy the exact listed variant of the selected version from
-  `agent models` or `agent --list-models` and pass `--model` every time; fresh installs default to
-  Auto. Builds that match exact catalog variants reject unmatched IDs with
-  `Cannot use this model` and reject admin-blocked models rather than using
-  the native subagent documentation's fallback behavior. A saved config model
-  can be replaced by an allowed model, so explicit selection matters. Check
-  the init event's display name against the requested family/version, then
-  check serving evidence as its **Output and verification** describes.
-- **Effort**: when setting effort without a separate effort flag, select an
-  exact listed effort variant; its ID carries effort and Max Mode. Some help versions
-  advertise bracket parameters for context, effort and Fast. In builds that
-  match the whole string to catalog variants, help syntax does not establish
-  arbitrary bracket parsing. Do not compose an assumed variant: catalog strings
-  need not all appear in the printed model list, so treat an unlisted bracket
-  form as unconfirmed until validated by the supported interface. A mismatch
-  can fail with `Cannot use this model`. In supported native subagent
-  frontmatter, effort is a bracket parameter: `<model-id>[effort=high]`.
-- **Auth**: `agent status --format json` (`whoami`) reports login. Scripts can
-  use `CURSOR_API_KEY` or `--api-key`; otherwise saved `agent login`
-  credentials apply. An unauthenticated run exits 1 with
-  `Authentication required`.
-- **Permissions**: an untrusted workspace needs `--trust` or `--force`.
-  Print mode has write and shell tools. Grant required operations through allow
-  rules or `-f`/`--force` (`--yolo`) as appropriate; omission of force does not
-  prevent writes. Force automatically allows commands unless denied and
-  approves trust and MCP prompts. Narrow rules use the active project or global
-  configuration; `.cursor/cli.json` and `~/.cursor/cli-config.json` are documented
-  default examples, subject to platform and root overrides. Deny wins. Web fetch
-  needs a domain grant
-  such as `WebFetch(<domain>)` or force. `--approve-mcps` approves MCP servers;
-  where supported, `--sandbox enabled|disabled` selects sandboxing. Check its
-  platform prerequisites and effective enforcement. The permissions page permits
-  narrower grants while the headless page describes proposal-only behavior
-  without force. Check the actual build and use an OS sandbox when writes must
-  be prevented; `--mode ask` and `--mode plan` are documented read-only
-  modes, not an enforced sandbox.
-- **Fast selection**: Fast is a per-model parameter or listed variant; there is
-  no dedicated CLI flag, environment variable or direct user config key. Copy
-  an exact catalog Fast variant for in-scope runs and an exact standard variant
-  outside scope. A listed `-fast` ID or accepted bracket variant can carry Fast;
-  in builds that match whole strings to catalog variants, `fast=false` must also
-  match one; otherwise use the installed interface's verified Fast-off form.
-  Do not strip a suffix to derive standard unless that exact ID is listed as
-  standard. Bare parameterized IDs can reuse saved per-model choices or server
-  defaults, including Fast. Headless model selection can also update CLI configuration.
-  If the Fast variant is unavailable, explicitly select standard.
-- **Output and verification**: text is final text; JSON `.result` holds the
-  answer but no model field. Stream JSON adds the init display name and terminal
-  `result`. Reject nonzero exit or a stream lacking that terminal event. Runs
-  wait for their own subagents before exit. Init `model` is built from the
-  outgoing selection, and result `usage` holds token counts, not served model,
-  variant or cost. Use the usage dashboard and native task card to check which
-  variant ran; exact local ID matching alone does not prove backend identity.
+- **Invocation**: `grok -p "<prompt>" -m <model-id> --output-format json <
+  /dev/null`, adding effort as **Effort** directs, with
+  `GROK_DISABLE_AUTOUPDATER=1` in the child's environment, which suppresses
+  update checks for that process without changing the saved `[cli] auto_update`
+  setting. Put the prompt directly after `-p` or after `--`: a word after a flag
+  that names a `grok` command, such as `update`, is read as that command, and
+  the run is refused. A brief whose first word starts with `/` can run a command
+  or skill instead of reaching the model; pass `--verbatim` when it must reach
+  the model as literal text. For a long brief, use `--prompt-file <file>`; `-p`
+  without a prompt reads stdin, and a prompt argument ignores piped stdin.
+  Identify the executable with `--version` and `--help`: a command name such as
+  `agent` can resolve to this CLI, to another product or to an older build.
+  Confirm that it is the Grok Build CLI, then verify each control the
+  call needs against its help and the user guide that build ships, because the
+  help does not list every supported flag. Treat this source as unavailable
+  through an executable that lacks a required control.
+- **Model**: list IDs with `grok models` under the planned account and
+  configuration, copy the selected version's base ID, and pass `-m` on every
+  run, because without it a run takes a configured or saved default, which can
+  be a router. Never pass `default` or a router such as Auto, which can hide
+  the model that handled a request. The catalog also lists the host's own model
+  lines; no row of **Task types** in `dispatch.md` names them, so they never
+  fill a role. In the observed rejection form, an ID the CLI cannot use fails
+  with `Cannot use this model` and exit 1, and the message lists accepted IDs,
+  including flat IDs that each name one variant; use such a list only to check
+  IDs on the same model line. **Model and effort** in **Rules for every CLI**
+  governs a rejection that identifies the requested ID as unusable.
+- **Effort**: check the effort levels the selected model advertises in the
+  installed build's model menu; a model accepts only the levels it lists. When
+  **Selecting who runs a role** in `dispatch.md` sets effort, pass the level
+  with `--effort` (alias `--reasoning-effort`), copying the token exactly, such
+  as lowercase `xhigh`, or use one listed flat ID that carries that level,
+  without `--effort`. Never combine a flat ID with an `--effort` of another
+  level. When that procedure leaves effort unset, pass neither `--effort` nor an
+  ID that carries a level.
+- **Fast selection**: Fast has no dedicated flag; it is a setting of the model,
+  and a saved model setting can apply to a bare ID. Carry the speed request in
+  the `-m` argument on every run, as a bracket setting on the base ID, such as
+  `-m '<model-id>[fast=false]'` for Standard, quoted for the shell, or as one
+  listed flat ID that names the speed, such as one ending in `-high-fast`. An
+  observed run accepted the bracket form together with `--effort`. Models from a
+  custom endpoint have no flat IDs. Do not strip a `-fast` suffix to derive a
+  Standard ID that the build does not list. Where no form that carries the speed
+  request is confirmed for the selected model, check the installed build; if
+  none exists, apply **Carrying the request** in `dispatch.md`.
+- **Resume**: resume rework as **Rework** directs, never with `-c`, which
+  continues the newest session in the folder. A resumed session restores its
+  saved sandbox profile and accepts only the same explicit `--sandbox`, except
+  that a profile pinned in `requirements.toml` outranks the saved one. When
+  Grok cannot restore the saved profile, it refuses the resume with an error
+  that names the profile to pass. If the effective profile no longer meets the
+  assignment, dispatch fresh as **Rework** directs.
+- **Auth**: to check a saved login, run `grok whoami` with the child's
+  environment and Grok home, and confirm that it names the planned account. For
+  an API key, a credential helper or a custom endpoint, verify the authorized
+  route from the child's effective configuration against the installed guide's
+  credential rules, which differ for inference and for model-list requests.
+  Never print `auth.json`, a key or any other credential. For ordinary
+  inference, a request takes the model's own `api_key`, then the first non-empty
+  variable its `env_key` names, then the active session token from a login, then
+  `XAI_API_KEY` when no session token is active. Managed configuration can
+  refuse API-key auth. An authentication failure exits 1.
+- **Permissions**: `ask` is the built-in permission mode of `grok -p`, and
+  configuration can change it, so pass `--permission-mode` or check the
+  effective mode. With nobody to answer, a call that needs approval is refused:
+  stderr names it once as `permission required: …`, and the exit status stays 0.
+  Treat a refused action that the assignment requires as an incomplete run.
+  Which calls run without approval depends on the mode, the rules, the hooks and
+  the command's target, as the installed guide lists; a shell command held by an
+  `ask` rule or an asking hook can wait for a 600-second backstop before it is
+  rejected. `--deny` rules win over allow rules and over always-approve. Reserve
+  `--always-approve` (`--yolo`, `--permission-mode bypassPermissions`) for an
+  isolated runner. For an editing worker, pass `--permission-mode acceptEdits`
+  with narrowly scoped `--allow` rules for its commands, such as `--allow
+  'Bash(npm test:*)'`, and where it meets the assignment `--sandbox workspace
+  --cwd <checkout>`, which limits writes to the working directory, the Grok home
+  and temporary directories. For a reviewer or researcher that only inspects,
+  pass `--sandbox read-only`, which still permits writes to the Grok home and
+  temporary directories; for one that runs code, apply **Reviewers running
+  code** in **Rules for every CLI**. The sandbox is off by default, and its
+  enforcement differs by operating system and kernel, so check the installed
+  guide's limits for the host against what the role needs. A profile that cannot
+  be applied either stops the run at startup or prints `warning: sandbox could
+  not be applied: <reason>` on stderr and runs unenforced; treat an unenforced
+  run as lacking the isolation it required. A headless run loads a project's
+  permission rules, instructions and skills only in a trusted folder. `--trust`
+  grants that trust: outside a sandbox profile it saves the trust, and under a
+  profile that protects the trust file it applies to the session only. Pass it
+  only where trusting that checkout is authorized. For a leaf, apply **Leaf** in
+  **Grok Build routes** in `dispatch.md`.
+- **Output and verification**: `--output-format` takes `plain`, the default,
+  `json`, `streaming-json`, `streaming-messages-json` and `stream-json`. Use
+  `json` for the acceptance check. On success, its object holds `text`,
+  `stopReason`, `sessionId`, `requestId` and `cwd`; `usage`, `num_turns` and
+  `modelUsage` appear when the run recorded them. Accept the answer only with
+  exit status 0, `stopReason` `end_turn`, and completion of every action the
+  assignment requires. Treat every other outcome as incomplete, including an
+  error object `{"type":"error","message":…}`, which can carry a partial answer
+  as `text`; a hook stop, whose object carries `stopReason` `hook_blocked` or
+  `hook_stopped` and an `error`; `cancelled`, `max_tokens`, `refusal` or any
+  stop reason you do not recognize; and no output. The exit status is 1 for an
+  error, 130 after SIGINT and 143 after SIGTERM. When streaming, use
+  `streaming-json` and apply the same check to its closing `end` event, which
+  carries `stopReason` and `sessionId`; an `error` event or a stream with no
+  closing event is incomplete. A `stream-json` `result` line cannot establish
+  completion, because an answer cut short by `refusal` or `max_tokens` still
+  ends with `success`. `modelUsage` keys name the models whose usage the run
+  recorded; they show neither effort nor speed, and no documented output field
+  reports the serving tier. On a run that could not delegate, compare the keys
+  with the ID that the installed build reports for the selected model, and check
+  how it reports a variant before reading a different spelling as another model;
+  an observed run reported a bracket request under its bare model ID. On a run
+  that could delegate, another key shows a switch only with separate evidence
+  that ties it to the assigned agent. When `modelUsage` is absent or
+  `usage_is_incomplete` is set, verify the model from other run evidence or
+  treat it as unverified. Handle a verified mismatch as **Serving model** in
+  **Grok Build routes** in `dispatch.md` directs.
+- **Usage limits**: when an error names a usage limit and states when it
+  resets, keep the provider's wording and apply **Stated end** in
+  `dispatch.md` to the scope that the message reports when you check source
+  eligibility. For the failed dispatch, apply **Failure at run time** there,
+  or step 5 of **Advisor model** in `advisor.md` for an advisor. Check a limit
+  with no stated end again as **Skipped sources** in `dispatch.md` directs.
 
 ## Devin: `devin -p`
 
@@ -462,9 +535,9 @@ saving it.
   `models` subcommand) and find the selected version there, which matches
   **Tiers.** in `dispatch.md`. Always pass `--model` explicitly so saved `settings.json`
   defaults do not apply; an unknown model exits 1 rather than falling back.
-  For subscription sign-in, Google's top-tier line (Gemini 4 Neon today) is
+  For subscription sign-in, Google's top-tier line (Gemini Neon today) is
   available on eligible Google AI Pro plans, Google AI Ultra and Gemini
-  Enterprise, and its too-expensive-edge model (Gemini 4 Carbon today) requires
+  Enterprise, and its too-expensive-edge model (Gemini Carbon today) requires
   Ultra or Gemini Enterprise. For ADC, check model access for the effective
   Gemini Enterprise project and region. With `modelProvider: "gemini"` and
   `GEMINI_API_KEY` against Google's Gemini API, both models require an eligible
@@ -473,8 +546,8 @@ saving it.
   list alone does not establish that the key can run the selected model. Claude top-tier models require an eligible OAuth or ADC
   account and are absent under `GEMINI_API_KEY`; OpenAI's top-tier line is not
   offered. Do not use `Orchestrator` multi-model entries or any model **Tiers.**
-  in `dispatch.md` forbids for delegated work, such as Gemini 4 Hydrogen,
-  Gemini 3.8 Flash, Gemini 4 Argon, or Gemini 4 Carbon outside an advisor
+  in `dispatch.md` forbids for delegated work, such as Gemini Hydrogen,
+  Gemini Flash, Gemini Argon, or Gemini Carbon outside an advisor
   consultation.
 - **Effort**: `agy` accepts a suffixed catalog slug (`--model <model>-<level>`),
   a base slug with `--effort <low|medium|high|xhigh|max>`, or matching slug and

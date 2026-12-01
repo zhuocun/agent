@@ -5,7 +5,7 @@ Usage:
   loop_hook.py [--host HOST] [--state PATH]
   loop_hook.py status [--state PATH] [--limit K]
 
-Hook: HOST is claude (the default), codex, cursor, antigravity or devin. Reads
+Hook: HOST is claude (the default), codex, grok, antigravity or devin. Reads
 one turn-end event as JSON on stdin and prints one JSON object on stdout. It
 always exits 0. It asks the host to continue only when the event comes from
 the main session that owns the state file, the loop has no stop reason, an
@@ -124,15 +124,17 @@ def codex_event(event):
     return turn_end(event["session_id"], event["stop_hook_active"], roots, None)
 
 
-def cursor_event(event):
-    """Cursor: a completed stop; loop_count counts automatic follow-ups."""
-    if event.get("hook_event_name") != "stop" or event.get("status") != "completed":
+def grok_event(event):
+    """Grok Build: end_turn Stop; cwd, workspaceRoot, GROK_WORKSPACE_ROOT; backgroundTasks."""
+    if (event.get("reason") != "end_turn"
+            or not stop_hook_event(event, lambda key: event.get(key) is not None)
+            or event.get("subagentType") is not None):
         return None
-    count = event.get("loop_count")
-    if not nonempty(event.get("conversation_id")) or type(count) is not int or count < 0:
-        return None
-    roots = string_list(event.get("workspace_roots")) + env_roots("CURSOR_PROJECT_DIR")
-    return turn_end(event["conversation_id"], count > 0, roots, None)
+    roots = ([event[key] for key in ("cwd", "workspaceRoot") if nonempty(event.get(key))]
+             + env_roots("GROK_WORKSPACE_ROOT"))
+    tasks = event.get("backgroundTasks")
+    waiters = bool(tasks) if isinstance(tasks, list) else None
+    return turn_end(event["session_id"], event["stop_hook_active"], roots, waiters)
 
 
 def antigravity_event(event):
@@ -160,7 +162,7 @@ def devin_event(event):
 ADAPTERS = {
     "claude": claude_event,
     "codex": codex_event,
-    "cursor": cursor_event,
+    "grok": grok_event,
     "antigravity": antigravity_event,
     "devin": devin_event,
 }
@@ -575,8 +577,6 @@ def decide(event, state_arg, host="claude"):
 
 def continue_output(host, message):
     """Wrap the continuation message in the host's own output shape."""
-    if host == "cursor":
-        return {"followup_message": message}
     if host == "antigravity":
         return {"decision": "continue", "reason": message}
     return {"decision": "block", "reason": message}

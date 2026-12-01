@@ -4,7 +4,7 @@
 Usage: install_hook.py --host HOST --scope user|project [--workspace DIR]
                        [--dry-run] [--uninstall]
 
-HOST is codex, cursor, antigravity or devin. The hook command is
+HOST is codex, grok, antigravity or devin. The hook command is
 python3 <absolute path of the loop_hook.py beside this file> --host HOST.
 Install replaces this hook's existing entries in place and keeps every other
 key and entry; uninstall removes only this hook's entries and the containers
@@ -24,14 +24,16 @@ import subprocess
 import sys
 import tempfile
 
-HOSTS = ("codex", "cursor", "antigravity", "devin")
+HOSTS = ("codex", "grok", "antigravity", "devin")
 GROUP_NAME = "agent-loop"
 TIMEOUT = 30
 ACTIVATION = {
     "codex": "Approve the hook in Codex with /hooks (select it, press t); project hooks "
              "also need a trusted project.",
-    "cursor": "Cursor runs stop hooks in its interactive CLI; print mode (agent -p) is not "
-              "established to run them. The workspace must be trusted.",
+    "grok": "Trust the workspace with /hooks-trust or --trust for project hooks "
+            "(in an untrusted folder, interactive sessions also wait for folder trust "
+            "for user hooks). Check an interactive session with /hooks; grok inspect "
+            "lists what a headless run loads.",
     "antigravity": "If the CLI asks whether to trust the workspace, choose \"Yes, I trust this folder\".",
     "devin": "The workspace must be trusted; the SessionStart hook tells each new session "
              "its ID.",
@@ -85,19 +87,22 @@ def target_path(host, scope, workspace):
     """The absolute configuration file for the host and scope."""
     home = os.path.expanduser("~")
     if scope == "user":
-        if host == "codex":
-            base = os.environ.get("CODEX_HOME") or os.path.join(home, ".codex")
-            path = os.path.join(base, "hooks.json")
+        if host in ("codex", "grok"):
+            var, default, rel = {
+                "codex": ("CODEX_HOME", ".codex", "hooks.json"),
+                "grok": ("GROK_HOME", ".grok", os.path.join("hooks", "agent-loop.json")),
+            }[host]
+            base = os.environ.get(var) or os.path.join(home, default)
+            path = os.path.join(base, rel)
         else:
             path = {
-                "cursor": os.path.join(home, ".cursor", "hooks.json"),
                 "antigravity": os.path.join(home, ".gemini", "config", "hooks.json"),
                 "devin": os.path.join(home, ".config", "devin", "config.json"),
             }[host]
     else:
         path = os.path.join(workspace or default_workspace(), {
             "codex": os.path.join(".codex", "hooks.json"),
-            "cursor": os.path.join(".cursor", "hooks.json"),
+            "grok": os.path.join(".grok", "hooks", "agent-loop.json"),
             "antigravity": os.path.join(".agents", "hooks.json"),
             "devin": os.path.join(".devin", "hooks.v1.json"),
         }[host])
@@ -147,7 +152,7 @@ def merge_handlers(handlers, host, entry):
 
 
 def edit_flat(events, event, host, entry):
-    """Cursor and Antigravity: an event holds a flat list of handlers.
+    """Antigravity: an event holds a flat list of handlers.
 
     Return whether the list held one of ours.
     """
@@ -162,29 +167,34 @@ def edit_flat(events, event, host, entry):
     return found
 
 
-def edit_grouped(events, event, host, entry, matcher):
-    """Codex and Devin: an event holds matcher groups, each with a hooks list.
+def edit_grouped(events, event, host, entry, matcher, aliases=()):
+    """Codex, Grok Build and Devin: an event holds matcher groups, each with a hooks list.
 
+    Search event and any aliases for our handler; create under event when absent.
     Return whether a group held one of ours.
     """
-    groups = child(events, event, list, entry is not None)
-    if groups is None:
-        return False
-    kept, found = [], False
-    for group in groups:
-        if isinstance(group, dict) and isinstance(group.get("hooks"), list):
-            had = merge_handlers(group["hooks"], host, None if found else entry)
-            found = found or had
-            if had and not group["hooks"]:
-                continue
-        kept.append(group)
+    found = False
+    for name in (event,) + aliases:
+        groups = child(events, name, list, False)
+        if groups is None:
+            continue
+        kept, had_key = [], False
+        for group in groups:
+            if isinstance(group, dict) and isinstance(group.get("hooks"), list):
+                had = merge_handlers(group["hooks"], host, None if found else entry)
+                found = found or had
+                had_key = had_key or had
+                if had and not group["hooks"]:
+                    continue
+            kept.append(group)
+        groups[:] = kept
+        if had_key and not groups:
+            del events[name]
     if entry is not None and not found:
+        groups = child(events, event, list, True)
         group = {"matcher": ""} if matcher else {}
         group["hooks"] = [entry]
-        kept.append(group)
-    groups[:] = kept
-    if found and not groups:
-        del events[event]
+        groups.append(group)
     return found
 
 
@@ -217,16 +227,14 @@ def edit(data, host, scope, entry):
     create = entry is not None
     if host == "antigravity":
         return edit_antigravity(data, host, entry)
-    if host == "cursor" and create:
-        data.setdefault("version", 1)
     nested = not (host == "devin" and scope == "project")
     events = child(data, "hooks", dict, create) if nested else data
     if events is None:
         return False
     if host == "codex":
         found = edit_grouped(events, "Stop", host, entry, False)
-    elif host == "cursor":
-        found = edit_flat(events, "stop", host, entry)
+    elif host == "grok":
+        found = edit_grouped(events, "Stop", host, entry, False, aliases=("stop",))
     else:
         found = False
         for event in ("Stop", "SessionStart"):
@@ -238,10 +246,7 @@ def edit(data, host, scope, entry):
 
 def handler(host):
     """Our hook entry in the host's handler shape."""
-    entry = {"type": "command", "command": hook_command(host), "timeout": TIMEOUT}
-    if host == "cursor":
-        entry["loop_limit"] = None
-    return entry
+    return {"type": "command", "command": hook_command(host), "timeout": TIMEOUT}
 
 
 def render(data):

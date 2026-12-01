@@ -71,7 +71,7 @@ class AdapterRepairTest(hook_tests.HostBase):
         events = {
             "claude": hook_tests.event(self.root),
             "codex": hook_tests.codex_event(self.root),
-            "cursor": hook_tests.cursor_event(self.root),
+            "grok": hook_tests.grok_event(self.root),
             "antigravity": hook_tests.antigravity_event(self.root),
             "devin": hook_tests.devin_event(),
         }
@@ -79,7 +79,7 @@ class AdapterRepairTest(hook_tests.HostBase):
             with self.subTest(host=host):
                 self.write_state(items=hook_tests.WAITING)
                 out = self.run_host(host, ev, args=("--state", self.state))
-                if host in ("claude", "antigravity"):
+                if host in ("claude", "grok", "antigravity"):
                     self.assertEqual(out["decision"], "continue" if host == "antigravity"
                                      else "block")
                     for text in ("pass 5's Waiter rule", "host and mode", "blocking collection",
@@ -109,13 +109,13 @@ class ParserTest(hook_tests.Base):
 
 class NeutralStdoutTest(hook_tests.HostBase):
     def test_normal_rejected_and_error_stdout_after_host_resolution(self):
-        for host in ("claude", "codex", "cursor", "antigravity", "devin"):
+        for host in ("claude", "codex", "grok", "antigravity", "devin"):
             for case in ("paused", "unaccepted", "malformed", "non-object", "state error"):
                 with self.subTest(host=host, case=case):
                     self.write_state(stop="paused: user request" if case == "paused" else "")
                     events = {"claude": hook_tests.event(self.root),
                               "codex": hook_tests.codex_event(self.root),
-                              "cursor": hook_tests.cursor_event(self.root),
+                              "grok": hook_tests.grok_event(self.root),
                               "antigravity": hook_tests.antigravity_event(self.root),
                               "devin": hook_tests.devin_event()}
                     ev = events[host]

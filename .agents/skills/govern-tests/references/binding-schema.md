@@ -17,6 +17,7 @@ Apply this reference to every file under `.test-governance/` in the target repos
 
 ```text
 .test-governance/
+  README.md          concise, human-readable overview derived from the YAML files
   binding.yaml       project facts and risk items that Gate 1 approves
   discovery.yaml     topology, check inventory, test doubles and escapes
   capabilities.yaml  abstract capability names bound to commands
@@ -32,6 +33,7 @@ Apply this reference to every file under `.test-governance/` in the target repos
 ```
 
 - Keep every file under version control.
+- Maintain `README.md` alongside the YAML files whenever any pass writes or updates `.test-governance/`. Keep it concise and easy for a human to scan: system scope and boundaries, risk inventory grouped by tier in plain language, key gaps and unconfigured capabilities, current readiness, and open gate decisions. Derive it strictly from the YAML files — never as a competing source of truth — and omit raw file hashes and machine boilerplate.
 - Never store a credential value, personal data or unredacted production data in these files. Name a secret by the store that holds it.
 - Keep one set of files per system. A system that spans several repositories keeps them in one repository and lists the others under `system.repositories`.
 
@@ -278,5 +280,5 @@ Register these triggers in `triggers.yaml`, each with the source where it is obs
 ```
 
 - Record a decision only with its source. A decision whose source you cannot quote or link is not recorded.
-- Record in `approves` the SHA-256 digest of each file the decision approved, computed when the owner decided.
+- Record in `approves` the SHA-256 digest of each file the decision approved, computed when the owner decided. Keep file digests internal to `approvals.yaml` and `ledger.yaml` for automated staleness checks; never display SHA-256 hashes in messages to the user or in `README.md`. When asking for a gate, refer to the files by name and point the owner to `README.md`.
 - A record approves only the content and scope it names. A later change needs a new record.

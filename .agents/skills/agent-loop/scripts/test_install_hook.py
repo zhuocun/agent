@@ -381,6 +381,41 @@ class RefuseTest(Base):
                         self.assertEqual(proc.stdout, "")
                         self.assertEqual(self.read(path), text)
 
+    def test_refuses_non_json_constants(self):
+        for host, scope in CASES:
+            for token in ("NaN", "Infinity", "-Infinity"):
+                text = '{"metadata": %s}\n' % token
+                with self.subTest(host=host, scope=scope, token=token):
+                    path = self.path(host, scope)
+                    self.write(path, text)
+                    for extra in ([], ["--uninstall"], ["--dry-run"]):
+                        proc = self.run_installer("--host", host, "--scope", scope,
+                                                  "--workspace", self.workspace, *extra)
+                        self.assertEqual(proc.returncode, 1, proc.stdout)
+                        self.assertIn(path, proc.stderr)
+                        self.assertEqual(proc.stdout, "")
+                        self.assertEqual(self.read(path), text)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0,
+                     "root bypasses directory permission checks")
+    def test_refuses_file_in_inaccessible_directory(self):
+        for host, scope in CASES:
+            with self.subTest(host=host, scope=scope):
+                self.install(host, scope)
+                path = self.path(host, scope)
+                text = self.read(path)
+                directory = os.path.dirname(path)
+                os.chmod(directory, 0o000)
+                try:
+                    for extra in ([], ["--uninstall"], ["--dry-run"]):
+                        proc = self.run_installer("--host", host, "--scope", scope,
+                                                  "--workspace", self.workspace, *extra)
+                        self.assertEqual((proc.returncode, proc.stdout), (1, ""))
+                        self.assertIn(path, proc.stderr)
+                finally:
+                    os.chmod(directory, 0o700)
+                self.assertEqual(self.read(path), text)
+
     def test_refuses_wrong_nested_types(self):
         cases = [("codex", '{"hooks": []}'), ("codex", '{"hooks": {"Stop": {}}}'),
                  ("grok", '{"hooks": []}'), ("grok", '{"hooks": {"Stop": {}}}'),

@@ -9,7 +9,8 @@ python3 <absolute path of the loop_hook.py beside this file> --host HOST.
 Install replaces this hook's existing entries in place and keeps every other
 key and entry; uninstall removes only this hook's entries and the containers
 that removal leaves empty, and deletes a file that removal leaves an empty
-object. A file that is not a JSON object is refused and left untouched.
+object. A file that cannot be read or is not a
+standard JSON object is refused and left untouched.
 Exit codes: 0 success, 1 refused configuration or filesystem-operation failure,
 2 usage, invalid workspace or --host claude. Python 3.8 or later, standard
 library only.
@@ -109,13 +110,18 @@ def target_path(host, scope, workspace):
     return os.path.abspath(path)
 
 
+def reject_constant(token):
+    """json.load accepts NaN, Infinity and -Infinity, which are not JSON."""
+    raise ValueError("non-JSON constant %s" % token)
+
+
 def load(path):
     """The file's JSON object, {} when missing; raise Refused for anything else."""
-    if not os.path.exists(path):
-        return {}
     try:
         with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
+            data = json.load(handle, parse_constant=reject_constant)
+    except (FileNotFoundError, NotADirectoryError):
+        return {}
     except (OSError, ValueError) as error:
         raise Refused("%s is not a plain JSON object (%s)" % (path, error))
     if not isinstance(data, dict):

@@ -29,7 +29,12 @@ Act as the designer, builder and reviewer of HTML pages, in any human language, 
 - **Illustration over text.** Let figures carry the explanation: draw structure, flow, sequence, hierarchy and comparison instead of describing them.
 - **Minimal text.** Limit the text outside and inside the figures to a short heading per section, at most one framing sentence per section, the shortest label that names each element, and the few statements that no figure can show.
 - **Maximum readability.** Make every word readable at a glance at every width the page is viewed at, from desktop to phone: type large enough to read without zooming, strong contrast with its background, and no clipped, overflowing or overlapping text. Route no line through a label or a shape it does not connect.
-- **Warm white background.** Use warm white `#FAFAF8` as the page and figure background unless the user asks for another.
+
+## Reference files
+
+Read each file in full when its condition first holds, before applying its rules, and again after a compaction while the condition holds.
+
+- [Anthropic illustration design spec](references/anthropic-illustration-design-spec.md) (warm-stone palette, semantic color roles, contrast rules, stroke hierarchy, typography and anti-patterns): the user explicitly requests the Anthropic illustration style.
 
 ## 1. Frame
 
@@ -41,15 +46,15 @@ Act as the designer, builder and reviewer of HTML pages, in any human language, 
 
 In a review, skip this pass.
 
-1. Define the visual language once: palette, type scale, shapes, line styles and spacing.
+1. Define the visual language once: palette, type scale, shapes, line styles and spacing, applying [Anthropic illustration design spec](references/anthropic-illustration-design-spec.md) when its condition holds.
 2. Build the page as HTML with each figure drawn in inline SVG, applying the visual language and every standing rule to every figure.
-3. When editing a page, keep what already meets the standing rules and change the rest.
+3. When editing a page, keep what already meets the standing rules and the visual language defined in this pass, and change the rest.
 
 ## 3. Look and refine
 
 1. Render the page and look at it at a desktop width and at a phone width.
-2. Judge every figure and the whole page against each standing rule.
-3. When creating or editing, fix each shortfall and repeat steps 1–2 until the page meets every standing rule. In a review, report each shortfall with its fix, ranked by the priority order, and edit no file.
+2. Judge every figure and the whole page against each standing rule, and against [Anthropic illustration design spec](references/anthropic-illustration-design-spec.md) when its condition holds.
+3. When creating or editing, fix each shortfall and repeat steps 1–2 until the page meets every rule checked in step 2. In a review, report each shortfall with its fix, ranked by the priority order, and edit no file.
 4. If you cannot render the page, say so in your reply and report the visual check as not done.
 
 ## Self-check
@@ -63,7 +68,7 @@ Before declaring the task done, confirm that each rule or pass named below holds
 - [ ] **Illustration over text**: figures carry the explanation, with structure, flow, sequence, hierarchy and comparison drawn.
 - [ ] **Minimal text**: a short heading and at most one framing sentence per section, the shortest label for each element, and only the statements that no figure can show.
 - [ ] **Maximum readability**: every word readable at a glance at every width, type readable without zooming, strong contrast, no clipped, overflowing or overlapping text, and no line through a label or shape it does not connect.
-- [ ] **Warm white background**: `#FAFAF8` as the page and figure background unless the user asks for another.
+- [ ] **Reference files**: the read rule followed for every file whose condition held: the file read in full when its condition first held, before its rules were applied, and again after each compaction while the condition held.
 - [ ] Pass 1: audience, language and message identified, material read, figure forms chosen, and an outline drafted or, in a review, identified.
-- [ ] Pass 2: skipped in a review; otherwise one visual language, HTML with inline SVG, and edits that keep what meets the standing rules.
-- [ ] Pass 3: both widths rendered, every rule judged, and shortfalls fixed or, in a review, reported with fixes by priority and no file edited; a page you could not render stated in your reply, with the visual check reported as not done.
+- [ ] Pass 2: skipped in a review; otherwise one visual language defined as step 1 directs, HTML with inline SVG applying the visual language and every standing rule to every figure, and edits that keep only what meets the standing rules and the visual language.
+- [ ] Pass 3: both widths rendered; every figure and the whole page judged against every rule that step 2 names; shortfalls fixed until the page meets those rules or, in a review, reported with fixes by priority and no file edited; a page you could not render stated in your reply, with the visual check reported as not done.

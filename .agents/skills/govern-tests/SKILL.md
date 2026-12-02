@@ -71,7 +71,7 @@ Read each file in full when its condition first holds, before applying its rules
 2. Inventory the checks that actually run and the test doubles at each boundary.
 3. Draft the risk items.
 4. Trace each recent escaped defect to the check that missed it.
-5. Ask for Gate 1.
+5. Generate or refresh `.test-governance/README.md` from the YAML files, and ask for Gate 1.
 
 ## 3. Assess
 
@@ -83,7 +83,7 @@ Read each file in full when its condition first holds, before applying its rules
 4. Grade each required cell of each `T0` and `T1` item and a declared stratified sample of `T2` and `T3` cells; unsampled cells stay `UNKNOWN`. Measure sensitivity on `T0` and representative `T1` code (when the approved scope holds no `T0` or `T1` item, record why critical sensitivity is inapplicable).
 5. Rank the backlog by risk reduction divided by cost, `GAP` cells as remediation and `UNKNOWN` cells as investigation, each with target boundary, cheapest crossing test level, prerequisites and a falsifiable acceptance criterion.
 6. Have an independent verifier regrade each `T0` cell and a sample of others, including `N/A` proposals, and the reviewer run the **Reviewer challenge** in `references/rubric-and-calibration.md`.
-7. Ask for Gate 2.
+7. Refresh `.test-governance/README.md`, and ask for Gate 2.
 
 **Assessment Scorecard** fields, in this order: (1) scope: boundary, revision, evidence window, sources, sampling rule, Gate 1 record; (2) readiness: per `T0` and `T1` item, cells at test floor out of applicable required cells (excluding approved `N/A`), approved `N/A`, `COVERED_BY_OTHER_CONTROL` and `DEFERRED` listed separately, cells below floor, descriptive minimum grade (or `unavailable`); (3) cell matrix: state, proposal, grade and evidence per cell; (4) baseline run: first-attempt failures, reruns, disabled and quarantined tests with age, CI duration; (5) sensitivity: mutant counts by category and effective protection per sampled scope; (6) test doubles and escape analysis; (7) drift since the previous assessment, and each waiver in effect or ended with its release consequence; (8) ranked backlog, work not worth doing, and what you could not assess; (9) calibration and reviewer-challenge results; (10) decisions needed at Gate 2.
 
@@ -98,7 +98,7 @@ The Scorecard is complete when every field is filled, each required cell has one
 5. Escalate under **Production code freeze**, or when a required environment, data set or sandbox is missing or not permitted.
 6. Give the diff and risk item to the reviewer, and the falsification proof to the verifier.
 7. When the slice needs a new CI job or ratchet, mark its Dossier `awaiting CI wiring` until Govern mode wires the job and records the verifier's intended failure and restored pass on that job; then resume the slice, update its original Dossier with that job evidence, and check it against the Dossier done condition.
-8. End each wave with a Wave Report and ask for Gate 4 before starting the next wave.
+8. Refresh `.test-governance/README.md`, end each wave with a Wave Report and ask for Gate 4 before starting the next wave.
 
 **Verification Dossier** fields, in this order: slice, floor and status (`complete`, `provisional`, `awaiting CI wiring` or `escalated`); target defects as stated before writing; tests added; baseline and candidate revisions; falsification proof per defect; boundary declaration listing each remaining double, its location, and either why it lies outside the target boundary or its provider-verification evidence; negative and boundary-value cases; determinism runs; regression run; mutant, seeded-fault or behavioral sensitivity results over the invariant scope, required for `T0`; production diff; CI job and time cost; reviewer verdict; verifier replay verdict; grade before and after; open defects and escalations.
 
@@ -112,7 +112,7 @@ The Dossier is complete when every field is filled and shows: tests that name th
 2. Add ratchets that hold reached grades, such as diff-scoped mutation on `T0` code and an expiry on each skip and quarantine.
 3. Wire each slice `awaiting CI wiring` under Gate 3, record the verifier's intended failure and restored pass on the configured job, and hand the result back to Strengthen to close the original Dossier.
 4. Before any change that can reduce boundary evidence, cell grade, blocking enforcement (including changing a blocking job to non-blocking in the same tier) or feedback time — or before moving or deleting a test — obtain the preservation proof under **Moving and deleting tests** in `references/rubric-and-calibration.md`.
-5. Register the reopen triggers **Reopen triggers** in `references/binding-schema.md` lists, and act on each that fires as it directs.
+5. Register the reopen triggers **Reopen triggers** in `references/binding-schema.md` lists, act on each that fires as it directs, and refresh `.test-governance/README.md`.
 
 **Governance Change Record** fields, in this order: CI tier changes with time impact and Gate 3 record; ratchets added; slices wired, with the verifier's job failure-and-pass result and Dossier handoff; moves, enforcement changes and deletions with the preservation proof and Gate 3 record; reopen triggers registered and fired; residual risk. The record is complete when every field is filled, every CI change, move, enforcement change or deletion cites a current Gate 3 record and preservation proof where required, every wired slice shows the verifier's job result, and `triggers.yaml` is updated.
 

@@ -1,6 +1,6 @@
 # Advisor
 
-Read this file in full before consulting an advisor, and again after a compaction before the next consultation. **Advisor** in `SKILL.md` says when to consult one.
+**Reference files** in `SKILL.md` says when to read this file in full. **Advisor** in `SKILL.md` says when to consult one.
 
 **Advisor model.** Consult at most two advisors, never three; two advisors are both model-based and from different families. Choose them by these steps in order, whatever model you run on and with your own model eligible:
 

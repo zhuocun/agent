@@ -1,6 +1,6 @@
 # Dispatch
 
-Read this file in full before the first dispatch in a session and again after a compaction before the next dispatch. **Model selection** in `SKILL.md` says what each dispatch must carry. This file decides which source, route and workspace carry each dispatch, which model, effort and speed request it carries, and how to fill each slot of a role line (see **Role line** in `SKILL.md`).
+**Reference files** in `SKILL.md` says when to read this file in full. **Model selection** in `SKILL.md` says what each dispatch must carry. This file decides which source, route and workspace carry each dispatch, which model, effort and speed request it carries, and how to fill each slot of a role line (see **Role line** in `SKILL.md`).
 
 - [Task types](#task-types)
 - [Review routing and verdicts](#review-routing-and-verdicts)

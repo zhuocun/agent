@@ -30,6 +30,7 @@ Act as the designer, builder and reviewer of HTML pages, in any human language, 
 - **Professional, readable language.** Make all text on the page professional and readable, including section headings, framing sentences, figure labels, legends, annotations and supporting statements. For professional wording, use accurate, settled terms suited to the subject and the audience, give each concept one name throughout the page, and write measured, factual statements with no casual slang, empty hype or coined jargon; keep literal identifiers and proper names verbatim where the text needs them. For readable wording, write natural, idiomatic phrasing in the page's language that the audience identified in pass 1 understands on a first reading, with no translationese, telegraphic clipping, or unexplained internal shorthand or implementation jargon. When a term unfamiliar to that audience must appear, define it briefly at its first mention or beside its figure.
 - **Minimal text.** Limit the text outside and inside the figures to one heading per section, at most one framing sentence per section, a label that names each element, and the few statements that no figure can show. Make each of them as short as **Professional, readable language** allows.
 - **Maximum readability.** Make every word legible at a glance at every width the page is viewed at, from desktop to phone: type large enough to read without zooming, strong contrast with its background, and no clipped, overflowing or overlapping text. Route no line through a label or a shape it does not connect.
+- **Motion.** Keep pages and figures static by default. Add motion when it advances the goals in the priority order while upholding every other standing rule. When the user requests an animated figure or page, include restrained motion that meets these criteria. Keep every figure complete and legible at rest.
 
 ## Reference files
 
@@ -70,6 +71,7 @@ Before declaring the task done, confirm that each rule or pass named below holds
 - [ ] **Professional, readable language**
 - [ ] **Minimal text**
 - [ ] **Maximum readability**
+- [ ] **Motion**
 - [ ] **Reference files**
 - [ ] **1. Frame**
 - [ ] **2. Craft**

@@ -1,6 +1,6 @@
 # Final summary
 
-Read this file in full before writing the final summary, and again after a compaction before writing it. **Communication** in `SKILL.md` says when the summary is written.
+**Reference files** in `SKILL.md` says when to read this file in full. **Communication** in `SKILL.md` says when the summary is written.
 
 Write the final summary for a reader who saw none of the working thread: a re-grounding, not a continuation of it.
 

@@ -1,6 +1,6 @@
 # Review and evidence
 
-Read this file in full before dispatching the first reviewer or verifier and before the first reuse of raw evidence in a session, and again after a compaction before the next of either. **Reviewer** and **Verification** in `SKILL.md` say when a reviewer runs, how its verdict is handled and how verification is planned.
+**Reference files** in `SKILL.md` says when to read this file in full. **Reviewer** and **Verification** in `SKILL.md` say when a reviewer runs, how its verdict is handled and how verification is planned.
 
 - [Reviewer handoff](#reviewer-handoff)
 - [Verifiers](#verifiers)

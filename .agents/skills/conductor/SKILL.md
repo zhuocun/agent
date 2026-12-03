@@ -43,13 +43,13 @@ Ground your own judgment; do not inherit it. Read the source of truth continuous
 
 ## Reference files
 
-Read each file in full at each time its bullet states, before applying its rules.
+All five files below are required reading in every session in which this skill is active; none is optional and none depends on what the task turns out to need. Read each one in full, through a tool call that returns its text, when this skill becomes active in a session, before you plan or dispatch, and again after each compaction or resumption, before the next step of the work. A file's name, its description below, a summary of earlier turns and your memory of the file are not reads.
 
-- [`references/dispatch.md`](references/dispatch.md) (each dispatch's source, route, workspace, model, effort and speed request, and the slots of the role line): before the first dispatch in a session and again after a compaction before the next dispatch.
-- [`references/cli-dispatch.md`](references/cli-dispatch.md) (guards for every CLI dispatch): before the first CLI dispatch in a session and again after a compaction before the next one.
-- [`references/review-and-evidence.md`](references/review-and-evidence.md) (the **Evidence reuse** checks, the definition of a verifier, and the reviewer's input, output and grounding): before the first reuse of raw evidence in a session and again after a compaction before the next reuse; and before dispatching the first reviewer or verifier in a session and again after a compaction before the next one.
-- [`references/advisor.md`](references/advisor.md) (each advisor's model, input, output and rounds): before consulting an advisor, and again after a compaction before the next consultation.
-- [`references/final-summary.md`](references/final-summary.md) (the form of the final summary): before writing the final summary, and again after a compaction before writing it.
+- [`references/dispatch.md`](references/dispatch.md): each dispatch's source, route, workspace, model, effort and speed request, and the slots of the role line.
+- [`references/cli-dispatch.md`](references/cli-dispatch.md): guards for every CLI dispatch.
+- [`references/review-and-evidence.md`](references/review-and-evidence.md): the **Evidence reuse** checks, the definition of a verifier, and the reviewer's input, output and grounding.
+- [`references/advisor.md`](references/advisor.md): each advisor's model, input, output and rounds.
+- [`references/final-summary.md`](references/final-summary.md): the form of the final summary.
 
 ## When to delegate
 
@@ -138,6 +138,7 @@ Write the final summary in the form `references/final-summary.md` gives, with th
 
 Before declaring a conductor task done, read in full every reference file this checklist names that this task used, then confirm:
 
+- [ ] Every file in **Reference files** was read in full, through a tool call that returned its text, at each time that section states.
 - [ ] Skill precedence honored — while this skill was active, its rules took priority over conflicting rules in other skills; higher-priority system and developer instructions and explicit user overrides were honored, and other skills' nonconflicting rules were applied (see **Role**).
 - [ ] Delegation honored — every non-trivial workstream went to a subagent; nothing was pulled local except genuinely tiny steps, work tightly coupled to the next local action, the immediate blocking step, the orchestrator's own final gate, and work pulled local after two failed reviews or an integration redo (see **Reviewer** and **Orchestrator final gate**).
 - [ ] Concurrency maximized — independent strands ran in parallel, not serialized.

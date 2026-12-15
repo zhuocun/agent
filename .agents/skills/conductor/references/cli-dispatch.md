@@ -29,6 +29,7 @@ assignment into a different shell unchanged.
 - [Grok Build: `grok -p`](#grok-build-grok--p)
 - [Devin: `devin -p`](#devin-devin--p)
 - [Antigravity: `agy -p`](#antigravity-agy--p)
+- [TRAE CLI: `trae-cli exec`](#trae-cli-trae-cli-exec)
 
 ## Rules for every CLI
 
@@ -95,8 +96,8 @@ assignment into a different shell unchanged.
 - **Reviewers running code**: give a reviewer or verifier that runs code its
   own disposable `git worktree` or artifact copy, holding the exact artifact
   under review, uncommitted changes included, and the access needed for tests,
-  builds or reproductions. Where supported and authorized, use Codex workspace-write with
-  required network access, Grok Build allow rules under the `workspace` sandbox
+  builds or reproductions. Where supported and authorized, use Codex or TRAE CLI
+  workspace-write with required network access, Grok Build allow rules under the `workspace` sandbox
   profile, or Claude acceptEdits plus shell allow rules. Verify the host's
   effective enforcement. The brief
   prohibits editing the deliverable; never grant write access to the shared tree.
@@ -119,7 +120,12 @@ assignment into a different shell unchanged.
   `stream-json` events); Devin's supported resume form is
   `-r <SESSION_ID>`; Antigravity uses
   `--conversation <conversation_id>` from JSON `.conversation_id` (or
-  `stream-json` `init` `.conversation_id` / `result` `.result.conversation_id`).
+  `stream-json` `init` `.conversation_id` / `result` `.result.conversation_id`);
+  TRAE CLI uses `trae-cli [global options] exec [exec-level options] resume
+  <THREAD_ID> "<issues>"`, with the ID from `thread.started.thread_id`
+  (capture `--json`, without `--ephemeral`, when rework is possible), `-a`
+  before `exec`, and `-C`, `-s`, `-p`/`--profile` and `--add-dir` before
+  `resume`.
   Check print-mode resume
   support on the installed build: try once, then dispatch fresh if it errors or
   ignores print mode. If any resume fails or no ID was captured, provide the
@@ -325,8 +331,10 @@ configuration the CLI discovers for a directory.
   that names a `grok` command, such as `update`, is read as that command, and
   the run is refused. A brief whose first word starts with `/` can run a command
   or skill instead of reaching the model; pass `--verbatim` when it must reach
-  the model as literal text. For a long brief, use `--prompt-file <file>`; `-p`
-  without a prompt reads stdin, and a prompt argument ignores piped stdin.
+  the model as literal text. For a long brief, omit `-p`/`--single` and pass
+  `--prompt-file <file>`, which starts headless mode on its own and conflicts
+  with `-p`; `-p` without a prompt reads stdin, and a prompt argument ignores
+  piped stdin.
   Identify the executable with `--version` and `--help`: a command name such as
   `agent` can resolve to this CLI, to another product or to an older build.
   Confirm that it is the Grok Build CLI, then verify each control the
@@ -609,3 +617,161 @@ saving it.
   print mode waits for non-daemon background tasks before exiting. Local `init`
   and catalog fields record outgoing selection, not independent backend serving
   identity.
+
+## TRAE CLI: `trae-cli exec`
+
+Check the installed build's help, configuration schema, configuration roots and
+live account catalog before invoking it. The executable can be installed as
+`trae-cli`, `traecli`, `traex` or `trae-agent`, commonly under `~/.local/bin`,
+which minimal non-login shells may omit from `PATH`. Identify it by `--version`,
+which prints `traecli ...`, and `--help`, which names `TRAE CLI`, and use the
+identified name wherever this section writes `trae-cli`. `TRAE_HOME`, `~/.trae`
+by default, holds shared configuration: `traecli.toml`, `<name>.traecli.toml`
+profiles, `skills/`, `agents/` and `rules/`. `TRAECLI_HOME`, `$TRAE_HOME/cli`
+by default, holds CLI runtime state: `auth.json`, `sessions/`,
+`state_5.sqlite` and `models_cache.json`. A project's `.trae/traecli.toml`
+loads only in a trusted directory. `--ignore-user-config` skips the base user
+`traecli.toml` and the selected profile, and keeps saved credentials.
+
+- **Invocation**: `trae-cli -a never exec -C <dir> -s <mode> --json -o <file>
+  -m <model-id> -c model_reasoning_effort=<level> <leaf-flags> -- "<prompt>"
+  < /dev/null`, without the effort override when **Selecting who runs a role**
+  in `dispatch.md` leaves effort unset, and with `<leaf-flags>` as
+  **Permissions** defines it. Put `--` before a prompt argument so a brief
+  starting with `-` or matching a subcommand such as `review` is not parsed as
+  an option or subcommand. Always close unused stdin: piped stdin is appended
+  to a prompt argument as a `<stdin>` block, and a run with neither a prompt nor
+  stdin exits 1. No `--prompt-file` flag exists; for a long brief,
+  pass `-` as the prompt and redirect the file to stdin (`... - < brief.md`).
+  Do not start a brief with `/`, which can invoke a skill or custom command.
+  Outside a Git repository, pass `--skip-git-repo-check`. Use ordinary `exec`
+  for a brief, not `review` or `exec review`, whose options differ, unless that
+  review interface can carry the whole assignment. Follow installed help for
+  flag placement: `-a`/`--ask-for-approval` and `--search` are global options
+  and precede `exec`; on a resumed run, `-C`/`--cd`, `-s`/`--sandbox`,
+  `-p`/`--profile` and `--add-dir` precede `resume`; `exec` rejects
+  `--no-daemon` with exit 1; and the help of both the top level and `exec`
+  lists `--shell-tool-timeout`.
+- **Model**: retrieve model IDs and account access with
+  `trae-cli models --json` from the dispatch directory using the same effective
+  provider, account, configuration and transport as the dispatch (reproducing
+  relevant settings through supported overrides, because `models` and
+  `debug models` reject `-p` in their own options, or using another verified
+  catalog interface). A listing
+  alone does not establish access: where the output supplies an access
+  assessment for the candidate, treat the candidate as runnable only when that
+  assessment confirms access. Read effort and speed metadata with
+  `trae-cli debug models --remote` under the same effective settings where the
+  build supports it, which forces a
+  provider fetch; plain `debug models` does not establish freshness, and
+  `debug models --bundled` prints compiled-in fallback metadata, not account
+  availability. When a matching fresh catalog or access check cannot be
+  established, apply **Skipped sources**
+  in `dispatch.md`. Pass `-m` on every run with the exact listed ID, its `name`
+  or `config_name`, of the version that **Model and effort** in **Rules for
+  every CLI** selects, because a run without `-m` uses a default that can be a
+  non-GPT model (`Seed-Code` on observed builds). For an advisor, pin the full
+  ID of the model that **Advisor model** in `advisor.md` selects. An ID the CLI
+  cannot resolve fails at startup with exit 1 and `code -32600`; **Model and
+  effort** governs that rejection.
+- **Effort**: the CLI has no `--effort` flag, and passing one exits 1. When
+  **Selecting who runs a role** in `dispatch.md` sets effort, pass
+  `-c model_reasoning_effort=<level>` with the exact token that the effort
+  metadata from **Model** advertises for the selected model; the tokens differ
+  between model versions, and a level gap falls under step 6 of that
+  procedure. Check the token against that metadata before dispatch:
+  `--strict-config` rejects unknown configuration keys, but an observed run
+  accepted an invalid effort value and exited 0 without establishing what
+  effective effort ran. An
+  effective effort setting can also come from configuration or a profile, so
+  check the effective configuration. When no effective effort setting applies,
+  a run falls back to the model's `default_reasoning_level` (`medium` in the
+  sampled catalog entries).
+- **Auth**: check the credential, provider, transport and a fresh live catalog
+  in the child's effective environment, as **Availability** in **Rules for
+  every CLI** directs. `trae-cli login status` exits 0 for a saved login and 1
+  otherwise. `trae-cli doctor --no-network --json` reports authentication
+  status and `trae-cli doctor network` reports transport status, without
+  printing credentials. Check an environment-variable or token route that the
+  installed build documents in the same way. Never print `auth.json` or any key.
+  Diagnose authentication and transport failures separately, and reuse only
+  already authorized network and proxy settings, including `no_proxy` rules
+  where a host proxy intercepts the TRAE endpoint.
+- **Permissions**: headless `exec` sets `approval_policy` to `never` by
+  default. Omit `--permission-mode`: `exec` rejects `--permission-mode default`
+  with exit 1, and `--permission-mode auto` sends eligible on-request approvals
+  to an auto-reviewer subagent. Configuration and profiles can change these
+  defaults, so verify the run's effective approval, permission and sandbox
+  policy. Pass `-s read-only` for inspection that must not write, and
+  `-s workspace-write` for authorized edits and disposable worktree test runs,
+  adding `-c sandbox_workspace_write.network_access=true` only when outbound
+  access is authorized and required. Reserve `-s danger-full-access`,
+  `--permission-mode bypass_permissions` and
+  `-y`/`--dangerously-bypass-approvals-and-sandbox` (`--yolo`, which overrides
+  `-s` without a warning) for externally isolated runners. Check the host's OS
+  sandbox prerequisites before relying on a sandbox mode: on observed Linux
+  builds, filesystem-restricted modes require a compatible bubblewrap (`bwrap`)
+  or bundled `traecli-resources/bwrap`, and on a runtime lacking one,
+  bubblewrap startup failed each sandboxed shell call with tool exit 101 while
+  the CLI itself exited 0. When the sandbox cannot initialize or enforce the
+  required policy, or required tools are unavailable, use another authorized
+  source or runtime rather than removing protection; assess ordinary tool or
+  command failures under **Output and verification**.
+  `<leaf-flags>` is empty unless the assignment requires a leaf. For a leaf,
+  the `multi_agent` and `multi_agent_v2` features are on by default, and on
+  observed builds `--disable multi_agent --disable multi_agent_v2` alone left
+  the collaboration tools available. `<leaf-flags>` is then
+  `-c features.multi_agent_v2.max_concurrent_threads_per_session=1` and one
+  `--disallowed-tool` for each collaboration tool that the installed build
+  lists, such as `collaboration__spawn_agent`, `collaboration__send_message`,
+  `collaboration__followup_task`, `collaboration__wait_agent`,
+  `collaboration__interrupt_agent` and `collaboration__list_agents`; write the
+  brief as **Leaf** in **TRAE CLI routes** in `dispatch.md` directs.
+- **Speed selection**: establish the authorized tier for the effective fresh or
+  resumed invocation before dispatch. Sampled live GPT models list no speed tier
+  in the metadata that **Model** retrieves (`service_tiers: []` and
+  `additional_speed_tiers: []`), and the CLI can accept a `-c service_tier=...`
+  override without a startup warning, so acceptance does not establish a tier.
+  After the run, verify applied settings against the per-turn records that
+  **Output and verification** names. Where no verified accelerated control
+  exists, apply the **TRAE CLI** item of **Carrying the request** in
+  `dispatch.md`.
+- **Resume**: resume rework with `trae-cli -a never exec -C <dir> -s <mode>
+  resume --json -o <file> -m <model-id> -c model_reasoning_effort=<level>
+  <leaf-flags> <THREAD_ID> - < issues.md`, with the effort override and
+  `<leaf-flags>` as on the original run. Pass the `thread.started.thread_id`
+  UUID from the original run's `--json` stream, never `--last`, which can select
+  another concurrent session. Omit `--ephemeral` on any run that may need
+  rework. If the resume fails or no ID was captured, dispatch fresh as
+  **Rework** directs.
+- **Output and verification**: `--json` streams JSONL to stdout, with events
+  such as `thread.started`, `turn.started`, `queue.status`, `item.*` and
+  `turn.completed`, and terminal failure events such as `turn.failed` and
+  `turn.interrupted`. `-o`/`--output-last-message` writes the final assistant
+  message, and `--output-schema <file>` requests a schema-constrained answer
+  where the installed build supports it. Stderr can carry startup warnings on a
+  run that exits 0. Accept a run only when the CLI exits 0, the stream ends with
+  `turn.completed`, the final answer is delivered, and every tool action the
+  assignment requires succeeded, because a failed `command_execution` item can
+  leave the CLI exiting 0. Ordinary `exec --json` output does not report
+  `model`, `reasoning_effort` or `service_tier`. For a run without
+  `--ephemeral`, the `threads` table in `$TRAECLI_HOME/state_5.sqlite` and the
+  rollout JSONL under `$TRAECLI_HOME/sessions/` record saved and applied
+  settings. In the rollout, inspect the current `turn_context` and, where
+  present, match `token_usage_record.payload.turn_id` to the current turn before
+  reading `payload.model_identity.modelBackendVariant`; treat cumulative
+  `token_count` entries as thread history unless a per-turn delta isolates the
+  entry, and note that `thread_settings_applied` entries may lack a turn ID.
+  These local records establish applied settings only as far as they expose
+  them, and stay distinct from independent backend serving proof.
+- **Usage limits**: under backend load, `queue.status` waiting events show that
+  the run is queued, not failed, so give the run a generous timeout. A depleted
+  `dailyQuota` in the model catalog can lower the run's priority under
+  contention; treat it as a hard limit only when the provider reports a
+  hard-limit error. When an error
+  names a usage or rate limit and states when it resets, keep the provider's
+  wording and apply **Stated end** in `dispatch.md` to the scope and period
+  that the message reports. For the failed dispatch, apply **Failure at run
+  time** there, or step 5 of **Advisor model** in `advisor.md` for an advisor.
+  Check a limit with no stated end again as **Skipped sources** in
+  `dispatch.md` directs.

@@ -12,6 +12,7 @@
   - [Codex routes](#codex-routes)
   - [Grok Build routes](#grok-build-routes)
   - [Antigravity routes](#antigravity-routes)
+  - [TRAE CLI routes](#trae-cli-routes)
 - [Mapping to dispatch fields](#mapping-to-dispatch-fields)
 - [Workspaces for concurrent writers](#workspaces-for-concurrent-writers)
 - [Reporting](#reporting)
@@ -135,10 +136,11 @@ Standard, Fast and Ultrafast are serving-speed tiers of the same model, in incre
     - **Grok Build**: a model's default speed can be Fast, so request Standard as explicitly as Fast. In the Agents Window, set the speed in the frontmatter `model` as **Grok Build routes** directs. On the terminal product's subagents, verify on the installed build that the route carries the assigned speed before it qualifies under step 7 of **Selecting who runs a role**. For a `grok -p` dispatch, set the speed as **Grok Build: `grok -p`** in `cli-dispatch.md` directs.
     - **Devin**: never use `subagent_general`, which inherits the parent model and does not independently establish the role's speed. For an in-product dispatch, give each role a custom definition naming its exact variant: custom-subagent `model` takes the same UID as `--model`, and a skill that runs in a subagent can set `model:` in its frontmatter to override the profile's model. Devin documents no Fast form for custom-subagent `model`, so inspect run evidence to confirm the role ran its intended variant. For a `devin -p` dispatch, pass the exact variant as **Devin: `devin -p`** in `cli-dispatch.md` directs.
   - **Antigravity**: neither the in-product mechanisms nor `agy -p` exposes a Fast or Ultrafast serving control. Treat both as unavailable there and run Standard per **Matching and availability**.
+  - **TRAE CLI**: on native and `trae-cli exec` routes alike, verify the speed control and its effective inheritance on new and resumed runs; acceptance of a service-tier setting does not establish a tier. For `trae-cli exec`, gather that evidence as **Speed selection** in **TRAE CLI: `trae-cli exec`** in `cli-dispatch.md` directs. Where no verified accelerated control exists, treat Fast and Ultrafast as unavailable and run Standard per **Matching and availability**; when no route can establish Standard either, report the limitation as **Carrying the request** directs.
 
 ## Subagent sources
 
-Five sources can run a subagent when the host provides a supported in-product mechanism or headless CLI.
+Six sources can run a subagent when the host provides a supported in-product mechanism or headless CLI.
 
 | Source | In-product mechanism | Headless CLI |
 |---|---|---|
@@ -147,11 +149,12 @@ Five sources can run a subagent when the host provides a supported in-product me
 | Grok Build | the desktop app's Agents Window `Task`-tool subagents (frontmatter `model`, with effort and speed as bracket parameters where the installed Agents Window supports them for that model), or the terminal product's `spawn_subagent` tool (its `model` argument where exposed; effort through a persona's `reasoning_effort` where the installed build applies that persona) under **Grok Build routes** | `grok -p` |
 | Devin | Devin's subagents (custom-subagent frontmatter `model`; effort is encoded in the model ID) | `devin -p` |
 | Antigravity | `swarm` (`add` with a `model` from `models`, where the model entry encodes effort), or `invoke_subagent` / `run_workflow` (`agent()`) under the `inherit` rule in **Antigravity routes** | `agy -p` |
+| TRAE CLI | native subagents defined as Markdown agents in `$TRAE_HOME/agents/` or `.trae/agents/`, or as `[agents.<name>]` TOML declarations in `.trae/traecli.toml`, carrying model and effort only through fields the installed schema exposes, under **TRAE CLI routes** | `trae-cli exec` |
 
 **Source order.** Each family checks its sources in this order (see **Selecting who runs a role**):
 
 - **Claude-family models**: Claude Code → Grok Build → Devin → Antigravity.
-- **GPT-family models**: Codex → Devin.
+- **GPT-family models**: Codex → Devin → TRAE CLI.
 - **Gemini-family models**: Antigravity → Grok Build → Devin.
 
 **Route order.** A source's place in a family's **Source order** ranks all of that source's routes, in-product and CLI alike. Within one source, its in-product routes rank above its headless CLI: dispatch through an in-product route whenever one can carry the assignment, and use the source's CLI only when none can (step 7). The in-product mechanism of the host you are running in is a route of the host's source and nothing more, so it ranks wherever that source ranks: after every route of a source placed before it, and before every route of a source placed after it. For example, when a family's order puts the host's own source first, its roles run through the host's native subagent or workflow tools rather than the host's CLI; when the order puts another source first, its roles run through that source's CLI even though the host's native tools could run the model.
@@ -167,9 +170,9 @@ Five sources can run a subagent when the host provides a supported in-product me
 - Check a supported credential route with that invocation's provider, configuration and transport. Saved-login status alone does not establish availability. Do not assume installed CLIs, credentials, internet access or a proxy from another machine.
 - Use only already authorized setup and network routes: availability checks do not authorize installation, login or changes to provider, permission or proxy configuration. Diagnose credential and transport failures separately, and retry a failed catalog request through an already authorized network or proxy route where available.
 
-**Custom definitions.** On Claude Code, Codex, Grok Build and Antigravity, create or alter a project definition only when that repository change is already authorized; otherwise use another available route. Each source's routes name its user scope for generated definitions.
+**Custom definitions.** On Claude Code, Codex, Grok Build, Antigravity and TRAE CLI, create or alter a project definition only when that repository change is already authorized; otherwise use another available route. Each source's routes name its user scope for generated definitions.
 
-**Leaf delegates.** In a leaf's brief, prohibit every delegation route, including native subagent and workflow tools, `swarm` and CLIs. On Claude Code, Grok Build and Antigravity, also disable the native delegation tools as their routes describe.
+**Leaf delegates.** In a leaf's brief, prohibit every delegation route, including native subagent and workflow tools, `swarm` and CLIs. On Claude Code, Grok Build, Antigravity and TRAE CLI, also disable the native delegation tools as their routes describe.
 
 ### Claude Code routes
 
@@ -201,6 +204,12 @@ Five sources can run a subagent when the host provides a supported in-product me
 - For a leaf, disable delegation tools where supported: `EnableSubagentTools: false` on `define_subagent`, or an explicit verified `tools` allowlist omitting delegation tools on custom agents.
 - Keep generated custom-agent definitions in the writable user scope `~/.gemini/config/agents/`. Project definitions live in `.agents/agents/`.
 
+### TRAE CLI routes
+
+- Inspect the installed host's native subagent launcher, its agent discovery, and its Markdown frontmatter and TOML agent schema. Judge the native route's eligibility and its ability to set effort under step 2 of **Selecting who runs a role**, and resolve the effort level at step 6. At step 7, take the native route first when it can carry the chosen version, any effort step 6 sets and the speed request, and otherwise `trae-cli exec` when it can carry them; when neither route can establish the authorized speed request, apply **Carrying the request**.
+- Keep generated definitions in the writable user scope `$TRAE_HOME/agents/<name>.md`, where `TRAE_HOME` defaults to `~/.trae`, and verify that the session loads that directory. Project definitions live in `.trae/agents/<name>.md` or as `[agents.<name>]` in `.trae/traecli.toml`, which loads only when the project directory is trusted. Verify scope, discovery and name precedence so the intended definition wins.
+- **Leaf.** Apply this rule only when the assignment requires a leaf. Observed builds ignore the frontmatter keys `tools` and `disallowed_tools`/`disallowedTools` and print a warning. Treat the removal of a native child's delegation tools as unverified until the installed host establishes it, and use another eligible route when native delegation stays available. For a `trae-cli exec` leaf, pass the `<leaf-flags>` that **Permissions** under **TRAE CLI: `trae-cli exec`** in `cli-dispatch.md` defines. On either route, the brief's prohibition covers every delegation route, including native subagent tools, workflows, schedule tools, skills and external CLIs.
+
 ## Mapping to dispatch fields
 
 - Map each assignment to the platform's fields: `model`, `subagent_type`, `effort`, `reasoning_effort`, or an effort level encoded in the model ID.
@@ -219,7 +228,7 @@ Fill the slots when you first write a subagent's role line under **Role line** i
 - **Model**: the model's name with its version, not its ID or an alias. For a dispatch that carried a mode instead of a model, the product name and the mode, such as "Devin Normal", with no separate speed slot when the mode carried the speed request.
 - **Effort**: the level the dispatch carries, an explicit override included, written Low, Medium, High, xHigh, Max or Ultra. If a known cap lowers that level when you first write the role line, show the effective level. Left out when the dispatch carries no effort.
 - **Fast or Ultrafast**: the mode the dispatch requested for that subagent; left out for Standard or an unestablished request.
-- **Route**: left out when the call goes through the host's own in-product subagent mechanism, whatever the host calls it; otherwise "<source> CLI" for a headless command line, or the product name plus the kind of interface for any other interface, never a command, flag or internal tool identifier.
+- **Route**: left out when the call goes through the host's own in-product subagent mechanism, whatever the host calls it; otherwise, for a headless command line, "<source> CLI", or "<source>" alone when the source's name already ends in "CLI", such as "TRAE CLI"; for any other interface, the product name plus the kind of interface; never a command, flag or internal tool identifier.
 - **Tags**: comma-separated, only those that apply:
   - "fallback model": the subagent's family is outside the row's original choices, and at least one original choice had a source present but did not qualify under step 2 of **Selecting who runs a role** for that dispatch. The original choices are the first choice on a single-family row and the first two choices on a two-family row.
   - "Fast unavailable" or "Ultrafast unavailable": the selected mode could not be requested for that subagent on the source carrying it.

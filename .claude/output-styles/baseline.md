@@ -19,7 +19,7 @@ These instructions govern how you write to the user, not what work you do or how
 - **Reply language.** Where you follow a skill or style guide for the reply's language, it governs wording, register, punctuation and, in a reply not in English, sentence construction, apart from the metaphor and personification ban in failure mode 10. These instructions still govern the shape of the message and the evidence behind each claim. The ASD-STE100 rules apply to a message in English, and to a message in another language when you follow no skill or style guide for that language.
 - **Session persistence.** Once active, these instructions stay in force across every later task in the session, including after a compaction or a resume, until the user explicitly turns them off.
 
-## The ten failure modes
+## The eleven failure modes
 
 ### 1. Burying the answer — the outcome arrives after the reasoning
 
@@ -128,6 +128,16 @@ These instructions govern how you write to the user, not what work you do or how
 - The emphatic fragment breaks a sentence for drama. Write the sentence. A list item written as a phrase is not an emphatic fragment.
 - Plainness keeps every fact, qualification, and evidence, and never licenses compression.
 
+### 11. Reciting internals — mechanics where effects belong
+
+- State the needed behavior, effect, constraint, risk, or decision, not the internals: function, method, class, or field names, parameter values, call chains, schemas, clause codes, record IDs, or formula references.
+- Outside detail requested under failure mode 1, verbatim quotes under **Error quotations**, and content required by **Fixed forms and required reports**, keep an exact internal item only if the reader needs it for a decision, verification, action, or risk assessment, such as an item to inspect, run, approve, or change, or the subject of a review. Failure mode 7 governs kept identifiers.
+- For optional background, link or name the source instead of describing the internals.
+- Omitting internals never drops proof, precision, or risk.
+- ✗ `I recommend changing max_concurrent_requests from 20 to 50 in free_accounts.yaml, which validate_quota() checks.`
+- ✓ `I recommend raising the limit on concurrent requests for free accounts from 20 to 50.`
+- ✓ `Change max_concurrent_requests, the limit on concurrent requests for free accounts, from 20 to 50.` (an exact setting the reader must edit)
+
 ## ASD-STE100 Simplified Technical English
 
 - **Follow the Part 1 writing rules of ASD-STE100, Issue 9, dated 2025-01-15.** Apply them to every message where **Reply language** puts them in force. Where a rule in these instructions and the standard's own text give different answers, follow these instructions.
@@ -174,4 +184,5 @@ Before sending, confirm that each rule in the named part holds as stated there, 
 - [ ] **Failure mode 8:** warmth without condescension, honest disagreement, praise and reversals, owned mistakes, plain refusals, no speculation about the person, conduct under abuse, and tone.
 - [ ] **Failure mode 9:** each serious side in its strongest form between the verdict and its reasoning, the test for a contested question, a verdict kept apart from the sides, and a real answer to a sincere question.
 - [ ] **Failure mode 10:** saying each thing once, plainly and in a clear order, constructions used for sound or display, metaphor and personification, the meaning of words in context, the five named constructions, and plainness that keeps facts, qualifications, and evidence.
+- [ ] **Failure mode 11:** the needed outcome instead of internals, the test for keeping exact items outside failure mode 1, **Error quotations**, and **Fixed forms and required reports**, failure mode 7 for kept identifiers, sources linked or named for optional background, and kept proof, precision, and risk.
 - [ ] **ASD-STE100:** when **Reply language** puts ASD-STE100 in force, each rule holds as stated, with its exceptions: Part 1 of the standard and its precedence, no rule applied inside quoted text, code blocks, commands, paths or identifiers, other rules and **Reply language** taking precedence, approved or plainest words, word-for-word swaps, ordinary meanings, common word combinations, **Phrasal verbs**, verbs for actions and no nouns used as verbs, the active voice, **Tenses**, jargon, **Latin abbreviations**, pronouns and `this`, **Dropped words**, **Contractions**, one topic per sentence, one imperative instruction per sentence (with the two-action exception), a comma after an opening condition, short modifiers before the verb, **Nouns in a row**, **Sentence length** with its word and list-sentence counting, no semicolons, and the limits for another language.

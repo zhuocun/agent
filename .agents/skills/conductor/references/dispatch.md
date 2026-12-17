@@ -13,6 +13,7 @@
   - [Grok Build routes](#grok-build-routes)
   - [Antigravity routes](#antigravity-routes)
   - [TRAE CLI routes](#trae-cli-routes)
+  - [Amp routes](#amp-routes)
 - [Mapping to dispatch fields](#mapping-to-dispatch-fields)
 - [Workspaces for concurrent writers](#workspaces-for-concurrent-writers)
 - [Reporting](#reporting)
@@ -137,10 +138,11 @@ Standard, Fast and Ultrafast are serving-speed tiers of the same model, in incre
     - **Devin**: never use `subagent_general`, which inherits the parent model and does not independently establish the role's speed. For an in-product dispatch, give each role a custom definition naming its exact variant: custom-subagent `model` takes the same UID as `--model`, and a skill that runs in a subagent can set `model:` in its frontmatter to override the profile's model. Devin documents no Fast form for custom-subagent `model`, so inspect run evidence to confirm the role ran its intended variant. For a `devin -p` dispatch, pass the exact variant as **Devin: `devin -p`** in `cli-dispatch.md` directs.
   - **Antigravity**: neither the in-product mechanisms nor `agy -p` exposes a Fast or Ultrafast serving control. Treat both as unavailable there and run Standard per **Matching and availability**.
   - **TRAE CLI**: on native and `trae-cli exec` routes alike, verify the speed control and its effective inheritance on new and resumed runs; acceptance of a service-tier setting does not establish a tier. For `trae-cli exec`, gather that evidence as **Speed selection** in **TRAE CLI: `trae-cli exec`** in `cli-dispatch.md` directs. Where no verified accelerated control exists, treat Fast and Ultrafast as unavailable and run Standard per **Matching and availability**; when no route can establish Standard either, report the limitation as **Carrying the request** directs.
+  - **Amp**: for `amp -x`, follow **Speed selection** in **Amp: `amp -x`** in `cli-dispatch.md`, and apply its support check before setting an accelerated feature on any Amp route. For a plugin agent, set the `features` of `amp.createAgent` to `[]` for Standard, `['fast']` for Fast where the selected model supports it, or `['plaid']` where the installed build supports Ultrafast for the selected model. Declared features are the baseline for the threads the agent creates, and `[]` drops the features the agent would otherwise inherit from the creating thread. After the run, check the child thread that the run's `threadID` names as **Speed selection** directs. For `Task`, verify that the child inherits the role's speed request: Amp documents that `Task` calls inherit the features that the parent thread's plugin agent declares, and inheritance from any other parent configuration needs verification on the installed build. Apply **Matching and availability** when an accelerated mode is unavailable.
 
 ## Subagent sources
 
-Six sources can run a subagent when the host provides a supported in-product mechanism or headless CLI.
+Seven sources can run a subagent when the host provides a supported in-product mechanism or headless CLI.
 
 | Source | In-product mechanism | Headless CLI |
 |---|---|---|
@@ -150,12 +152,13 @@ Six sources can run a subagent when the host provides a supported in-product mec
 | Devin | Devin's subagents (custom-subagent frontmatter `model`; effort is encoded in the model ID) | `devin -p` |
 | Antigravity | `swarm` (`add` with a `model` from `models`, where the model entry encodes effort), or `invoke_subagent` / `run_workflow` (`agent()`) under the `inherit` rule in **Antigravity routes** | `agy -p` |
 | TRAE CLI | native subagents defined as Markdown agents in `$TRAE_HOME/agents/` or `.trae/agents/`, or as `[agents.<name>]` TOML declarations in `.trae/traecli.toml`, carrying model and effort only through fields the installed schema exposes, under **TRAE CLI routes** | `trae-cli exec` |
+| Amp | the built-in `Task` subagent, which inherits the parent thread's model and effort, or a plugin agent defined with `amp.createAgent({ model, reasoningEffort, tools })` and exposed through `amp.registerTool`, under **Amp routes** | `amp -x` |
 
 **Source order.** Each family checks its sources in this order (see **Selecting who runs a role**):
 
-- **Claude-family models**: Claude Code → Grok Build → Devin → Antigravity.
-- **GPT-family models**: Codex → Devin → TRAE CLI.
-- **Gemini-family models**: Antigravity → Grok Build → Devin.
+- **Claude-family models**: Claude Code → Grok Build → Devin → Antigravity → Amp.
+- **GPT-family models**: Codex → Devin → TRAE CLI → Amp.
+- **Gemini-family models**: Antigravity → Grok Build → Devin → Amp.
 
 **Route order.** A source's place in a family's **Source order** ranks all of that source's routes, in-product and CLI alike. Within one source, its in-product routes rank above its headless CLI: dispatch through an in-product route whenever one can carry the assignment, and use the source's CLI only when none can (step 7). The in-product mechanism of the host you are running in is a route of the host's source and nothing more, so it ranks wherever that source ranks: after every route of a source placed before it, and before every route of a source placed after it. For example, when a family's order puts the host's own source first, its roles run through the host's native subagent or workflow tools rather than the host's CLI; when the order puts another source first, its roles run through that source's CLI even though the host's native tools could run the model.
 
@@ -170,9 +173,9 @@ Six sources can run a subagent when the host provides a supported in-product mec
 - Check a supported credential route with that invocation's provider, configuration and transport. Saved-login status alone does not establish availability. Do not assume installed CLIs, credentials, internet access or a proxy from another machine.
 - Use only already authorized setup and network routes: availability checks do not authorize installation, login or changes to provider, permission or proxy configuration. Diagnose credential and transport failures separately, and retry a failed catalog request through an already authorized network or proxy route where available.
 
-**Custom definitions.** On Claude Code, Codex, Grok Build, Antigravity and TRAE CLI, create or alter a project definition only when that repository change is already authorized; otherwise use another available route. Each source's routes name its user scope for generated definitions.
+**Custom definitions.** On Claude Code, Codex, Grok Build, Antigravity, TRAE CLI and Amp, create or alter a project definition only when that repository change is already authorized; otherwise use another available route. Each source's routes name its user scope for generated definitions.
 
-**Leaf delegates.** In a leaf's brief, prohibit every delegation route, including native subagent and workflow tools, `swarm` and CLIs. On Claude Code, Grok Build, Antigravity and TRAE CLI, also disable the native delegation tools as their routes describe.
+**Leaf delegates.** In a leaf's brief, prohibit every delegation route, including native subagent and workflow tools, `swarm` and CLIs. On Claude Code, Grok Build, Antigravity, TRAE CLI and Amp, also disable the native delegation tools as their routes describe.
 
 ### Claude Code routes
 
@@ -209,6 +212,14 @@ Six sources can run a subagent when the host provides a supported in-product mec
 - Inspect the installed host's native subagent launcher, its agent discovery, and its Markdown frontmatter and TOML agent schema. Judge the native route's eligibility and its ability to set effort under step 2 of **Selecting who runs a role**, and resolve the effort level at step 6. At step 7, take the native route first when it can carry the chosen version, any effort step 6 sets and the speed request, and otherwise `trae-cli exec` when it can carry them; when neither route can establish the authorized speed request, apply **Carrying the request**.
 - Keep generated definitions in the writable user scope `$TRAE_HOME/agents/<name>.md`, where `TRAE_HOME` defaults to `~/.trae`, and verify that the session loads that directory. Project definitions live in `.trae/agents/<name>.md` or as `[agents.<name>]` in `.trae/traecli.toml`, which loads only when the project directory is trusted. Verify scope, discovery and name precedence so the intended definition wins.
 - **Leaf.** Apply this rule only when the assignment requires a leaf. Observed builds ignore the frontmatter keys `tools` and `disallowed_tools`/`disallowedTools` and print a warning. Treat the removal of a native child's delegation tools as unverified until the installed host establishes it, and use another eligible route when native delegation stays available. For a `trae-cli exec` leaf, pass the `<leaf-flags>` that **Permissions** under **TRAE CLI: `trae-cli exec`** in `cli-dispatch.md` defines. On either route, the brief's prohibition covers every delegation route, including native subagent tools, workflows, schedule tools, skills and external CLIs.
+
+### Amp routes
+
+- Amp has two in-product routes: the built-in `Task` subagent and a plugin agent. `Task` runs the parent thread's model and reasoning effort and takes no model or effort argument. Use `Task` only when the parent session already runs the role's exact assigned model, effort and speed.
+- Define a plugin agent with `amp.createAgent({ model, reasoningEffort, tools })`: set `model` to the full `provider/name` ID of the chosen version, set `reasoningEffort` only when step 6 of **Selecting who runs a role** sets effort, and carry the speed request as the **Amp** item of **Carrying the request** directs. Expose the agent through `amp.registerTool`. In the tool handler, call `await agent.run(brief, { parentThreadID: ctx.thread.id, timeoutMs })`, with a `timeoutMs` long enough for the role, because the default is 10 minutes and a timeout rejects the call while the child keeps running. Return both the result's `text` and its `threadID` to the orchestrator as the tool's output, because verification reads the child thread that `threadID` names. If the call times out, establish that the child has stopped before retrying an assignment that can write. `amp plugins show-agent-options` lists the model IDs and built-in tool names that plugin agents can use.
+- Keep generated plugins in the user scope `$XDG_CONFIG_HOME/amp/plugins/`, or `~/.config/amp/plugins/` when `XDG_CONFIG_HOME` is unset. Project plugins live in `.amp/plugins/`, and a project plugin wins over a user-scope plugin of the same name; verify name precedence so the intended plugin wins. Before dispatch, run Reload Configuration (`thread: reload configuration` in the CLI) or restart Amp, and confirm that the session exposes the plugin's tool.
+- For an in-product reviewer or verifier that runs code, apply the Amp isolation requirement in **Reviewers running code** in `cli-dispatch.md`. Use another eligible route when the native child cannot run in that runtime with that copy.
+- **Leaf.** Apply this rule only when the assignment requires a leaf. For a plugin agent, pass `tools: { include: [...], exclude: ['tool_search', 'code_exec'] }`, listing in `include` only the non-delegating tools the assignment needs: an `include` list replaces the default tool list, delegation tools included, but every agent keeps `tool_search` and `code_exec` unless `exclude` names them. Confirm the child's effective tool set before using the route, and use another eligible route when a required exclusion cannot be verified. Amp documents no control that removes delegation tools from a `Task` child, so treat that removal as unverified until the installed host establishes it, and use another eligible route while native delegation stays available. For an `amp -x` leaf, disable the delegation tools as **Permissions** under **Amp: `amp -x`** in `cli-dispatch.md` directs. On every route, the brief's prohibition covers every delegation route, including `Task`, thread tools, plugin tools, skills and external CLIs.
 
 ## Mapping to dispatch fields
 

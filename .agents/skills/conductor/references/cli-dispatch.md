@@ -30,6 +30,7 @@ assignment into a different shell unchanged.
 - [Devin: `devin -p`](#devin-devin--p)
 - [Antigravity: `agy -p`](#antigravity-agy--p)
 - [TRAE CLI: `trae-cli exec`](#trae-cli-trae-cli-exec)
+- [Amp: `amp -x`](#amp-amp--x)
 
 ## Rules for every CLI
 
@@ -101,6 +102,9 @@ assignment into a different shell unchanged.
   profile, or Claude acceptEdits plus shell allow rules. Verify the host's
   effective enforcement. The brief
   prohibits editing the deliverable; never grant write access to the shared tree.
+  Use Amp for a reviewer or verifier that runs code only in an isolated runner
+  where unrestricted tool use is authorized and the shared tree is
+  inaccessible, and give the role the disposable copy this rule requires.
   If it cannot execute, its verdict is low confidence.
 - **Leaf delegates**: a non-bare child can load home and project instructions,
   skills and subagents, including skills that delegate to subagents. Every brief
@@ -125,7 +129,7 @@ assignment into a different shell unchanged.
   <THREAD_ID> "<issues>"`, with the ID from `thread.started.thread_id`
   (capture `--json`, without `--ephemeral`, when rework is possible), `-a`
   before `exec`, and `-C`, `-s`, `-p`/`--profile` and `--add-dir` before
-  `resume`.
+  `resume`; Amp follows **Resume** in **Amp: `amp -x`**.
   Check print-mode resume
   support on the installed build: try once, then dispatch fresh if it errors or
   ignores print mode. If any resume fails or no ID was captured, provide the
@@ -775,3 +779,172 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   time** there, or step 5 of **Advisor model** in `advisor.md` for an advisor.
   Check a limit with no stated end again as **Skipped sources** in
   `dispatch.md` directs.
+
+## Amp: `amp -x`
+
+Check the [execute mode](https://ampcode.com/docs/cli/execute-mode),
+[models and subagents](https://ampcode.com/docs/models-and-subagents),
+[plugins](https://ampcode.com/docs/customize/plugins) and
+[tools](https://ampcode.com/docs/tools) references and the installed build's
+`amp --help` before invoking it. User settings live in the default settings
+file that `amp --help` names (`~/.config/amp/settings.json` on observed Linux
+builds). `--settings-file <file>` or `AMP_SETTINGS_FILE` replaces that file for
+the run.
+
+- **Invocation**: `amp -x "<prompt>" --model <provider/name> --effort <level>
+  --stream-json --no-archive-after-execute < /dev/null`, without `--effort`
+  when **Selecting who runs a role** in `dispatch.md` leaves effort unset, with
+  the speed request as **Speed selection** directs and the settings file as
+  **Permissions** directs. `amp -x` runs a local thread in the current
+  directory: for a local dispatch, start it in the assigned workspace and omit
+  `--executor`. Use an orb (`-ox`/`--orb-execute`) or a runner only when that
+  runtime is intended, and only through an interface that captures the
+  terminal outcome and the evidence that **Output and verification**
+  requires: without `--stream-json`, `-ox` returns once the orb thread starts,
+  and a runner launch can return a thread URL while the agent is still
+  working. For a long brief, omit
+  the prompt argument and redirect the file to stdin (`amp -x --model
+  <provider/name> ... < brief.md`). A prompt argument with piped stdin delivers
+  both, so close stdin whenever a prompt argument carries the brief. A prompt
+  argument that starts with `-` fails as an unknown option, and `--` does not
+  separate it; pass such a brief as `--execute=<prompt>` or on stdin. On the
+  observed build, a prompt that starts with `/` reached the model as text. A
+  child that `amp -x` starts from inside an Amp thread is a separate top-level
+  thread, not linked to the parent thread.
+- **Model**: list models with `amp models --json` under the dispatch's account
+  and settings; each entry has `id`, `name`, `efforts`, `defaultEffort`,
+  `fast` and `available`. Pass `--model` when creating a new thread, with the
+  full `provider/name` `id` of the version that **Model and effort** in
+  **Rules for every CLI** selects, from an entry with `available: true`,
+  because a new thread without a model selection starts on the account's
+  effective New Threads Start On setting (`startModel` in the catalog output).
+  An ID without the provider prefix fails at startup
+  with exit 1. An unknown ID, or one whose entry has `available: false`,
+  creates a thread and then fails with a `result` event that has `is_error:
+  true`, and exit 1; **Model and effort** governs that rejection. The catalog
+  also lists other providers' model lines, such as xAI, Zhipu and Moonshot;
+  such a line fills a role only when a row of **Task types** in `dispatch.md`
+  names its family.
+  Select the model with `--model`. Never pass a named agent mode with
+  `--mode`, such as `low`, `medium`, `high`, `ultra`, `claude-code` or a
+  plugin mode, for any role: each named mode bundles a model that the caller
+  does not choose.
+- **Effort**: when **Selecting who runs a role** in `dispatch.md` sets effort,
+  pass `--effort <level>` with a token from the selected entry's `efforts`
+  list, such as lowercase `xhigh`; a level gap falls under step 6 of that
+  procedure. Amp refuses an unsupported level before a thread starts, with
+  exit 1 and a message that lists the available efforts, and refuses
+  `--effort` without a model selection with exit 1. When that procedure leaves effort
+  unset, omit `--effort`; the run then takes the entry's `defaultEffort`.
+- **Auth**: check live authentication in the child's environment with
+  `amp models --json`, which also fetches the catalog, or with `amp usage`;
+  each exits 1 when the credential is invalid. `amp account list` reads only
+  local state and exits 0 with an invalid key. `AMP_API_KEY` overrides every
+  saved login, with no fallback, and needs an access token that starts with
+  `sgamp_`; the CLI rejects the session token that `amp login` stores. Never
+  print a key or a saved credential. `Couldn't connect to the Amp server`
+  reports a transport failure: diagnose it separately from authentication, and
+  reuse only an already authorized proxy route, such as the `amp.proxy` user
+  setting or the process's HTTP(S) proxy variables.
+- **Permissions**: local Amp has no built-in filesystem sandbox and runs
+  tools without approval by default. The `amp.permissions` rules are
+  deprecated, and the CLI warns that they will be removed; on the observed
+  build, an `ask` rule rejected the call while the run still exited 0. Treat
+  Amp as enforcing no isolation: use it for a role that edits or runs code
+  only in a disposable worktree or an isolated runner where unrestricted tool
+  use is authorized, and for a reviewer or verifier that runs code apply
+  **Reviewers running code** in **Rules for every CLI**. For a role that must
+  not write, the restriction rests on the brief and on tool removal, and tool
+  removal does not stop writes through `shell_command`. Make each required
+  tool exclusion with `amp.tools.disable` or an `amp.tools.enable` glob
+  allowlist in a file passed with `--settings-file`. That flag replaces only
+  the user settings file, so copy that file first and add only the keys the
+  run needs. Before dispatch, check the effective workspace and managed
+  settings: workspace settings override user settings, and managed settings
+  combine their lists with local ones. A policy plugin's `tool.call` hook
+  covers only tools that run on the local client, orb or runner; it never
+  fires for tools that run on Amp's servers, such as `Task`, `create_thread`,
+  `read_thread`, `tool_search`, `code_exec` and `skill`, so exclude those
+  through the settings. When the run depends on a policy plugin, pass the
+  installed build's `--plugin-ready-timeout`, because without it the turn can
+  start before plugins finish loading, and dispatch only when the installed
+  build establishes that the policy is active when the turn starts. If any
+  required tool restriction cannot be established, use another eligible
+  route. Confirm the effective tools against the `tools` list of the
+  `system` `init` event. For a leaf, disable each delegation tool the
+  installed build offers, such as `Task`, `create_thread`,
+  `send_thread_message`, `wait_for_threads`, `read_thread` and
+  `subagent_stop`, together with `tool_search` and `code_exec`, which can
+  reach deferred tools that the init list does not show, or pass an
+  `amp.tools.enable` allowlist without them. Write the brief as **Leaf** in
+  **Amp routes** in `dispatch.md` directs.
+- **Speed selection**: before requesting an accelerated tier on any Amp
+  route, verify that the selected model, the inference connection and the
+  workspace support it, and apply **Matching and availability** in
+  `dispatch.md` when support cannot be established. Request Fast with `--fast`
+  (alias `--features fast`). `--features plaid` requests Ultrafast; observed
+  help documents it as Ultrafast only for GPT-6 Astra and as Fast on other
+  models, so request it only where the installed help and the effective
+  connection support Ultrafast for the selected model, and treat Ultrafast as
+  unavailable everywhere else. Request Standard by omitting both. A workspace
+  can set a model to start new threads at Fast, so a run without either flag
+  is Standard only when its export shows no accelerated feature; when it
+  shows one for a role assigned Standard, apply **Carrying the request** in
+  `dispatch.md`. Check the selected entry's `fast` field: on a model with
+  `fast: false`, as every model in the observed catalog had, `--fast` ran at
+  Standard without a warning, so treat Fast as unavailable there. After the run, check the
+  requested tier and the available serving evidence with `amp threads export
+  <thread-id>`: `meta.features` records the request, and an assistant message
+  whose `usage.features` holds `fast-not-served` ran without Fast. An absent
+  `fast-not-served` marker does not establish Fast or Ultrafast service. The
+  stream's `usage.service_tier` showed `standard` on
+  observed runs; whether it changes when Fast is served is unverified, so do
+  not use it as evidence of Fast.
+- **Resume**: resume rework with `amp threads continue <thread-id> -x
+  "<issues>" --stream-json < /dev/null`, or with the issues redirected to
+  stdin in place of the argument. Launch it from the original runtime and
+  workspace, reuse the original settings override, and apply **Permissions**
+  to the resumed invocation, including `--plugin-ready-timeout` where the
+  policy requires it. Take the thread ID from `session_id` in the original run's
+  `--stream-json` output, never `--last`, which continues the last thread in
+  the checkout. `threads continue` refuses an archived thread, and `amp -x`
+  archives its thread by default, so pass `--no-archive-after-execute` on any
+  run that may need rework, or unarchive the thread with `amp threads archive
+  <thread-id> --unarchive`. A continued thread keeps its saved model and
+  effort and rejects `--model` and `--effort`, so continue without them.
+  Before continuing, confirm with `amp threads export` that the saved model
+  and effort match the original dispatch, and establish that the resumed turn
+  will carry the authorized speed request; if any of these checks fails,
+  dispatch fresh as **Rework** directs. After the turn, check its assistant messages as **Speed
+  selection** directs. Verify model and effort from the export, because the
+  observed resume's `init` `agent_mode` did not name the model. If the resume
+  fails or no ID was captured, dispatch fresh as **Rework**
+  directs.
+- **Output and verification**: `--stream-json` emits JSONL once the turn
+  starts, as the [streaming JSON schema](https://ampcode.com/docs/cli/streaming-json)
+  defines. Read the `system` `init` event for `cwd`, `session_id` and
+  `tools`; `assistant` events can carry `message.usage`; the terminal
+  `result` event carries `subtype` (`success`, or `error_during_execution` or
+  `error_max_turns` on failure), `is_error`, `num_turns`, and `result` on
+  success or `error` on failure. The `result` event is the only signal that
+  the run is over. A startup failure can produce only stderr and a nonzero
+  exit. `session_id` is the thread ID (`T-…`). The CLI exits 0 when the agent
+  finishes its turn and 1 when the run fails. Accept a run only when it exits
+  0, the `result` event has `is_error: false` and `subtype` `success`, and
+  every tool action the assignment requires succeeded, because a rejected
+  tool call can appear in a `tool_result` even when the turn exits
+  successfully. On a new thread, compare `init` `agent_mode`, when present,
+  with the requested model. Effort appears only in `amp threads
+  export <thread-id>`, under `meta.modelPin` and `meta.threadModel` (`model`,
+  `reasoningEffort`); in the export, inspect `usage.model` on the assistant
+  messages of the assigned turn. These records show the selection, not
+  independent proof of the serving model.
+- **Usage limits**: treat a usage-limit or exhausted-credit error that stops
+  execution as a failed dispatch, and read it from stderr and any terminal
+  `result` event; the exact messages are unverified. When an
+  error names a usage limit and states when it resets, keep the provider's
+  wording and apply **Stated end** in `dispatch.md` to the scope that the
+  message reports. For the failed dispatch, apply **Failure at run time**
+  there, or step 5 of **Advisor model** in `advisor.md` for an advisor. Check
+  a limit with no stated end again as **Skipped sources** in `dispatch.md`
+  directs.

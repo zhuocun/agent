@@ -81,19 +81,26 @@ assignment into a different shell unchanged.
   source's **Output and verification** help identify the model, effort and
   speed request the invocation carried; a label never establishes a
   serving tier.
-- **Output and completion**: capture the final answer and check the exit status,
-  stderr and terminal outcome; ordinary-looking text can describe a failed run.
+- **Output and completion**: require exit 0, the format's terminal success
+  event where defined, and the requested answer. Even all three can accompany
+  a denied tool call. Verify each required outcome against this turn's stderr,
+  tool results and deliverables. A denied, failed or skipped step blocks
+  completion only while a required outcome remains unverified. An expected
+  failure can itself be the required outcome.
   A run can take many minutes, and a time limit that expires first closes it
   with the task unfinished. Give the run as generous a timeout as you can, or
   use background execution with completion notification. A partial stream or
   truncated answer is not a completed deliverable.
-- **Permissions**: select supported permission, trust and sandbox settings for
-  the task and check the host's enforcement prerequisites. A named mode does not
-  establish an operational sandbox on every OS, container or remote runtime.
-  Unattended approval can deny, fail or wait, depending on the host. Grant only
-  authorized access; use a bypass mode only in an isolated runner. If required
-  isolation or tools are unavailable, use another authorized source or runtime
-  rather than removing protection.
+- **Permissions**: choose an authorized mode that lets the role work without
+  human approval, including routine commands it discovers during the task.
+  Keep a working unattended mode rather than guessing a command allowlist.
+  Where rules are needed, use the installed CLI's syntax. Suppressing prompts
+  does not grant access. Verify the trust, tool rules and sandbox the child
+  actually applies on launches, retries and resumes, even with file or stdin input.
+  Preserve managed controls, deny and ask rules and required isolation.
+  Reserve bypass modes for isolated runners, except for the `toolPermission`
+  setting required under **Antigravity: `agy -p`**. If required access or
+  isolation is unavailable, use another authorized runtime or report the block.
 - **Reviewers running code**: give a reviewer or verifier that runs code its
   own disposable `git worktree` or artifact copy, holding the exact artifact
   under review, uncommitted changes included, and the access needed for tests,
@@ -111,30 +118,26 @@ assignment into a different shell unchanged.
   prohibits further delegation unless expressly permitted. Removing Claude's
   native `Agent` and `Workflow` tools does not prevent Bash/CLI delegation; the
   brief must cover every route.
-- **Rework**: check the installed resume interface, then resume the worker's own
-  session with the reviewer's issues verbatim and repeat the same model, effort,
-  tier, permissions and output settings.
+- **Rework**: a tool denial or sandbox failure alone does not justify model
+  or source fallback. Before retrying, confirm the run stopped and check
+  partial effects. If the invocation blocked required work, correct it within
+  scope and retry only the unfinished work on the same source and model.
+  Resume the agent's own session with the same model, effort, tier, permissions
+  and output settings except for the correction. For review fixes, pass the
+  reviewer's issues verbatim.
   Claude uses `--resume <session_id>` from JSON `.session_id`; Codex uses
   `codex exec [exec-level options] resume <SESSION_ID> "<issues>"`, with the ID
   from `thread.started.thread_id` (capture `--json`, without `--ephemeral`, when
-  rework is possible).
-  Put exec-level options such as `--sandbox` before `resume` when its subcommand
-  lacks them. Grok Build uses `-r <sessionId>` with JSON `.sessionId` (the
+  rework is possible). Grok Build uses `-r <sessionId>` with JSON `.sessionId` (the
   closing `end` event's `sessionId` on `streaming-json`, or `session_id` on
   `stream-json` events); Devin's supported resume form is
   `-r <SESSION_ID>`; Antigravity uses
   `--conversation <conversation_id>` from JSON `.conversation_id` (or
   `stream-json` `init` `.conversation_id` / `result` `.result.conversation_id`);
-  TRAE CLI uses `trae-cli [global options] exec [exec-level options] resume
-  <THREAD_ID> "<issues>"`, with the ID from `thread.started.thread_id`
-  (capture `--json`, without `--ephemeral`, when rework is possible), `-a`
-  before `exec`, and `-C`, `-s`, `-p`/`--profile` and `--add-dir` before
-  `resume`; Amp follows **Resume** in **Amp: `amp -x`**.
-  Check print-mode resume
-  support on the installed build: try once, then dispatch fresh if it errors or
-  ignores print mode. If any resume fails or no ID was captured, provide the
-  original brief, current artifact and issues to a fresh worker; never send the
-  issues alone.
+  TRAE CLI and Amp follow **Resume** in their respective sections.
+  Try print-mode resume once where supported. If the ID is missing, resume
+  fails or ignores print mode, or the session cannot apply the settings, start fresh with
+  the original brief, current artifact and outstanding issues.
 
 ## Claude Code: `claude -p`
 
@@ -148,9 +151,10 @@ supported `CLAUDE_CONFIG_DIR` override rather than assuming a home location.
 
 - **Invocation**: where those options are supported, use
   `claude -p "<prompt>" --model <model-id> --effort <level>
-  --output-format json < /dev/null`. For a long brief, use
-  `claude -p "<instruction>" < brief.md`; piped stdin adds input beside the
-  argument. Keep the prompt before multi-value tool flags.
+  --permission-mode <mode> --permission-prompts none
+  --output-format stream-json --verbose < /dev/null`. For a long brief,
+  keep the flags and redirect `< brief.md` instead of `< /dev/null`; piped
+  stdin adds input beside the argument. Put the prompt before tool lists.
 - **Model**: `opus` selects the Opus version recommended by the installed build,
   subject to environment overrides and restrictions. Verify that it resolves to
   the selected version of the top-tier line **Tiers.** in `dispatch.md` defines;
@@ -185,15 +189,11 @@ supported `CLAUDE_CONFIG_DIR` override rather than assuming a home location.
   mismatch or treat this invocation as unavailable.
 - **Permissions**: pass a mode explicitly. Use `--permission-mode acceptEdits`
   for an editing worker with `--allowedTools` for required shell commands, such
-  as `--allowedTools "Bash(git *)"`. Use `dontAsk` plus allow rules to deny calls
-  that would need approval while allowing actions requiring none. Without a
-  permission host, unresolved `-p` prompts are denied; an Agent SDK host or
-  `--permission-prompt-tool` can instead wait. Where available, pass
-  `--permission-prompts none` for unattended runs; it also removes
-  person-dependent tools such as
-  `AskUserQuestion`, and denied tools can still prevent completion. Reserve
-  `--dangerously-skip-permissions`/`bypassPermissions` for an isolated container
-  or VM as a non-root user. A leaf also needs `--disallowedTools Agent Workflow`
+  as `--allowedTools 'Bash(git rev-parse *)'`. `dontAsk` denies calls that
+  still need approval. Where available, pass `--permission-prompts none` to
+  prevent waits on a permission host and remove tools such as `AskUserQuestion`.
+  Reserve `--dangerously-skip-permissions`/`bypassPermissions` for an isolated
+  container or VM as a non-root user. A leaf needs `--disallowedTools Agent Workflow`
   after the prompt, plus the brief's prohibition on all delegation routes.
 - **Fast selection**: there is no dedicated flag or Fast model ID. Request it
   for one run with `--settings '{"fastMode": true}'`, and unset
@@ -207,8 +207,10 @@ supported `CLAUDE_CONFIG_DIR` override rather than assuming a home location.
   run outside a cloud session requires its own settings opt-in, but use the off
   switch on every out-of-scope run rather than depending on that gate.
 - **Output and verification**: plain `-p` prints final text; JSON puts it in
-  `.result`. Check exit status before accepting it. For current-invocation
-  model evidence, capture `--output-format stream-json --verbose` and read
+  `.result`. In the stream, require a terminal `result` with `subtype`
+  `success` and `is_error: false`. Check `permission_denials` and the
+  corresponding `tool_result` records: a denied Bash call can still leave
+  a successful terminal result with a nonblank answer. For model evidence, read
   `.message.model` on assistant records whose `parent_tool_use_id` is null.
   `.modelUsage` is cumulative on resume and does not alone prove which model
   ran this invocation; compare prior totals. A small Haiku usage entry can be
@@ -239,11 +241,12 @@ including a supported `CODEX_HOME` override. Check
 [platform sandbox prerequisites](https://learn.chatgpt.com/docs/agent-approvals-security)
 before relying on a sandbox mode.
 
-- **Invocation**: `codex exec -m <model-id>
-  -c model_reasoning_effort=<level> -o <file> "<prompt>" < /dev/null`. A prompt
-  argument with nonterminal stdin still reads to EOF and appends that input;
-  always close stdin. For a long brief, use `codex exec - < brief.md` with the
-  other assignment flags. Outside a Git repository, pass
+- **Invocation**: `codex exec -m <model-id> -c model_reasoning_effort=<level>
+  -c 'approval_policy="never"' --sandbox <mode> --json -o <file>
+  "<prompt>" < /dev/null`, with approval and sandbox controls as **Permissions**
+  directs. A prompt argument with nonterminal stdin still reads to EOF and
+  appends that input; always close stdin. For a long brief, replace only
+  `"<prompt>" < /dev/null` with `- < brief.md`. Outside a Git repository, pass
   `--skip-git-repo-check`.
 - **Model**: always pass `-m` because omission uses effective configuration and
   built-in defaults. Pin the full ID of the selected version of the top-tier
@@ -272,18 +275,19 @@ before relying on a sandbox mode.
 - **Permissions**: pass `--sandbox read-only` for research that must not write
   or `--sandbox workspace-write` for authorized edits and disposable test runs.
   The documented built-in exec default is read-only, but configuration can
-  override it. Where `--approve-for-me` is exposed with automatic approval review
-  and workspace-write, do not pair it with `--sandbox` or `--yolo`: the same
-  command level rejects the pair, and a later level's `--sandbox` overrides its
-  sandbox. When human approval cannot be surfaced, an action can fail.
+  override it. Where authorized and supported, `--approve-for-me` requests
+  automatic approval review and workspace-write in place of the approval and
+  sandbox settings in **Invocation**. Do not pair it with `--sandbox` or
+  `--yolo`: the same command level rejects the pair, and a later level's
+  `--sandbox` overrides its sandbox.
   Network depends on effective configuration and managed policy;
   `-c sandbox_workspace_write.network_access=true` requests outbound command
   access where allowed. Reserve `danger-full-access` and
   `--dangerously-bypass-approvals-and-sandbox`/`--yolo` for isolated runners.
-  Follow installed help for flag placement: where approval is a global option,
-  put `-a`/`--ask-for-approval` before `exec`; where sandbox is exec-level only,
-  put `--sandbox` before `resume`. Do not require the retired `--full-auto`
-  compatibility flag or assume another build accepts it.
+  Put exec-level overrides and `--sandbox` before `resume`. Verify the current
+  `turn_context` where available: on an observed build, global `-a never`
+  left `on-request` in effect, while the override in **Invocation** applied
+  to both new and resumed turns. Do not require the retired `--full-auto` flag.
 - **Speed selection**: keep the same model ID. Where the installed schema and
   selected provider support these keys, request Fast per run with
   `-c service_tier=fast -c features.fast_mode=true`, Ultrafast with
@@ -302,15 +306,16 @@ before relying on a sandbox mode.
   the model's advertised tiers; explicitly select the required tier on new and
   resumed runs. Do not rely on interactive `/fast` storage or TUI defaults to
   configure exec. An omitted service tier can inherit Project Fast.
-- **Output and verification**: progress goes to stderr; stdout and
-  `-o`/`--output-last-message` contain the final message. `--json` emits JSONL;
+- **Output and verification**: `--json` emits JSONL on stdout. Capture stderr
+  and read the final message from `-o`/`--output-last-message`.
   `--output-schema <file>` requests a final answer matching a JSON Schema.
-  Treat nonzero exit or a failed terminal JSONL outcome as failure. Do not depend
-  on one build's exact exit-code number. The exec header and usage events do not
-  positively confirm the serving tier. Do not assume an unsupported-tier warning
-  or fallback without build-specific evidence. API Fast accepts `fast` and
-  `priority`, but API-key auth alone does not establish how this build transmits
-  its configured tier.
+  Require `turn.completed` and inspect each required `command_execution`
+  item's final `status`, `exit_code` and output. The CLI can exit 0 after
+  a command fails. Do not depend on one build's exact exit-code number. The
+  exec header and usage events do not positively confirm the serving tier.
+  Do not assume an unsupported-tier warning or fallback without build-specific
+  evidence. API Fast accepts `fast` and `priority`, but API-key auth alone
+  does not establish how this build transmits its configured tier.
 
 ## Grok Build: `grok -p`
 
@@ -379,8 +384,8 @@ configuration the CLI discovers for a directory.
   saved sandbox profile and accepts only the same explicit `--sandbox`, except
   that a profile pinned in `requirements.toml` outranks the saved one. When
   Grok cannot restore the saved profile, it refuses the resume with an error
-  that names the profile to pass. If the effective profile no longer meets the
-  assignment, dispatch fresh as **Rework** directs.
+  that names the profile to pass. If the effective profile cannot meet the
+  assignment, start fresh as **Rework** directs.
 - **Auth**: to check a saved login, run `grok whoami` with the child's
   environment and Grok home, and confirm that it names the planned account. For
   an API key, a credential helper or a custom endpoint, verify the authorized
@@ -391,19 +396,19 @@ configuration the CLI discovers for a directory.
   variable its `env_key` names, then the active session token from a login, then
   `XAI_API_KEY` when no session token is active. Managed configuration can
   refuse API-key auth. An authentication failure exits 1.
-- **Permissions**: `ask` is the built-in permission mode of `grok -p`, and
-  configuration can change it, so pass `--permission-mode` or check the
-  effective mode. With nobody to answer, a call that needs approval is refused:
-  stderr names it once as `permission required: …`, and the exit status stays 0.
-  Treat a refused action that the assignment requires as an incomplete run.
+- **Permissions**: use the installed help's `--permission-mode` values
+  (`default`, not `ask`, on observed builds). Check stderr for `permission
+  required: …` even on exit 0. Plan mode can refuse edits before that warning.
   Which calls run without approval depends on the mode, the rules, the hooks and
   the command's target, as the installed guide lists; a shell command held by an
   `ask` rule or an asking hook can wait for a 600-second backstop before it is
   rejected. `--deny` rules win over allow rules and over always-approve. Reserve
   `--always-approve` (`--yolo`, `--permission-mode bypassPermissions`) for an
-  isolated runner. For an editing worker, pass `--permission-mode acceptEdits`
-  with narrowly scoped `--allow` rules for its commands, such as `--allow
-  'Bash(npm test:*)'`, and where it meets the assignment `--sandbox workspace
+  isolated runner. For an editing worker, verify that the route applies
+  `--permission-mode acceptEdits` or use scoped `--allow` rules for edits.
+  Allow required commands separately. A literal Bash prefix can also match
+  longer names. Use `--allow 'Bash(npm test *)'` for `npm test` with arguments.
+  Where it meets the assignment, use `--sandbox workspace
   --cwd <checkout>`, which limits writes to the working directory, the Grok home
   and temporary directories. For a reviewer or researcher that only inspects,
   pass `--sandbox read-only`, which still permits writes to the Grok home and
@@ -413,8 +418,9 @@ configuration the CLI discovers for a directory.
   guide's limits for the host against what the role needs. A profile that cannot
   be applied either stops the run at startup or prints `warning: sandbox could
   not be applied: <reason>` on stderr and runs unenforced; treat an unenforced
-  run as lacking the isolation it required. A headless run loads a project's
-  permission rules, instructions and skills only in a trusted folder. `--trust`
+  run as lacking the isolation it required. Check folder trust before relying
+  on project rules, instructions and skills. Project deny and ask rules can
+  still apply in an untrusted folder on the daemon route. `--trust`
   grants that trust: outside a sandbox profile it saves the trust, and under a
   profile that protects the trust file it applies to the session only. Pass it
   only where trusting that checkout is authorized. For a leaf, apply **Leaf** in
@@ -423,9 +429,8 @@ configuration the CLI discovers for a directory.
   `json`, `streaming-json`, `streaming-messages-json` and `stream-json`. Use
   `json` for the acceptance check. On success, its object holds `text`,
   `stopReason`, `sessionId`, `requestId` and `cwd`; `usage`, `num_turns` and
-  `modelUsage` appear when the run recorded them. Accept the answer only with
-  exit status 0, `stopReason` `end_turn`, and completion of every action the
-  assignment requires. Treat every other outcome as incomplete, including an
+  `modelUsage` appear when the run recorded them. Require `stopReason`
+  `end_turn`. Treat every other outcome as incomplete, including an
   error object `{"type":"error","message":…}`, which can carry a partial answer
   as `text`; a hook stop, whose object carries `stopReason` `hook_blocked` or
   `hook_stopped` and an `error`; `cancelled`, `max_tokens`, `refusal` or any
@@ -461,10 +466,12 @@ and [permissions](https://docs.devin.ai/cli/reference/permissions) when checking
 a new account or build.
 
 - **Invocation**: `devin --model <model-uid> --permission-mode <mode>
-  --respect-workspace-trust false -p -- "<prompt>" < /dev/null`, under a timeout.
-  Print mode runs one turn and prints the response; that alone does not prove
-  useful completion. `--` separates the prompt from subcommands. For a long
-  brief, use `--prompt-file <file>`. Prompt stdin is undocumented.
+  --export <path> -p -- "<prompt>" < /dev/null`, under a timeout, adding
+  the trust flag before `-p` as **Permissions** directs. Use a private export
+  path for each run. Print mode runs one turn.
+  `--` separates the prompt from subcommands. For a long brief, keep `-p`
+  and replace `-- "<prompt>"` with `--prompt-file <file>`. Prompt stdin is
+  undocumented.
 - **Model and effort**: fetch `devin models list --format json` with the planned
   account and copy the full UID for the selected version. `--model` also accepts
   loose aliases, family slugs and partial names; do not use them. A family alias
@@ -487,16 +494,18 @@ a new account or build.
   documented for `-p`;
   `WINDSURF_API_KEY` is documented for ACP. Successful login can coexist with
   `CLI access is disabled for this user`; treat that invocation as unavailable.
-- **Permissions**: print mode cannot show a workspace-trust prompt, so pass
-  `--respect-workspace-trust false`. Headless approval behavior is not
-  established; choose the narrowest applicable mode, such as `accept-edits` for
-  edits or `normal` for read-only work. Skip `smart`: the CLI accepts it, but it
-  is rolling out and, beyond workspace edits, prompts unless a model judges an
-  action safe. `dangerous` (`bypass`, `yolo`) auto-approves tools and belongs
-  in an isolated runner. Under a sandbox (`--sandbox`, or an organization
-  requiring it) only `autonomous` exists: pass `--sandbox --permission-mode
-  autonomous` and expect `edit`/`write` to prompt; where the sandbox cannot
-  start, the CLI refuses to run, so treat that runner as unavailable.
+- **Permissions**: print mode cannot show a workspace-trust prompt; pass
+  `--respect-workspace-trust false` only where trusting that workspace is
+  authorized. Choose the narrowest applicable mode, such as `accept-edits` for
+  edits or `normal` for read-only work. Where authorized, use scoped
+  `permissions.allow` rules such as `Exec(git --version)` for commands.
+  Skip `smart`: the CLI accepts it, but it is rolling out and, beyond workspace
+  edits, prompts unless a model judges an action safe. `dangerous` (`bypass`,
+  `yolo`) auto-approves tools and belongs in an isolated runner. Under a sandbox
+  (`--sandbox`, or an organization requiring it) only `autonomous` exists: pass
+  `--sandbox --permission-mode autonomous` and expect `edit`/`write` to prompt;
+  where the sandbox cannot start, the CLI refuses to run, so treat that
+  runner as unavailable.
   Organization deny/ask rules apply in every mode, including dangerous; set a
   timeout and treat a stall as failure.
 - **Fast selection**: for a Fast request, choose the exact catalog variant
@@ -511,7 +520,11 @@ a new account or build.
   failure to carry that assignment, rather than assuming its tier.
 - **Output and verification**: print mode outputs the response, with no JSON
   response mode. `--export <path>` writes ATIF conversation data after each
-  turn; whether it establishes served-model identity remains unconfirmed.
+  turn. Record `session_id` for resume and match the turn's `steps[].tool_calls`
+  to `observation.results`. Check stderr for `warning: rejected a tool call
+  that requires confirmation`: even `accept-edits` can return a nonempty
+  response and exit 0 after rejecting a command under an `ask` rule.
+  Whether the export establishes served-model identity remains unconfirmed.
   Treat an output-limit warning or truncated response as incomplete and check
   exit status; no full exit-code contract is documented. Catalog UID/label
   establishes the offered variant, not actual serving; do not require a Fast
@@ -533,14 +546,14 @@ customizations at `~/.gemini/config/`, and project customizations at `.agents/`;
 `--settings` applies a session-only JSON object (inline or file path) without
 saving it.
 
-- **Invocation**: `agy --model <model-id> --output-format json
+- **Invocation**: `agy --model <model-id>
+  --settings '{"toolPermission":"always-proceed"}' --output-format stream-json
   --disable-slash-commands -p "<prompt>" < /dev/null`. `agy` installs to
   `~/.local/bin/agy`, which minimal non-login shells may omit from `PATH`. `-p`
   requires a non-empty prompt argument and ignores stdin when a prompt is given;
   passing `-p` without a prompt (including with piped stdin) exits 2, and
-  `-p ""` exits 1. For a long brief, omit `-p` and pipe stdin until EOF
-  (`agy --model <model-id> --output-format json --disable-slash-commands < brief.md`),
-  or use `--input-format stream-json --output-format stream-json`. Pass
+  `-p ""` exits 1. For a long brief, replace only `-p "<prompt>" < /dev/null`
+  with `< brief.md` or use `--input-format stream-json` with NDJSON input. Pass
   `--disable-slash-commands` so a brief starting with `/` does not trigger slash
   command or skill expansion. `--print-timeout` defaults to `0s` (no limit).
 - **Model**: query the live catalog with `agy models` or
@@ -577,50 +590,40 @@ saving it.
   `agy -p "/usage" --output-format json` checks catalog and account access
   without spending tokens under OAuth/ADC (under `GEMINI_API_KEY`, `/usage`
   exits 2 and `models` checks only that the key is non-empty, not valid).
-- **Permissions**: print mode inherits `~/.gemini/antigravity-cli/settings.json`
-  (and defaults `agentMode` to `auto` where available when unset, while saved
-  `toolPermission: "always-proceed"` or `"strict"` overrides `--mode auto` and
-  governs commands under `--mode accept-edits`), and exposes no dedicated
-  `--read-only` flag; `--mode plan` is a prompt-level prefix and is overridden
-  by `always-proceed` or `--dangerously-skip-permissions`. Use session-only
-  `--settings '<json>'` for per-run policy (omitted keys, including
-  `permissions.allow`, inherit `settings.json`): for strictly read-only work,
-  pass
-  `--settings '{"agentMode":"","toolPermission":"request-review","permissions":{"allow":[],"deny":["write_file(*)"]}}'`;
-  for reviewers and verifiers running checks in a disposable worktree, keep
-  `"agentMode":""` and `"deny":["write_file(*)"]` and either keep
-  `"toolPermission":"request-review"` with scoped `permissions.allow`
-  `command(...)` rules (optionally with `--sandbox`) or pair `--sandbox` with
-  `"toolPermission":"proceed-in-sandbox"` and `"allow":[]` where the sandbox is
-  available; for edits, pair `--mode accept-edits` with `--settings` setting
-  `toolPermission` (`"proceed-in-sandbox"` with `--sandbox`, or
-  `"request-review"` with scoped `permissions.allow`), or use `--mode auto` (which enables the sandbox
-  automatically and requires overriding any saved `always-proceed` or `strict`
-  `toolPermission`); reserve `--dangerously-skip-permissions` for isolated
-  runners. Precedence is `Deny > Ask > Allow`. Check OS sandbox prerequisites
-  (Linux user namespaces, macOS `sandbox-exec`, Windows AppContainer; where the
-  sandbox is unavailable, `--sandbox` has no effect, `proceed-in-sandbox`
-  behaves like `request-review`, and `auto` falls back to `default`; `auto` is
-  also unavailable on business/enterprise accounts).
+- **Permissions**: explicitly set `toolPermission` to `always-proceed` in
+  `--settings` for every headless dispatch, including retries and resumes.
+  Headless runs automatically deny requests that need confirmation. Neither
+  saved defaults, `--dangerously-skip-permissions` nor `request-review` with
+  a command allowlist substitutes for this setting. For edits, add `--mode accept-edits`.
+  Merge other session settings into the same object. Omitted keys inherit
+  saved settings. Preserve managed controls and existing `deny` and `ask`
+  rules (`Deny > Ask > Allow`). For required reads outside the workspace,
+  add `read_file(<absolute-path>)` to `permissions.allow` only for authorized paths.
+  For strictly read-only work, deny `write_file(*)`, `command(*)`, `mcp(*)`
+  and `execute_url(*)` in `permissions.deny`; `--mode plan` does not enforce
+  read-only access. For **Reviewers running code**, deny `write_file(*)` and
+  enforce the shared-tree restriction separately: shell commands can write.
+  Verify any required sandbox actually works; `--sandbox` can have no effect
+  when the OS lacks support.
   Prohibit further delegation (`swarm`, `invoke_subagent`, `define_subagent`,
   `run_workflow`, and CLIs) in every leaf brief.
 - **Speed selection**: Antigravity exposes no Fast or Ultrafast flag, setting or
   model variant (`runningLightSpeed` controls TUI progress animation only, and
   the legacy `/fast` mode command was removed). Treat Fast and Ultrafast as
   unavailable and run Standard per **Speed modes** in `dispatch.md`.
-- **Output and verification**: `text` prints the final response to stdout;
-  `json` emits one JSON envelope with `.conversation_id`, `.status`, `.response`,
-  `.error`, `.usage` and (on early termination) `.finished_reason`;
-  `stream-json` emits NDJSON `init`, `step_update` and terminal `result` events
-  (`init` records `cwd`, `tools`, `permission_mode`, and `model` when
-  overridden). Check exit status (`0` success, `1` startup/config/validation
-  error, `2` CLI usage error, `3` mid-turn API error or `--print-timeout`
-  expiration with `AGY_ERROR` on stderr) and JSON `.status` / `.finished_reason`,
-  because soft-denied tools can still exit 0. `--json-schema` requires an
-  object-root schema (`"type": "object"`). Under default `--print-timeout 0s`,
-  print mode waits for non-daemon background tasks before exiting. Local `init`
-  and catalog fields record outgoing selection, not independent backend serving
-  identity.
+- **Output and verification**: verify `.init.permission_mode` against
+  **Permissions**. Inspect `.step_update.tool_info` for the command or path,
+  errors and output. Require exit 0 and, for each turn, a terminal `result`
+  with `.result.status` of `SUCCESS` and a nonblank `.result.response`.
+  Check `.result.denied_actions` even on `SUCCESS`: a denial can leave the
+  response empty, and a tool can fail without a denial entry.
+  Inspect `.result.error` and `.result.finished_reason`
+  on failure (exit 1 for startup/configuration, 2 for CLI usage, 3 for mid-turn
+  API errors or `--print-timeout`).
+  `--json-schema` requires an object-root schema (`"type": "object"`).
+  With the default `--print-timeout 0s`, print mode waits for non-daemon
+  background tasks before exiting. Local `init` and catalog fields record
+  outgoing selection, not independent backend serving identity.
 
 ## TRAE CLI: `trae-cli exec`
 
@@ -717,10 +720,7 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   builds, filesystem-restricted modes require a compatible bubblewrap (`bwrap`)
   or bundled `traecli-resources/bwrap`, and on a runtime lacking one,
   bubblewrap startup failed each sandboxed shell call with tool exit 101 while
-  the CLI itself exited 0. When the sandbox cannot initialize or enforce the
-  required policy, or required tools are unavailable, use another authorized
-  source or runtime rather than removing protection; assess ordinary tool or
-  command failures under **Output and verification**.
+  the CLI itself exited 0.
   `<leaf-flags>` is empty unless the assignment requires a leaf. For a leaf,
   the `multi_agent` and `multi_agent_v2` features are on by default, and on
   observed builds `--disable multi_agent --disable multi_agent_v2` alone left
@@ -742,12 +742,10 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   `dispatch.md`.
 - **Resume**: resume rework with `trae-cli -a never exec -C <dir> -s <mode>
   resume --json -o <file> -m <model-id> -c model_reasoning_effort=<level>
-  <leaf-flags> <THREAD_ID> - < issues.md`, with the effort override and
-  `<leaf-flags>` as on the original run. Pass the `thread.started.thread_id`
+  <leaf-flags> <THREAD_ID> - < issues.md`. Repeat the original profile and
+  access overrides as **Invocation** directs. Pass the `thread.started.thread_id`
   UUID from the original run's `--json` stream, never `--last`, which can select
-  another concurrent session. Omit `--ephemeral` on any run that may need
-  rework. If the resume fails or no ID was captured, dispatch fresh as
-  **Rework** directs.
+  another concurrent session. Omit `--ephemeral` on any run that may need rework.
 - **Output and verification**: `--json` streams JSONL to stdout, with events
   such as `thread.started`, `turn.started`, `queue.status`, `item.*` and
   `turn.completed`, and terminal failure events such as `turn.failed` and
@@ -755,10 +753,9 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   message, and `--output-schema <file>` requests a schema-constrained answer
   where the installed build supports it. Stderr can carry startup warnings on a
   run that exits 0. Accept a run only when the CLI exits 0, the stream ends with
-  `turn.completed`, the final answer is delivered, and every tool action the
-  assignment requires succeeded, because a failed `command_execution` item can
-  leave the CLI exiting 0. Ordinary `exec --json` output does not report
-  `model`, `reasoning_effort` or `service_tier`. For a run without
+  `turn.completed` and the final answer is delivered. Check `command_execution`
+  items for the required outcomes even on success. Ordinary `exec --json`
+  output omits `model`, `reasoning_effort` and `service_tier`. For a run without
   `--ephemeral`, the `threads` table in `$TRAECLI_HOME/state_5.sqlite` and the
   rollout JSONL under `$TRAECLI_HOME/sessions/` record saved and applied
   settings. In the rollout, inspect the current `turn_context` and, where
@@ -847,15 +844,15 @@ the run.
   reuse only an already authorized proxy route, such as the `amp.proxy` user
   setting or the process's HTTP(S) proxy variables.
 - **Permissions**: local Amp has no built-in filesystem sandbox and runs
-  tools without approval by default. The `amp.permissions` rules are
-  deprecated, and the CLI warns that they will be removed; on the observed
-  build, an `ask` rule rejected the call while the run still exited 0. Treat
-  Amp as enforcing no isolation: use it for a role that edits or runs code
-  only in a disposable worktree or an isolated runner where unrestricted tool
-  use is authorized, and for a reviewer or verifier that runs code apply
-  **Reviewers running code** in **Rules for every CLI**. For a role that must
-  not write, the restriction rests on the brief and on tool removal, and tool
-  removal does not stop writes through `shell_command`. Make each required
+  tools without approval by default. Where deprecated `amp.permissions`
+  rules still apply, `amp permissions test` checks the rule for a tool and
+  its arguments without running it. Use `--context thread` for `amp -x`.
+  An `ask` match alone establishes neither execution nor rejection. Use Amp
+  for a role that edits or runs code only in a disposable worktree or an
+  isolated runner where unrestricted tool use is authorized. For reviewers
+  and verifiers, apply **Reviewers running code** in **Rules for every CLI**.
+  For a role that must not write, the restriction rests on the brief and on
+  tool removal, which does not stop writes through `shell_command`. Make each required
   tool exclusion with `amp.tools.disable` or an `amp.tools.enable` glob
   allowlist in a file passed with `--settings-file`. That flag replaces only
   the user settings file, so copy that file first and add only the keys the
@@ -917,9 +914,7 @@ the run.
   will carry the authorized speed request; if any of these checks fails,
   dispatch fresh as **Rework** directs. After the turn, check its assistant messages as **Speed
   selection** directs. Verify model and effort from the export, because the
-  observed resume's `init` `agent_mode` did not name the model. If the resume
-  fails or no ID was captured, dispatch fresh as **Rework**
-  directs.
+  observed resume's `init` `agent_mode` did not name the model.
 - **Output and verification**: `--stream-json` emits JSONL once the turn
   starts, as the [streaming JSON schema](https://ampcode.com/docs/cli/streaming-json)
   defines. Read the `system` `init` event for `cwd`, `session_id` and
@@ -930,10 +925,10 @@ the run.
   the run is over. A startup failure can produce only stderr and a nonzero
   exit. `session_id` is the thread ID (`T-…`). The CLI exits 0 when the agent
   finishes its turn and 1 when the run fails. Accept a run only when it exits
-  0, the `result` event has `is_error: false` and `subtype` `success`, and
-  every tool action the assignment requires succeeded, because a rejected
-  tool call can appear in a `tool_result` even when the turn exits
-  successfully. On a new thread, compare `init` `agent_mode`, when present,
+  0 and the `result` event has `is_error: false` and `subtype` `success`.
+  Check its `result` for the requested answer and inspect `tool_result`
+  records for rejected calls and failed commands even on success.
+  On a new thread, compare `init` `agent_mode`, when present,
   with the requested model. Effort appears only in `amp threads
   export <thread-id>`, under `meta.modelPin` and `meta.threadModel` (`model`,
   `reasoningEffort`); in the export, inspect `usage.model` on the assistant

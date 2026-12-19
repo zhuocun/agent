@@ -98,9 +98,9 @@ assignment into a different shell unchanged.
   does not grant access. Verify the trust, tool rules and sandbox the child
   actually applies on launches, retries and resumes, even with file or stdin input.
   Preserve managed controls, deny and ask rules and required isolation.
-  Reserve bypass modes for isolated runners, except for the `toolPermission`
-  setting required under **Antigravity: `agy -p`**. If required access or
-  isolation is unavailable, use another authorized runtime or report the block.
+  A sandbox is optional unless the task, the host or a policy requires its
+  isolation. Reserve bypass modes for isolated runners, except for the
+  `toolPermission` setting required under **Antigravity: `agy -p`**.
 - **Reviewers running code**: give a reviewer or verifier that runs code its
   own disposable `git worktree` or artifact copy, holding the exact artifact
   under review, uncommitted changes included, and the access needed for tests,
@@ -118,10 +118,16 @@ assignment into a different shell unchanged.
   prohibits further delegation unless expressly permitted. Removing Claude's
   native `Agent` and `Workflow` tools does not prevent Bash/CLI delegation; the
   brief must cover every route.
-- **Rework**: a tool denial or sandbox failure alone does not justify model
-  or source fallback. Before retrying, confirm the run stopped and check
-  partial effects. If the invocation blocked required work, correct it within
-  scope and retry only the unfinished work on the same source and model.
+- **Rework**: a tool denial, sandbox failure or other setup error alone does
+  not justify model or source fallback. Before retrying, confirm the run
+  stopped and check partial effects. When a setup error blocks required work,
+  correct the invocation or the child's environment within scope. If an
+  optional sandbox still blocks the work, switch to an already authorized
+  mode that meets **Permissions** without that sandbox. This exception
+  overrides only the sandbox choice in the source's section.
+  Retry only the unfinished work on the same source and model. Do not stop at
+  diagnosis. If required access or isolation remains unavailable, use another
+  authorized runtime or report the block.
   Resume the agent's own session with the same model, effort, tier, permissions
   and output settings except for the correction. For review fixes, pass the
   reviewer's issues verbatim.
@@ -417,9 +423,11 @@ configuration the CLI discovers for a directory.
   enforcement differs by operating system and kernel, so check the installed
   guide's limits for the host against what the role needs. A profile that cannot
   be applied either stops the run at startup or prints `warning: sandbox could
-  not be applied: <reason>` on stderr and runs unenforced; treat an unenforced
-  run as lacking the isolation it required. Check folder trust before relying
-  on project rules, instructions and skills. Project deny and ask rules can
+  not be applied: <reason>` on stderr and runs unenforced. Accept that run
+  only if the effective mode was authorized, all required controls held and
+  you verified every required outcome. For unfinished work, follow **Rework**
+  in **Rules for every CLI**. Check folder trust before relying on project
+  rules, instructions and skills. Project deny and ask rules can
   still apply in an untrusted folder on the daemon route. `--trust`
   grants that trust: outside a sandbox profile it saves the trust, and under a
   profile that protects the trust file it applies to the session only. Pass it
@@ -503,9 +511,9 @@ a new account or build.
   edits, prompts unless a model judges an action safe. `dangerous` (`bypass`,
   `yolo`) auto-approves tools and belongs in an isolated runner. Under a sandbox
   (`--sandbox`, or an organization requiring it) only `autonomous` exists: pass
-  `--sandbox --permission-mode autonomous` and expect `edit`/`write` to prompt;
-  where the sandbox cannot start, the CLI refuses to run, so treat that
-  runner as unavailable.
+  `--sandbox --permission-mode autonomous` and expect `edit`/`write` to prompt.
+  If the sandbox cannot start, the CLI refuses to run. Follow **Rework** in
+  **Rules for every CLI**.
   Organization deny/ask rules apply in every mode, including dangerous; set a
   timeout and treat a stall as failure.
 - **Fast selection**: for a Fast request, choose the exact catalog variant
@@ -718,9 +726,11 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   `-s` without a warning) for externally isolated runners. Check the host's OS
   sandbox prerequisites before relying on a sandbox mode: on observed Linux
   builds, filesystem-restricted modes require a compatible bubblewrap (`bwrap`)
-  or bundled `traecli-resources/bwrap`, and on a runtime lacking one,
-  bubblewrap startup failed each sandboxed shell call with tool exit 101 while
-  the CLI itself exited 0.
+  on `PATH` or bundled `traecli-resources/bwrap`. Without either, an `exec`
+  run exited 0 even though the shell tool exited 101 with
+  `bubblewrap is unavailable`. On that error, check the release for a compatible
+  `bwrap`, such as `dependencies/bwrap` beside the resolved executable. If
+  present, retry with its directory first on `PATH` for the CLI process only.
   `<leaf-flags>` is empty unless the assignment requires a leaf. For a leaf,
   the `multi_agent` and `multi_agent_v2` features are on by default, and on
   observed builds `--disable multi_agent --disable multi_agent_v2` alone left

@@ -152,6 +152,23 @@ class InstallerFailureTest(installer_tests.Base):
         self.assertNotIn("left untouched", stderr)
         self.assertNotIn("Traceback", stderr)
 
+    def test_concurrent_plugin_creation_keeps_other_file(self):
+        path = os.path.join(self.workspace, ".amp", "plugins", "agent-loop.js")
+        write = installer.write_atomic
+
+        def concurrent_write(*args, **kwargs):
+            self.write(path, "// other plugin\n")
+            write(*args, **kwargs)
+
+        options = installer.parse_args(["--host", "amp", "--scope", "project",
+                                        "--workspace", self.workspace])
+        with mock.patch.dict(os.environ, self.env(), clear=True), \
+                mock.patch.object(installer, "write_atomic", side_effect=concurrent_write), \
+                self.assertRaises(FileExistsError):
+            installer.run(options)
+        self.assertEqual(self.read(path), "// other plugin\n")
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["agent-loop.js"])
+
     def test_atomic_failures_preserve_target_and_clean_temporary_file(self):
         path = self.path("codex", "project")
         for operation in ("makedirs", "mkstemp", "fdopen", "chmod", "replace"):

@@ -5,7 +5,7 @@ Usage:
   loop_hook.py [--host HOST] [--state PATH]
   loop_hook.py status [--state PATH] [--limit K]
 
-Hook: HOST is claude (the default), codex, grok, antigravity or devin. Reads
+Hook: HOST is claude (the default), codex, grok, antigravity, devin or amp. Reads
 one turn-end event as JSON on stdin and prints one JSON object on stdout. It
 always exits 0. It asks the host to continue only when the event comes from
 the main session that owns the state file, the loop has no stop reason, an
@@ -159,23 +159,38 @@ def devin_event(event):
     return turn_end(event["session_id"], event["stop_hook_active"], roots, None)
 
 
+def amp_event(event):
+    """Amp agent.end supplies a thread ID but no background-task signal."""
+    thread = event.get("thread")
+    if event.get("status") != "done" or not isinstance(thread, dict):
+        return None
+    session = thread.get("id")
+    if not nonempty(session) or not session.startswith("T-") or len(session) == 2:
+        return None
+    roots = [event["cwd"]] if nonempty(event.get("cwd")) else []
+    return turn_end(session, False, roots, None)
+
+
 ADAPTERS = {
     "claude": claude_event,
     "codex": codex_event,
     "grok": grok_event,
     "antigravity": antigravity_event,
     "devin": devin_event,
+    "amp": amp_event,
 }
 
 
-def find_state(roots):
-    """Step 2: walk up from each root in order to the repository top."""
+def find_state(roots, *, parents=True):
+    """Search each root, optionally walking up to the repository top."""
     for root in roots:
         directory = os.path.abspath(root)
         while True:
             candidate = os.path.join(directory, STATE_NAME)
             if os.path.isfile(candidate):
                 return candidate
+            if not parents:
+                break
             parent = os.path.dirname(directory)
             if parent == directory or os.path.exists(os.path.join(directory, ".git")):
                 break
@@ -489,8 +504,10 @@ def decide(event, state_arg, host="claude"):
     end = ADAPTERS[host](event)
     if end is None:
         return None
-    path = state_arg or find_state(end["roots"])
+    path = state_arg or find_state(end["roots"], parents=host != "amp")
     if not path or not os.path.isfile(path):
+        return None
+    if host == "amp" and os.path.islink(path):
         return None
     path = os.path.abspath(path)
     with open(path, encoding="utf-8") as handle:
@@ -579,6 +596,8 @@ def continue_output(host, message):
     """Wrap the continuation message in the host's own output shape."""
     if host == "antigravity":
         return {"decision": "continue", "reason": message}
+    if host == "amp":
+        return {"action": "continue", "userMessage": message}
     return {"decision": "block", "reason": message}
 
 

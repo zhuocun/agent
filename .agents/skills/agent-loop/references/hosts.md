@@ -11,10 +11,11 @@ The Codex, Antigravity and Devin measurements below used a fast model at low rea
 - [Grok Build](#grok-build)
 - [Antigravity](#antigravity)
 - [Devin](#devin)
+- [Amp](#amp)
 
 ## Registration command
 
-Use Python 3.8 or newer; the scripts need only the standard library. Set `SKILL_DIR` to the resolved absolute directory containing this skill's `SKILL.md`, `SCOPE` to the user or project scope chosen under pass 2's **Host** rule, and `WORKSPACE` to the workspace root.
+Use Python 3.8 or newer; the Python scripts need only the standard library. Set `SKILL_DIR` to the resolved absolute directory containing this skill's `SKILL.md`, `SCOPE` to the user or project scope chosen under pass 2's **Host** rule, and `WORKSPACE` to the workspace root.
 
 The installer interface is:
 
@@ -22,7 +23,7 @@ The installer interface is:
 python3 "$SKILL_DIR/scripts/install_hook.py" --host HOST --scope user|project [--workspace DIR] [--dry-run] [--uninstall]
 ```
 
-Choose `codex`, `grok`, `antigravity` or `devin` for `HOST`. If supplied, `--workspace` must name an existing directory; otherwise the project workspace defaults to the current directory's Git top level, or the current directory outside a repository. Use `--dry-run` to print `path: <absolute target path>` followed by the complete resulting JSON, indented by two spaces and ending with a newline, without writing; when an uninstall would delete the file, the line after the path is `delete`.
+Choose `codex`, `grok`, `antigravity`, `devin` or `amp` for `HOST`. If supplied, `--workspace` must name an existing directory; otherwise the project workspace defaults to the current directory's Git top level, or the current directory outside a repository. Use `--dry-run` to preview the target path and contents without writing; when an uninstall would delete the file, the line after the path is `delete`. Amp uses a standalone plugin as described under **Amp**. The following merge rules apply to the JSON hosts only.
 
 Use `--uninstall` to remove matching handlers, then every event list, matcher group, named group and `hooks` object left empty by that removal. If what remains is an empty object, uninstall deletes the file; otherwise, it rewrites the file in the installer's two-space JSON formatting, so a file's original formatting does not survive install and uninstall. Before registering into a hand-formatted file, copy it if its exact bytes matter. When the file is missing or holds no matching handler, uninstall writes nothing, prints `No agent-loop hook for HOST found in PATH; nothing changed.` and exits 0.
 
@@ -32,9 +33,9 @@ The registered command is `python3 <absolute path of scripts/loop_hook.py> --hos
 
 ## Hook interface
 
-The hook interface is `scripts/loop_hook.py [--host HOST] [--state PATH]`. `HOST` accepts `claude` (the default), `codex`, `grok`, `antigravity` or `devin`; `--state` overrides state-file discovery. Let the hook read one JSON event from stdin. It exits 0 and prints one JSON object followed by a newline. After successful argument parsing, every Antigravity no-continuation path prints `{"decision":"stop"}`; other hosts print `{}`. An argument-parse failure before host resolution prints the default `{}`.
+The hook interface is `scripts/loop_hook.py [--host HOST] [--state PATH]`. `HOST` accepts `claude` (the default) or a host from **Registration command**; `--state` overrides state-file discovery. Let the hook read one JSON event from stdin. It exits 0 and prints one JSON object followed by a newline. After successful argument parsing, every Antigravity no-continuation path prints `{"decision":"stop"}`; other hosts print `{}`. An argument-parse failure before host resolution prints the default `{}`.
 
-Without `--state`, discovery searches each host root in order, walking upward from each root through the first directory containing `.git`, inclusive, or to the filesystem root. It uses the first `.agent-loop.md` found:
+Without `--state`, discovery searches each host root in order and uses the first `.agent-loop.md` found. Amp checks only the workspace root and ignores symlinked state files. Other hosts walk upward from each root through the first directory containing `.git`, inclusive, or to the filesystem root:
 
 | Host | Search roots, in order |
 | --- | --- |
@@ -43,8 +44,9 @@ Without `--state`, discovery searches each host root in order, walking upward fr
 | Grok Build | Event `cwd`, then event `workspaceRoot`, then environment `GROK_WORKSPACE_ROOT` |
 | Antigravity | Strings in event `workspacePaths` |
 | Devin | Environment `DEVIN_PROJECT_DIR`, then `CLAUDE_PROJECT_DIR`, then the hook process's current directory |
+| Amp | Plugin `amp.system.workspaceRoot`, converted to a local path and passed as `cwd` |
 
-Continuation output carries the same `[agent-loop]` instruction in `reason` with `decision: "block"` for Claude Code, Codex, Grok Build and Devin, or in `reason` with `decision: "continue"` for Antigravity. Devin's `SessionStart` response supplies identity context as its **Owner ID** rule describes, independently of any state file.
+Continuation output carries the same `[agent-loop]` instruction in `reason` with `decision: "block"` for Claude Code, Codex, Grok Build and Devin, in `reason` with `decision: "continue"` for Antigravity, or in `userMessage` with `action: "continue"` for Amp. Devin's `SessionStart` response supplies identity context as its **Owner ID** rule describes, independently of any state file.
 
 The same script has a read-only subcommand for the agent, which no host registers: `scripts/loop_hook.py status [--state PATH] [--limit K]`. It reads no event, writes no file, the sidecar included, and prints the bounded plain-text summary that [Scale](scale.md) describes. Without `--state`, it searches upward from the current directory to the first directory containing `.git`, as the hook's discovery does. Its exit codes are under **Status command** in Scale.
 
@@ -136,3 +138,17 @@ python3 "$SKILL_DIR/scripts/install_hook.py" --host devin --scope "$SCOPE" --wor
 - **Owner ID:** start a new session after registration and take the ID from the SessionStart context beginning `[agent-loop] This session's ID is <id>.` The registered hook returns that context through `hookSpecificOutput.additionalContext`; use the supplied ID for `owner:`. In the print configuration in **Modes and continuation**, the agent receives this ID and it equals later Stop events' `session_id`, including after `-r` resumes the same session. Child-agent identity remains unverified live. Do not substitute an inherited Claude session variable.
 - **Continuation limits:** no numeric Stop-hook continuation cap is documented, and a cap above the eight consecutive automatic turns in **Modes and continuation** is unverified; do not assume unlimited continuation. Apply the hook budget and pass 6.
 - **Completion wake:** Devin has no established shell wake route. In the 3000.12.17 interactive CLI in `smart` mode, a background `exec` command (`timeout: 0`) completed while the session was idle, and no Stop or model turn followed within about 130 seconds. In print mode the process exited before such a command completed, so print-mode wake is untested and the command's fate after exit is unknown. Background subagent completion notifies and resumes the parent through a separate mechanism; do not infer a shell-waiter wake from it.
+
+## Amp
+
+Register with:
+
+```sh
+python3 "$SKILL_DIR/scripts/install_hook.py" --host amp --scope "$SCOPE" --workspace "$WORKSPACE"
+```
+
+- **Configuration:** Amp runs the generated `agent-loop.js` plugin in `<workspace>/.amp/plugins/` for project scope or `${XDG_CONFIG_HOME:-$HOME/.config}/amp/plugins/` for local user scope. It calls `python3` with the absolute path to this installation's `loop_hook.py`. Keep that path available on the executor. Preview with `--dry-run`, which checks both local scopes for name conflicts. Check `plugins: list` for a personal or workspace plugin named `agent-loop`; do not shadow one. Uninstall before moving the skill or updating the plugin template; the installer refuses to overwrite or remove a different plugin.
+- **Activation:** use Reload Configuration in the thread or restart Amp. Check `plugins: list` for the active `agent-loop` plugin and `agent.end` handler. A project plugin takes precedence over a same-named user plugin. For `amp --execute`, pass `--plugin-ready-timeout` where supported so the turn waits for plugin startup. Without an active plugin or workspace, use pass 2's within-turn fallback.
+- **Owner ID:** take the exact `T-…` from the current Amp Thread URL supplied by the host. The plugin checks `event.thread.id`, not the message ID or the thread selected in the UI. A plugin continuation appears as a user message starting with `[agent-loop]`; treat it as hook feedback, never as human consent or a takeover request.
+- **Continuation limits:** only `agent.end` with `status: "done"` can request another turn. The [Amp plugin contract](https://ampcode.com/docs/customize/plugins#agent-end-continue-after-a-turn-ends) allows five consecutive plugin continuations by default. A human message resets that count, not the queue budget. The plugin leaves the host limit unchanged. A grant counts against the budget even if the host ignores it. Live turn delivery and resume behavior across clients are unverified.
+- **Completion wake:** `agent.end` gives no background-task signal. A waiting-only queue gets no continuation. Collect shell commands within the turn with `shell_command_status` and their returned PID where available. Rely on a later turn only for a supported completion notification, such as an asynchronous `Task` result when the tool promises delivery, or an explicit resume.

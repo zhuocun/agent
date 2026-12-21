@@ -1,6 +1,6 @@
 # CLI dispatch hygiene
 
-Use this reference when running a headless CLI as a subagent. `SKILL.md` and
+Use this reference to delegate work through a headless CLI. `SKILL.md` and
 `dispatch.md` assign the source, model family, effort and speed scope; this file
 carries that assignment into the invocation and checks the result. Apply the
 common guards and the selected source's guidance on every dispatch: headless
@@ -37,7 +37,7 @@ assignment into a different shell unchanged.
 - **Availability**: resolve and identify the executable in the child's runtime
   (`command -v` in a POSIX shell), then check platform support and a supported
   credential route using that invocation's environment, provider and settings,
-  as **Subagent sources** in `dispatch.md` requires. A binary on the parent
+  as **Agent sources** in `dispatch.md` requires. A binary on the parent
   machine does not establish access in a remote host, container or other
   runtime. Saved-login status alone does not validate or rule out per-run
   credentials.
@@ -114,7 +114,7 @@ assignment into a different shell unchanged.
   inaccessible, and give the role the disposable copy this rule requires.
   If it cannot execute, its verdict is low confidence.
 - **Leaf delegates**: a non-bare child can load home and project instructions,
-  skills and subagents, including skills that delegate to subagents. Every brief
+  skills and agent definitions, including skills that delegate work. Every brief
   prohibits further delegation unless expressly permitted. Removing Claude's
   native `Agent` and `Workflow` tools does not prevent Bash/CLI delegation; the
   brief must cover every route.
@@ -431,8 +431,13 @@ configuration the CLI discovers for a directory.
   still apply in an untrusted folder on the daemon route. `--trust`
   grants that trust: outside a sandbox profile it saves the trust, and under a
   profile that protects the trust file it applies to the session only. Pass it
-  only where trusting that checkout is authorized. For a leaf, apply **Leaf** in
-  **Grok Build routes** in `dispatch.md`.
+  only where trusting that checkout is authorized.
+- **Leaf**: apply this rule only when the assignment requires a leaf. Pass
+  `--no-subagents` and set `GROK_WORKFLOWS=0` in the child's environment,
+  which remove the tools that start subagents and workflows; verify both
+  controls against the installed build as **Invocation** directs. The child
+  can still load installed skills, so the brief's prohibition on every
+  delegation route stays required.
 - **Output and verification**: `--output-format` takes `plain`, the default,
   `json`, `streaming-json`, `streaming-messages-json` and `stream-json`. Use
   `json` for the acceptance check. On success, its object holds `text`,
@@ -457,8 +462,10 @@ configuration the CLI discovers for a directory.
   that could delegate, another key shows a switch only with separate evidence
   that ties it to the assigned agent. When `modelUsage` is absent or
   `usage_is_incomplete` is set, verify the model from other run evidence or
-  treat it as unverified. Handle a verified mismatch as **Serving model** in
-  **Grok Build routes** in `dispatch.md` directs.
+  treat it as unverified. If the evidence identifies a different serving model,
+  the substitute never fills the role. Report the mismatch under **Reporting**
+  in `dispatch.md` and apply **Failure at run time** there or, for an advisor,
+  step 5 of **Advisor model** in `advisor.md`.
 - **Usage limits**: when an error names a usage limit and states when it
   resets, keep the provider's wording and apply **Stated end** in
   `dispatch.md` to the scope that the message reports when you check source
@@ -739,8 +746,9 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   `--disallowed-tool` for each collaboration tool that the installed build
   lists, such as `collaboration__spawn_agent`, `collaboration__send_message`,
   `collaboration__followup_task`, `collaboration__wait_agent`,
-  `collaboration__interrupt_agent` and `collaboration__list_agents`; write the
-  brief as **Leaf** in **TRAE CLI routes** in `dispatch.md` directs.
+  `collaboration__interrupt_agent` and `collaboration__list_agents`. The
+  leaf's brief prohibits every delegation route, including the collaboration
+  tools, workflows, schedule tools, skills and external CLIs.
 - **Speed selection**: establish the authorized tier for the effective fresh or
   resumed invocation before dispatch. Sampled live GPT models list no speed tier
   in the metadata that **Model** retrieves (`service_tiers: []` and
@@ -748,8 +756,9 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   override without a startup warning, so acceptance does not establish a tier.
   After the run, verify applied settings against the per-turn records that
   **Output and verification** names. Where no verified accelerated control
-  exists, apply the **TRAE CLI** item of **Carrying the request** in
-  `dispatch.md`.
+  exists, treat Fast and Ultrafast as unavailable and run Standard per
+  **Matching and availability** in `dispatch.md`; when Standard cannot be
+  established either, apply **Carrying the request** there.
 - **Resume**: resume rework with `trae-cli -a never exec -C <dir> -s <mode>
   resume --json -o <file> -m <model-id> -c model_reasoning_effort=<level>
   <leaf-flags> <THREAD_ID> - < issues.md`. Repeat the original profile and
@@ -883,8 +892,9 @@ the run.
   `send_thread_message`, `wait_for_threads`, `read_thread` and
   `subagent_stop`, together with `tool_search` and `code_exec`, which can
   reach deferred tools that the init list does not show, or pass an
-  `amp.tools.enable` allowlist without them. Write the brief as **Leaf** in
-  **Amp routes** in `dispatch.md` directs.
+  `amp.tools.enable` allowlist without them. The leaf's brief prohibits every
+  delegation route, including `Task`, thread tools, plugin tools, skills and
+  external CLIs.
 - **Speed selection**: before requesting an accelerated tier on any Amp
   route, verify that the selected model, the inference connection and the
   workspace support it, and apply **Matching and availability** in

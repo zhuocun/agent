@@ -27,7 +27,7 @@ The reviewer must **ground its verdict against external truth** wherever that si
 
 ## Verifiers
 
-A **verifier** is the same gate in narrower form: a subagent dispatched to confirm one specific claim or behavior that a worker, artifact or reviewer asserted — run the test suite, reproduce a bug, re-check a cited source — rather than judge a whole artifact. Verifiers follow the reviewer's rules: independent, grounded in external truth, never the author of the fix.
+A **verifier** is the same gate in narrower form: a delegated agent dispatched to confirm one specific claim or behavior that a worker, artifact or reviewer asserted — run the test suite, reproduce a bug, re-check a cited source — rather than judge a whole artifact. Verifiers follow the reviewer's rules: independent, grounded in external truth, never the author of the fix.
 
 ## Evidence reuse
 

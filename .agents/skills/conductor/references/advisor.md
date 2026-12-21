@@ -10,7 +10,7 @@
 
    For example, when all three providers have a runnable too-expensive-edge model, consult the model that Anthropic's slot takes (Fable today) and Astra, not Gemini Carbon; when Gemini Carbon is the only runnable too-expensive-edge model and Anthropic and OpenAI have runnable top-tier models, consult Gemini Carbon and Opus; when no too-expensive-edge model can run, consult Gemini Neon and Opus when both can run.
 2. Select each taken model's source, version, effort and route by steps 2, 5, 6 and 7 of **Selecting who runs a role** in `dispatch.md`, with the taken model as the model line. Assign Anthropic's too-expensive-edge slot `high`, Anthropic's top-tier slot `xhigh`, both Google slots `high`, and both OpenAI slots `xhigh`.
-3. When the six slots leave no selected or retained advisor for the consultation, consult one advisor through an eligible mode-only route (see **Subagent sources** in `dispatch.md`), if one exists.
+3. When the six slots leave no selected or retained advisor for the consultation, consult one advisor through an eligible mode-only route (see **Agent sources** in `dispatch.md`), if one exists.
 4. On a mode-only route, carry the advisor in the mode that the product's own description of its modes places highest in capability, such as Ultra on Devin, or in the costlier of two modes that description places level at the top.
 5. Handle CLI setup errors under **Rework** in `cli-dispatch.md` before counting a dispatch as failed. When a dispatch fails at run time, exclude that failed model–source pair (or failed mode-only route) for the rest of the consultation and apply steps 1–4 again to fill that advisor's place, keeping any other advisor already chosen and skipping its family; clear those exclusions for the next consultation.
 6. When only one advisor can run, consult it alone; when no route can run one, decide on your own grounding, or escalate when you cannot ground it.
@@ -19,7 +19,7 @@ On a CLI route, apply `cli-dispatch.md` with the advisor's model in place of the
 
 In the first round, run the advisors concurrently on the same question, neither seeing the other's answer, or one after the other when a concurrency limit allows only one.
 
-**Advisor input** — the decision, the options, the evidence with its sources (workers' final artifacts and reviewers' verdicts included), the DoD and the constraints. In every round, withhold the intermediate reasoning behind any result, yours or a delegate's, and withhold your own leaning so it cannot anchor the advice. The advisor may read the sources itself but writes nothing to the deliverable.
+**Advisor input** — the decision, the options, the evidence with its sources (workers' final artifacts and reviewers' verdicts included), the DoD and the constraints. In every round, withhold the intermediate reasoning behind any result, yours or a delegated agent's, and withhold your own leaning so it cannot anchor the advice. The advisor may read the sources itself but writes nothing to the deliverable.
 
 **Advisor output** — a recommendation, the reasons tied to the evidence, what would change it, and its confidence.
 

@@ -4,7 +4,9 @@
 Usage: install_hook.py --host HOST --scope user|project [--workspace DIR]
                        [--dry-run] [--uninstall]
 
-HOST is codex, grok, antigravity or devin. The hook command is
+HOST is codex, grok, antigravity, devin or amp. Amp uses a dedicated JavaScript
+plugin, installed or removed only if absent or identical to the generated file.
+For the JSON hosts, the hook command is
 python3 <absolute path of the loop_hook.py beside this file> --host HOST.
 Install replaces this hook's existing entries in place and keeps every other
 key and entry; uninstall removes only this hook's entries and the containers
@@ -25,10 +27,13 @@ import subprocess
 import sys
 import tempfile
 
-HOSTS = ("codex", "grok", "antigravity", "devin")
+HOSTS = ("codex", "grok", "antigravity", "devin", "amp")
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+HOOK = os.path.realpath(os.path.join(SCRIPTS, "loop_hook.py"))
 GROUP_NAME = "agent-loop"
 TIMEOUT = 30
 ACTIVATION = {
+    "amp": "Run thread: reload configuration or restart Amp. Check agent.end in plugins: list.",
     "codex": "Approve the hook in Codex with /hooks (select it, press t); project hooks "
              "also need a trusted project.",
     "grok": "Trust the workspace with /hooks-trust or --trust for project hooks "
@@ -60,9 +65,7 @@ def parse_args(argv):
 
 def hook_command(host):
     """python3 plus the quoted resolved path of the loop_hook.py beside this file."""
-    script = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                           "loop_hook.py"))
-    return "python3 %s --host %s" % (shlex.quote(script), host)
+    return "python3 %s --host %s" % (shlex.quote(HOOK), host)
 
 
 def is_ours(entry, host):
@@ -88,8 +91,9 @@ def target_path(host, scope, workspace):
     """The absolute configuration file for the host and scope."""
     home = os.path.expanduser("~")
     if scope == "user":
-        if host in ("codex", "grok"):
+        if host in ("codex", "grok", "amp"):
             var, default, rel = {
+                "amp": ("XDG_CONFIG_HOME", ".config", os.path.join("amp", "plugins", "agent-loop.js")),
                 "codex": ("CODEX_HOME", ".codex", "hooks.json"),
                 "grok": ("GROK_HOME", ".grok", os.path.join("hooks", "agent-loop.json")),
             }[host]
@@ -102,6 +106,7 @@ def target_path(host, scope, workspace):
             }[host]
     else:
         path = os.path.join(workspace or default_workspace(), {
+            "amp": os.path.join(".amp", "plugins", "agent-loop.js"),
             "codex": os.path.join(".codex", "hooks.json"),
             "grok": os.path.join(".grok", "hooks", "agent-loop.json"),
             "antigravity": os.path.join(".agents", "hooks.json"),
@@ -259,8 +264,8 @@ def render(data):
     return json.dumps(data, indent=2) + "\n"
 
 
-def write_atomic(path, content):
-    """A temporary file in the same directory, then os.replace; keep the mode bits."""
+def write_atomic(path, content, create_only=False):
+    """Publish a complete file, preserving mode bits on replacement."""
     directory = os.path.dirname(path)
     os.makedirs(directory, exist_ok=True)
     if os.path.exists(path):
@@ -274,11 +279,45 @@ def write_atomic(path, content):
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(content)
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        if create_only:
+            os.link(tmp, path)  # Never replace a plugin created since the initial check.
+            os.unlink(tmp)
+        else:
+            os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
+
+
+def amp_plugin(path, options):
+    """Render the standalone plugin and refuse to touch anything else."""
+    directory = os.path.dirname(path)
+    for parent in (os.path.dirname(directory), directory):
+        if os.path.islink(parent):
+            raise Refused("plugin directory component %s is a symlink" % parent)
+    if not options.uninstall:
+        for scope in ("user", "project"):
+            folder = os.path.dirname(target_path("amp", scope, options.workspace))
+            for name in ("agent-loop.js", "agent-loop.ts", "agent-loop"):
+                other = os.path.join(folder, name)
+                if other != path and os.path.lexists(other):
+                    raise Refused("conflicting plugin %s" % other)
+    with open(os.path.join(SCRIPTS, "amp_plugin.js"), encoding="utf-8") as handle:
+        template = handle.read()
+    if template.count("__HOOK_PATH__") != 1:
+        raise Refused("expected one hook path in amp_plugin.js")
+    content = template.replace("__HOOK_PATH__", json.dumps(HOOK))
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return False, "no change\n" if options.uninstall else content
+    if not stat.S_ISREG(mode):
+        raise Refused("%s is not a regular file" % path)
+    with open(path, "rb") as handle:
+        if handle.read() != content.encode("utf-8"):
+            raise Refused("%s differs from the generated plugin" % path)
+    return True, content
 
 
 def run(options):
@@ -296,12 +335,21 @@ def run(options):
         return 2
     path = target_path(options.host, options.scope, options.workspace)
     try:
-        data = load(path)
-        before = render(data)
-        entry = None if options.uninstall else handler(options.host)
-        found = edit(data, options.host, options.scope, entry)
-        content = render(data)
+        if options.host == "amp":
+            found, content = amp_plugin(path, options)
+            delete = options.uninstall and found
+        else:
+            data = load(path)
+            before = render(data)
+            entry = None if options.uninstall else handler(options.host)
+            found = edit(data, options.host, options.scope, entry)
+            content = render(data)
+            delete = options.uninstall and found and not data
     except Refused as error:
+        if options.host == "amp":
+            sys.stderr.write("Refused: %s. Check the plugin and its path before retrying "
+                             "with --dry-run.\n" % error)
+            return 1
         sys.stderr.write(
             "Refused: %s; the file was left untouched. Expected readable plain "
             "JSON with the host's supported object and list containers. Check "
@@ -309,7 +357,6 @@ def run(options):
             "configuration, then retry with --dry-run.\n" % error
         )
         return 1
-    delete = options.uninstall and found and not data
     if options.dry_run:
         sys.stdout.write("path: %s\n%s" % (path, "delete\n" if delete else content))
         return 0
@@ -325,7 +372,10 @@ def run(options):
             write_atomic(path, content)
             sys.stdout.write("Removed the agent-loop hook from %s and wrote the file.\n" % path)
         return 0
-    if not os.path.exists(path) or content != before:
+    if options.host == "amp":
+        if not found:
+            write_atomic(path, content, create_only=True)
+    elif not os.path.exists(path) or content != before:
         write_atomic(path, content)
     sys.stdout.write("Wrote %s\n%s\n" % (path, ACTIVATION[options.host]))
     return 0

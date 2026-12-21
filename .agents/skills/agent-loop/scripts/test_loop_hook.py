@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -702,6 +703,76 @@ class ArgumentTest(HostBase):
                      ["--state", self.state, "--state", self.state]):
             with self.subTest(args=args):
                 self.assert_stop(self.hook(event(self.root), *args))
+
+
+class AmpTest(HostBase):
+    THREAD = "T-12345678-0000-0000-0000-000000000000"
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to exercise the generated plugin")
+    def test_installed_plugin_passes_workspace_and_returns_only_grants(self):
+        self.write_state(owner=self.THREAD, budget=1)
+        subprocess.run([sys.executable, os.path.join(SCRIPTS, "install_hook.py"),
+                        "--host", "amp", "--scope", "project", "--workspace", self.root],
+                       env=clean_env(XDG_CONFIG_HOME=self.elsewhere), check=True,
+                       capture_output=True, timeout=20)
+        plugin = os.path.join(self.root, ".amp", "plugins", "agent-loop.js")
+        with open(plugin, encoding="utf-8") as handle:
+            source = handle.read()
+        # Load the generated ES module with only the Amp APIs the plugin uses.
+        probe = """
+            import { fileURLToPath, pathToFileURL } from 'node:url'
+            const handlers = {}
+            const plugin = await import('data:text/javascript,' + encodeURIComponent(process.argv[1]))
+            plugin.default({ system: {workspaceRoot: pathToFileURL(process.argv[2])},
+                             helpers: {filePathFromURI: fileURLToPath},
+                             on: (name, fn) => handlers[name] = fn })
+            const end = (status, id) => handlers['agent.end']({status, thread: {id}})
+            const owner = process.argv[3]
+            console.log(JSON.stringify([await end('cancelled', owner), await end('done', 'T-other'),
+                                        await end('done', owner), await end('done', owner)]))
+        """
+        out = subprocess.check_output(["node", "--input-type=module", "-e", probe,
+                                       source, self.root, self.THREAD], cwd=self.elsewhere, timeout=20)
+        cancelled, other, grant, exhausted = json.loads(out)
+        self.assertEqual([cancelled, other, exhausted], [None, None, None])
+        self.assertEqual(grant["action"], "continue")
+        self.assertIn("turn 1/1", grant["userMessage"])
+
+    def test_owner_continues_until_budget(self):
+        self.write_state(owner=self.THREAD, budget=2)
+        sub = os.path.join(self.root, "src")
+        os.mkdir(sub)
+        ev = {"thread": {"id": self.THREAD}, "status": "done", "cwd": self.root}
+        self.assert_stop(self.run_host("amp", dict(ev, cwd=sub)))
+        self.assertFalse(os.path.exists(self.sidecar))
+        os.symlink(self.state, os.path.join(sub, ".agent-loop.md"))
+        self.assert_stop(self.run_host("amp", dict(ev, cwd=sub)))
+        self.assertFalse(os.path.exists(os.path.join(sub, ".agent-loop.hook.json")))
+        for n in (1, 2):
+            with self.subTest(turn=n):
+                out = self.run_host("amp", ev)
+                self.assertEqual(set(out), {"action", "userMessage"})
+                self.assertEqual(out["action"], "continue")
+                self.assertTrue(out["userMessage"].startswith("[agent-loop] Loop active"))
+                self.assertIn("turn %s/2" % n, out["userMessage"])
+                self.assertEqual(LAST_TURN in out["userMessage"], n == 2)
+        self.assert_stop(self.run_host("amp", ev))
+        self.assertEqual(self.sidecar_data()["turns"], 2)
+
+    def test_only_completed_owner_turns_can_spend_budget(self):
+        self.write_state(owner=self.THREAD)
+        ev = {"thread": {"id": self.THREAD}, "status": "done", "cwd": self.root}
+        for change in ({"thread": {"id": "T-other"}}, {"thread": {}}, {"thread": None},
+                       {"status": "cancelled"}, {"status": "error"}, {"status": None},
+                       {"cwd": None}):
+            with self.subTest(change=change):
+                self.assert_stop(self.run_host("amp", dict(ev, **change)))
+                self.assertFalse(os.path.exists(self.sidecar))
+        for items, stop in ((READY, "paused"), (READY, "done"), (WAITING, ""), (USER, "")):
+            with self.subTest(items=items, stop=stop):
+                self.write_state(items=items, owner=self.THREAD, stop=stop)
+                self.assert_stop(self.run_host("amp", ev))
+                self.assertFalse(os.path.exists(self.sidecar))
 
 
 class CodexTest(HostBase):

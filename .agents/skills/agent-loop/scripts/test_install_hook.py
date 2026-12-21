@@ -22,7 +22,7 @@ HOOK = os.path.realpath(os.path.join(SCRIPTS, "loop_hook.py"))
 HOSTS = ("codex", "grok", "antigravity", "devin")
 SCOPES = ("user", "project")
 CASES = [(host, scope) for host in HOSTS for scope in SCOPES]
-STRIP_ENV = ("CODEX_HOME", "GROK_HOME", "GROK_WORKSPACE_ROOT", "CLAUDE_PROJECT_DIR",
+STRIP_ENV = ("CODEX_HOME", "GROK_HOME", "XDG_CONFIG_HOME", "GROK_WORKSPACE_ROOT", "CLAUDE_PROJECT_DIR",
              "DEVIN_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_SKILL_DIR")
 OTHER = {"type": "command", "command": "echo other", "timeout": 5}
 OTHER2 = {"type": "command", "command": "echo second", "timeout": 5}
@@ -554,6 +554,78 @@ class CommandTest(Base):
         cmd = data["hooks"]["Stop"][0]["hooks"][0]["command"]
         self.assertEqual(cmd, command("codex", os.path.join(target, "loop_hook.py")))
         self.run_command("codex", cmd)
+
+
+class AmpTest(Base):
+    def test_preview_install_repeat_and_uninstall(self):
+        for scope, directory in (("project", os.path.join(self.workspace, ".amp")),
+                                 ("user", os.path.join(self.home, ".config", "amp"))):
+            with self.subTest(scope=scope):
+                path = os.path.join(directory, "plugins", "agent-loop.js")
+                preview = self.install("amp", scope, "--dry-run")
+                self.assertFalse(os.path.exists(directory))
+                self.install("amp", scope)
+                content = self.read(path)
+                self.assertIn(json.dumps(HOOK), content)
+                self.assertEqual(preview.stdout, "path: %s\n%s" % (path, content))
+                inode = os.stat(path).st_ino
+                self.install("amp", scope)
+                self.assertEqual(os.stat(path).st_ino, inode)
+                preview = self.install("amp", scope, "--uninstall", "--dry-run")
+                self.assertEqual(preview.stdout, "path: %s\ndelete\n" % path)
+                self.assertEqual(self.read(path), content)
+                self.install("amp", scope, "--uninstall")
+                self.assertFalse(os.path.exists(path))
+                self.assertEqual(self.install("amp", scope, "--uninstall").stdout,
+                                 NOTHING % ("amp", path))
+
+    def test_custom_config_and_quoted_script_path(self):
+        target = os.path.join(self.home, 'skill "dir" $x')
+        os.makedirs(target)
+        for name in ("install_hook.py", "loop_hook.py", "amp_plugin.js"):
+            shutil.copy(os.path.join(SCRIPTS, name), target)
+        env = dict(self.env(), XDG_CONFIG_HOME=self.workspace)
+        proc = self.run_installer("--host", "amp", "--scope", "user", env=env,
+                                  installer=os.path.join(target, "install_hook.py"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        content = self.read(os.path.join(self.workspace, "amp", "plugins", "agent-loop.js"))
+        self.assertIn(json.dumps(os.path.join(target, "loop_hook.py")), content)
+
+    def test_project_cannot_hide_user_plugin(self):
+        user = os.path.join(self.home, ".config", "amp", "plugins", "agent-loop.ts")
+        self.write(user, "// unrelated\n")
+        proc = self.run_installer("--host", "amp", "--scope", "project")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn(user, proc.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.workspace, ".amp")))
+
+    def test_user_install_detects_existing_project_plugin(self):
+        self.install("amp", "project")
+        for extra in (["--dry-run"], []):
+            proc = self.run_installer("--host", "amp", "--scope", "user", "--workspace",
+                                      self.workspace, *extra, cwd=self.home)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn(self.workspace, proc.stderr)
+            self.assertFalse(os.path.exists(os.path.join(self.home, ".config")))
+
+    def test_refuses_local_edits_symlinks_and_name_conflicts(self):
+        plugins = os.path.join(self.workspace, ".amp", "plugins")
+        path = os.path.join(plugins, "agent-loop.js")
+        args = ("--host", "amp", "--scope", "project")
+        self.install("amp", "project")
+        edited = self.read(path) + "// local edit\n"
+        self.write(path, edited)
+        for extra in ([], ["--uninstall"]):
+            self.assertEqual(self.run_installer(*args, *extra).returncode, 1)
+            self.assertEqual(self.read(path), edited)
+        os.unlink(path)
+        for name in ("agent-loop.js", "agent-loop.ts", "agent-loop"):
+            with self.subTest(name=name):
+                conflict = os.path.join(plugins, name)
+                os.symlink("missing", conflict)
+                self.assertEqual(self.run_installer(*args).returncode, 1)
+                self.assertTrue(os.path.islink(conflict))
+                os.unlink(conflict)
 
 
 if __name__ == "__main__":

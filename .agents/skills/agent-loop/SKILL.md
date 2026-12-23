@@ -27,7 +27,7 @@ Priority: the user's consent rules and standing authorizations → truthful stat
 Read Scale in full before the first iteration in which its condition holds and again after each compaction while it holds, and read the common setup and the current host's section of Host setup in full at the listed times and again after a host or mode change or when no complete copy is in context.
 
 - [Scale](references/scale.md) (status, worker coordination, queue maintenance, and budget) — the state file exceeds 100 lines, `parallel` is above 1 or you plan to raise it, or a worker does or is to do an item.
-- [Host setup](references/hosts.md) (hook registration, owner IDs, and waiters) — before registering the hook, resolving the owner ID or choosing a waiter.
+- [Host setup](references/hosts.md) (hook registration, owner IDs, and waiters) — before checking or registering the hook, resolving the owner ID or choosing a waiter.
 
 ## 1. Keep one state file
 
@@ -68,13 +68,16 @@ A malformed header or item line can silently end the hook's automatic continuati
 
 One session owns the state file: only it runs iterations and edits the file, and the user may edit it at any time.
 
-- **Host:** run a registration command from Host setup only after the user consents and chooses user or project scope; that consent covers no other installation, policy, permission, trust or limit change. Confirm that the hook is active, editing its command only within the authorized setup. Without an active hook, run owned, authorized work within turns; the user's next message continues the loop.
+- **Host:** run a registration command from Host setup only after the user consents and chooses user or project scope; that consent covers no other installation, policy, permission, trust or limit change. After registering, name the activation steps left to the user. Confirm that the hook is active, editing its command only within the authorized setup. When it is inactive or you cannot confirm it, tell the user on start and on resume that the loop may not continue automatically, and run owned, authorized work within turns; the user's next message continues the loop.
+- **Offer registration:** do one of these in that same message. When the hook is registered, name each activation step that is missing or unconfirmed. When you have confirmed that neither scope registers it and Host setup gives a registration command for this host, ask whether to register it in user or project scope, recommending user scope and naming the activation steps that would follow. Ask only if Log holds no such question or refusal for the current goal; when you ask, record the question in Log with the goal, and later the answer. This question is not a gate under pass 4: it adds no queue item, sets no `stop:` and never delays authorized work.
 - **Owner ID:** use this session's exact ID from the host's **Owner ID** route in Host setup, never a child's or an unrelated identifier; without one, leave a new loop's `owner:` empty and run within turns. When `owner` names another session, only read the file, and write your own ID only when the user explicitly asks you to take over; a missing ID, a wake or a notification never changes `owner`.
 - **One controller:** run no second continuation controller, such as a host's native goal or loop feature, in the same session.
 
 ## 3. Run each iteration
 
-Run as many iterations as you can in one turn, ending it only when no item is actionable, a pass 6 stop reason applies, or a waiter needs the turn to end to deliver its event.
+Run as many iterations as you can in one turn, ending it only when no item is actionable, `stop:` is set under pass 6 or **stop**, or a waiter needs the turn to end to deliver its event.
+
+**User messages.** Before replying to a message the user writes during the run, record in the state file each answer, new or changed work, cancellation, or explicit pause or stop of the loop it contains, and handle an item whose direction it leaves open as a gate under pass 4, keeping its status while an execution of it may still be running; a question that needs only a reply changes nothing there. Then reply and continue iterating in the same turn, unless `stop:` is set.
 
 1. **Rebuild.** Trust the file over your memory. Read it whole and check it against pass 1 on start, on resume, after compaction and to repair it; on other iterations, read it whole while it has at most 100 lines, and otherwise as Scale directs. Reconcile it with evidence at the authoritative sources: close finished items, record user answers on `user` items, and before acting again on a `doing` item, check its recorded holder, its result and the partial effects of earlier work. Start another attempt only when no earlier attempt can still be running; missing output does not show that one has stopped.
 2. **Pick.** Take the first unblocked `doing` item, else the first unblocked `ready` one, and mark it `doing`. Work on one item at a time unless the wave rules in Scale allow more. Handle a needed gate under pass 4 before acting.
@@ -88,8 +91,9 @@ Run as many iterations as you can in one turn, ending it only when no item is ac
 A gate is an action outside the user's standing authorizations that needs their consent under their instructions or the project's rules, an acceptance the user reserves, or a design choice that would change the outcome the user authorized. Make every other technical choice yourself, consulting an available advisor, such as a stronger model, where that helps.
 
 - **Async:** when a gate blocks only its item and **Sync** does not apply, mark the item `user` with an `ask:` that states the exact action and the options, name it in the turn's final message, and continue with other authorized items.
-- **Sync:** when a gate blocks the goal, the user asked you to wait at it, or the state file has an `async gates:` line, which lists the gate kinds the user let wait in the queue, that does not list its kind, mark the item `user` with an `ask:` that lists every question you ask the user at this gate, set `stop: gate: <question>`, and end the turn with those questions.
-- **Answer:** only the user's answer opens a gate. Record it on the item, set the item `ready`, and clear `stop` if it named this gate.
+- **Sync:** when a gate blocks the goal, the user asked you to wait at it, or the state file has an `async gates:` line, which lists the gate kinds the user let wait in the queue, that does not list its kind, mark the item `user` with an `ask:` that lists every question you ask for it, set `stop: gate: <question>`, and end the turn with those questions.
+- **Ask once:** before asking, search Log for an authorization in force: an action clearly inside it is not a gate; when unsure, ask. When you ask, recommend an answer, and ask in the same message every other decision that open items are already known to need, marking each such item under **Async** or **Sync** with its own `ask:`; never delay a needed question to collect more. When a kind of approval recurs, offer one authorization for the rest of the goal that states its actions and limits, where the rule that requires the approval allows it.
+- **Answer:** only the user's answer opens a gate. Record it on the item, set the item `ready`, and clear `stop` once every gate it named is answered. When the user authorizes more than this item, also append a Log line such as `- <UTC date and time> authorized — "<the user's words>"; <goal, actions and limits>`, no wider than those words. It holds only for that goal and until the user narrows or revokes it, which you also log.
 
 ## 5. Wait for events
 

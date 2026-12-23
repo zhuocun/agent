@@ -74,6 +74,7 @@ class AdapterRepairTest(hook_tests.HostBase):
             "grok": hook_tests.grok_event(self.root),
             "antigravity": hook_tests.antigravity_event(self.root),
             "devin": hook_tests.devin_event(),
+            "droid": hook_tests.droid_event(self.root),
         }
         for host, ev in events.items():
             with self.subTest(host=host):
@@ -109,7 +110,7 @@ class ParserTest(hook_tests.Base):
 
 class NeutralStdoutTest(hook_tests.HostBase):
     def test_normal_rejected_and_error_stdout_after_host_resolution(self):
-        for host in ("claude", "codex", "grok", "antigravity", "devin"):
+        for host in ("claude", "codex", "grok", "antigravity", "devin", "droid"):
             for case in ("paused", "unaccepted", "malformed", "non-object", "state error"):
                 with self.subTest(host=host, case=case):
                     self.write_state(stop="paused: user request" if case == "paused" else "")
@@ -117,7 +118,8 @@ class NeutralStdoutTest(hook_tests.HostBase):
                               "codex": hook_tests.codex_event(self.root),
                               "grok": hook_tests.grok_event(self.root),
                               "antigravity": hook_tests.antigravity_event(self.root),
-                              "devin": hook_tests.devin_event()}
+                              "devin": hook_tests.devin_event(),
+                              "droid": hook_tests.droid_event(self.root)}
                     ev = events[host]
                     if case == "unaccepted":
                         ev = {"hook_event_name": "Other", "hookEventName": "Other"}

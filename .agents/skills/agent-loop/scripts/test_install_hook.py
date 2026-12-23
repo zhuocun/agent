@@ -19,7 +19,7 @@ import unittest
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 INSTALLER = os.path.join(SCRIPTS, "install_hook.py")
 HOOK = os.path.realpath(os.path.join(SCRIPTS, "loop_hook.py"))
-HOSTS = ("codex", "grok", "antigravity", "devin")
+HOSTS = ("codex", "grok", "antigravity", "devin", "droid")
 SCOPES = ("user", "project")
 CASES = [(host, scope) for host in HOSTS for scope in SCOPES]
 STRIP_ENV = ("CODEX_HOME", "GROK_HOME", "XDG_CONFIG_HOME", "GROK_WORKSPACE_ROOT", "CLAUDE_PROJECT_DIR",
@@ -39,6 +39,9 @@ ACTIVATION = {
     "antigravity": "If the CLI asks whether to trust the workspace, choose \"Yes, I trust this folder\".",
     "devin": "The workspace must be trusted; the SessionStart hook tells each new session "
              "its ID.",
+    "droid": "Droid reloads hooks without a restart; check them with /hooks. The interactive "
+             "CLI runs no hooks in an untrusted folder. The SessionStart hook tells each new "
+             "session its ID.",
 }
 
 
@@ -64,7 +67,7 @@ def shape(host, scope, handlers):
         return {"agent-loop": {"Stop": handlers}}
     events = {"Stop": [{"matcher": "", "hooks": handlers}],
               "SessionStart": [{"matcher": "", "hooks": copy.deepcopy(handlers)}]}
-    return {"hooks": events} if scope == "user" else events
+    return events if host == "devin" and scope == "project" else {"hooks": events}
 
 
 def render(data):
@@ -126,11 +129,13 @@ class Base(unittest.TestCase):
         if scope == "project":
             return os.path.join(self.workspace, {
                 "codex": ".codex/hooks.json", "grok": ".grok/hooks/agent-loop.json",
-                "antigravity": ".agents/hooks.json", "devin": ".devin/hooks.v1.json"}[host])
+                "antigravity": ".agents/hooks.json", "devin": ".devin/hooks.v1.json",
+                "droid": ".factory/settings.local.json"}[host])
         return {"codex": os.path.join(self.codex_home, "hooks.json"),
                 "grok": os.path.join(self.grok_home, "hooks", "agent-loop.json"),
                 "antigravity": os.path.join(self.home, ".gemini", "config", "hooks.json"),
-                "devin": os.path.join(self.home, ".config", "devin", "config.json")}[host]
+                "devin": os.path.join(self.home, ".config", "devin", "config.json"),
+                "droid": os.path.join(self.home, ".factory", "settings.local.json")}[host]
 
     def write(self, path, text):
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -277,6 +282,7 @@ class UninstallTest(Base):
     def test_restores_unrelated_keys_and_drops_created_containers(self):
         unrelated = {"codex": {"model": "example"},
                      "grok": {"model": "example"},
+                     "droid": {"model": "example"},
                      "antigravity": {"lint": {"PreToolUse": [OTHER]}}}
         for host, scope in CASES:
             with self.subTest(host=host, scope=scope):
@@ -366,6 +372,28 @@ class UninstallTest(Base):
                 self.assertFalse(os.path.exists(path))
 
 
+class DroidTest(Base):
+    def test_existing_local_settings_survive_install_and_uninstall(self):
+        original = {"model": "example",
+                    "hooks": {"hooksDisabled": False,
+                              "PreToolUse": [{"matcher": "Execute", "hooks": [OTHER]}],
+                              "Stop": [{"hooks": [OTHER]}]},
+                    "commandAllowlist": ["ls"]}
+        for scope in SCOPES:
+            with self.subTest(scope=scope):
+                path = self.path("droid", scope)
+                self.write(path, render(original))
+                self.install("droid", scope)
+                expected = copy.deepcopy(original)
+                group = {"matcher": "", "hooks": [ours("droid")]}
+                expected["hooks"]["Stop"].append(group)
+                expected["hooks"]["SessionStart"] = [group]
+                self.assertEqual(self.read(path), render(expected))
+                self.assertEqual(os.listdir(os.path.dirname(path)), ["settings.local.json"])
+                self.install("droid", scope, "--uninstall")
+                self.assertEqual(self.read(path), render(original))
+
+
 class RefuseTest(Base):
     def test_refuses_jsonc_and_non_objects(self):
         for host, scope in CASES:
@@ -421,7 +449,8 @@ class RefuseTest(Base):
                  ("grok", '{"hooks": []}'), ("grok", '{"hooks": {"Stop": {}}}'),
                  ("grok", '{"hooks": {"stop": {}}}'),
                  ("antigravity", '{"agent-loop": []}'),
-                 ("devin", '{"hooks": {"SessionStart": "x"}}')]
+                 ("devin", '{"hooks": {"SessionStart": "x"}}'),
+                 ("droid", '{"hooks": {"SessionStart": "x"}}')]
         for host, text in cases:
             with self.subTest(host=host, text=text):
                 path = self.path(host, "user")

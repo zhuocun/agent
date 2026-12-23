@@ -4,8 +4,9 @@
 Usage: install_hook.py --host HOST --scope user|project [--workspace DIR]
                        [--dry-run] [--uninstall]
 
-HOST is codex, grok, antigravity, devin or amp. Amp uses a dedicated JavaScript
-plugin, installed or removed only if absent or identical to the generated file.
+HOST is codex, grok, antigravity, devin, droid or amp. Amp uses a dedicated
+JavaScript plugin, installed or removed only if absent or identical to the
+generated file.
 For the JSON hosts, the hook command is
 python3 <absolute path of the loop_hook.py beside this file> --host HOST.
 Install replaces this hook's existing entries in place and keeps every other
@@ -27,7 +28,7 @@ import subprocess
 import sys
 import tempfile
 
-HOSTS = ("codex", "grok", "antigravity", "devin", "amp")
+HOSTS = ("codex", "grok", "antigravity", "devin", "droid", "amp")
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.realpath(os.path.join(SCRIPTS, "loop_hook.py"))
 GROUP_NAME = "agent-loop"
@@ -43,6 +44,9 @@ ACTIVATION = {
     "antigravity": "If the CLI asks whether to trust the workspace, choose \"Yes, I trust this folder\".",
     "devin": "The workspace must be trusted; the SessionStart hook tells each new session "
              "its ID.",
+    "droid": "Droid reloads hooks without a restart; check them with /hooks. The interactive "
+             "CLI runs no hooks in an untrusted folder. The SessionStart hook tells each new "
+             "session its ID.",
 }
 
 
@@ -103,6 +107,7 @@ def target_path(host, scope, workspace):
             path = {
                 "antigravity": os.path.join(home, ".gemini", "config", "hooks.json"),
                 "devin": os.path.join(home, ".config", "devin", "config.json"),
+                "droid": os.path.join(home, ".factory", "settings.local.json"),
             }[host]
     else:
         path = os.path.join(workspace or default_workspace(), {
@@ -111,6 +116,7 @@ def target_path(host, scope, workspace):
             "grok": os.path.join(".grok", "hooks", "agent-loop.json"),
             "antigravity": os.path.join(".agents", "hooks.json"),
             "devin": os.path.join(".devin", "hooks.v1.json"),
+            "droid": os.path.join(".factory", "settings.local.json"),
         }[host])
     return os.path.abspath(path)
 
@@ -179,7 +185,7 @@ def edit_flat(events, event, host, entry):
 
 
 def edit_grouped(events, event, host, entry, matcher, aliases=()):
-    """Codex, Grok Build and Devin: an event holds matcher groups, each with a hooks list.
+    """Codex, Grok Build, Devin and Droid: an event holds matcher groups with hooks lists.
 
     Search event and any aliases for our handler; create under event when absent.
     Return whether a group held one of ours.

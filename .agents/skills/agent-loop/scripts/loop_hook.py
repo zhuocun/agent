@@ -5,17 +5,18 @@ Usage:
   loop_hook.py [--host HOST] [--state PATH]
   loop_hook.py status [--state PATH] [--limit K]
 
-Hook: HOST is claude (the default), codex, grok, antigravity, devin or amp. Reads
-one turn-end event as JSON on stdin and prints one JSON object on stdout. It
-always exits 0. It asks the host to continue only when the event comes from
-the main session that owns the state file, the loop has no stop reason, an
-item is actionable (or a waiting item has no waiter running), and the budget
-allows it. An item is actionable when it is doing or ready and
+Hook: HOST is claude (the default), codex, grok, antigravity, devin, droid or
+amp. Reads one turn-end event as JSON on stdin and prints one JSON object on
+stdout. It always exits 0. It asks the host to continue only when the event
+comes from the main session that owns the state file, the loop has no stop
+reason, an item is actionable (or a waiting item has no waiter running), and
+the budget allows it. An item is actionable when it is doing or ready and
 every ID in its after: list has a closure line in Log and is not open in
-Queue. With --host devin, a SessionStart event tells the session its ID
-instead. After successful argument parsing, Antigravity no-continuation output
-is {"decision": "stop"}; other hosts use {}. Argument-parse failures before
-host resolution use {}.
+Queue. With --host devin or droid, a SessionStart event tells the session its
+ID instead; a Droid session that has a calling session gets {}. After
+successful argument parsing, Antigravity no-continuation output is
+{"decision": "stop"}; other hosts use {}. Argument-parse failures before host
+resolution use {}.
 
 Status: prints a plain-text summary of the state file found from --state or by
 walking up from the current directory: header values, counts, doing items, the
@@ -37,6 +38,12 @@ import tempfile
 STATE_NAME = ".agent-loop.md"
 SIDECAR_NAME = ".agent-loop.hook.json"
 TAG = "[agent-loop]"
+USER_MESSAGE = (
+    "First record in it any answer, work, change or undecided item from the last "
+    "message a human wrote that you have not yet recorded there; if that message "
+    "pauses or stops the loop and the user has not resumed it since, record that in "
+    "`stop:` and end the turn."
+)
 DEFAULT_BUDGET = 50
 DEFAULT_PARALLEL = 1
 DEFAULT_LIMIT = 5
@@ -117,7 +124,7 @@ def claude_event(event):
 
 
 def codex_event(event):
-    """Codex: a root Stop event carries no agent_id key; roots from cwd only."""
+    """Codex and Droid: a root Stop event carries no agent_id key; roots from cwd only."""
     if not stop_hook_event(event, lambda key: key in event):
         return None
     roots = [event["cwd"]] if nonempty(event.get("cwd")) else []
@@ -177,6 +184,7 @@ ADAPTERS = {
     "grok": grok_event,
     "antigravity": antigravity_event,
     "devin": devin_event,
+    "droid": codex_event,
     "amp": amp_event,
 }
 
@@ -561,27 +569,27 @@ def decide(event, state_arg, host="claude"):
     if no_waiter:
         message = (
             "%s Loop idle in %s (turn %d/%d): %d waiting item(s) but no background "
-            "task is running. Re-read the state and run each waiting item's check. "
+            "task is running. Re-read the state. %s Then run each waiting item's check. "
             "If its event has not happened, follow pass 5's Waiter rule for this "
             "host and mode: complete required blocking collection, use a supported "
             "wake route within its lifetime, or record collection for the next "
             "user message or explicit resume. Reconcile an item that needs no "
             "external event. Complete required coverage before ending your turn. "
             "Do not start an unsupported waiter or scheduled queue execution."
-            % (TAG, path, turn, budget, waiting)
+            % (TAG, path, turn, budget, waiting, USER_MESSAGE)
         )
     else:
         message = (
             "%s Loop active in %s: turn %d/%d, %d actionable, %d waiting, %d need "
-            "the user. Run the next iteration: read the state, reconcile it with "
-            "evidence, take the next actionable item (now %s), handle its gate "
+            "the user. Run the next iteration: read the state. %s Then reconcile the "
+            "state with evidence, take the next actionable item (now %s), handle its gate "
             "first if it needs one, act, verify against its done criterion, update "
             "the file, then continue, fix or stop. Include the loop facts in your "
             "final message under pass 7's applicable form rule. For a state file too "
             "long to read whole, python3 \"%s\" status --state \"%s\" lists the "
             "next items and any problems."
-            % (TAG, path, turn, budget, len(actionable), waiting, user, pick["id"],
-               os.path.abspath(__file__), path)
+            % (TAG, path, turn, budget, len(actionable), waiting, user, USER_MESSAGE,
+               pick["id"], os.path.abspath(__file__), path)
         )
     if turn == budget:
         message += (
@@ -602,7 +610,7 @@ def continue_output(host, message):
 
 
 def session_start_output(event):
-    """Devin SessionStart: tell the new session its ID so it can set owner:."""
+    """Devin and Droid SessionStart: tell the new session its ID so it can set owner:."""
     if not nonempty(event.get("session_id")):
         return {}
     context = ("%s This session's ID is %s. Use it as the owner: value when you create "
@@ -613,7 +621,9 @@ def session_start_output(event):
 
 def respond(event, host, state_arg):
     """Return the JSON object to print for one event."""
-    if host == "devin" and event.get("hook_event_name") == "SessionStart":
+    if host in ("devin", "droid") and event.get("hook_event_name") == "SessionStart":
+        if host == "droid" and nonempty(event.get("calling_session_id")):
+            return {}  # Droid runs no Stop hook in a session that has a caller.
         return session_start_output(event)
     message = decide(event, state_arg, host)
     return continue_output(host, message) if message else {}

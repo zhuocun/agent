@@ -62,8 +62,10 @@ assignment into a different shell unchanged.
   `dispatch.md` selects, and set effort as that procedure directs, using an
   effort control only when it sets effort. This rule governs the invocation,
   model, effort and speed instructions in each source's section of this file:
-  the version they name is this selected version. Use an alias only when its
-  verified mapping selects the required version and tier. Use neither a bare
+  the version they name is this selected version. For A/B test runs, read the
+  lowest-tier line in place of the top-tier line those sections name, pin its
+  full ID, and set aside their bans on that line. Otherwise, use an alias only
+  when its verified mapping selects the required version and tier. Use neither a bare
   family or partial name such as `gpt`, a router such as Grok Build's Auto or
   Devin `adaptive`, nor a Devin `fusion` lead/sidekick pairing. If the CLI
   rejects a delegated role's model ID, exclude that ID for this dispatch and
@@ -588,8 +590,7 @@ saving it.
   account and are absent under `GEMINI_API_KEY`; OpenAI's top-tier line is not
   offered. Do not use `Orchestrator` multi-model entries or any model **Tiers.**
   in `dispatch.md` forbids for delegated work, such as Gemini Hydrogen,
-  Gemini Flash, Gemini Argon, or Gemini Carbon outside an advisor
-  consultation.
+  Gemini Flash, or Gemini Carbon outside an advisor consultation.
 - **Effort**: `agy` accepts a suffixed catalog slug (`--model <model>-<level>`),
   a base slug with `--effort <low|medium|high|xhigh|max>`, or matching slug and
   `--effort`; a base slug without `--effort` uses the model's default level. A conflicting suffix and `--effort`, or an

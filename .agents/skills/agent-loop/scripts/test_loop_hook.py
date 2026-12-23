@@ -39,8 +39,14 @@ budget: {budget}
 
 ## Log
 """
+USER_MESSAGE = (
+    " First record in it any answer, work, change or undecided item from the last message "
+    "a human wrote that you have not yet recorded there; if that message pauses or stops the "
+    "loop and the user has not resumed it since, record that in `stop:` and end the turn."
+)
 INSTRUCTION = (
-    " Run the next iteration: read the state, reconcile it with evidence, take "
+    " Run the next iteration: read the state." + USER_MESSAGE +
+    " Then reconcile the state with evidence, take "
     "the next actionable item (now T1), handle its gate first if it needs one, act, "
     "verify against its done criterion, update the file, then continue, fix or "
     "stop. Include the loop facts in your final message under pass 7's applicable form rule."
@@ -350,13 +356,14 @@ class IdleTest(Base):
     def test_waiting_without_waiter_blocks_once(self):
         self.write_state(items="\n".join([WAITING, USER]))
         text = ("[agent-loop] Loop idle in %s (turn 1/50): 1 waiting item(s) but no "
-                "background task is running. Re-read the state and run each waiting item's check. "
+                "background task is running. Re-read the state." % self.state + USER_MESSAGE +
+                " Then run each waiting item's check. "
                 "If its event has not happened, follow pass 5's Waiter rule for this "
                 "host and mode: complete required blocking collection, use a supported "
                 "wake route within its lifetime, or record collection for the next "
                 "user message or explicit resume. Reconcile an item that needs no "
                 "external event. Complete required coverage before ending your turn. "
-                "Do not start an unsupported waiter or scheduled queue execution." % self.state)
+                "Do not start an unsupported waiter or scheduled queue execution.")
         self.assertEqual(self.hook(event(self.root)), {"decision": "block", "reason": text})
         self.assert_stop(self.hook(event(self.root, continued=True)))
 
@@ -652,6 +659,16 @@ def devin_event(session=OWNER, continued=False, **extra):
     ev = {"hook_event_name": "Stop", "stop_hook_active": continued,
           "last_assistant_message": "The current item is complete.",
           "session_id": session, "prompt_id": "prompt-1"}
+    ev.update(extra)
+    return ev
+
+
+def droid_event(root, session=OWNER, continued=False, **extra):
+    """A Droid Stop payload with its documented fields."""
+    ev = {"session_id": session, "transcript_path": "/home/u/.factory/sessions/%s.jsonl" % session,
+          "cwd": root, "permission_mode": "off", "hook_event_name": "Stop",
+          "message_id": "message-1", "stop_hook_active": continued,
+          "tool_execution_count": 3, "elapsed_time": 1200}
     ev.update(extra)
     return ev
 
@@ -1238,6 +1255,31 @@ class DevinTest(HostBase):
             with self.subTest(host=host):
                 expected = {"decision": "stop"} if host == "antigravity" else {}
                 self.assertEqual(self.run_host(host, ev), expected)
+
+
+class DroidTest(HostBase):
+    def test_owner_continues_and_non_owner_stops(self):
+        self.write_state()
+        for turn, continued in ((1, False), (2, True)):
+            with self.subTest(turn=turn):
+                self.assertEqual(
+                    self.run_host("droid", droid_event(self.root, continued=continued)),
+                    {"decision": "block", "reason": active_text(self.state, turn)})
+        self.write_state(owner="sess-other")
+        self.assertEqual(self.run_host("droid", droid_event(self.root)), {})
+        self.assertFalse(os.path.exists(self.sidecar))
+
+    def test_session_start_names_only_sessions_without_a_caller(self):
+        ev = {"hook_event_name": "SessionStart", "session_id": OWNER, "cwd": self.root,
+              "source": "startup"}
+        expected = self.run_host("devin", ev)
+        self.assertIn(OWNER, expected["hookSpecificOutput"]["additionalContext"])
+        for extra in ({}, {"calling_session_id": ""}, {"calling_session_id": None}):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_host("droid", dict(ev, **extra)), expected)
+        called = dict(ev, calling_session_id="sess-parent")
+        self.assertEqual(self.run_host("droid", called), {})
+        self.assertEqual(self.run_host("devin", called), expected)
 
 
 if __name__ == "__main__":

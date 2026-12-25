@@ -38,8 +38,11 @@ class DependencyTest(hook_tests.Base):
                             % (status, dependency))
                     self.write_state(items=item + "\n" + hook_tests.WAITING)
                     ev = hook_tests.event(self.root, background_tasks=[{"id": "waiter"}])
-                    self.assert_stop(self.hook(ev))
-                    self.assertFalse(os.path.exists(self.sidecar))
+                    if dependency == "NEVER":
+                        self.assert_repair(self.hook(ev), "T1 after: NEVER")
+                    else:
+                        self.assert_stop(self.hook(ev))
+                        self.assertFalse(os.path.exists(self.sidecar))
 
     def test_closed_dependency_is_met_without_editing_the_dependant(self):
         for status in ("ready", "doing"):
@@ -101,11 +104,11 @@ class AdapterRepairTest(hook_tests.HostBase):
 
 class ParserTest(hook_tests.Base):
     def test_parser_remains_lenient_with_default_budget(self):
-        header, items = hook.parse_state(
+        state = hook.read_state(
             "owner: x\n## Queue\n- [ready] A work; after: NEVER\n"
             "unmatched queue prose\n- [ready] A duplicate\n")
-        self.assertEqual(header["budget"], 50)
-        self.assertEqual([item["id"] for item in items], ["A", "A"])
+        self.assertEqual(state["budget"], 50)
+        self.assertEqual([item["id"] for item in state["items"]], ["A", "A"])
 
 
 class NeutralStdoutTest(hook_tests.HostBase):
@@ -124,7 +127,8 @@ class NeutralStdoutTest(hook_tests.HostBase):
                     if case == "unaccepted":
                         ev = {"hook_event_name": "Other", "hookEventName": "Other"}
                     if case == "state error":
-                        self.write_state(text="owner: x\n## Not Queue\n")
+                        with open(self.state, "ab") as handle:
+                            handle.write(b"\xff")
                     stdin = "{" if case == "malformed" else "[]" if case == "non-object" \
                         else json.dumps(ev)
                     out = self.run_raw(stdin, ("--host", host, "--state", self.state))

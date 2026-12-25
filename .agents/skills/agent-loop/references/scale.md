@@ -30,7 +30,7 @@ Its output has a fixed size whatever the queue length. `K`, 5 by default, caps e
 
 - **Use:** on each iteration that does not read the whole file, run the command in place of that read. Take the first unblocked item in `doing:`, else the first in `next:`, as **Pick** directs. Where the script cannot run, read the whole file instead.
 - **Waiting:** `waiting:` shows at most K items; when **Wake** calls for every waiting item's check, raise `--limit` above the waiting count or read the whole file.
-- **Problems:** when `problems:` is not `none`, read the whole file, repair each listed problem from evidence, and run the command again before picking. Several of these problems end the hook's automatic continuation without a message.
+- **Problems:** when `problems:` is not `none`, follow pass 1's **Repair** and run the command again before picking. A listing under `next:` does not override a stop or authorize work during repair.
 - **Edits:** build each snapshot under **Record** from the whole file, never from the command's output, which shows only part of it.
 
 ## Workers

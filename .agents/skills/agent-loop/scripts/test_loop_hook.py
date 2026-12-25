@@ -40,19 +40,31 @@ budget: {budget}
 ## Log
 """
 USER_MESSAGE = (
-    " First record in it any answer, work, change or undecided item from the last message "
-    "a human wrote that you have not yet recorded there; if that message pauses or stops the "
-    "loop and the user has not resumed it since, record that in `stop:` and end the turn."
+    " First record in it whatever the last message a human wrote contains that the file, Log "
+    "included, does not yet hold: each new task as its own Queue item, and any answer, change "
+    "or undecided item. Never queue a question, or a request only to tell the user something, "
+    "unless finding the answer takes substantial work, and do not repeat an answer already "
+    "given. If that message pauses or stops the loop and the user has not resumed it since, "
+    "record that in `stop:` and end the turn."
+)
+BEFORE_WORK = (
+    "Do only work covered by a `[doing]` item already saved in Queue. "
+    "If no item covers required work, your first write must add it to Queue with a fresh ID "
+    "and `done when:`. Never skip straight to Log. Before switching items, move verified "
+    "work from Queue to the end of Log without changing earlier entries."
 )
 INSTRUCTION = (
     " Run the next iteration: read the state." + USER_MESSAGE +
-    " Then reconcile the state with evidence, take "
-    "the next actionable item (now T1), handle its gate first if it needs one, act, "
-    "verify against its done criterion, update the file, then continue, fix or "
+    " Then take the next actionable item (now T1). Check existing results instead of "
+    "redoing them. " + BEFORE_WORK +
+    " Handle any gate first. Save the task as `[doing]` in a separate step "
+    "before acting. In a serial run it must be the only `[doing]` item. Verify "
+    "the result, update the file, then continue, fix or "
     "stop. Include the loop facts in your final message under pass 7's applicable form rule."
 )
 STATUS_HINT = (' For a state file too long to read whole, python3 "%s" status --state "%%s" '
                'lists the next items and any problems.' % HOOK)
+UNCHANGED = "The file matches the previous continuation's snapshot."
 LAST_TURN = "This is the last automatic turn the budget allows"
 HOOK_ENV_KEYS = ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR", "CLAUDE_SKILL_DIR")
 
@@ -110,6 +122,11 @@ class Base(unittest.TestCase):
         with open(self.sidecar, encoding="utf-8") as handle:
             return json.load(handle)
 
+    def assert_repair(self, out, *parts):
+        """The hook asks for a repair of the state file and names each problem."""
+        self.assert_block(out, "State file needs repair: %s" % self.state,
+                          USER_MESSAGE.strip(), "`stop: blocked: <reason>`", *parts)
+
     def check_output(self, proc):
         """Exit 0, no stderr, exactly one JSON object line."""
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -154,7 +171,7 @@ class ContinueTest(Base):
         self.assertEqual(self.hook(event(self.root)), {"decision": "block", "reason": text})
         data = self.sidecar_data()
         self.assertEqual(data["turns"], 1)
-        self.assertEqual(sorted(data), ["goal", "turns"])
+        self.assertEqual(sorted(data), ["goal", "seen", "turns"])
 
     def test_continue_with_doing(self):
         self.write_state(items=DOING)
@@ -237,14 +254,14 @@ class DependencyRuleTest(Base):
                 if actionable:
                     self.assert_block(out, "1 actionable", "(now T1)")
                 else:
-                    self.assert_stop(out)
+                    self.assert_repair(out, "T1 after: T7" if not closed else "T1 after: T8")
 
     def test_open_dependency_blocks_even_with_closure_line(self):
         """Guard: behaviour kept from the earlier script."""
         self.write_state(items="\n".join([USER.replace("T4", "T0"),
                                           "- [ready] T1 Deploy — done when: live; after: T0"]))
         self.closed("T0")
-        self.assert_stop(self.hook(event(self.root)))
+        self.assert_repair(self.hook(event(self.root)), "T0 is open in Queue and closed in Log")
 
     def test_mixed_met_open_and_unknown_dependencies(self):
         items = "\n".join(["- [ready] T1 A — done when: x; after: T0, T2",
@@ -259,7 +276,7 @@ class DependencyRuleTest(Base):
         items = "\n".join(["- [ready] T1 A — done when: x; after: T2",
                            "- [doing] T2 B — done when: x; after: T1"])
         self.write_state(items=items)
-        self.assert_stop(self.hook(event(self.root)))
+        self.assert_repair(self.hook(event(self.root)), "dependency cycle among T1, T2")
 
     def test_present_format_file_with_closed_dependency_and_next(self):
         items = "\n".join([DOING + "; after: T0", "- [ready] T2 Docs — done when: published"])
@@ -288,7 +305,7 @@ class DependencyRuleTest(Base):
         self.write_state(items="- [ready] T1 Deploy — done when: live; after: T5")
         with open(self.state, "a", encoding="utf-8") as handle:
             handle.write("- 2026-11-01T10:00Z T9 reopened — the T5 closed earlier was wrong\n")
-        self.assert_stop(self.hook(event(self.root)))
+        self.assert_repair(self.hook(event(self.root)), "T1 after: T5")
         self.write_state(items="- [ready] T1 Deploy — done when: live; after: T0")
         with open(self.state, "a", encoding="utf-8") as handle:
             handle.write("- 2026-11-01T10:00Z T0 closed — PR closed after merge\n"
@@ -320,7 +337,7 @@ class DependencyRuleTest(Base):
         for placed in (text.replace("\n## Log", notes + "\n## Log"), text + notes):
             with self.subTest(placed=placed[-60:]):
                 self.write_state(text=placed)
-                self.assert_stop(self.hook(event(self.root)))
+                self.assert_repair(self.hook(event(self.root)), "T1 after: T0")
                 self.write_state(text=placed.replace("; after: T0", ""))
                 self.assert_block(self.hook(event(self.root)), "1 actionable", "(now T1)")
 
@@ -332,13 +349,13 @@ class DependencyRuleTest(Base):
             handle.write(text.replace("\n", "\r\n"))
         self.assert_block(self.hook(event(self.root)), "1 actionable", "(now T1)")
 
-    def test_bad_parallel_fails_closed(self):
+    def test_bad_parallel_asks_for_repair(self):
         for value in ("0", "two", "-1", "1.5"):
             with self.subTest(value=value):
                 text = STATE.format(goal=GOAL, owner=OWNER, stop="", budget=50, items=READY)
                 self.write_state(text=text.replace("budget: 50\n",
                                                    "budget: 50\nparallel: %s\n" % value))
-                self.assert_stop(self.hook(event(self.root)))
+                self.assert_repair(self.hook(event(self.root)), "bad parallel `%s`" % value)
         self.write_state(text=text.replace("budget: 50\n", "budget: 50\nparallel: 3\n"))
         self.assert_block(self.hook(event(self.root)), "turn 1/50")
 
@@ -376,11 +393,13 @@ class IdleTest(Base):
 
 class GuardTest(Base):
     def test_each_stop_value(self):
-        for stop in ("done", "budget", "gate: approve the push?",
+        for stop in ("budget", "gate: approve the push?",
                      "blocked: no credentials; a token would unblock it", "paused"):
             with self.subTest(stop=stop):
                 self.write_state(stop=stop)
                 self.assert_stop(self.hook(event(self.root)))
+        self.write_state(items="", stop="done")
+        self.assert_stop(self.hook(event(self.root)))
 
     def test_non_owner_and_empty_owner(self):
         for owner in ("sess-other", "", "claim"):
@@ -424,11 +443,21 @@ class GuardTest(Base):
         self.write_state(text=text.replace("stop: \n", "stop:\nstop: paused\n"))
         self.assert_stop(self.hook(event(self.root)))
 
-    def test_invalid_budgets(self):
+    def test_no_grant_on_invalid_or_zero_budget_even_for_repair(self):
         for budget in ("50 invalid", "0", "-1", "", "5.0", "fifty"):
             with self.subTest(budget=budget):
-                self.write_state(budget=budget)
-                self.assert_stop(self.hook(event(self.root)))
+                for items in (READY, ""):
+                    self.write_state(items=items, budget=budget)
+                    self.assert_stop(self.hook(event(self.root)))
+                    self.assertFalse(os.path.exists(self.sidecar))
+
+    def test_every_budget_limits_repair(self):
+        for first, second in ((50, 0), (0, 50), (50, "bad"), ("bad", 50), (9, 1), (1, 9)):
+            with self.subTest(first=first, second=second):
+                self.write_state(budget="%s\nbudget: %s" % (first, second))
+                if 1 in (first, second):
+                    self.assert_repair(self.hook(event(self.root)), "turn 1/1", LAST_TURN)
+                self.assert_stop(self.hook(event(self.root, continued=True)))
 
     def test_zero_padded_budget_keeps_its_value(self):
         self.write_state(budget="0000000001")
@@ -444,12 +473,78 @@ class GuardTest(Base):
         for status in ("done", "x", "blocked", ""):
             with self.subTest(status=status):
                 self.write_state(items=READY + "\n- [%s] T9 Other — done when: x" % status)
-                self.assert_stop(self.hook(event(self.root)))
+                self.assert_repair(self.hook(event(self.root)), "unknown status [%s]" % status,
+                                   "keep the item's ID", "move a finished item to Log")
 
     def test_missing_queue(self):
         text = STATE.format(goal=GOAL, owner=OWNER, stop="", budget=50, items=READY)
         self.write_state(text=text.replace("## Queue", "## Work"))
+        self.assert_repair(self.hook(event(self.root)), "no ## Queue section")
+
+    def test_repair_names_multiple_problems_at_once(self):
+        self.write_state(items="- [done] T1 A — done when: x\n- [done] T2 B — done when: x\n"
+                               "- [ready] T3 C — done when: x; after: T1, T2")
+        text = self.reason(self.hook(event(self.root)))
+        self.assertEqual(text.count("unknown status [done]"), 2, text)
+
+    def test_empty_queue_needs_a_stop_reason(self):
+        self.write_state(items="")
+        self.assert_repair(self.hook(event(self.root)), "the queue is empty",
+                           "confirm the goal's `done when` with read-only checks",
+                           "If met, set `stop: done`", BEFORE_WORK,
+                           "`<ID> closed` in Log", "one closure per finished ID")
+        self.write_state(items="", stop="done")
         self.assert_stop(self.hook(event(self.root)))
+
+    def test_stop_done_over_open_items_asks_for_repair(self):
+        # Earlier diagnostics must not crowd the stop out of the capped list.
+        for extra in ("", "parallel: 1\n" * 7):
+            with self.subTest(extra=extra):
+                self.write_state(items="\n".join([READY, USER]), owner=OWNER + "\n" + extra,
+                                 stop="done")
+                for continued in (False, True):
+                    text = self.assert_block(self.hook(event(self.root, continued=continued)),
+                                             "`stop: done`", "Only update the record",
+                                             USER_MESSAGE.strip(), "read-only", "`<ID> closed`",
+                                             "without adding requirements",
+                                             "`stop: blocked: <what remains>`")
+                    self.assertNotIn("Continue only", text)
+                    self.assertNotIn(BEFORE_WORK, text)
+                    self.assertNotIn("Record what blocks", text)
+                    self.assertNotIn("actionable", text)
+        self.write_state(items=READY, stop="done, user ended it")
+        self.assert_stop(self.hook(event(self.root)))
+
+    def test_repeated_owner_goal_or_stop_key_gets_no_turn(self):
+        text = STATE.format(goal=GOAL, owner=OWNER, stop="", budget=50, items=READY)
+        for line in ("owner: sess-other", "stop: paused: wait for me", "goal: another goal"):
+            with self.subTest(line=line):
+                self.write_state(text=text.replace("budget: 50\n", "budget: 50\n%s\n" % line))
+                self.assert_stop(self.hook(event(self.root)))
+        self.write_state(text=text.replace("budget: 50\n", "budget: 50\nbudget: 9\n"))
+        self.assert_repair(self.hook(event(self.root)), "duplicate header key `budget`",
+                           "turn 1/9", "without relaxing a limit")
+
+    def test_repair_unusable_item_before_scheduling_it(self):
+        for items, reason in ((READY + "\n" + DOING, "duplicate item ID T1"),
+                              (READY, "open in Queue and closed in Log"),
+                              ("- [user] T2 Review; ask: ", "lacks ask:"),
+                              ("- [waiting] T3 Build; wake: ; check: job", "lacks wake:")):
+            with self.subTest(items=items):
+                self.write_state(items=items)
+                if items == READY:
+                    with open(self.state, "a", encoding="utf-8") as handle:
+                        handle.write("- 2026-11-01T10:00Z T1 closed — tests pass\n")
+                self.assert_repair(self.hook(event(self.root)), reason)
+
+    def test_broken_file_still_gives_nothing_to_another_session(self):
+        self.write_state(items="- [done] T1 A — done when: x", owner="sess-other")
+        self.assert_stop(self.hook(event(self.root)))
+
+    def test_repairs_spend_the_budget(self):
+        self.write_state(items="- [done] T1 A — done when: x", budget=1)
+        self.assert_repair(self.hook(event(self.root)), "turn 1/1", LAST_TURN)
+        self.assert_stop(self.hook(event(self.root, continued=True)))
 
     def test_corrupt_sidecar(self):
         for content in ("{not json", "[]", '"text"',
@@ -486,19 +581,31 @@ class AccountingTest(Base):
         self.assert_block(self.hook(event(self.root)), "turn 2/2")
 
     def test_unchanged_queue_continues_until_budget(self):
-        """A long item whose ID, status and Log stay the same keeps its automatic turns."""
+        """A long item keeps its automatic turns; the message says the file is unchanged."""
         self.write_state(items=DOING, budget=4)
-        self.assert_block(self.hook(event(self.root)), "turn 1/4")
+        self.assertNotIn(UNCHANGED, self.assert_block(self.hook(event(self.root)), "turn 1/4"))
         for turn in (2, 3, 4):
-            self.assert_block(self.hook(event(self.root, continued=True)), "turn %d/4" % turn)
+            self.assert_block(self.hook(event(self.root, continued=True)), "turn %d/4" % turn,
+                              UNCHANGED)
         self.assert_stop(self.hook(event(self.root, continued=True)))
-        self.assertEqual(self.sidecar_data(), {"goal": self.sidecar_data()["goal"], "turns": 4})
+        self.assertEqual(self.sidecar_data()["turns"], 4)
+
+    def test_unchanged_note_needs_an_automatic_turn_and_the_same_file(self):
+        self.write_state(items=DOING)
+        self.hook(event(self.root))
+        self.assertNotIn(UNCHANGED, self.assert_block(self.hook(event(self.root)), "turn 2/50"))
+        self.write_state(items=DOING + " again", keep_sidecar=True)
+        self.assertNotIn(UNCHANGED, self.assert_block(
+            self.hook(event(self.root, continued=True)), "turn 3/50"))
 
     def test_retired_sidecar_fields_are_ignored_and_dropped(self):
         self.write_state()
-        self.write_sidecar(json.dumps({"goal": None, "turns": 2, "key": "old", "strikes": 7}))
-        self.assert_block(self.hook(event(self.root)), "turn 1/50")
-        self.assertEqual(sorted(self.sidecar_data()), ["goal", "turns"])
+        self.hook(event(self.root))
+        self.write_sidecar(json.dumps({"goal": self.sidecar_data()["goal"], "turns": 2,
+                                       "key": "old", "strikes": 7}))
+        message = self.assert_block(self.hook(event(self.root, continued=True)), "turn 3/50")
+        self.assertNotIn(UNCHANGED, message)
+        self.assertEqual(sorted(self.sidecar_data()), ["goal", "seen", "turns"])
 
     def test_message_names_the_status_command(self):
         self.write_state()
@@ -772,7 +879,9 @@ class AmpTest(HostBase):
                 self.assertEqual(out["action"], "continue")
                 self.assertTrue(out["userMessage"].startswith("[agent-loop] Loop active"))
                 self.assertIn("turn %s/2" % n, out["userMessage"])
+                self.assertEqual(UNCHANGED in out["userMessage"], n == 2)
                 self.assertEqual(LAST_TURN in out["userMessage"], n == 2)
+                self.assertNotIn("pending", self.sidecar_data())
         self.assert_stop(self.run_host("amp", ev))
         self.assertEqual(self.sidecar_data()["turns"], 2)
 
@@ -785,7 +894,7 @@ class AmpTest(HostBase):
             with self.subTest(change=change):
                 self.assert_stop(self.run_host("amp", dict(ev, **change)))
                 self.assertFalse(os.path.exists(self.sidecar))
-        for items, stop in ((READY, "paused"), (READY, "done"), (WAITING, ""), (USER, "")):
+        for items, stop in ((READY, "paused"), ("", "done"), (WAITING, ""), (USER, "")):
             with self.subTest(items=items, stop=stop):
                 self.write_state(items=items, owner=self.THREAD, stop=stop)
                 self.assert_stop(self.run_host("amp", ev))
@@ -869,7 +978,7 @@ class GrokTest(HostBase):
         self.accepted()
         self.write_state(owner="sess-other")
         self.assert_stop(self.grok(grok_event(self.root)))
-        self.write_state(stop="done")
+        self.write_state(stop="budget")
         self.assert_stop(self.grok(grok_event(self.root)))
 
     def test_wrong_event_name(self):
@@ -989,7 +1098,7 @@ class AntigravityTest(HostBase):
         self.assertEqual(self.agy(antigravity_event(self.root)),
                          {"decision": "continue", "reason": active_text(self.state)})
         data = self.sidecar_data()
-        self.assertEqual(sorted(data), ["goal", "pending", "turns"])
+        self.assertEqual(sorted(data), ["goal", "pending", "seen", "turns"])
         self.assertEqual((data["turns"], data["pending"]), (1, OWNER))
 
     def test_non_owner_and_stop_set(self):
@@ -1031,12 +1140,24 @@ class AntigravityTest(HostBase):
     def test_pending_round_trip_until_budget(self):
         self.write_state(budget=3)
         for turn in (1, 2, 3):
-            self.assertIn("turn %d/3" % turn, self.message(
-                self.agy(antigravity_event(self.root)), "reason", "continue"))
+            text = self.message(self.agy(antigravity_event(self.root)), "reason", "continue")
+            self.assertIn("turn %d/3" % turn, text)
+            self.assertEqual(UNCHANGED in text, turn > 1)
             self.assertEqual(self.sidecar_data()["pending"], OWNER)
         self.assert_stop(self.agy(antigravity_event(self.root)))
         data = self.sidecar_data()
         self.assertEqual((data["turns"], data["pending"]), (3, None))
+
+    def test_duplicate_header_clears_the_owned_pending_marker(self):
+        for line in ("stop: paused", "owner: other"):
+            with self.subTest(line=line):
+                self.granted_turn()
+                self.write_state(stop="\n" + line, keep_sidecar=True)
+                self.assert_stop(self.agy(antigravity_event(self.root)))
+                self.assertIsNone(self.sidecar_data()["pending"])
+                self.write_state(items=WAITING, keep_sidecar=True)
+                self.assertIn("no background task", self.message(
+                    self.agy(antigravity_event(self.root)), "reason", "continue"))
 
     def test_pending_for_another_session_is_not_automatic(self):
         items = "\n".join([WAITING, USER])
@@ -1193,7 +1314,7 @@ class DevinTest(HostBase):
         self.accepted()
         self.write_state(owner="sess-other")
         self.assert_stop(self.devin(devin_event(), env=self.project_env()))
-        self.write_state(stop="done")
+        self.write_state(stop="budget")
         self.assert_stop(self.devin(devin_event(), env=self.project_env()))
 
     def test_wrong_event_name(self):
@@ -1260,11 +1381,11 @@ class DevinTest(HostBase):
 class DroidTest(HostBase):
     def test_owner_continues_and_non_owner_stops(self):
         self.write_state()
-        for turn, continued in ((1, False), (2, True)):
-            with self.subTest(turn=turn):
-                self.assertEqual(
-                    self.run_host("droid", droid_event(self.root, continued=continued)),
-                    {"decision": "block", "reason": active_text(self.state, turn)})
+        self.assertEqual(self.run_host("droid", droid_event(self.root)),
+                         {"decision": "block", "reason": active_text(self.state, 1)})
+        second = self.reason(self.run_host("droid", droid_event(self.root, continued=True)))
+        self.assertTrue(second.startswith(active_text(self.state, 2)), second)
+        self.assertIn(UNCHANGED, second)
         self.write_state(owner="sess-other")
         self.assertEqual(self.run_host("droid", droid_event(self.root)), {})
         self.assertFalse(os.path.exists(self.sidecar))

@@ -222,8 +222,8 @@ and assert the result is empty.
 ### UI-FOCUS-4 [must] — Modals take, hold and return focus
 **Assertion.** Every surface that blocks the page behind it is a named `role="dialog"` or `alertdialog`. It covers the whole viewport with its scrim, moves focus inside on open, keeps Tab inside, closes on Escape, and returns focus to the control that opened it, or to the next logical place if that control is gone.
 **Source.** WCAG 2.2 SC 2.4.3 Focus Order (A) and SC 4.1.2 Name, Role, Value (A); the ARIA APG modal dialog pattern.
-**Scope.** Drawer, sheets, dialogs, command palette, and vendored modals such as Streamdown's link confirmation.
-**Verify.** Playwright: record `document.activeElement`, open the surface, and assert focus is inside an element with the dialog role and a non-empty name. Tab past the last control and assert focus stays inside. Press Escape and assert focus is back on the recorded element. Fails today on the link confirmation: §15 C52.
+**Scope.** Drawer, sheets, dialogs and the command palette.
+**Verify.** Playwright: record `document.activeElement`, open the surface, and assert focus is inside an element with the dialog role and a non-empty name. Tab past the last control and assert focus stays inside. Press Escape and assert focus is back on the recorded element.
 
 ### UI-FOCUS-5 [must] — Icon-only controls have accessible names
 **Assertion.** Every icon-only control has a name that says what it does and does not depend on the icon.
@@ -484,9 +484,9 @@ and assert the result is empty. Fails today: §15 C58.
 
 ### UI-TRUST-13 [must] — A link in an answer shows where it goes and opens apart from the chat
 **Assertion.** The user can see a link's destination host before anything opens. The destination then opens in a new tab with no `window.opener` and no referrer, and the chat stays where it was. The host shown is that of the real URL, not of the link text.
-**Source.** The text comes from a model and can misstate its target. Shipped through Streamdown's link confirmation, which calls `window.open(url, "_blank", "noreferrer")`; `noreferrer` implies `noopener`. The confirmation is itself a modal and owes UI-FOCUS-4.
-**Scope.** Links in `.chat-md`. A visible host on hover and focus plus a real `a[target="_blank"][rel~="noreferrer"]` would satisfy this too: §15 C49.
-**Verify.** Playwright: the fake provider emits no link, so fulfil `**/api/conversations/*/messages` with an SSE body containing `[the guide](https://example.com/docs/page)`, in the frame shape `web/tests/e2e/streaming.spec.ts` uses. Click the link and assert `example.com` is visible before any page opens. Continue, take the page from `context.waitForEvent("page")`, and assert `window.opener === null`, `document.referrer === ""` and an unchanged chat URL.
+**Source.** The text comes from a model and can misstate its target. Answer links are real `a[target="_blank"]` elements with `rel` containing `noopener` and `noreferrer`, and the real host is rendered beside the link text. There is no confirmation step.
+**Scope.** Links in `.chat-md`, including the public share page. Source chips and citation chips are out of scope.
+**Verify.** Playwright: the fake provider emits no link, so fulfil `**/api/conversations/*/messages` with an SSE body containing `[the guide](https://example.com/docs/page)`, in the frame shape `web/tests/e2e/streaming.spec.ts` uses. Assert the link is an `a` whose visible text includes `example.com`, with `target="_blank"` and a `rel` containing `noreferrer`. Activate it, take the page from `context.waitForEvent("page")`, and assert `window.opener === null`, `document.referrer === ""` and an unchanged chat URL. Repeat the host assertion for `[paypal.com](https://evil.example/phish)`, which must show `evil.example`.
 
 ## 10. Error, empty and limit states — `UI-STATE`
 
@@ -730,7 +730,6 @@ Until one is decided, the shipped behaviour stands and is not a defect.
 
 | ID | Question |
 | --- | --- |
-| C49 | A link in an answer is a `button` with a confirmation step, so it has no link role, middle-click or "copy link address". A real link with a visible host would keep UI-TRUST-13's guarantee and restore them. |
 | C63 | Code has no syntax highlighting and LaTeX renders as source, because `markdown-renderer.tsx` supplies Streamdown with a Mermaid plugin only. |
 
 ### Known failures
@@ -753,7 +752,6 @@ The clause is right and the code has yet to follow.
 | C41 | UI-CRAFT-3 | Segmented controls in Settings and the spend panel use stock `shadow-sm`. |
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
 | C48 | UI-STATE-8 | The 5 s toast timer ignores hover and focus. |
-| C52 | UI-FOCUS-4 | The link confirmation is a `role="button"` overlay. Focus stays behind it, and its scrim covers only the message it sits in. |
 | C53 | UI-COLOR-3 | Light: `--destructive` on its 10% tint, and `--destructive-text` on its 20% tint, are 3.9:1. |
 | C54 | UI-COLOR-4 | Checkbox and unchecked-switch outlines are about 1.3:1. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
@@ -764,7 +762,7 @@ The clause is right and the code has yet to follow.
 | C61 | UI-LAYOUT-6 | A drawer left open stays over the desktop layout after a resize or rotation. |
 | C64 | UI-FOCUS-11 | Settings jumps from `h2` to `h4` at "Usage & spend". |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
-| C66 | UI-TOUCH-1 | On touch, the code copy button is 24 px, and the link confirmation's controls are 24–38 px. |
+| C66 | UI-TOUCH-1 | On touch, the code copy button is 24 px. |
 
 ---
 

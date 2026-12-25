@@ -14,6 +14,15 @@ const LONG_HREF = `https://example.com/${"a".repeat(220)}`;
 const LONG_LINK = `Read [the long note](${LONG_HREF}) and ${LONG_HREF}.`;
 const CITATION_AND_LINK =
   "Based on the sources [1][2], see [the guide](https://example.com/docs/page).";
+const HOST_SUFFIX_CASES = [
+  "Bare https://example.com/docs/page.",
+  "Host only [example.com](https://example.com/docs).",
+  "Mismatch [https://paypal.com](https://evil.example/phish).",
+  "Userinfo https://paypal.com@evil.example/phish.",
+  "Lookalike [https://examp1e.com](https://example.com/docs).",
+  "Subdomain [https://docs.example.com](https://example.com/docs).",
+  "Unicode [https://exämple.com](https://xn--exmple-cua.com/docs).",
+].join(" ");
 
 async function rewriteAnswer(
   page: Page,
@@ -210,6 +219,7 @@ test.describe("answer links", () => {
       "(example.com)",
     );
     await expect(links.nth(1)).toContainText(LONG_HREF);
+    await expect(links.nth(1).getByTestId("markdown-link-host")).toHaveCount(0);
     const overflow = await assistant.locator(".chat-md").evaluate((el) => ({
       sw: el.scrollWidth,
       cw: el.clientWidth,
@@ -218,6 +228,65 @@ test.describe("answer links", () => {
     }));
     expect(overflow.sw).toBeLessThanOrEqual(overflow.cw + 1);
     expect(overflow.doc).toBeLessThanOrEqual(overflow.vw);
+  });
+
+  test("a matching bare URL omits the host suffix and spoofed text still shows the real host", async ({
+    page,
+  }) => {
+    await rewriteAnswer(page, "LINK_HOST", HOST_SUFFIX_CASES);
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    const assistant = await sendAndSettle(page, "LINK_HOST: host suffix cases");
+    const bare = assistant.locator(
+      '.chat-md a[href="https://example.com/docs/page"]',
+    );
+    await expect(bare).toContainText("https://example.com/docs/page");
+    await expect(bare.getByTestId("markdown-link-host")).toHaveCount(0);
+
+    const hostOnly = assistant
+      .locator('.chat-md a[href="https://example.com/docs"]')
+      .filter({ hasText: /^example\.com$/ });
+    await expect(hostOnly).toHaveCount(1);
+    await expect(hostOnly.getByTestId("markdown-link-host")).toHaveCount(0);
+
+    const mismatch = assistant.locator(
+      '.chat-md a[href="https://evil.example/phish"]',
+    );
+    await expect(mismatch).toContainText("https://paypal.com");
+    await expect(mismatch.getByTestId("markdown-link-host")).toHaveText(
+      "(evil.example)",
+    );
+
+    const userinfo = assistant.locator(
+      '.chat-md a[href="https://paypal.com@evil.example/phish"]',
+    );
+    await expect(userinfo).toContainText("paypal.com@evil.example");
+    await expect(userinfo.getByTestId("markdown-link-host")).toHaveText(
+      "(evil.example)",
+    );
+
+    const lookalike = assistant.locator(
+      '.chat-md a[href="https://example.com/docs"]',
+    ).filter({ hasText: "examp1e.com" });
+    await expect(lookalike.getByTestId("markdown-link-host")).toHaveText(
+      "(example.com)",
+    );
+
+    const subdomain = assistant.locator(
+      '.chat-md a[href="https://example.com/docs"]',
+    ).filter({ hasText: "docs.example.com" });
+    await expect(subdomain.getByTestId("markdown-link-host")).toHaveText(
+      "(example.com)",
+    );
+
+    const unicode = assistant.locator(
+      '.chat-md a[href="https://xn--exmple-cua.com/docs"]',
+    );
+    await expect(unicode).toContainText("exämple.com");
+    await expect(unicode.getByTestId("markdown-link-host")).toHaveText(
+      "(xn--exmple-cua.com)",
+    );
   });
 
   test("the public share page uses the same real links", async ({ page }) => {

@@ -527,7 +527,7 @@ and assert the result is empty. Fails today: §15 C58.
 ### UI-STATE-8 [must] — A self-dismissing toast waits for the user who is reading it
 **Assertion.** A toast's timer pauses while the pointer is over it or focus is inside it. A toast that carries an action, or information shown nowhere else, does not dismiss itself.
 **Source.** WCAG 2.2 SC 2.2.1 Timing Adjustable (A) applies when the toast is the only place to get the information or action. Pausing in every case is this document's stricter ruling. The timer is in `web/src/components/ui/toast.tsx`.
-**Verify.** Playwright at 1280 px on a finished turn: activate "Branch in new chat", hover the resulting `info` toast for 6 s, and assert it is still visible. Move away and assert it closes. Repeat with focus on its "Dismiss notification" button. Code read: a record with `actions` resolves its duration to `null` at every severity. Fails today: §15 C48.
+**Verify.** Playwright at 1280 px on a finished turn: activate "Branch in new chat", hover the resulting `info` toast for 6 s, and assert it is still visible. Move away and assert it closes. Repeat with focus on its "Dismiss notification" button. Code read: a record with `actions` resolves its duration to `null` at every severity.
 
 ### UI-STATE-9 [must] — Deleting stored data can be undone or is confirmed
 **Assertion.** An action that permanently deletes something the user saved (conversation, project, tag, memory, template, key, account, share link) either offers undo or asks first, naming what will be deleted. One stray tap never destroys data.
@@ -751,7 +751,6 @@ The clause is right and the code has yet to follow.
 | C40 | UI-CRAFT-4 | Code-block controls use Streamdown's own glyphs. Its `icons` prop accepts Lucide. |
 | C41 | UI-CRAFT-3 | Segmented controls in Settings and the spend panel use stock `shadow-sm`. |
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
-| C48 | UI-STATE-8 | The 5 s toast timer ignores hover and focus. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
 | C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |

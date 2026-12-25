@@ -129,20 +129,61 @@ const SEVERITY_TONE: Record<ToastSeverity, string> = {
 
 function ToastItem({ toast }: { toast: ToastRecord }) {
   const Icon = SEVERITY_ICON[toast.severity];
-  const duration = toast.durationMs ?? defaultDurationFor(toast.severity);
+  // A toast that carries an action stays until the user acts or dismisses it
+  // (UI-STATE-8). Hover and focus pause the remaining time; leaving resumes it.
+  const duration =
+    toast.actions && toast.actions.length > 0
+      ? null
+      : (toast.durationMs ?? defaultDurationFor(toast.severity));
   const timerRef = useRef<number | null>(null);
+  const remainingRef = useRef(duration ?? 0);
+  const startedAtRef = useRef<number | null>(null);
+  const hoveringRef = useRef(false);
+  const focusedRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const pauseTimer = () => {
+    if (duration === null) return;
+    if (timerRef.current === null || startedAtRef.current === null) return;
+    remainingRef.current = Math.max(
+      0,
+      remainingRef.current - (Date.now() - startedAtRef.current),
+    );
+    startedAtRef.current = null;
+    clearTimer();
+  };
+
+  const resumeTimer = () => {
+    if (duration === null) return;
+    if (hoveringRef.current || focusedRef.current) return;
+    if (timerRef.current !== null) return;
+    if (remainingRef.current <= 0) {
+      dismiss(toast.id);
+      return;
+    }
+    startedAtRef.current = Date.now();
+    timerRef.current = window.setTimeout(() => {
+      dismiss(toast.id);
+    }, remainingRef.current);
+  };
 
   useEffect(() => {
     if (duration === null) return;
-    timerRef.current = window.setTimeout(() => {
-      dismiss(toast.id);
-    }, duration);
+    remainingRef.current = duration;
+    hoveringRef.current = false;
+    focusedRef.current = false;
+    resumeTimer();
     return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
+      clearTimer();
     };
+    // Timer helpers close over duration and toast.id; re-arm when either changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duration, toast.id]);
 
   // role=alert only for errors, so a screen reader interrupts for a failure
@@ -165,6 +206,24 @@ function ToastItem({ toast }: { toast: ToastRecord }) {
         "glass-strong pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-2xl px-4 py-3 ui-body shadow-[var(--shadow-glass-key)] animate-toast-in transition-opacity duration-200 ease-out data-[state=closing]:opacity-0 motion-reduce:transition-none",
         SEVERITY_TONE[toast.severity],
       )}
+      onPointerEnter={() => {
+        hoveringRef.current = true;
+        pauseTimer();
+      }}
+      onPointerLeave={() => {
+        hoveringRef.current = false;
+        resumeTimer();
+      }}
+      onFocusCapture={() => {
+        focusedRef.current = true;
+        pauseTimer();
+      }}
+      onBlurCapture={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) return;
+        focusedRef.current = false;
+        resumeTimer();
+      }}
     >
       <Icon
         data-toast-glyph

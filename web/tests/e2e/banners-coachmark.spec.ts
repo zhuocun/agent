@@ -115,6 +115,14 @@ test.describe("install app row", () => {
 
     await row.getByRole("button", { name: "Install app" }).click();
     await expect(page.getByText("Add to Home Screen")).toBeVisible();
+    // The install toast sits over the drawer footer. Hover pauses its timer,
+    // so move the pointer off the toast and wait for the 10 s dismiss before
+    // clicking the row's own dismiss control.
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("status", { name: "Information" })).toHaveCount(
+      0,
+      { timeout: 12_000 },
+    );
 
     await row.getByRole("button", { name: "Dismiss install suggestion" }).click();
     await expect(drawer.getByTestId("install-app-row")).toHaveCount(0);

@@ -138,9 +138,26 @@ function extractPdfText(pdf: Buffer): string {
   }
   let text = "";
   for (const stream of streams) {
-    for (const glyph of stream.matchAll(/<([0-9A-Fa-f]{4})>\s*Tj/g)) {
-      text += cmap.get(parseInt(glyph[1], 16)) ?? "";
+    // Chromium subsets some fonts as one CID per Tj, and others as one hex
+    // string that holds every CID in the run. Decode both, plus TJ arrays.
+    if (stream.includes("begincmap")) continue;
+    for (const glyph of stream.matchAll(/<([0-9A-Fa-f\s]+)>\s*Tj/g)) {
+      text += decodeCidHex(glyph[1], cmap);
     }
+    for (const array of stream.matchAll(/\[([\s\S]*?)\]\s*TJ/g)) {
+      for (const glyph of array[1].matchAll(/<([0-9A-Fa-f\s]+)>/g)) {
+        text += decodeCidHex(glyph[1], cmap);
+      }
+    }
+  }
+  return text;
+}
+
+function decodeCidHex(hex: string, cmap: Map<number, string>): string {
+  const clean = hex.replace(/\s+/g, "");
+  let text = "";
+  for (let index = 0; index + 3 < clean.length; index += 4) {
+    text += cmap.get(parseInt(clean.slice(index, index + 4), 16)) ?? "";
   }
   return text;
 }

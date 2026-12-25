@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<script>
+/* What the reader has opened, chosen and focused, kept across a reload. */
+function remember(view) {
+	try { history.replaceState({ ...history.state, ...view }, '') } catch { /* a sandboxed page has no history */ }
+}
+/* Opened from disk, the page picks up edits by itself, even after a half-written one, but never while the reader is pressing or dragging. A published page changes when it is republished. */
+if (location.protocol === 'file:') setTimeout(function refresh() {
+	if (document.querySelector(':active, .held')) return setTimeout(refresh, 1000)
+	remember({ focus: document.activeElement?.dataset?.row, ring: !document.querySelector('.quiet') && document.activeElement?.matches(':focus-visible') })
+	location.reload()
+}, 15000)
+</script>
+<!--
+The JSON below is the only record of the run. The page draws everything else from it and
+the clock. scripts/progress.py writes it and explains each field; edit it by hand only to
+repair it, and then write < inside a string as \u003c.
+-->
+<script type="application/json" id="data">
+{
+  "goal": "",
+  "requirements": [],
+  "decisions": [],
+  "work": []
+}
+</script>
+<!-- END OF DATA -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progress</title>
+<style>
+:root {
+	color-scheme: light dark;
+	--bg: light-dark(#f8faf7, #151d1c);
+	--card: light-dark(#ffffff, #25332f);
+	--sunk: light-dark(#eef4f0, #1c2826);
+	--text: light-dark(#26332f, #e1eae6);
+	--muted: light-dark(#5d6c66, #9db0a9);
+	--deep: light-dark(#3d4c47, #b4c5bf);
+	--line: light-dark(#e3eae5, #2a3734);
+	--pass: light-dark(#3f7d67, #86bda6);
+	--alert: light-dark(#96611a, #dcb06f);
+	--late: light-dark(#dfb06a, #b98d4c);
+	--focus: light-dark(#2f6f86, #9ccbdb);
+	--orchestrator: light-dark(#8aa5b5, #7391a1);
+	--worker: light-dark(#5b9b88, #6fae9b);
+	--reviewer: light-dark(#a797cb, #9c8cc4);
+	--advisor: light-dark(#c493a6, #b98399);
+	--dawn: light-dark(#d9dbea, #111a2b);
+	--dawn-low: light-dark(#fbe3d3, #2b3344);
+	--day: light-dark(#cbe5ee, #17303b);
+	--day-low: light-dark(#fbf3df, #2c4746);
+	--far: light-dark(#c9dcdc, #21353b);
+	--mid: light-dark(#bcd6cd, #1f3433);
+	--near: light-dark(#cfe2d6, #1b2d2a);
+	--tree: light-dark(#7fa898, #3d5f56);
+	--cloud: light-dark(rgb(255 255 255 / 0.75), rgb(160 190 200 / 0.12));
+	--bird: light-dark(#4c6763, #c6d6d3);
+	--sun: light-dark(#f8cc84, #ece5cf);
+	--lift: 0 1px 2px rgb(40 60 50 / 0.05), 0 0.75rem 2.5rem rgb(40 60 50 / 0.08);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* The sun and the light of the sky, which the water at the end carries back up, rise with the requirements met. */
+@property --risen { syntax: '<number>'; inherits: true; initial-value: 0; }
+body {
+	--dusk: calc((1 - var(--risen)) * 100%);
+	--high: color-mix(in oklab, var(--day), var(--dawn) var(--dusk));
+	--low: color-mix(in oklab, var(--day-low), var(--dawn-low) var(--dusk));
+	--east: max(9vw, 50% - 28rem);
+	--play: running;
+	display: flex; flex-direction: column; min-height: 100dvh; margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; overflow-wrap: anywhere; transition: --risen 4s cubic-bezier(0.3, 0, 0.2, 1);
+}
+h1, h2, p, ul { margin: 0; padding: 0; font-size: inherit; }
+h1, h2 { font-weight: 500; }
+h2 { font-size: 1.125rem; }
+ul { list-style: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+svg { display: block; }
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+.muted { color: var(--muted); }
+.alert { color: var(--alert); }
+.strong { font-weight: 500; }
+.small { font-size: 0.875rem; }
+.wrap { position: relative; width: 100%; max-width: 62rem; margin: 0 auto; padding-inline: 1.5rem; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 0.25rem; }
+.quiet :focus-visible { outline: none; }
+
+/* The landscape. Each bird is an agent at work; each tree on the nearest slope is a result of the last day, placed at its time, with now on the right. Clouds only drift. */
+#head { position: relative; flex: none; min-height: 22rem; padding: 3rem 0 9rem; overflow: clip; --muted: var(--deep); }
+#sky { position: absolute; inset: 0; background: linear-gradient(var(--high), var(--low) 88%); }
+#sky > *, .land, .cloud, .bird, #sun { position: absolute; }
+#stars { inset: 0; fill: light-dark(transparent, rgb(236 229 207 / 0.8)); }
+#sun { right: var(--east); bottom: 2.5rem; width: 4.5rem; aspect-ratio: 1; border-radius: 50%; background: var(--sun); translate: 0 calc(-11.5rem * var(--risen)); }
+#sun::before { content: ""; position: absolute; inset: -7rem; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--sun) 55%, transparent), color-mix(in srgb, var(--sun) 16%, transparent) 50%, transparent); animation: glow 9s ease-in-out infinite; }
+.cloud { --puff: radial-gradient(closest-side, var(--cloud), transparent); left: 0; width: 26rem; height: 5rem; background: var(--puff) 0 60% / 60% 60% no-repeat, var(--puff) 55% 0 / 55% 90% no-repeat, var(--puff) 100% 75% / 55% 50% no-repeat; animation: drift 240s linear infinite; }
+.land { left: 0; bottom: -1px; width: 100%; height: 9.5rem; }
+#birds { --reach: min(17rem, 50vw - 16rem); right: calc(var(--east) + 7rem); bottom: 13rem; }
+.bird { animation: across 46s ease-in-out infinite; }
+.bird svg { --turn: 11.5; overflow: visible; animation: climb 46s ease-in-out infinite; }
+.bird path { fill: none; stroke: var(--bird); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; animation: wing 2.6s ease-in-out infinite; }
+#slope { left: 0; bottom: 0.75rem; width: 100%; height: 6.5rem; }
+#slope > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ground { fill: var(--near); }
+.tree { fill: var(--tree); }
+.tree.bare { fill: none; stroke: var(--tree); stroke-width: 1.5; stroke-linecap: round; }
+.tree g { transform-box: fill-box; transform-origin: 50% 100%; }
+.tree.new g { animation: grow 900ms cubic-bezier(0.23, 1, 0.32, 1); }
+#rise { left: 0; bottom: -1px; width: 100%; height: 2.25rem; }
+/* Planes further away move less while the reader scrolls. */
+.plane { inset: 0; }
+@supports (animation-timeline: scroll()) {
+	.plane { animation: away linear both; animation-timeline: scroll(); animation-range: 0 24rem; }
+	.plane.last { --away: 7rem; } .plane.far { --away: 4rem; } .plane.mid { --away: 2rem; }
+}
+@keyframes away { to { transform: translateY(var(--away)); } }
+@keyframes glow { 50% { opacity: 0.7; } }
+@keyframes drift { from { transform: translateX(-28rem); } to { transform: translateX(100vw); } }
+@keyframes across { 50% { transform: translateX(calc(-1 * var(--reach))); } }
+@keyframes climb { 50% { transform: translateY(-2.25rem); } }
+@keyframes wing { 0%, 55%, 100% { transform: scaleY(1); } 70% { transform: scaleY(0.45); } 85% { transform: scaleY(1.2); } }
+@keyframes grow { from { transform: scale(0.2); opacity: 0; } }
+#motion { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; display: grid; place-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--deep); }
+#motion:hover { background: color-mix(in srgb, var(--card) 55%, transparent); }
+#motion svg { fill: currentColor; }
+
+/* The words beside the sun. */
+#head .wrap > * { max-width: min(29rem, 58%); }
+#head .wrap > .wide { max-width: min(38rem, 72%); }
+#goal { text-wrap: pretty; }
+h1 { margin: 0.375rem 0 0.625rem; font-size: 2.25rem; line-height: 1.25; letter-spacing: -0.015em; text-wrap: balance; }
+#next { font-weight: 500; }
+#facts { display: flex; flex-wrap: wrap; gap: 0.125rem 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#facts .strong { color: var(--text); }
+#facts .call { flex: none; max-width: 100%; margin: 0.25rem 100% 0.375rem 0; padding: 0.25rem 1rem; border-radius: 1.25rem; background: var(--alert); color: var(--bg); font-weight: 500; }
+#facts .met { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
+#facts .met i { display: flex; gap: 0.25rem; padding-block: 0.375rem; }
+#facts .met b { width: 0.5rem; height: 0.5rem; border: 1.5px solid var(--deep); border-radius: 50%; }
+#facts .met .on { background: var(--pass); border-color: var(--pass); }
+
+main { display: grid; flex: none; gap: 2.5rem; padding-block: 1rem 3rem; }
+main > * { min-width: 0; }
+#away, #asks { border-radius: 1.25rem; background: var(--card); box-shadow: var(--lift); }
+#away { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.875rem 1.25rem; }
+#away button { flex: none; min-height: 2.25rem; padding: 0 0.875rem; border: 1px solid color-mix(in srgb, var(--text) 50%, transparent); border-radius: 1.25rem; background: none; }
+#asks { padding: 0.5rem 1.75rem; }
+.ask { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; align-items: center; gap: 0.75rem 2rem; padding: 1.125rem 0; }
+.ask + .ask { border-top: 1px solid color-mix(in srgb, var(--text) 15%, transparent); }
+.ask p { max-width: 60ch; margin-top: 0.125rem; color: var(--muted); }
+.options { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.options button { position: relative; min-height: 2.75rem; padding: 0.25rem 1.125rem; border: 1px solid color-mix(in srgb, var(--text) 50%, transparent); border-radius: 1.375rem; background: none; font-weight: 500; }
+.options button:hover { border-color: var(--pass); }
+.options button:first-child:not([aria-pressed=false]), .options button[aria-pressed=true] { background: var(--pass); color: var(--bg); border-color: var(--pass); }
+.options button[aria-pressed=true]::before { content: "✓"; position: absolute; left: 0.3125rem; font-size: 0.75rem; line-height: 1.5rem; }
+.typed { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 0.5rem; }
+.options:has(button:not([hidden])) .typed { display: none; }
+
+/* The timeline: one time axis, with a row for each piece of work or for each agent. */
+#work { --names: 19rem; --state: 8rem; }
+.title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.title h2 { margin-right: auto; }
+.seg { display: flex; padding: 0.1875rem; border-radius: 1.25rem; background: light-dark(#e9efeb, #1f2b28); font-size: 0.875rem; }
+.seg button { min-height: 2rem; padding: 0 0.75rem; border: 0; border-radius: 1rem; background: none; white-space: nowrap; }
+.seg [aria-pressed=true] { background: light-dark(#ffffff, #3a4a45); box-shadow: 0 1px 3px rgb(20 40 35 / 0.18); }
+/* The whole run in one strip. The lens frames the period that the rows show. */
+#strip { position: relative; height: 3.25rem; margin-top: 0.875rem; border-radius: 0.75rem; overflow: clip; background: color-mix(in oklab, var(--high) 45%, var(--bg)); touch-action: pan-y; cursor: pointer; }
+#ridge svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in oklab, var(--tree) 55%, var(--mid)); }
+#ridge i { position: absolute; bottom: 0.25rem; width: 0.3125rem; aspect-ratio: 1; border-radius: 50%; background: var(--alert); translate: -50%; }
+.shade { position: absolute; inset-block: 0; background: color-mix(in srgb, var(--bg) 68%, transparent); }
+.shade.before { left: 0; } .shade.after { right: 0; }
+#lens { position: absolute; inset-block: 0; border: 1.5px solid var(--pass); border-radius: 0.75rem; cursor: grab; }
+#lens:active { cursor: grabbing; }
+#lens:focus-visible { outline-offset: -4px; }
+/* A lens too narrow for its two edges can only be moved, and is as wide as a finger to the pointer. */
+#lens { container-type: inline-size; }
+#lens::before { content: ""; position: absolute; inset: 0 min(0px, 50% - 1.375rem); }
+@container (max-width: 4rem) { #lens i { display: none; } }
+#lens i { position: absolute; inset-block: 0; width: 1.5rem; cursor: ew-resize; }
+#lens i::after { content: ""; position: absolute; inset: 32% 0.625rem; border-radius: 1rem; background: var(--pass); }
+#lens .from { left: -0.3125rem; } #lens .to { right: -0.3125rem; }
+#ends { position: relative; margin-top: 0.25rem; color: var(--muted); font-size: 0.8125rem; }
+#ends .now { position: absolute; top: 0; white-space: nowrap; }
+#chart { position: relative; margin-top: 1rem; }
+#axis { position: relative; height: 1.5rem; margin: 0 calc(var(--state) + 1rem) 0 calc(var(--names) + 1rem); color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+#axis span { position: absolute; translate: -50%; white-space: nowrap; }
+#axis .now { color: var(--text); }
+#grid { position: absolute; inset: 1.5rem calc(var(--state) + 1rem) 0 calc(var(--names) + 1rem); pointer-events: none; }
+#grid i { position: absolute; inset-block: 0; width: 1px; background: var(--line); }
+#grid .now { background: color-mix(in srgb, var(--pass) 55%, transparent); }
+.row { position: relative; display: grid; grid-template-columns: var(--names) minmax(0, 1fr) var(--state); column-gap: 1rem; align-items: center; min-height: 3.25rem; padding: 0.4375rem 0; }
+.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.45; text-wrap: pretty; }
+/* Who ran it. The dot shows the role by colour and hangs in the margin of the words. */
+.who { display: block; padding-left: 0.9375rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.45; }
+.who span { display: inline-block; }
+/* The dot between role and model is painted on their space, so a line that breaks there drops it. */
+.who b { word-spacing: 0.5em; background: radial-gradient(circle, currentColor 1px, transparent 1.5px); }
+.dot { display: inline-block; width: 0.5rem; height: 0.5rem; margin: 0 0.4375rem 0 -0.9375rem; border-radius: 50%; background: var(--role); }
+.name .dot { margin-left: 0; }
+.Orchestrator { --role: var(--orchestrator); } .Worker { --role: var(--worker); } .Reviewer { --role: var(--reviewer); } .Advisor { --role: var(--advisor); }
+.state { text-align: right; font-size: 0.875rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.state span { display: block; white-space: nowrap; }
+.state .time { color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+.state .time span { display: inline; }
+.why { grid-column: 2 / 4; justify-self: start; max-width: 100%; margin-top: 0.125rem; padding-right: 0.5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--bg); }
+details[open] > .row .why { display: none; }
+summary.row:hover .name { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 0.2em; }
+/* A run is drawn to its length only when that is longer than a dot; a shorter one is a dot at its time. */
+.track { position: relative; height: calc(var(--lanes) * 22px - 4px); }
+.mark { position: absolute; top: calc(var(--lane) * 22px); display: flex; align-items: center; justify-content: flex-end; gap: 1px; height: 18px; padding: 0 3px; border-radius: 9px; overflow: hidden; background: color-mix(in oklab, var(--role, var(--muted)) 48%, var(--bg)); color: light-dark(#26332f, #f0f5f2); font: 500 12px/18px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.mark.many { justify-content: center; }
+.mark.many svg + b { margin-left: 4px; }
+.mark b { font-weight: 500; }
+.mark.failed { background: var(--alert); color: var(--bg); }
+.mark.open { background: var(--line); }
+.mark.before { border-start-start-radius: 0; border-end-start-radius: 0; }
+.mark.after { border-start-end-radius: 0; border-end-end-radius: 0; }
+.mark svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.mark i { position: absolute; inset-block: 0; left: 0; background: var(--role); }
+.mark .over { left: auto; right: 0; background: var(--late); }
+/* The front of a running bar brightens and dims, a sign of life that claims no progress. */
+.mark .live::after { content: ""; position: absolute; inset: 0 0 0 auto; width: min(100%, 2.5rem); background: linear-gradient(90deg, transparent, light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.45))); animation: breathe 3.6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }
+#more { width: 100%; border: 0; background: none; text-align: left; }
+
+/* A run's details keep the columns of the row they belong to. */
+.log { position: relative; margin: 0.25rem -1rem 0.875rem; padding: 1rem; border-radius: 1rem; background: var(--sunk); }
+.log ul { display: grid; gap: 1.25rem; }
+.log details, .log details ul { margin-top: 1rem; }
+.log summary { padding-left: 0.9375rem; }
+.log li { display: grid; grid-template-columns: var(--names) minmax(0, 1fr) var(--state); column-gap: 1rem; align-items: baseline; font-size: 0.875rem; line-height: 1.5; }
+.log .who { color: inherit; }
+.log .source, .log .when { display: block; padding-left: 0.9375rem; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.log p { grid-column: 2; text-wrap: pretty; }
+.log .state { grid-column: 3; color: var(--muted); }
+
+.more::after { content: ""; display: inline-block; width: 0.35em; height: 0.35em; margin: 0 0.2em 0.15em 0.5em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: -45deg; }
+details[open] > summary > .more::after, [aria-expanded=true] > .more::after { rotate: 45deg; margin-bottom: 0.25em; }
+summary:hover > .more, #more:hover > .more { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 0.2em; }
+#queue summary, #needs summary { padding: 0.375rem 0; }
+#queue li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.375rem 0; }
+#queue li span:last-child { flex: none; }
+.need { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: 0.625rem; padding: 0.375rem 0; text-wrap: pretty; }
+.need svg { margin-top: 0.3rem; fill: none; stroke: currentColor; }
+.need circle.on { fill: var(--pass); stroke: none; }
+.need path { stroke: var(--bg); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.proof { display: block; }
+
+/* The page ends at the water. */
+#shore { --sky: 10.5rem; --hills: 7rem; position: relative; flex: 1 0 21rem; overflow: clip; background: linear-gradient(var(--bg), var(--low) var(--sky)); }
+#shore svg { position: absolute; left: 0; width: 100%; height: var(--hills); }
+#shore > svg { top: calc(var(--sky) - var(--hills)); }
+#glow { position: absolute; right: calc(var(--east) - 4.25rem); top: calc(var(--sky) - 10rem); width: 13rem; aspect-ratio: 1; background: radial-gradient(closest-side, color-mix(in srgb, var(--sun) 50%, transparent), transparent); }
+#water { position: absolute; inset: var(--sky) 0 0; overflow: clip; background: linear-gradient(var(--low), var(--high)); }
+#water svg { top: 0; scale: 1 -1; opacity: 0.5; }
+#water::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, var(--high) 85%); opacity: 0.55; }
+/* The light on the water shimmers in two alternating sets of strokes, which costs two animations however many strokes there are. */
+#path { position: absolute; z-index: 1; top: 0.5rem; right: var(--east); width: 4.5rem; height: 9rem; }
+#path span { position: absolute; inset: 0; animation: glint 5s ease-in-out infinite; }
+#path span + span { --turn: 2.5; }
+#path i { position: absolute; left: 50%; height: 0.25rem; border-radius: 50%; background: var(--sun); translate: -50%; }
+@keyframes glint { 50% { transform: scaleX(0.62); opacity: 0.55; } }
+
+/* Every loop takes its phase from the clock, so the scene goes on where it was when the page reloads. */
+.cloud, .bird, .bird svg, .bird path, #sun::before, #path span, .live::after { animation-delay: calc((var(--clock) + var(--i, 0) + var(--turn, 0)) * -1s) !important; animation-play-state: var(--play) !important; }
+.still { --play: paused; transition: none; }
+
+@media (max-width: 64rem) {
+	#work { --names: 17rem; }
+}
+@media (max-width: 40rem) {
+	body { --east: 18vw; }
+	.wrap { padding-inline: 1.25rem; }
+	#head { min-height: 0; padding: 2.5rem 0 11.75rem; }
+	#head .wrap > *, #head .wrap > .wide { max-width: none; }
+	#goal { padding-right: 2.25rem; }
+	h1 { font-size: 1.75rem; }
+	#sun { bottom: 3.5rem; width: 3.25rem; translate: 0 calc(-4rem * var(--risen)); }
+	#sun::before { inset: -4.5rem; }
+	.cloud { width: 14rem; height: 2.75rem; }
+	.land { height: 7.5rem; }
+	#birds { --reach: 6rem; right: 46vw; bottom: 9.25rem; scale: 0.85; }
+	#asks { padding-inline: 1.125rem; }
+	.ask { grid-template-columns: minmax(0, 1fr); }
+	.title h2 { flex-basis: 100%; }
+	.seg button { padding: 0 0.6875rem; }
+	#axis { margin-inline: 0; }
+	#grid, .times { display: none !important; }
+	.row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.375rem 0.5rem; padding: 0.625rem 0; }
+	.track { grid-area: 2 / 1 / auto / -1; background: linear-gradient(var(--line), var(--line)) 0 9px / 100% 1px no-repeat; }
+	.why { grid-column: 1 / -1; }
+	.log { margin-inline: -0.75rem; padding: 0.875rem 0.75rem; }
+	.log li { grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+	.log .state { grid-area: 1 / 2; }
+	.log p { grid-column: 1 / -1; padding-left: 0.9375rem; }
+	#shore { --sky: 8.5rem; --hills: 5rem; flex-basis: 17rem; }
+	#glow { right: calc(var(--east) - 3.375rem); top: calc(var(--sky) - 8rem); width: 10rem; }
+	#path { width: 3.25rem; height: 7rem; }
+}
+@media (pointer: coarse) {
+	#away button, .seg button, .log summary, #queue summary, #needs summary { min-height: 2.75rem; }
+	.log summary, #queue summary, #needs summary { display: flex; align-items: center; }
+}
+/* A browser too old for these colours shows the words and the marks without the landscape. */
+@supports not (color: light-dark(red, red)) {
+	#sky, #shore, #ridge svg, #facts .met i { display: none; }
+	.options button, #away button, .seg [aria-pressed=true], #strip, #lens, .mark { border: 1px solid; }
+}
+@media (forced-colors: active) {
+	.mark, .seg [aria-pressed=true] { border: 1px solid; }
+}
+@media (prefers-reduced-motion: reduce) {
+	body { transition: none; }
+	*, ::before, ::after { animation: none !important; }
+	#motion { display: none; }
+	.cloud { translate: calc(var(--i) * 0.3vw); }
+	.bird { translate: max(var(--i) * -0.55rem, -1 * var(--reach)) calc(var(--i) * 0.12rem); }
+	.live::after { opacity: 0.6; }
+}
+</style>
+<body>
+<header id="head">
+	<div id="sky" aria-hidden="true">
+		<svg id="stars" width="100%" height="100%"><circle cx="6%" cy="28" r="1"/><circle cx="14%" cy="36" r="0.8"/><circle cx="24%" cy="20" r="1.2"/><circle cx="37%" cy="30" r="0.8"/><circle cx="46%" cy="18" r="1"/><circle cx="55%" cy="40" r="1"/><circle cx="63%" cy="30" r="1.2"/><circle cx="70%" cy="12" r="0.8"/><circle cx="76%" cy="22" r="0.8"/><circle cx="88%" cy="34" r="1"/><circle cx="94%" cy="92" r="1.2"/></svg>
+		<div class="plane last"><div id="sun"></div></div>
+		<div class="plane far">
+			<div class="cloud" style="top: 1rem; --i: 55"></div>
+			<div class="cloud" style="top: 5.5rem; scale: 0.7; --i: 150"></div>
+			<div class="cloud" style="top: 2.75rem; scale: 0.85; --i: 215"></div>
+			<svg class="land" viewBox="0 0 1200 136" preserveAspectRatio="none" overflow="visible"><path fill="var(--far)" d="M0 60C70 42 120 16 190 20S320 64 420 56 560 24 650 34 800 74 890 50 1030 -6 1100 0 1165 8 1200 24V220H0Z"/></svg>
+		</div>
+		<div id="birds"></div>
+		<div class="plane mid"><svg class="land" viewBox="0 0 1200 136" preserveAspectRatio="none" overflow="visible"><path fill="var(--mid)" d="M0 78C150 38 300 48 470 72S800 94 940 64 1130 42 1200 54V190H0Z"/></svg></div>
+		<div id="slope"></div>
+		<svg id="rise" viewBox="0 0 1200 36" preserveAspectRatio="none"><path fill="var(--bg)" d="M0 22C260 34 420 6 680 14S1040 34 1200 16V36H0Z"/></svg>
+		<svg width="0" height="0"><defs>
+			<path id="fir" d="M0-20 4-12.5H1.8L5.6-6H2.6L7 1H-7L-2.6-6H-5.6L-1.8-12.5H-4Z"/>
+			<path id="shrub" d="M-6 1Q-7.5-5-2.5-5.5 0-9.5 3-5.5 7.5-5 6 1Z"/>
+			<path id="bare" d="M0 1V-12M0-5 4-9.5M0-3-3.5-7"/>
+			<path id="hills" fill="var(--far)" d="M0 62C120 30 230 22 340 48S560 84 690 58 930 6 1050 26 1160 52 1200 48V112H0Z"/>
+			<path id="hills-near" fill="var(--mid)" d="M0 92C160 60 300 70 460 88S760 104 920 80 1120 68 1200 78V112H0Z"/>
+		</defs></svg>
+	</div>
+	<button id="motion" type="button" data-row="motion"></button>
+	<div class="wrap">
+		<p id="goal" class="wide muted"></p>
+		<h1 id="headline"></h1>
+		<p id="next" hidden></p>
+		<p id="facts" class="wide"></p>
+	</div>
+</header>
+<main class="wrap">
+	<div id="away" hidden></div>
+	<div id="asks" hidden></div>
+	<section id="work" hidden>
+		<div class="title">
+			<h2>Timeline</h2>
+			<span class="seg" id="by" role="group" aria-label="Rows"><button type="button" value="work" data-row="by work">By work</button><button type="button" value="role" data-row="by role">By role</button></span>
+			<span class="seg" id="zoom" role="group" aria-label="Period"></span>
+		</div>
+		<div id="nav">
+			<div id="strip">
+				<div id="ridge" aria-hidden="true"></div>
+				<div class="shade before"></div>
+				<div class="shade after"></div>
+				<div id="lens" data-row="lens" tabindex="0" role="slider" aria-label="Period shown. Arrow keys move it, plus and minus resize it." aria-valuemin="0" aria-valuemax="100"><i class="from"></i><i class="to"></i></div>
+			</div>
+			<div id="ends"><span id="first"></span><span id="current" class="now">Now</span></div>
+		</div>
+		<div id="chart"><div id="axis" aria-hidden="true"></div><div id="grid" aria-hidden="true"></div><div id="rows"></div></div>
+	</section>
+	<section id="queue" hidden></section>
+	<section id="needs" hidden></section>
+</main>
+<div id="shore" aria-hidden="true">
+	<div id="glow"></div>
+	<svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#hills"/><use href="#hills-near"/></svg>
+	<div id="water"><svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#hills"/><use href="#hills-near"/></svg><div id="path"></div></div>
+</div>
+<script>
+const MIN = 60000
+const HOUR = 60 * MIN
+const DAY = 24 * HOUR
+/* A dot's size and the height of the slope, in px; how many rows and how many runs a list shows before the rest folds; the shortest period the lens frames. */
+const DOT = 18
+const RISE = 104
+const ROWS = 10
+const RUNS = 6
+const LEAST = 30 * MIN
+const $ = (id) => document.getElementById(id)
+const list = (value) => (Array.isArray(value) ? value : [])
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
+const midnight = (t) => new Date(t).setHours(0, 0, 0, 0)
+const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+const date = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+const moment = (t) => (midnight(t) === midnight(Date.now()) ? clock(t) : `${date(t)}, ${clock(t)}`)
+/* From when to when a run went; an end on another day than the start has its date. */
+const range = (r) => `${moment(r.start)} to ${r.open ? 'now' : midnight(r.start) === midnight(r.end) ? clock(r.end) : `${date(r.end)}, ${clock(r.end)}`}`
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+const span = (ms) => {
+	const m = Math.max(0, Math.floor(ms / MIN))
+	const two = (big, unit, small, rest) => `${big} ${unit}${small ? ` ${small} ${rest}` : ''}`
+	return m < 60 ? `${m} min` : m < 1440 ? two(Math.floor(m / 60), 'h', m % 60, 'min') : two(Math.floor(m / 1440), 'd', Math.floor((m % 1440) / 60), 'h')
+}
+const spent = (ms) => (ms < MIN ? 'under 1 min' : span(ms + MIN / 2))
+const stop = (text) => (/[.!?。！？…]”?$/.test(text) ? text : text + (/[\u2e80-\uffef]”?$/.test(text) ? '。' : '.'))
+const firstSentence = (text) => /^.*?(?:[。！？]|[.!?](?=\s|$))/s.exec(text)?.[0] || text
+/* A number from 0 to 1 that is always the same for the same text. */
+function chance(text) {
+	let hash = 2166136261
+	for (const c of text) hash = Math.imul(hash ^ c.codePointAt(0), 16777619)
+	return (hash >>> 0) / 2 ** 32
+}
+function el(tag, props, ...kids) {
+	const node = Object.assign(document.createElement(tag), props)
+	node.append(...kids.filter((kid) => kid))
+	return node
+}
+function svg(tag, attrs, ...kids) {
+	const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+	for (const name in attrs) node.setAttribute(name, attrs[name])
+	node.append(...kids)
+	return node
+}
+
+const RESULTS = { done: 'Delivered', pass: 'Passed', revise: 'Sent back', redo: 'Sent back to start over', failed: 'Failed' }
+const ALLOWED = { work: ['done', 'failed'], review: ['pass', 'revise', 'redo', 'failed'] }
+const SIGNS = { done: 'good', pass: 'good', revise: 'back', redo: 'back', failed: 'failed' }
+const SHAPES = { good: 'M-3.5 .2-1 2.8 3.5-2.6', back: 'M4 0H-3.5M-.8-2.8-3.6 0-.8 2.8', failed: 'M-2.8-2.8 2.8 2.8M2.8-2.8-2.8 2.8' }
+const TEAMS = ['Orchestrator', 'Worker', 'Reviewer', 'Advisor']
+const problems = []
+let goal, needs, asks, work, all, from
+
+/* A role line, "Role: model effort via route (tags)", as its role, the kind of agent, its model, and where the model came from. */
+function who(line, kind) {
+	const [, role, model, ...source] = /^([^:]*?)(?::\s*(.*?))?(?:\s*\bvia (.+?))?(?: \(([^()]*)\))?$/s.exec(line)
+	const team = /^orchestrator/i.test(role) ? 'Orchestrator' : /^advisor/i.test(role) ? 'Advisor' : kind === 'review' ? 'Reviewer' : 'Worker'
+	return { role, team, model, source: source.filter(Boolean) }
+}
+
+function read() {
+	const data = JSON.parse($('data').textContent)
+	const objects = (value, where) => (Array.isArray(value) ? value : [null]).filter((v) => (v && typeof v === 'object') || !problems.push(`Part of ${where} cannot be read.`))
+	goal = String(data.goal || '')
+	needs = objects(data.requirements, 'the requirements')
+	asks = objects(data.decisions, 'the decisions').map((d, i) => ({ ...d, number: i + 1 })).filter((d) => !d.answer)
+	work = objects(data.work, 'the work').map((w, i) => {
+		const name = String(w.name || 'Unnamed work')
+		const runs = objects(w.runs, `“${name}”`).flatMap((r, j) => {
+			const agent = String(r.agent || '')
+			const run = { id: `${i}-${j}`, name, kind: r.kind, agent, ...who(agent, r.kind), note: String(r.note || ''), start: Date.parse(r.start), end: Infinity }
+			run.due = r.minutes > 0 ? run.start + r.minutes * MIN : NaN
+			run.open = !('end' in r || 'result' in r)
+			if (!run.open) Object.assign(run, { end: Date.parse(r.end), result: r.result })
+			const good = Object.hasOwn(ALLOWED, r.kind) && !Number.isNaN(run.start) && (run.open || (run.end >= run.start && ALLOWED[r.kind].includes(r.result)))
+			if (!good) problems.push(`A run of “${name}” has a wrong time, kind or result.`)
+			return good ? [run] : []
+		})
+		return { name, runs }
+	})
+	for (const w of work) Object.assign(w, standing(w))
+	all = work.flatMap((w) => w.runs)
+	from = Math.min(...all.map((r) => r.start))
+}
+
+const isLate = (r, t) => r.open && t - r.due >= MIN
+const isBack = (r) => SIGNS[r.result] === 'back'
+const key = (r) => [r.team, r.model].filter(Boolean).join(' · ')
+
+/* Whether run s, which began after run r ended, replaces its result: it does the work again, passes work that had failed, or repeats or settles that review. */
+const replaces = (s, r) => s.kind === 'work' || (r.kind === 'work' ? r.result === 'failed' && s.result === 'pass' : s.agent === r.agent || s.team === 'Orchestrator' || (r.result === 'failed' && s.role === r.role))
+
+/* What a piece of work stands at now, and the runs that decide it. */
+function standing(w) {
+	const live = w.runs.filter((r, i) => r.open || !w.runs.some((s, j) => (s.start > r.end || (s.start === r.end && j > i)) && replaces(s, r)))
+	const open = live.filter((r) => r.open)
+	const failed = live.filter((r) => r.result === 'failed').pop()
+	const last = failed || open[0] || [...live].sort((a, b) => a.end - b.end).pop()
+	const is = failed ? 'failed' : asks.some((d) => list(d.blocks).includes(w.name)) ? 'waits' : open.length ? 'open' : !live.length ? 'planned' : live.some(isBack) ? 'back' : 'done'
+	const words = { failed: 'Failed', waits: 'Waits for you', planned: 'Not started', back: 'Sent back', done: live.some((r) => r.kind === 'review') ? 'Passed' : 'Delivered' }[is]
+	return { is, words, open, last }
+}
+
+/* What the reader has set: the opened parts, the rows' grouping, and the period, by its length and, once the reader left the present, its end. */
+const opened = new Set(history.state?.opened)
+let { by = 'work', size, until = 0 } = history.state || {}
+function fold(id, className, head, body) {
+	const summary = el('summary', { className }, ...head)
+	summary.dataset.row = id
+	const node = el('details', { open: opened.has(id) }, summary, body)
+	node.ontoggle = () => {
+		if (opened.has(id) === node.open) return
+		node.open ? opened.add(id) : opened.delete(id)
+		remember({ opened: [...opened] })
+	}
+	return node
+}
+/* Redraws a part only when what it depends on has changed. */
+const drawn = {}
+function part(id, facts, make) {
+	const now = JSON.stringify(facts)
+	if (drawn[id] === now) return
+	drawn[id] = now
+	make()
+}
+
+/* The scene's clock, in seconds, leaves out the time it stood still and starts again after a whole number of every loop. */
+let { risen = 0, still, lag = 0 } = history.state || {}
+const phase = () => still ?? (Date.now() / 1000 - lag) % 861120
+document.body.style.setProperty('--clock', phase())
+document.body.style.setProperty('--risen', risen)
+function drawScene(t, flock) {
+	const share = needs.length && needs.filter((n) => n.met).length / needs.length
+	if (share !== risen) {
+		risen = share
+		remember({ risen })
+		getComputedStyle(document.body).getPropertyValue('--risen') /* settles the old height first, so that the sun moves from there */
+		document.body.style.setProperty('--risen', risen)
+	}
+	part('birds', flock, () => $('birds').replaceChildren(...Array.from({ length: flock }, (_, i) => {
+		const size = 1 - (i % 3) * 0.16
+		const bird = el('div', { className: 'bird' }, svg('svg', { width: 24 * size, height: 10 * size, viewBox: '-12 -7 24 10' }, svg('path', { d: 'M-11-1Q-6-7 0 0Q6-7 11-1' })))
+		bird.style = `--i: ${i * 2.7}; top: ${(i % 3) * 18 + (Math.floor(i / 3) % 2) * 9 - 9}px`
+		return bird
+	})))
+	part('slope', Math.round(t / (10 * MIN)), () => drawSlope(t))
+}
+/* The nearest slope is higher where more was finished, and carries a tree for each result: a fir for a good one, a shrub for work sent back, a bare tree for a failure. */
+function drawSlope(t) {
+	const first = Math.max(from, t - DAY)
+	const last = Math.max(t, first + 2 * HOUR)
+	const place = (at) => 0.02 + (0.94 * (at - first)) / (last - first)
+	const results = all.filter((r) => !r.open && r.end > first).map((r) => ({ ...r, x: place(r.end), lot: chance(r.id + r.name) }))
+	const seed = chance(goal)
+	const height = (x) => {
+		const near = results.reduce((sum, r) => sum + Math.exp(-(((x - r.x) / 0.055) ** 2)), 0)
+		return 26 + Math.sin(x * 5.3 + seed * 40) * 4.5 + Math.sin(x * 11.7 + seed * 90) * 2.25 + 50 * (1 - Math.exp(-0.26 * near))
+	}
+	let line = `M0 ${RISE}`
+	for (let i = 0; i <= 80; i++) line += `L${i * 12.5} ${(RISE - height(i / 80)).toFixed(1)}`
+	const grown = history.state?.grown ?? Infinity
+	const trees = results.sort((a, b) => a.lot - b.lot).map((r) => {
+		const x = clamp(r.x + (r.lot - 0.5) * 0.022, 0.015, 0.985)
+		const sign = SIGNS[r.result]
+		const tree = svg('use', { href: { good: '#fir', back: '#shrub', failed: '#bare' }[sign], transform: `scale(${(0.75 + r.lot * 0.5).toFixed(2)})` })
+		return svg('svg', { x: `${(x * 100).toFixed(2)}%`, y: (RISE - height(x) + 2).toFixed(1), overflow: 'visible', class: `tree${sign === 'failed' ? ' bare' : ''}${r.end > grown ? ' new' : ''}` }, svg('g', {}, tree))
+	})
+	remember({ grown: Date.now() })
+	$('slope').replaceChildren(svg('svg', { viewBox: `0 0 1000 ${RISE}`, preserveAspectRatio: 'none' }, svg('path', { class: 'ground', d: `${line}L1000 ${RISE}V${RISE + 2}H0Z` })), svg('svg', {}, ...trees))
+}
+function drawMotion() {
+	const paused = still !== undefined
+	document.body.classList.toggle('still', paused)
+	$('motion').title = $('motion').ariaLabel = paused ? 'Play the landscape' : 'Pause the landscape'
+	$('motion').replaceChildren(svg('svg', { width: 14, height: 14, viewBox: '0 0 14 14' }, svg('path', { d: paused ? 'M3 1 12 7 3 13Z' : 'M2.5 1.5h3v11h-3zM8.5 1.5h3v11h-3z' })))
+}
+$('motion').onclick = () => {
+	if (still === undefined) still = phase()
+	else {
+		lag = Date.now() / 1000 - still
+		still = undefined
+	}
+	remember({ still, lag })
+	drawMotion()
+}
+const strokes = [1.9, 2.7, 3.4, 3, 2.2, 2.9, 1.8, 1.2, 0.7].map((width, i) => {
+	const stroke = el('i')
+	stroke.style = `top: ${i * 0.8}rem; width: ${width}rem; margin-left: ${((i * 7) % 5 - 2) * 0.12}rem; opacity: ${0.85 - i * 0.075}`
+	return stroke
+})
+$('path').replaceChildren(...[0, 1].map((set) => el('span', {}, ...strokes.filter((_, i) => i % 2 === set))))
+drawMotion()
+
+/* The headline and the facts under it. */
+function drawWords(s, t) {
+	const failed = work.filter((w) => w.is === 'failed').length
+	const left = work.filter((w) => w.is !== 'done').length
+	const met = needs.filter((n) => n.met).length
+	const broken = failed && (failed === 1 ? '1 piece of work failed' : `${failed} pieces of work failed`)
+	const stalled = s.silent && `No update for ${span(t - s.last)}`
+	const fine = s.open.length && !s.silent && !problems.length ? ', nothing needs you' : ''
+
+	const headline = s.done ? `Done, with ${needs.length === 1 ? 'the requirement' : `all ${needs.length} requirements`} met`
+		: asks.length ? (asks.length === 1 ? 'One question for you' : `${asks.length} questions for you`)
+		: broken ? broken + fine
+		: stalled ? stalled
+		: s.open.length ? `${count(s.open.length, 'agent')} at work${fine}`
+		: !all.length ? 'Ready to start'
+		: left ? `No agent is running, ${count(left, 'piece')} of work left`
+		: met < needs.length ? `All work delivered, ${count(needs.length - met, 'requirement')} still open`
+		: 'All work delivered'
+	$('goal').textContent = goal
+	$('headline').textContent = headline
+	document.title = goal ? `${headline} · ${goal}` : headline
+
+	const due = Math.min(...s.open.map((r) => r.due).filter((at) => at > t))
+	$('next').hidden = s.silent || !Number.isFinite(due)
+	if (!$('next').hidden) $('next').textContent = `Next result expected around ${moment(due)}`
+
+	const facts = []
+	const fact = (words, className = '') => facts.push(el('span', { className }, ...[words].flat()))
+	if (problems.length) fact(`${problems[0]} Ask the orchestrator to repair the record.`, 'call')
+	if (s.silent) fact(asks.length || broken ? `${stalled}, check the orchestrator` : 'Check the orchestrator', 'call')
+	if (broken && asks.length) fact(broken, 'strong')
+	if (asks.length && s.open.length && !s.silent) fact(`${count(s.open.length, 'agent')} at work meanwhile`)
+	if (!s.done && !s.open.length && !asks.length && !s.silent && !problems.length) fact('No question for you')
+	if (needs.length && !s.done) {
+		const dots = el('i', { ariaHidden: 'true' }, ...needs.map((_, i) => el('b', { className: i < met ? 'on' : '' })))
+		fact([needs.length <= 20 && dots, `${met} of ${needs.length} requirements met`], 'met')
+	}
+	if (all.length) fact(s.done ? `Finished ${midnight(s.last) === midnight(Date.now()) ? 'at ' : ''}${moment(s.last)} after ${span(s.last - from)}` : `${span(t - from)} so far`)
+	$('facts').replaceChildren(...facts)
+}
+
+/* What was finished while nobody looked, for a reader who comes back after half an hour or more. */
+let { seen, away } = history.state || {}
+function drawAway(now) {
+	if (document.visibilityState !== 'visible') return
+	if (seen && now - seen >= LEAST) away = { from: seen, to: now }
+	seen = now
+	remember({ seen, away })
+	const results = away ? all.filter((r) => r.end > away.from && r.end <= away.to) : []
+	const tally = [['good', 'passed or delivered'], ['back', 'sent back'], ['failed', 'failed']].map(([sign, words]) => [results.filter((r) => SIGNS[r.result] === sign).length, words]).filter(([n]) => n)
+	$('away').hidden = !tally.length
+	part('away', [away, tally], () => {
+		const close = el('button', { type: 'button', onclick: () => { away = undefined; drawAway(Date.now()) } }, 'Got it')
+		$('away').replaceChildren(el('div', {}, el('h2', {}, `While you were away for ${span(away ? away.to - away.from : 0)}`), el('p', { className: 'muted' }, `${tally.map(([n, words]) => `${n} ${words}`).join(', ')}.`)), close)
+	})
+}
+
+/* A host that can carry an answer shows the buttons; everywhere else the reader types it. */
+function drawAsks() {
+	$('asks').hidden = !asks.length
+	$('asks').replaceChildren(...asks.map((d) => {
+		const options = list(d.options).map(String)
+		const buttons = options.map((o) => {
+			const b = el('button', { type: 'button', hidden: true, textContent: o })
+			b.dataset.ampAction = 'send'
+			b.dataset.ampMessage = `${d.ask || ''} ${o}`
+			b.onclick = () => buttons.forEach((other) => other.setAttribute('aria-pressed', other === b))
+			return b
+		})
+		const lead = asks.length > 1 ? `${d.number}. ` : ''
+		const typed = options.length ? el('div', { className: 'typed' }, ...options.flatMap((o, i) => [el('span', {}, i ? 'or' : 'Reply'), el('span', {}, `“${lead}${o}”`)])) : 'Reply in the conversation'
+		const question = lead + String(d.ask || '')
+		const answers = el('div', { className: 'options' }, ...buttons, typed)
+		answers.setAttribute('role', 'group')
+		answers.setAttribute('aria-label', question)
+		return el('div', { className: 'ask' }, el('div', {}, el('h2', {}, question), el('p', {}, String(d.why || ''))), answers)
+	}))
+}
+
+/* The period on show, win, from a to b, inside the whole run. Until the reader moves it, it follows the present, or the last event once no agent runs. */
+let win
+function frame(s, t) {
+	const whole = Math.max(t, ...all.map((r) => stops(r, t)), from + LEAST) - from
+	const long = whole <= HOUR ? whole : Math.min(size || (whole > 4 * HOUR ? 3 * HOUR : whole), whole)
+	const home = Math.min(from + whole, (s.open.length ? t : s.last) + (long === whole ? whole : long / 4))
+	const b = clamp(until || home, from + long, from + whole)
+	win = { a: b - long, b, home: Math.max(home, from + long), end: from + whole, whole, long }
+}
+const share = (at) => 100 * clamp((at - from) / win.whole, 0, 1)
+
+/* The strip above the rows: the ground rises where more was finished, and a point marks each failure. */
+function drawStrip(s, t) {
+	$('nav').hidden = $('zoom').hidden = win.whole <= HOUR
+	part('ridge', Math.round(win.whole / (5 * MIN)), () => {
+		const ended = all.filter((r) => !r.open)
+		const near = ended.map((r) => share(r.end) / 100)
+		const height = (x) => 5 + Math.sin(x * 9) + 27 * (1 - Math.exp(-near.reduce((sum, at) => sum + Math.exp(-(((x - at) / 0.014) ** 2)), 0) / Math.max(1.2, ended.length / 45)))
+		let line = 'M0 52'
+		for (let i = 0; i <= 200; i++) line += `L${i * 5} ${(52 - height(i / 200)).toFixed(1)}`
+		const points = ended.filter((r) => r.result === 'failed').map((r) => {
+			const point = el('i')
+			point.style.left = `${share(r.end)}%`
+			return point
+		})
+		$('ridge').replaceChildren(svg('svg', { viewBox: '0 0 1000 52', preserveAspectRatio: 'none' }, svg('path', { d: `${line}L1000 52Z` })), ...points)
+	})
+	const [before, after] = document.querySelectorAll('.shade')
+	before.style.width = $('lens').style.left = `${share(win.a)}%`
+	after.style.width = `${100 - share(win.b)}%`
+	$('lens').style.width = `${share(win.b) - share(win.a)}%`
+	$('lens').setAttribute('aria-valuenow', Math.round(share(win.b)))
+	$('lens').setAttribute('aria-valuetext', `${moment(win.a)} to ${moment(win.b)}`)
+	$('first').textContent = moment(from)
+	$('current').hidden = s.done || share(t) * $('strip').clientWidth < 100 * ($('first').offsetWidth + 24)
+	$('current').style = share(t) > 97 ? 'right: 0' : `left: ${share(t)}%; translate: -50%`
+
+	const sizes = win.whole <= 4 * HOUR ? [HOUR] : win.whole <= 36 * HOUR ? [3 * HOUR, 12 * HOUR] : [3 * HOUR, DAY, 3 * DAY]
+	part('zoom', sizes, () => $('zoom').replaceChildren(...[...sizes, Infinity].map((length) => {
+		const button = el('button', { type: 'button', value: length }, length === Infinity ? 'All' : length % DAY ? `${length / HOUR} h` : count(length / DAY, 'day'))
+		button.dataset.row = `zoom ${length}`
+		return button
+	})))
+	for (const b of $('zoom').children) b.setAttribute('aria-pressed', Number(b.value) === (win.long === win.whole ? Infinity : until ? 0 : win.long))
+	for (const b of $('by').children) b.setAttribute('aria-pressed', b.value === by)
+}
+
+function drawAxis(s, t) {
+	const x = (at) => (100 * (at - win.a)) / win.long
+	const slots = matchMedia('(max-width: 40rem)').matches ? 4 : 5
+	const step = [5, 10, 15, 30, 60, 120, 180, 360, 720].map((m) => m * MIN).find((length) => win.long / length <= slots) || Math.ceil(win.long / slots / DAY) * DAY
+	/* Ticks count local minutes from midnight, so that they stay on the hour when the clocks change, and a skipped hour gives no second tick. */
+	const day = new Date(win.a)
+	const tick = (i) => +new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, (i * step) / MIN)
+	const ticks = new Set()
+	for (let i = 0; tick(i) <= win.b; i++) if (tick(i) >= win.a) ticks.add(tick(i))
+	const now = !s.done && t >= win.a && t <= win.b
+	const put = (node, at) => {
+		node.style.left = `${at}%`
+		return node
+	}
+	/* A label gives way to Now where the two would come within 44 px. */
+	const labels = [...ticks].filter((at) => x(at) > 3 && x(at) < 97 && (!now || Math.abs(x(at) - x(t)) * $('axis').clientWidth > 4400))
+	$('axis').replaceChildren(...labels.map((at) => put(el('span', {}, at === midnight(at) ? date(at) : clock(at)), x(at))), now ? put(el('span', { className: 'now' }, 'Now'), x(t)) : '')
+	$('grid').replaceChildren(...[...ticks].map((at) => put(el('i'), x(at))), now ? put(el('i', { className: 'now' }), x(t)) : '')
+}
+
+const icon = (sign) => svg('svg', { width: 12, height: 12, viewBox: '-6 -6 12 12' }, svg('path', { d: SHAPES[sign] }))
+/* How many of a mark's runs ended well, were sent back, or failed. */
+const tally = (runs) => Object.keys(SHAPES).map((sign) => [sign, runs.filter((r) => SIGNS[r.result] === sign).length]).filter(([, n]) => n)
+
+/* When a run ends or, while it is open, is due to; and whether any of it falls in the period on show. */
+const stops = (r, t) => (r.open ? Math.max(t, r.start, r.due || t) : r.end)
+const inside = (r, t) => r.start <= win.b && stops(r, t) >= win.a
+
+/* A row's marks. Dots that would cover each other become one capsule with its counts; failures stay apart, and so do agents, unless mixed.
+   What still collides moves aside by at most half a dot, or takes another lane. */
+function track(runs, t, mixed) {
+	const width = $('axis').clientWidth
+	const x = (at) => width * clamp((at - win.a) / win.long, 0, 1)
+	const marks = []
+	for (const r of runs) {
+		if (!inside(r, t)) continue
+		const end = stops(r, t)
+		const a = x(r.start)
+		const b = x(end)
+		const cut = `${r.start < win.a ? ' before' : ''}${end > win.b ? ' after' : ''}`
+		const w = Math.max(DOT, b - a)
+		const limit = Math.max(w, b, x(t))
+		marks.push({ runs: [r], w, limit, x: clamp((a + b - w) / 2, 0, limit - w), cut, dot: !r.open && !cut && b - a < DOT, kin: `${mixed ? '' : key(r)}${r.result === 'failed'}` })
+	}
+	marks.sort((p, q) => Math.round(p.x - q.x)) /* runs that start together keep their order */
+	for (let i = 0; i < marks.length - 1;) {
+		const [p, q] = marks.slice(i, i + 2)
+		if (!p.dot || !q.dot || p.kin !== q.kin || q.x > p.x + p.w - DOT / 3) {
+			i++
+			continue
+		}
+		const low = Math.min(p.x, q.x)
+		const high = Math.max(p.x + p.w, q.x + q.w)
+		p.runs.push(...q.runs)
+		const counts = tally(p.runs)
+		p.w = Math.max(high - low, 4 + counts.reduce((sum, [, n]) => sum + 18 + 7.5 * String(n).length, 0))
+		p.limit = Math.max(p.limit, q.limit, p.w)
+		p.x = clamp((low + high - p.w) / 2, 0, p.limit - p.w)
+		marks.splice(i + 1, 1)
+		i = Math.max(0, i - 1)
+	}
+
+	const box = el('div', { className: 'track', ariaHidden: 'true' })
+	const ends = []
+	for (const m of marks) {
+		/* How far the mark must move to clear what a lane already holds, and whether it may: a dot moves, a longer mark gives up its front. */
+		const move = (end) => Math.max(0, end + 2 - m.x)
+		const shrinks = (by) => !m.dot && m.w - by >= DOT
+		let lane = ends.findIndex((end) => move(end) <= DOT / 2 && (shrinks(move(end)) || m.x + move(end) + m.w <= m.limit))
+		if (lane < 0) lane = ends.length
+		const by = lane < ends.length ? move(ends[lane]) : 0
+		const w = shrinks(by) ? m.w - by : m.w
+		ends[lane] = m.x + by + w
+		box.append(mark(m, t, w, mixed, `left: ${m.x + by}px; width: ${w}px; --lane: ${lane}`))
+	}
+	box.style.setProperty('--lanes', Math.max(1, ends.length))
+	return box
+}
+function mark(m, t, width, mixed, style) {
+	const [r] = m.runs
+	const many = m.runs.length > 1
+	const node = el('span', { className: `mark${mixed ? '' : ` ${r.team}`}${r.open ? ' open' : r.result === 'failed' ? ' failed' : ''}${many ? ' many' : ''}${m.cut}`, style })
+	node.title = many ? `${count(m.runs.length, 'run')}, ${moment(Math.min(...m.runs.map((q) => q.start)))} to ${moment(Math.max(...m.runs.map((q) => q.end)))}`
+		: `${r.name}: ${key(r)}, ${range(r)}, ${r.open ? 'running' : RESULTS[r.result].toLowerCase()}`
+	if (r.open) {
+		const first = Math.max(r.start, win.a)
+		const last = Math.min(win.b, Math.max(t, r.due || t))
+		const reach = (at) => (width > DOT && last > first ? 100 * clamp((at - first) / (last - first), 0, 1) : 100)
+		const live = el('i', { className: 'live' })
+		const late = isLate(r, t) && el('i', { className: 'over' })
+		live.style.width = `${reach(late ? r.due : t)}%`
+		if (late) late.style.width = `${100 - reach(r.due)}%`
+		node.append(live, late || '')
+	} else for (const [sign, n] of tally(m.runs)) node.append(many ? el('b', {}, String(n)) : '', icon(sign))
+	return node
+}
+
+/* Who ran something: a dot in the colour of its team, then the words, which break only between them. */
+const signature = (r, first, rest = '') => el('span', { className: `who ${r.team}` }, el('i', { className: 'dot' }), el('span', {}, r.model ? first : first + rest), r.model && el('b', {}, ' '), r.model && el('span', {}, r.model + rest))
+
+/* A row's runs, latest first: who or what each was, where its model came from and when it ran, beside what it found. The only run of a piece leaves out what its row already says. */
+function runList(id, runs, t, title) {
+	const item = (r) => {
+		const note = r.note ? stop(r.note) : r.open && r.due ? `Expected by ${moment(r.due)}.` : ''
+		return el('li', {},
+			el('div', {}, title && title(r), r.source.length && el('span', { className: 'source' }, r.source.join(' · ')), el('span', { className: 'when' }, range(r))),
+			el('p', {}, note),
+			title && el('div', { className: 'state' }, el('span', {}, r.open ? 'Running' : RESULTS[r.result]), el('span', { className: 'time' }, spent((r.open ? t : r.end) - r.start))))
+	}
+	const items = [...runs].sort((a, b) => b.start - a.start).map(item)
+	const early = items.length > RUNS + 2 ? items.splice(RUNS) : []
+	return el('div', { className: 'log' }, items.length ? el('ul', {}, ...items) : el('p', { className: 'small muted' }, 'No run in this period'), early.length && fold(`${id} early`, 'small', [el('span', { className: 'more' }, `${early.length} earlier`)], el('ul', {}, ...early)))
+}
+
+function workRow(w, t) {
+	const r = w.last
+	const running = w.open[0]
+	const due = Math.max(...w.open.map((o) => o.due || 0))
+	const late = w.open.filter((o) => isLate(o, t)).sort((a, b) => a.due - b.due)[0]
+	const words = w.is === 'failed' ? `Failed ${midnight(r.end) === midnight(Date.now()) ? clock(r.end) : date(r.end)}`
+		: late ? `${span(t - late.due)} over`
+		: w.is !== 'open' ? w.words
+		: !due ? 'Running'
+		: due - t >= MIN ? `${span(due - t)} left`
+		: 'Due now'
+	const style = w.is === 'failed' || late ? 'alert' : w.is === 'waits' ? 'strong' : 'muted'
+	const total = w.runs.reduce((sum, q) => sum + (q.open ? t : q.end) - q.start, 0)
+	const time = running && w.is !== 'failed' ? [`${spent(Math.max(0, t - running.start))} so far`] : [w.runs.length > 1 && el('span', { className: 'times' }, `${w.runs.length} runs, `), spent(total)]
+	const others = new Set(w.runs.map(key)).size - 1
+	return fold(`work ${w.name}`, 'row', [
+		el('span', {}, el('span', { className: 'name' }, w.name), signature(r, r.team, others ? ` +${others}` : '')),
+		track(w.runs, t),
+		el('span', { className: `state ${style}` }, el('span', {}, words), el('span', { className: 'time' }, ...time)),
+		w.is === 'failed' && r.note && el('span', { className: 'why small muted' }, firstSentence(r.note))
+	], runList(`work ${w.name}`, w.runs, t, w.runs.length > 1 && ((q) => signature(q, q.role || q.team))))
+}
+function workRows(t) {
+	/* What runs, failed or waits for the reader is always listed; what is finished, only when it ran in the period. */
+	const rank = (w) => (w.open.length ? 0 : w.is === 'failed' ? 1 : w.is === 'waits' ? 2 : 3)
+	const latest = (w) => Math.max(...w.runs.map((r) => (r.open ? r.start : r.end)))
+	const shown = work.filter((w) => w.runs.length && (rank(w) < 3 || w.runs.some((r) => inside(r, t)))).sort((a, b) => rank(a) - rank(b) || latest(b) - latest(a))
+	const keep = Math.max(ROWS, shown.filter((w) => rank(w) < 3).length)
+	const rest = shown.length > keep + 2 ? shown.splice(keep) : []
+	const rows = shown.map((w) => workRow(w, t))
+	if (rest.length) {
+		const more = opened.has('more')
+		const button = el('button', { id: 'more', type: 'button', className: 'row', ariaExpanded: String(more) }, el('span', { className: 'more' }, more ? 'Show fewer' : `${rest.length} more`), !more && track(rest.flatMap((w) => w.runs), t, true))
+		button.dataset.row = 'more'
+		button.onclick = () => {
+			more ? opened.delete('more') : opened.add('more')
+			remember({ opened: [...opened] })
+			drawTimeline()
+		}
+		rows.push(button)
+		if (more) rows.push(...rest.map((w) => workRow(w, t)))
+	}
+	return rows
+}
+function roleRows(t) {
+	const agents = [...new Set(all.map(key))].map((name) => [name, all.filter((r) => key(r) === name)])
+	return agents.sort(([, a], [, b]) => TEAMS.indexOf(a[0].team) - TEAMS.indexOf(b[0].team) || b.length - a.length).map(([name, runs]) => {
+		const here = runs.filter((r) => inside(r, t))
+		const time = here.reduce((sum, r) => sum + Math.max(0, Math.min(r.open ? t : r.end, win.b) - Math.max(r.start, win.a)), 0)
+		const [{ team, model }] = runs
+		return fold(`role ${name}`, 'row', [
+			el('span', { className: team }, el('span', { className: 'name' }, el('i', { className: 'dot' }), team), el('span', { className: 'who' }, model || 'Model not recorded')),
+			track(runs, t),
+			el('span', { className: 'state muted' }, el('span', {}, here.length ? count(here.length, 'run') : 'No run here'), here.length && el('span', { className: 'time' }, spent(time)))
+		], runList(`role ${name}`, here, t, (r) => el('span', { className: 'who' }, r.name)))
+	})
+}
+function drawTimeline() {
+	$('work').hidden = !all.length
+	if (!all.length) return
+	const t = present()
+	const s = state(t)
+	frame(s, t)
+	drawStrip(s, t)
+	drawAxis(s, t)
+	const held = document.activeElement?.dataset?.row
+	const rows = by === 'work' ? workRows(t) : roleRows(t)
+	$('rows').style.setProperty('--clock', phase())
+	$('rows').replaceChildren(...(rows.length ? rows : [el('p', { className: 'row muted' }, 'Nothing ran in this period')]))
+	focus(held)
+}
+function focus(row) {
+	if (row && document.activeElement?.dataset?.row !== row) document.querySelector(`[data-row="${CSS.escape(row)}"]`)?.focus({ preventScroll: true })
+}
+
+$('by').onclick = (e) => {
+	if (!e.target.value) return
+	by = e.target.value
+	remember({ by })
+	drawTimeline()
+}
+$('zoom').onclick = (e) => {
+	if (e.target.value) show(Number(e.target.value), 0)
+}
+function show(length, end) {
+	size = length
+	until = end
+	drawTimeline()
+	remember({ size, until })
+}
+/* Frames the period from a to b. A lens that comes to rest where it would stand by itself follows the run again. */
+function moveLens(a, b) {
+	const near = win.whole * 0.004
+	size = b - a >= win.whole - near ? Infinity : b - a
+	until = size === Infinity || Math.abs(b - win.home) < near ? 0 : b
+	drawTimeline()
+}
+/* Drag the lens to move it or its edges to resize it; press elsewhere on the strip to go there. */
+$('strip').onpointerdown = (e) => {
+	if (e.button) return
+	const box = $('strip').getBoundingClientRect()
+	const time = (x) => from + win.whole * clamp((x - box.left) / box.width, 0, 1)
+	const least = Math.min(LEAST, win.long)
+	const edge = e.target.closest('#lens i')?.className
+	if (!e.target.closest('#lens')) {
+		const middle = clamp(time(e.clientX), from + win.long / 2, win.end - win.long / 2)
+		moveLens(middle - win.long / 2, middle + win.long / 2)
+	}
+	const { a, b, end } = win
+	const start = time(e.clientX)
+	$('strip').setPointerCapture(e.pointerId)
+	$('strip').classList.add('held') /* a finger does not make it :active */
+	$('strip').onpointermove = (m) => {
+		const go = time(m.clientX) - start
+		if (edge === 'from') moveLens(clamp(a + go, from, b - least), b)
+		else if (edge === 'to') moveLens(a, clamp(b + go, a + least, end))
+		else moveLens(a + clamp(go, from - a, end - b), b + clamp(go, from - a, end - b))
+	}
+	$('strip').onpointerup = $('strip').onpointercancel = () => {
+		$('strip').onpointermove = null
+		$('strip').classList.remove('held')
+		remember({ size, until })
+	}
+}
+$('lens').onkeydown = (e) => {
+	const { a, b, end, long, home } = win
+	const go = { ArrowLeft: -long / 4, ArrowRight: long / 4 }[e.key]
+	const grow = { '+': 1.5, '=': 1.5, '-': 1 / 1.5 }[e.key]
+	if (go) moveLens(a + clamp(go, from - a, end - b), b + clamp(go, from - a, end - b))
+	else if (grow) {
+		const length = clamp(long * grow, Math.min(LEAST, long), win.whole)
+		const start = Math.max(from, b - length)
+		moveLens(start, start + length)
+	}
+	else if (e.key === 'Home') moveLens(from, from + long)
+	else if (e.key === 'End') moveLens(home - long, home)
+	else return
+	e.preventDefault()
+	remember({ size, until })
+}
+
+function drawQueue() {
+	const back = work.filter((w) => w.is === 'back')
+	const planned = work.filter((w) => !w.runs.length)
+	const items = el('ul', { className: 'small' }, ...[...back, ...planned].map((w) => el('li', {}, el('span', {}, w.name), el('span', { className: w.is === 'waits' ? 'strong' : 'muted' }, w.words))))
+	const words = [back.length && `${back.length} sent back for changes`, planned.length && `${planned.length} not started`].filter(Boolean).join(', ')
+	$('queue').hidden = !words
+	$('queue').replaceChildren(el('h2', {}, 'Up next'), items.childElementCount > RUNS ? fold('queue', '', [el('span', { className: 'more' }, words)], items) : items)
+}
+function drawNeeds() {
+	const item = (n) => el('li', { className: 'need' },
+		svg('svg', { width: 16, height: 16, viewBox: '-8 -8 16 16', role: 'img', 'aria-label': n.met ? 'Met' : 'Not met yet' }, ...(n.met ? [svg('circle', { class: 'on', r: 8 }), svg('path', { d: SHAPES.good })] : [svg('circle', { r: 7 })])),
+		el('span', {}, String(n.text || ''), typeof n.met === 'string' && n.met && el('span', { className: 'proof small muted' }, stop(n.met))))
+	const met = needs.filter((n) => n.met)
+	const left = needs.filter((n) => !n.met)
+	$('needs').hidden = !needs.length
+	$('needs').replaceChildren(el('h2', {}, met.length && left.length ? 'Requirements left' : 'Requirements'), el('ul', {}, ...left.map(item)), met.length ? fold('met', '', [el('span', { className: 'more' }, `${met.length} met`)], el('ul', {}, ...met.map(item))) : '')
+}
+
+/* What the whole run stands at. A finished run stays at the moment of its last event. */
+const finished = () => work.length > 0 && needs.length > 0 && needs.every((n) => n.met) && work.every((w) => w.is === 'done') && !asks.length && !problems.length
+const latest = () => Math.max(...all.map((r) => (r.open ? r.start : r.end)))
+const present = () => (finished() ? latest() : Date.now())
+function state(t) {
+	const open = all.filter((r) => r.open)
+	const done = finished()
+	const last = latest()
+	/* Something is left to do, nothing was recorded for a while, and neither a running agent nor the reader explains the wait. */
+	const idle = work.some((w) => w.is !== 'done') || needs.some((n) => !n.met)
+	const silent = all.length > 0 && t - last >= 10 * MIN && (open.length ? open.every((r) => t - (r.due || r.start + 30 * MIN) >= 10 * MIN) : !asks.length && idle)
+	return { open, done, last, silent }
+}
+function draw() {
+	const t = present()
+	const s = state(t)
+	drawWords(s, t)
+	drawScene(t, s.silent ? 0 : Math.min(9, s.open.length))
+	drawAway(Date.now())
+	part('timeline', Math.floor(t / MIN), drawTimeline)
+}
+try {
+	read()
+	drawAsks()
+	drawQueue()
+	drawNeeds()
+	draw()
+	focus(history.state?.focus)
+	/* Focus that came from a click shows no ring after a reload, until a key is pressed. */
+	document.body.classList.toggle('quiet', history.state?.ring === false)
+	addEventListener('keydown', () => document.body.classList.remove('quiet'))
+	let width = innerWidth
+	addEventListener('resize', () => {
+		if (width !== innerWidth) drawTimeline()
+		width = innerWidth
+	})
+	document.addEventListener('visibilitychange', draw)
+	setInterval(draw, 15000)
+} catch (error) {
+	document.querySelector('main').hidden = $('next').hidden = true
+	$('headline').textContent = 'The progress record cannot be read'
+	$('facts').replaceChildren(el('span', { className: 'call' }, 'Ask the orchestrator to repair the record'), el('span', {}, 'The run may still be going'), el('span', { className: 'small' }, error.message))
+}
+</script>
+</body>
+</html>

@@ -312,6 +312,14 @@ class ProblemTest(StatusBase):
         out = self.report()
         self.assert_problem(out, "file: no ## Queue section; add a `## Queue` heading")
 
+    def test_stop_must_agree_with_the_queue(self):
+        self.write_state(items="")
+        self.assert_problem(self.report(), "the queue is empty", "confirm the goal")
+        self.write_state(stop="done")
+        self.assert_problem(self.report(), "`stop: done` with 1 item", "correct the record only")
+        self.write_state(items="", stop="done")
+        self.assertIn("problems: none", self.report())
+
     def test_duplicate_header_key(self):
         self.write([ready("T1")], extra="stop: paused\n")
         out = self.report()
@@ -338,6 +346,11 @@ class ProblemTest(StatusBase):
         self.write([ready("T1"), ready("T1"), ready("T0")], log=closure("T0"))
         self.assert_problem(self.report(), "line 11: duplicate item ID T1",
                             "line 12: T0 is open in Queue and closed in Log")
+
+    def test_duplicate_closure_does_not_release_a_dependant_for_execution(self):
+        self.write([ready("T1", "; after: T0")], log=closure("T0") * 2)
+        self.assert_problem(self.report(), "duplicate closure for T0")
+        self.assert_repair(self.hook(hook_tests.event(self.root)), "duplicate closure for T0")
 
     def test_cycle(self):
         self.write([ready("T1", "; after: T3"), ready("T2", "; after: T1"),

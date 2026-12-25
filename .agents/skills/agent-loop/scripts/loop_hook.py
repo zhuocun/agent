@@ -7,13 +7,12 @@ Usage:
 
 Hook: HOST is claude (the default), codex, grok, antigravity, devin, droid or
 amp. Reads one turn-end event as JSON on stdin and prints one JSON object on
-stdout. It always exits 0. It asks the host to continue only when the event
-comes from the main session that owns the state file, the loop has no stop
-reason, an item is actionable (or a waiting item has no waiter running), and
-the budget allows it. An item is actionable when it is doing or ready and
-every ID in its after: list has a closure line in Log and is not open in
-Queue. With --host devin or droid, a SessionStart event tells the session its
-ID instead; a Droid session that has a calling session gets {}. After
+stdout. It always exits 0. Only the owning main session may continue, within
+the goal's budget. Request a turn for actionable work, a missing waiter or
+a state problem that prevents normal continuation. A stop reason prohibits
+work; done with items still in Queue permits only a correction of the record.
+With --host devin or droid, a SessionStart event tells the session its ID
+instead; a Droid session that has a calling session gets {}. After
 successful argument parsing, Antigravity no-continuation output is
 {"decision": "stop"}; other hosts use {}. Argument-parse failures before host
 resolution use {}.
@@ -39,10 +38,18 @@ STATE_NAME = ".agent-loop.md"
 SIDECAR_NAME = ".agent-loop.hook.json"
 TAG = "[agent-loop]"
 USER_MESSAGE = (
-    "First record in it any answer, work, change or undecided item from the last "
-    "message a human wrote that you have not yet recorded there; if that message "
-    "pauses or stops the loop and the user has not resumed it since, record that in "
-    "`stop:` and end the turn."
+    "First record in it whatever the last message a human wrote contains that the file, Log "
+    "included, does not yet hold: each new task as its own Queue item, and any answer, "
+    "change or undecided item. Never queue a question, or a request only to tell the user "
+    "something, unless finding the answer takes substantial work, and do not repeat an "
+    "answer already given. If that message pauses or stops the loop and the user has not "
+    "resumed it since, record that in `stop:` and end the turn."
+)
+BEFORE_WORK = (
+    "Do only work covered by a `[doing]` item already saved in Queue. "
+    "If no item covers required work, your first write must add it to Queue with a fresh ID "
+    "and `done when:`. Never skip straight to Log. Before switching items, move verified "
+    "work from Queue to the end of Log without changing earlier entries."
 )
 DEFAULT_BUDGET = 50
 DEFAULT_PARALLEL = 1
@@ -167,7 +174,7 @@ def devin_event(event):
 
 
 def amp_event(event):
-    """Amp agent.end supplies a thread ID but no background-task signal."""
+    """Amp agent.end supplies a thread ID but no automatic-turn or waiter signal."""
     thread = event.get("thread")
     if event.get("status") != "done" or not isinstance(thread, dict):
         return None
@@ -207,7 +214,7 @@ def find_state(roots, *, parents=True):
 
 
 def problem(state, line, reason, fix, fatal=False):
-    """Record a problem; a fatal one makes the hook fail closed."""
+    """Record a problem; with a fatal one, the hook asks for a repair before any item."""
     state["problems"].append({"line": line, "reason": reason, "fix": fix, "fatal": fatal})
 
 
@@ -245,13 +252,14 @@ def parse_item(state, number, line, match):
     status, rest = match.group(1).strip().lower(), match.group(3)
     if status not in STATUSES:
         problem(state, number, "unknown status [%s]" % status,
-                "use one of ready, doing, waiting, user", fatal=True)
+                "keep the item's ID when correcting its status to ready, doing, waiting or "
+                "user, or move a finished item to Log as a closure line", fatal=True)
     tries = field(rest, "tries")
     item = {"id": match.group(2), "status": status, "line": number, "text": line,
             "after": id_list(fields(rest, "after")), "writes": scope_list(fields(rest, "writes")),
             "tries": whole(tries) if tries is not None and WHOLE.match(tries) else 0}
     for name in ("wake", "check", "ask"):
-        item[name] = field(rest, name) is not None
+        item[name] = bool(field(rest, name))
     state["items"].append(item)
 
 
@@ -262,14 +270,21 @@ def parse_header(state, number, line):
     if not (sep and key):
         return
     if key in state["header"]:
+        state["repeated"].add(key)
         problem(state, number, "duplicate header key `%s`" % key,
-                "keep one `%s:` line above ## Queue" % key, fatal=True)
+                "keep one verified value without relaxing a limit; ask if unclear", fatal=True)
+        if key == "budget":
+            # A repair must fit every stated budget, whatever the line order.
+            first, other = state["header"][key], value.strip()
+            if WHOLE.match(first) and (not WHOLE.match(other) or whole(other) < whole(first)):
+                state["header"][key] = other
+                state["header_lines"][key] = number
         return
     state["header"][key] = value.strip()
     state["header_lines"][key] = number
 
 
-def parse_log(state, line):
+def parse_log(state, number, line):
     """Record the ID a Log closure line names.
 
     Only the text before the first dash that opens the evidence can name the
@@ -279,7 +294,12 @@ def parse_log(state, line):
         return
     match = CLOSURE.search(EVIDENCE_DASH.split(line.lstrip()[1:], 1)[0])
     if match:
-        state["closed"].add(match.group(1))
+        ident = match.group(1)
+        if ident in state["closed"]:
+            problem(state, number, "duplicate closure for %s" % ident,
+                    "preserve the evidence; mark a repeated report as a note or reconcile "
+                    "distinct IDs and their dependencies", fatal=True)
+        state["closed"].add(ident)
 
 
 def whole_header(state, key, default, minimum):
@@ -290,7 +310,8 @@ def whole_header(state, key, default, minimum):
     if WHOLE.match(value) and whole(value) >= minimum:
         return whole(value)
     problem(state, state["header_lines"][key], "bad %s `%s`" % (key, value),
-            "set `%s:` to a whole number of at least %d or remove it" % (key, minimum),
+            "set `%s:` to the intended whole number of at least %d, or remove the line only "
+            "when nobody set a value" % (key, minimum),
             fatal=True)
     return None
 
@@ -300,8 +321,8 @@ def read_state(text, limit=DEFAULT_LIMIT):
 
     limit caps the IDs listed inside one problem.
     """
-    state = {"header": {}, "header_lines": {}, "items": [], "closed": set(),
-             "problems": [], "limit": limit}
+    state = {"header": {}, "header_lines": {}, "repeated": set(), "items": [],
+             "closed": set(), "problems": [], "limit": limit}
     section, has_queue = None, False
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
@@ -320,7 +341,7 @@ def read_state(text, limit=DEFAULT_LIMIT):
                         "write it as `- [status] ID title — done when: ...` or move it out "
                         "of ## Queue")
         elif section == "log":
-            parse_log(state, line)
+            parse_log(state, number, line)
     if not has_queue:
         problem(state, 0, "no ## Queue section",
                 "add a `## Queue` heading above the items", fatal=True)
@@ -329,6 +350,7 @@ def read_state(text, limit=DEFAULT_LIMIT):
     check_dependencies(state)
     check_items(state)
     check_cycles(state)
+    check_stop(state)
     if state["items"] and all(item["blocked"] for item in state["items"]):
         problem(state, state["items"][0]["line"], "every open item is blocked by a dependency",
                 "close or reconcile a dependency, or correct the after: fields")
@@ -362,11 +384,12 @@ def check_items(state):
         ident, number, status = item["id"], item["line"], item["status"]
         if ident in seen:
             problem(state, number, "duplicate item ID %s" % ident,
-                    "give each item its own ID; never reuse one")
+                    "merge duplicate records or give distinct work its own ID", fatal=True)
         seen.add(ident)
         if ident in state["closed"]:
             problem(state, number, "%s is open in Queue and closed in Log" % ident,
-                    "remove the queue line if the closure holds, or give the new work a new ID")
+                    "remove the queue line if the closure holds, or give new work a new ID",
+                    fatal=True)
         if status == "waiting" and not (item["wake"] and item["check"]):
             problem(state, number, "waiting item %s lacks wake: or check:" % ident,
                     "add the event it waits for as wake: and the command that shows it as check:")
@@ -376,6 +399,26 @@ def check_items(state):
         if status != "user" and item["tries"] >= TRIES_LIMIT:
             problem(state, number, "%s has tries: %d" % (ident, item["tries"]),
                     "mark it user with an ask: and continue with other items")
+
+
+def check_stop(state):
+    """Report `stop: done` over open items, and an empty queue without a stop reason."""
+    stop = state["header"].get("stop", "")
+    if done_too_early(state):
+        problem(state, state["header_lines"]["stop"],
+                "`stop: done` with %d item(s) still in Queue" % len(state["items"]),
+                "correct the record only; verify existing results without performing work",
+                fatal=True)
+    elif not (stop or state["items"] or state["problems"]):
+        problem(state, 0, "the queue is empty and `stop:` has no reason",
+                "confirm the goal's `done when` with read-only checks. If met, set `stop: done`. "
+                "%s After verifying the work, record `<ID> closed` in Log with evidence"
+                % BEFORE_WORK)
+
+
+def done_too_early(state):
+    """True when the file says `stop: done` while Queue still holds items."""
+    return state["header"].get("stop", "").lower() == "done" and bool(state["items"])
 
 
 def check_cycles(state):
@@ -437,16 +480,6 @@ def capped(values, limit):
     return shown + (", +%d more" % extra if extra > 0 else "")
 
 
-def parse_state(text):
-    """Hook view: headers and queue items; raise on any fatal problem."""
-    state = read_state(text)
-    fatal = [entry["reason"] for entry in state["problems"] if entry["fatal"]]
-    if fatal:
-        raise ValueError(fatal[0])
-    header = dict(state["header"], budget=state["budget"], parallel=state["parallel"])
-    return header, state["items"]
-
-
 def digest(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
@@ -458,8 +491,11 @@ def counter(value):
 
 
 def fresh_sidecar(goal, pending):
-    """Zero counters for a goal; pending is included only when the host tracks it."""
-    side = {"goal": goal, "turns": 0}
+    """Zero counters for a goal; pending is included only when the host tracks it.
+
+    seen is the digest of the state file at the last grant.
+    """
+    side = {"goal": goal, "turns": 0, "seen": None}
     if pending:
         side["pending"] = None
     return side
@@ -476,7 +512,8 @@ def load_sidecar(path, pending):
         data = json.load(handle)
     if not isinstance(data, dict):
         raise ValueError("sidecar is not an object")
-    side = {"goal": data.get("goal"), "turns": counter(data.get("turns"))}
+    side = {"goal": data.get("goal"), "turns": counter(data.get("turns")),
+            "seen": data.get("seen")}
     if pending:
         side["pending"] = data.get("pending")
         if side["pending"] is not None and not isinstance(side["pending"], str):
@@ -519,23 +556,29 @@ def decide(event, state_arg, host="claude"):
         return None
     path = os.path.abspath(path)
     with open(path, encoding="utf-8") as handle:
-        header, items = parse_state(handle.read())
+        text = handle.read()
+    state = read_state(text)
+    header, items = state["header"], state["items"]
 
     session = end["session"]
-    if header.get("owner", "") != session:
+    if header.get("owner") != session:
         return None
     sidecar_path = os.path.join(os.path.dirname(path), SIDECAR_NAME)
     tracks_pending = end["hook_turn"] is None
-    if end["failed"] or header.get("stop", ""):
+    budget = state["budget"]
+    record_only = done_too_early(state)
+    if (end["failed"] or state["repeated"] & {"owner", "stop", "goal"} or budget is None
+            or (header.get("stop") and not record_only)):
         return clear_pending(sidecar_path, session) if tracks_pending else None
 
-    actionable = [
+    fatal = any(entry["fatal"] for entry in state["problems"])
+    actionable = [] if fatal else [
         item for item in items
         if item["status"] in OPEN_WORK and not item["blocked"]
     ]
-    if header["parallel"] > 1 and any(
+    if actionable and state["parallel"] > 1 and any(
             item["status"] == "waiting" and item["writes"] is not None for item in items):
-        open_wave = wave({"items": items, "parallel": header["parallel"]})[0]
+        open_wave = wave(state)[0]
         actionable = [item for item in actionable
                       if item["status"] == "doing" or item["id"] in open_wave]
     waiting = sum(1 for item in items if item["status"] == "waiting")
@@ -543,7 +586,8 @@ def decide(event, state_arg, host="claude"):
     side = load_sidecar(sidecar_path, True) if tracks_pending else None
     hook_turn = side["pending"] == session if tracks_pending else end["hook_turn"]
     no_waiter = False
-    if not actionable:
+    repair = not actionable and bool(state["problems"])
+    if not actionable and not repair:
         if waiting and end["waiters"] is False and not hook_turn:
             no_waiter = True
         else:
@@ -554,19 +598,42 @@ def decide(event, state_arg, host="claude"):
     goal = digest(header.get("goal", ""))
     if side["goal"] != goal:
         side = fresh_sidecar(goal, tracks_pending)
-    budget = header["budget"]
     if side["turns"] >= budget:
         return clear_pending(sidecar_path, session) if tracks_pending else None
 
+    seen = digest(text)
+    # Amp forwards only successful ends. Compare snapshots without inferring a pending turn.
+    unchanged = (hook_turn or host == "amp") and side["seen"] == seen
+    side["seen"] = seen
     side["turns"] += 1
     if tracks_pending:
         side["pending"] = session
     write_sidecar(sidecar_path, side)
     turn = side["turns"]
 
-    pick = next((item for item in actionable if item["status"] == "doing"),
-                actionable[0] if actionable else None)
-    if no_waiter:
+    if record_only:
+        message = (
+            "%s `stop: done` with items still in Queue (turn %d/%d). The loop is stopped. "
+            "Only update the record in %s. Re-read it. %s Leave missing outputs missing. "
+            "Do not run generators, even with informational flags. Inspect each existing "
+            "result and run required checks only after confirming they are read-only. "
+            "Use the stated criteria without adding requirements. For each `done when` "
+            "already satisfied, remove the item from Queue and record "
+            "`<ID> closed` in Log with evidence. This correction requires no resume. "
+            "Keep `done` if the goal holds and Queue is now empty. Only if work remains, "
+            "leave it open, set `stop: blocked: <what remains>` and ask the user to resume."
+            % (TAG, turn, budget, path, USER_MESSAGE)
+        )
+    elif repair:
+        found = "; ".join(line.strip() for line in problem_lines(state, DEFAULT_LIMIT)[1:])
+        message = (
+            "%s State file needs repair: %s (turn %d/%d). Re-read the whole file. %s "
+            "Check the current evidence and save all repairs before acting: %s. "
+            "Keep one Log with one closure per finished ID. If you cannot repair the file, record "
+            "`stop: blocked: <reason>` and tell the user. Continue only with `stop:` empty."
+            % (TAG, path, turn, budget, USER_MESSAGE, found)
+        )
+    elif no_waiter:
         message = (
             "%s Loop idle in %s (turn %d/%d): %d waiting item(s) but no background "
             "task is running. Re-read the state. %s Then run each waiting item's check. "
@@ -579,23 +646,32 @@ def decide(event, state_arg, host="claude"):
             % (TAG, path, turn, budget, waiting, USER_MESSAGE)
         )
     else:
+        pick = next((item for item in actionable if item["status"] == "doing"), actionable[0])
         message = (
             "%s Loop active in %s: turn %d/%d, %d actionable, %d waiting, %d need "
-            "the user. Run the next iteration: read the state. %s Then reconcile the "
-            "state with evidence, take the next actionable item (now %s), handle its gate "
-            "first if it needs one, act, verify against its done criterion, update "
-            "the file, then continue, fix or stop. Include the loop facts in your "
-            "final message under pass 7's applicable form rule. For a state file too "
-            "long to read whole, python3 \"%s\" status --state \"%s\" lists the "
+            "the user. Run the next iteration: read the state. %s Then take the next "
+            "actionable item (now %s). Check existing results instead of redoing them. "
+            "%s Handle any gate first. Save the task as `[doing]` in a separate step "
+            "before acting. In a serial run it must be the only `[doing]` item. Verify "
+            "the result, update the file, then continue, fix or stop. "
+            "Include the loop facts in your final message under pass 7's applicable "
+            "form rule. For a state file too long to read whole, "
+            "python3 \"%s\" status --state \"%s\" lists the "
             "next items and any problems."
             % (TAG, path, turn, budget, len(actionable), waiting, user, USER_MESSAGE,
-               pick["id"], os.path.abspath(__file__), path)
+               pick["id"], BEFORE_WORK, os.path.abspath(__file__), path)
+        )
+    if unchanged:
+        message += " The file matches the previous continuation's snapshot."
+    if unchanged and actionable:
+        message += (
+            " Save any missing results. Record what blocks the item itself: `user` with an `ask:`, "
+            "`waiting` with `wake:` and `check:`, or `after:` for an open prerequisite."
         )
     if turn == budget:
         message += (
-            " This is the last automatic turn the budget allows: checkpoint the "
-            "current item, record state, set `stop: budget`, and end with a "
-            "summary for the user."
+            " This is the last automatic turn the budget allows. Checkpoint and report "
+            "without starting more work. Set `stop: budget` only if `stop:` is empty."
         )
     return message
 

@@ -508,7 +508,7 @@ and assert the result is empty.
 ### UI-STATE-4 [must] — Limits warn before they block
 **Assertion.** Below 80% of quota only the meter shows usage. From 80% a notice appears on the working surface, not only in Settings. From 95% it adds a way to continue, such as a cheaper tier or the user's own key. At 100% send is blocked with the reason, and no provider call is made.
 **Source.** `BUDGET_WARNING_THRESHOLD_PCT` in `api/app/config.py` (default 0.8); `web/src/components/chat/usage-presentation.ts`.
-**Verify.** Playwright: step the usage fixture through 79, 80, 95 and 100 and assert the pattern at each. An API test asserts that a turn at 100% makes no provider call. Fails today: §15 C18.
+**Verify.** Playwright: step the usage fixture through 79, 80, 95 and 100 and assert the pattern at each. An API test asserts that a turn at 100% makes no provider call.
 
 ### UI-STATE-5 [must] — Error copy leads with outcome and offers recourse
 **Assertion.** Every user-visible error states what happened before why, offers one to three actions, does not blame the user for a provider failure, and does not suggest that visible partial content was lost.
@@ -741,7 +741,6 @@ The clause is right and the code has yet to follow.
 | C4 | UI-TYPE-6 | The desktop column is 736 px, about 86 `ch` at 15 px. |
 | C13 | UI-MOTION-7 | Several components move on stock Tailwind easings. |
 | C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
-| C18 | UI-STATE-4 | No limit notice exists outside Settings. The API sends one at 80% and at 100%, and the frontend ignores it. |
 | C21 | UI-STREAM-4 | The first turn waits for the 200 ms welcome exit before its indicator mounts. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |
 | C34 | UI-STREAM-9 | Not asserted: a failed turn is not persisted, so its partial text is gone after a reload. |

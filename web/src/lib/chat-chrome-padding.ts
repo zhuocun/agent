@@ -28,17 +28,25 @@ export interface ChatChromeBannerOptions {
   isTemporary: boolean;
   statusBannerActive: boolean;
   offline?: boolean;
+  usageLimit?: boolean;
 }
 
 function topChromeBannerRem(options: ChatChromeBannerOptions): number {
-  const { isTemporary, statusBannerActive, offline = false } = options;
+  const {
+    isTemporary,
+    statusBannerActive,
+    offline = false,
+    usageLimit = false,
+  } = options;
   // Offline and degraded never share the slot: the degraded pill is hidden
   // while the client is offline. Temporary stacks with whichever of those
   // two is showing, so each visible pill contributes its own inset.
+  // The usage-limit notice stacks with every other banner.
   return (
     (offline ? BANNER_REM : 0) +
     (!offline && statusBannerActive ? BANNER_REM : 0) +
-    (isTemporary ? BANNER_REM : 0)
+    (isTemporary ? BANNER_REM : 0) +
+    (usageLimit ? BANNER_REM : 0)
   );
 }
 

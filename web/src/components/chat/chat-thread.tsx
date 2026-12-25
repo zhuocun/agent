@@ -50,11 +50,13 @@ import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosur
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
 import { DegradedStatusBanner } from "@/components/chat/degraded-status-banner";
 import { OfflineBanner } from "@/components/chat/offline-banner";
+import { UsageLimitBanner } from "@/components/chat/usage-limit-banner";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import {
   SettingsDialog,
   type SettingsTab,
 } from "@/components/chat/settings-dialog";
+import { getUsageLimitNotice } from "@/components/chat/usage-presentation";
 import { AuthDialog } from "@/components/chat/auth-dialog";
 import { ShareDialog } from "@/components/chat/share-dialog";
 import { Composer, type ComposerHandle } from "@/components/chat/composer";
@@ -900,6 +902,11 @@ export function ChatThread() {
   const account: AccountInfo | null = bootstrap?.account ?? null;
   const preferences: UserPreferences | null = bootstrap?.preferences ?? null;
   const usage: UsageBudget | null = bootstrap?.usage ?? null;
+  const usageLimitNotice = usage ? getUsageLimitNotice(usage) : null;
+  const usageLimitActive = usageLimitNotice !== null;
+  const sendBlockedReason = usageLimitNotice?.sendBlocked
+    ? usageLimitNotice.body
+    : null;
   const baseModelTiers: ModelTier[] = bootstrap?.modelTiers ?? [];
   const baseSelectedTier = baseModelTiers.find((t) => t.id === selectedTierId);
   const selectedProviderOption = providerOptionForTier(
@@ -1342,6 +1349,15 @@ export function ChatThread() {
 
     if (result.status === "done") {
       setLiveMessage("Response ready");
+      void fetchBootstrap()
+        .then((refreshed) => {
+          setBootstrap((prev) =>
+            prev ? { ...prev, usage: refreshed.usage } : refreshed,
+          );
+        })
+        .catch(() => {
+          // The notice stays on the last known usage if the refresh fails.
+        });
       // BE title autogen completes after terminal; refresh placeholder rows.
       if (activeConversationId && !isTemporary) {
         const convId = activeConversationId;
@@ -1810,6 +1826,12 @@ export function ChatThread() {
       composerRef.current?.restoreDraft(text, attachments);
       return;
     }
+    // UI-STATE-4: at 100% no provider call is made, including retry and
+    // "send again" paths that skip the composer's submit() guard.
+    if (sendBlockedReason) {
+      composerRef.current?.restoreDraft(text, attachments);
+      return;
+    }
     // Compare mode hijacks send: fan the prompt out to two columns instead of
     // committing a single turn. Attachments aren't offered in compare mode
     // (the toggle replaces the attach affordance contextually), so they're
@@ -1878,9 +1900,9 @@ export function ChatThread() {
       });
     };
 
-    // Welcome→thread seam: if the welcome surface is showing, run its exit
-    // first (200ms) so the user bubble lands into a quiet thread rather than
-    // colliding with a still-mounted hero. Decision 11's named designed moment.
+    // Welcome→thread seam: the 200 ms welcome exit stays a designed moment
+    // (Decision 11), but the typing indicator mounts on that surface at once
+    // so the first turn still meets UI-STREAM-4's 150 ms budget.
     if (messages.length === 0 && !pendingId && !welcomeExiting) {
       setWelcomeExiting(true);
       if (welcomeExitTimerRef.current !== null) {
@@ -4538,6 +4560,21 @@ export function ChatThread() {
                 onActiveChange={setDegradedActive}
                 className={online ? undefined : "hidden"}
               />
+              {usageLimitNotice ? (
+                <UsageLimitBanner
+                  notice={usageLimitNotice}
+                  cheaperTierLabel={
+                    selectedTierId !== "fast" ? "Fast" : null
+                  }
+                  onViewUsage={() => openSettings("general", "spend")}
+                  onUseCheaperTier={
+                    selectedTierId !== "fast"
+                      ? () => handleSelectTier("fast")
+                      : undefined
+                  }
+                  onAddKey={() => openSettings("general")}
+                />
+              ) : null}
             </div>
           </div>
 
@@ -4556,6 +4593,7 @@ export function ChatThread() {
                 isTemporary,
                 statusBannerActive: degradedActive,
                 offline: !online,
+                usageLimit: usageLimitActive,
               })}
             >
               <CompareView
@@ -4581,6 +4619,7 @@ export function ChatThread() {
                 isTemporary,
                 statusBannerActive: degradedActive,
                 offline: !online,
+                usageLimit: usageLimitActive,
               })}
             >
               <WelcomeScreen
@@ -4599,14 +4638,15 @@ export function ChatThread() {
             <div
               className={
                 welcomeSeamLanding
-                  ? "flex min-h-0 flex-1 flex-col animate-welcome-enter"
-                  : "flex min-h-0 flex-1 flex-col"
+                  ? "relative flex min-h-0 flex-1 flex-col animate-welcome-enter"
+                  : "relative flex min-h-0 flex-1 flex-col"
               }
             >
               <MessageList
                 isTemporary={isTemporary}
                 statusBannerActive={degradedActive}
                 offline={!online}
+                usageLimit={usageLimitActive}
               >
                 {messages.map((m, index) => {
                   let precedingUserIsLocal = false;
@@ -4768,6 +4808,7 @@ export function ChatThread() {
                 draftKey={activeConversationId}
                 persistDrafts={!isTemporary && !compareMode}
                 sendOnEnter={preferences.sendOnEnter}
+                sendBlockedReason={sendBlockedReason}
                 // Attachments aren't offered in compare mode — the compare
                 // toggle takes the contextual slot and a 2-up transient view
                 // doesn't carry per-column attachments in MVP.

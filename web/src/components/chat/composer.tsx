@@ -1179,6 +1179,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         data-print-hide
         className="group/composer relative mx-auto w-full max-w-3xl min-w-0 px-4 pt-1"
       >
+        {sendBlockedReason ? (
+          <p
+            role="status"
+            data-testid="composer-send-blocked"
+            className="mb-1 px-2 ui-caption text-warning-text"
+          >
+            {sendBlockedReason}
+          </p>
+        ) : null}
         <SlashCommandsPopover
           open={slashOpen}
           commands={MOCK_COMMANDS}

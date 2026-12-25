@@ -134,11 +134,13 @@ export function MessageList({
   isTemporary = false,
   statusBannerActive = false,
   offline = false,
+  usageLimit = false,
 }: {
   children: React.ReactNode;
   isTemporary?: boolean;
   statusBannerActive?: boolean;
   offline?: boolean;
+  usageLimit?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLOListElement>(null);
@@ -391,6 +393,7 @@ export function MessageList({
             isTemporary,
             statusBannerActive,
             offline,
+            usageLimit,
           })}
         >
           {virtualWindow.paddingTop > 0 ? (

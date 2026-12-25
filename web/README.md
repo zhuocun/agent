@@ -77,9 +77,13 @@ pnpm coverage:report     # merge → text/lcov/html/json-summary, then enforce f
 `coverage:report` ends in `nyc check-coverage`, so it exits non-zero if any
 metric drops below the floor in `.nycrc.json` (statements 73, lines 77,
 functions 75, branches 64 — set ~3 pts under the suite's achieved numbers to
-absorb run-to-run noise). The config excludes `src/app/**` (RSC server
+absorb run-to-run noise). When coverage rises, raise a floor to about 2–3
+points under the new achieved number. The config excludes `src/app/**` (RSC server
 entries the browser collector can't see) so the gate scores only
-browser-reachable code. Artifacts land in `web/coverage/` (`lcov.info`,
+browser-reachable code. Headless-unreachable gaps stay uncovered on purpose:
+feature-detect fallbacks, reduced-motion, touch gestures, PWA install, offline
+drafts, and defensive catch arms. `chat-thread.tsx` is the largest remaining
+coverage opportunity. Artifacts land in `web/coverage/` (`lcov.info`,
 `coverage-summary.json`, `index.html`). CI runs this in the `web-coverage` job
 and uploads the lcov report.
 
@@ -97,7 +101,7 @@ AUDIT_ONLY=m390 AUDIT_THEMES=light pnpm audit:ui:nobuild   # reuse the build, fi
 ```
 
 It binds ports 3000 and 8000 like `pnpm test:e2e`, so do not run both at once.
-Findings are logged in `docs/design/audits/ISSUES.md`.
+File findings against the clause IDs in `docs/design/UI_STANDARDS.md`.
 
 ## Deploy
 

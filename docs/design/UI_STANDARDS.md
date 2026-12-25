@@ -266,7 +266,7 @@ and assert the result is empty.
 **Scope.** Controls named by their content pass by construction. Shortcut hints and `aria-hidden` text are not part of the label.
 **Verify.** Playwright at 1280 px on the welcome surface, a thread with its message overflow open, the sidebar with a row menu open, and Settings on every tab. Evaluate:
 `[...document.querySelectorAll('button, a[href], [role="button"], [role="link"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"], [role="switch"], [role="checkbox"]')].filter(el => el.getClientRects().length && (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby"))).filter(el => { const norm = t => (t ?? "").toLowerCase().replace(/\s+/g, " ").trim(); const c = el.cloneNode(true); c.querySelectorAll('kbd, [aria-hidden="true"]').forEach(n => n.remove()); const visible = norm(c.textContent); if (!visible) return false; const name = el.hasAttribute("aria-labelledby") ? el.getAttribute("aria-labelledby").split(/\s+/).map(id => document.getElementById(id)?.textContent).join(" ") : el.getAttribute("aria-label"); return !norm(name).includes(visible); }).map(el => el.outerHTML.slice(0, 100))`
-and assert the result is empty. Fails today: §15 C58.
+and assert the result is empty.
 
 ## 5. Touch targets and pointer — `UI-TOUCH`
 
@@ -752,7 +752,6 @@ The clause is right and the code has yet to follow.
 | C41 | UI-CRAFT-3 | Segmented controls in Settings and the spend panel use stock `shadow-sm`. |
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
-| C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |
 | C60 | UI-PERF-3 | No field vitals are collected. |
 | C61 | UI-LAYOUT-6 | A drawer left open stays over the desktop layout after a resize or rotation. |

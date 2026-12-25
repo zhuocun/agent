@@ -2330,7 +2330,7 @@ export function Sidebar({
             render={
               <button
                 type="button"
-                aria-label="Account menu"
+                aria-label={`${account.name}, ${account.planLabel}, Account menu`}
                 className="flex min-h-11 w-full select-none items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[transform,background-color] duration-100 touch-manipulation hover:bg-muted/60 focus-visible:shadow-[var(--focus-ring)] aria-expanded:bg-muted/60 active:not-aria-[haspopup]:scale-[0.97] motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100"
               >
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary ui-caption font-medium text-secondary-foreground">

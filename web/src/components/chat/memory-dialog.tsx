@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type JSX } from "react";
-import { Brain, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Brain, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -19,6 +26,15 @@ import {
 import type { MemoryFact } from "@/lib/types";
 
 const FACT_MAX = 2000;
+const DELETE_NAME_MAX = 80;
+
+// Confirm copy names the fact. A 2000-character body would overflow the
+// dialog, so the quoted name is a short prefix of the saved text.
+function factDeleteName(content: string): string {
+  const trimmed = content.trim();
+  if (trimmed.length <= DELETE_NAME_MAX) return trimmed;
+  return `${trimmed.slice(0, DELETE_NAME_MAX - 1)}…`;
+}
 
 // One object so a successful save can clear the id and the text together, and
 // only when this editor is still the row that was saved.
@@ -73,6 +89,34 @@ export function MemoryBody({
   // Synchronous in-flight guard. `busyId` state is not visible until the next
   // render, so a second Save/Delete click in the same turn must read this.
   const busyIdRef = useRef<string | null>(null);
+  // The fact waiting on the confirmation dialog. Null when that dialog is closed.
+  const [pendingDelete, setPendingDelete] = useState<MemoryFact | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deleteTriggerRef = useRef<HTMLElement | null>(null);
+  const addInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  const focusAfterConfirmClose = (deletedId: string | null): void => {
+    window.requestAnimationFrame(() => {
+      if (deletedId === null) {
+        const trigger = deleteTriggerRef.current;
+        if (trigger && document.contains(trigger)) {
+          trigger.focus();
+          return;
+        }
+      } else {
+        const next = facts.find((fact) => fact.id !== deletedId);
+        const nextButton = next
+          ? deleteButtonRefs.current.get(next.id)
+          : undefined;
+        if (nextButton && document.contains(nextButton)) {
+          nextButton.focus();
+          return;
+        }
+      }
+      addInputRef.current?.focus();
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -147,14 +191,32 @@ export function MemoryBody({
     }
   };
 
-  const handleDelete = async (id: string): Promise<void> => {
-    if (busyIdRef.current !== null) return;
+  const requestDelete = (fact: MemoryFact, trigger: HTMLElement): void => {
+    if (busyIdRef.current !== null || deleting) return;
+    deleteTriggerRef.current = trigger;
+    setError(null);
+    setPendingDelete(fact);
+  };
+
+  const closeDeleteConfirm = (): void => {
+    if (deleting) return;
+    setPendingDelete(null);
+    focusAfterConfirmClose(null);
+  };
+
+  const handleDelete = async (): Promise<void> => {
+    const target = pendingDelete;
+    if (target === null || busyIdRef.current !== null) return;
+    const id = target.id;
     busyIdRef.current = id;
     setBusyId(id);
+    setDeleting(true);
     setError(null);
     try {
       await deleteMemoryFact(id);
       setFacts((prev) => prev.filter((f) => f.id !== id));
+      setPendingDelete(null);
+      focusAfterConfirmClose(id);
     } catch {
       setError("Couldn't delete that fact. Please try again.");
     } finally {
@@ -162,6 +224,7 @@ export function MemoryBody({
         busyIdRef.current = null;
         setBusyId(null);
       }
+      setDeleting(false);
     }
   };
 
@@ -204,6 +267,7 @@ export function MemoryBody({
           <div className="space-y-2">
             <Label htmlFor="memory-add-input">Add a fact</Label>
             <Textarea
+              ref={addInputRef}
               id="memory-add-input"
               value={draft}
               maxLength={FACT_MAX}
@@ -227,7 +291,7 @@ export function MemoryBody({
             </div>
           </div>
 
-          {error ? (
+          {error && pendingDelete === null ? (
             <Alert variant="inline">
               {error}
             </Alert>
@@ -312,11 +376,17 @@ export function MemoryBody({
                               <Pencil aria-hidden className="size-3.5" />
                             </Button>
                             <Button
+                              ref={(node) => {
+                                if (node) deleteButtonRefs.current.set(fact.id, node);
+                                else deleteButtonRefs.current.delete(fact.id);
+                              }}
                               type="button"
                               variant="ghost"
                               size="icon"
-                              aria-label="Delete fact"
-                              onClick={() => void handleDelete(fact.id)}
+                              aria-label={`Delete fact: ${factDeleteName(fact.content)}`}
+                              onClick={(event) =>
+                                requestDelete(fact, event.currentTarget)
+                              }
                               disabled={busyId !== null}
                               data-testid="memory-delete-button"
                             >
@@ -332,6 +402,60 @@ export function MemoryBody({
             )}
           </section>
       </div>
+
+      <Dialog
+        open={pendingDelete !== null}
+        onOpenChange={(next) => {
+          if (!next) closeDeleteConfirm();
+        }}
+      >
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Delete fact?</DialogTitle>
+            <DialogDescription>
+              {pendingDelete
+                ? `This will delete "${factDeleteName(pendingDelete.content)}" permanently. This can't be undone.`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {error && pendingDelete !== null ? (
+            <Alert variant="inline">{error}</Alert>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={closeDeleteConfirm}
+              disabled={deleting}
+              className="h-11 rounded-full px-6"
+              autoFocus
+              data-testid="memory-delete-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleDelete()}
+              disabled={deleting}
+              data-testid="memory-delete-confirm"
+              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive/90"
+            >
+              {deleting ? (
+                <>
+                  <Loader2
+                    aria-hidden
+                    className="size-4 motion-safe:animate-spin"
+                  />
+                  <span>Deleting…</span>
+                </>
+              ) : (
+                "Delete"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

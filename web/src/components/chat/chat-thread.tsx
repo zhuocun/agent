@@ -3173,26 +3173,38 @@ export function ChatThread() {
 
   // Bulk delete: snapshot, drop all selected ids, one API call, rollback on
   // error. If the active conversation was deleted, fall back to a new chat.
-  const handleBulkDelete = (ids: string[]) => {
-    if (ids.length === 0) return;
+  // Returns the requested ids that are still present. The confirmation dialog
+  // uses that list when the server deletes only some of the selection.
+  const handleBulkDelete = async (ids: string[]): Promise<string[]> => {
+    if (ids.length === 0) return [];
     const previous = conversations;
     const idSet = new Set(ids);
     setConversations((prev) => prev.filter((c) => !idSet.has(c.id)));
-    void bulkConversationAction({
-      conversationIds: ids,
-      action: "delete",
-    })
-      .then(() => {
-        // A chat opened while this request was in flight is not one of the
-        // deleted ids anymore. Only the still-open deleted chat becomes a
-        // new chat.
-        const currentId = activeConversationIdRef.current;
-        if (currentId && idSet.has(currentId)) handleNewChat();
-      })
-      .catch((cause) => {
-        setConversations(previous);
-        showMutationError(cause, "Couldn't delete conversations");
+    try {
+      const result = await bulkConversationAction({
+        conversationIds: ids,
+        action: "delete",
       });
+      let remaining: string[] = [];
+      if (result.affected < ids.length) {
+        const refreshed = await fetchBootstrap();
+        setConversations(refreshed.conversations);
+        remaining = ids.filter((id) =>
+          refreshed.conversations.some((conversation) => conversation.id === id),
+        );
+      }
+      // A chat opened while this request was in flight is not one of the
+      // deleted ids anymore. Only the still-open deleted chat becomes a
+      // new chat.
+      const currentId = activeConversationIdRef.current;
+      if (currentId && idSet.has(currentId) && !remaining.includes(currentId)) {
+        handleNewChat();
+      }
+      return remaining;
+    } catch (cause) {
+      setConversations(previous);
+      throw cause;
+    }
   };
 
   // Bulk add/remove a tag across the selected conversations.

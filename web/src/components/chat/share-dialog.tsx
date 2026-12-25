@@ -1,12 +1,14 @@
 "use client";
 
 import { useId, useRef, useState, type JSX } from "react";
-import { Check, Copy, Link2 } from "lucide-react";
+import { Check, Copy, Link2, Loader2 } from "lucide-react";
 
+import { Alert } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -100,6 +102,10 @@ export function ShareDialog({
     error: null,
   }));
   const [pending, setPending] = useState(false);
+  const [pendingRevoke, setPendingRevoke] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const removeLinkRef = useRef<HTMLButtonElement | null>(null);
   // Transient "Copied" timer; cleared on close so a stale timeout can't flip
   // state after the dialog is gone.
   const copiedTimerRef = useRef<number | null>(null);
@@ -117,6 +123,9 @@ export function ShareDialog({
       copied: false,
       error: null,
     });
+    setPendingRevoke(false);
+    setRevoking(false);
+    setRevokeError(null);
   }
 
   // Hide Copy / Remove unless the stored link is still for this conversation.
@@ -135,6 +144,9 @@ export function ShareDialog({
         copiedTimerRef.current = null;
       }
       setPending(false);
+      setPendingRevoke(false);
+      setRevoking(false);
+      setRevokeError(null);
       setSession((current) => ({
         open: false,
         conversationId: current.conversationId,
@@ -179,10 +191,28 @@ export function ShareDialog({
     }
   };
 
+  const requestRevoke = (): void => {
+    if (pending || revoking || conversationId === null || !shareUrl) return;
+    setRevokeError(null);
+    setPendingRevoke(true);
+  };
+
+  const closeRevokeConfirm = (): void => {
+    if (revoking) return;
+    setPendingRevoke(false);
+    setRevokeError(null);
+    window.requestAnimationFrame(() => {
+      const trigger = removeLinkRef.current;
+      if (trigger && document.contains(trigger)) trigger.focus();
+    });
+  };
+
   const handleRevoke = async () => {
-    if (pending || conversationId === null) return;
+    if (pending || revoking || conversationId === null) return;
     const targetId = conversationId;
+    setRevoking(true);
     setPending(true);
+    setRevokeError(null);
     setSession((current) =>
       current.open && current.conversationId === targetId
         ? { ...current, error: null, status: null }
@@ -195,6 +225,7 @@ export function ShareDialog({
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
       }
+      setPendingRevoke(false);
       setSession((current) =>
         current.open && current.conversationId === targetId
           ? {
@@ -206,14 +237,16 @@ export function ShareDialog({
             }
           : current,
       );
+      window.requestAnimationFrame(() => {
+        const createButton = document.querySelector<HTMLElement>(
+          '[data-testid="share-create-link"]',
+        );
+        createButton?.focus();
+      });
     } catch (cause) {
-      const message = messageForError(cause);
-      setSession((current) =>
-        current.open && current.conversationId === targetId
-          ? { ...current, error: message }
-          : current,
-      );
+      setRevokeError(messageForError(cause));
     } finally {
+      setRevoking(false);
       setPending(false);
     }
   };
@@ -318,13 +351,15 @@ export function ShareDialog({
               </div>
 
               <Button
+                ref={removeLinkRef}
                 type="button"
                 variant="ghost"
-                onClick={handleRevoke}
+                onClick={requestRevoke}
                 disabled={pending || conversationId === null}
-                className="-ml-2 rounded-full text-muted-foreground hover:text-foreground"
+                data-testid="share-remove-link"
+                className="-ml-2 h-9 rounded-full text-muted-foreground hover:text-foreground [@media(hover:none)]:h-11"
               >
-                {pending ? "Removing link..." : "Remove link"}
+                Remove link
               </Button>
             </div>
           ) : (
@@ -332,6 +367,7 @@ export function ShareDialog({
               type="button"
               onClick={handleCreate}
               disabled={pending || conversationId === null}
+              data-testid="share-create-link"
               className="h-11 w-full rounded-full"
             >
               <Link2 aria-hidden className="size-4" />
@@ -352,6 +388,57 @@ export function ShareDialog({
           </p>
         </div>
       </DialogContent>
+
+      <Dialog
+        open={pendingRevoke}
+        onOpenChange={(next) => {
+          if (!next) closeRevokeConfirm();
+        }}
+      >
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Remove share link?</DialogTitle>
+            <DialogDescription>
+              The existing link stops working. Anyone who has it will no longer
+              be able to view this conversation.
+            </DialogDescription>
+          </DialogHeader>
+          {revokeError ? <Alert variant="inline">{revokeError}</Alert> : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={closeRevokeConfirm}
+              disabled={revoking}
+              className="h-11 rounded-full px-6"
+              autoFocus
+              data-testid="share-revoke-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleRevoke()}
+              disabled={revoking}
+              data-testid="share-revoke-confirm"
+              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive/90"
+            >
+              {revoking ? (
+                <>
+                  <Loader2
+                    aria-hidden
+                    className="size-4 motion-safe:animate-spin"
+                  />
+                  <span>Removing…</span>
+                </>
+              ) : (
+                "Remove link"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

@@ -215,6 +215,7 @@ test.describe("conversation org v2", () => {
         r.request().method() === "POST",
     );
     await page.getByTestId("sidebar-bulk-delete").click();
+    await page.getByTestId("sidebar-bulk-delete-confirm").click();
     const deleteResp = await bulkDelete;
     expect(deleteResp.status()).toBe(200);
     expect((await deleteResp.json()).affected).toBe(2);
@@ -226,6 +227,187 @@ test.describe("conversation org v2", () => {
     expect(
       (await page.request.get(`${BE_URL}/api/conversations/${c2}`)).status(),
     ).toBe(404);
+  });
+
+  test("asks before bulk-deleting conversations and sends no request until confirm", async ({
+    page,
+  }) => {
+    await page.request.get(`${BE_URL}/api/bootstrap`);
+    const c1 = await createConversation(page);
+    const c2 = await createConversation(page);
+
+    let bulkDeletes = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        request.url() === `${BE_URL}/api/conversations/bulk`
+      ) {
+        const body = request.postDataJSON() as { action?: string } | null;
+        if (body?.action === "delete") bulkDeletes += 1;
+      }
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await page.getByTestId("sidebar-select-toggle").click();
+    await page
+      .locator(`[data-conversation-id="${c1}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+    await page
+      .locator(`[data-conversation-id="${c2}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+
+    const deleteButton = page.getByTestId("sidebar-bulk-delete");
+    await expect(deleteButton).toHaveAttribute(
+      "aria-label",
+      "Delete selected: 2 conversations",
+    );
+    await deleteButton.click();
+
+    const confirm = page.getByRole("dialog", {
+      name: "Delete 2 conversations?",
+    });
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText(
+      "This will delete 2 conversations permanently.",
+    );
+    expect(bulkDeletes).toBe(0);
+    await expect(page.locator(`[data-conversation-id="${c1}"]`)).toBeVisible();
+    await expect(page.locator(`[data-conversation-id="${c2}"]`)).toBeVisible();
+
+    await confirm.getByTestId("sidebar-bulk-delete-cancel").click();
+    await expect(confirm).toHaveCount(0);
+    await expect(deleteButton).toBeFocused();
+    expect(bulkDeletes).toBe(0);
+
+    await deleteButton.click();
+    await expect(confirm).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(deleteButton).toBeFocused();
+    expect(bulkDeletes).toBe(0);
+    await expect(page.locator(`[data-conversation-id="${c1}"]`)).toBeVisible();
+    await expect(page.locator(`[data-conversation-id="${c2}"]`)).toBeVisible();
+
+    await deleteButton.click();
+    await page.getByTestId("sidebar-bulk-delete-confirm").click();
+    await expect(page.locator(`[data-conversation-id="${c1}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-conversation-id="${c2}"]`)).toHaveCount(0);
+    expect(bulkDeletes).toBe(1);
+  });
+
+  test("keeps the conversations when the confirmed bulk delete fails", async ({
+    page,
+  }) => {
+    await page.request.get(`${BE_URL}/api/bootstrap`);
+    const c1 = await createConversation(page);
+    const c2 = await createConversation(page);
+
+    await page.route("**/api/conversations/bulk", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON() as { action?: string } | null;
+      if (body?.action !== "delete") return route.fallback();
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "INTERNAL",
+            severity: "error",
+            title: "Server error",
+            body: "Could not delete.",
+          },
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await page.getByTestId("sidebar-select-toggle").click();
+    await page
+      .locator(`[data-conversation-id="${c1}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+    await page
+      .locator(`[data-conversation-id="${c2}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+
+    await page.getByTestId("sidebar-bulk-delete").click();
+    await page.getByTestId("sidebar-bulk-delete-confirm").click();
+
+    const confirm = page.getByRole("dialog", {
+      name: "Delete 2 conversations?",
+    });
+    await expect(confirm).toBeVisible();
+    await expect(
+      confirm.getByText("Couldn't delete those conversations. Please try again."),
+    ).toBeVisible();
+    await expect(page.locator(`[data-conversation-id="${c1}"]`)).toBeVisible();
+    await expect(page.locator(`[data-conversation-id="${c2}"]`)).toBeVisible();
+  });
+
+  test("keeps the conversations a partial bulk delete did not remove", async ({
+    page,
+  }) => {
+    await page.request.get(`${BE_URL}/api/bootstrap`);
+    const c1 = await createConversation(page);
+    const c2 = await createConversation(page);
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await page.getByTestId("sidebar-select-toggle").click();
+    await page
+      .locator(`[data-conversation-id="${c1}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+    await page
+      .locator(`[data-conversation-id="${c2}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+
+    await page.route("**/api/conversations/bulk", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON() as { action?: string } | null;
+      if (body?.action !== "delete") return route.fallback();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ affected: 1 }),
+      });
+    });
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const payload = (await response.json()) as {
+        conversations: Array<{ id: string }>;
+      };
+      payload.conversations = payload.conversations.filter(
+        (conversation) => conversation.id !== c1,
+      );
+      await route.fulfill({
+        status: response.status(),
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      });
+    });
+
+    await page.getByTestId("sidebar-bulk-delete").click();
+    await page.getByTestId("sidebar-bulk-delete-confirm").click();
+
+    const confirm = page.getByRole("dialog", {
+      name: "Delete 1 conversation?",
+    });
+    await expect(confirm).toBeVisible();
+    await expect(
+      confirm.getByText("Couldn't delete 1 conversation. The rest are gone."),
+    ).toBeVisible();
+    await expect(page.locator(`[data-conversation-id="${c1}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-conversation-id="${c2}"]`)).toBeVisible();
   });
 
   test("account export includes tags", async ({ page }) => {

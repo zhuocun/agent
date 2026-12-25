@@ -530,7 +530,7 @@ and assert the result is empty. Fails today: §15 C58.
 **Verify.** Playwright at 1280 px on a finished turn: activate "Branch in new chat", hover the resulting `info` toast for 6 s, and assert it is still visible. Move away and assert it closes. Repeat with focus on its "Dismiss notification" button. Code read: a record with `actions` resolves its duration to `null` at every severity. Fails today: §15 C48.
 
 ### UI-STATE-9 [must] — Deleting stored data can be undone or is confirmed
-**Assertion.** An action that permanently deletes something the user saved (conversation, project, tag, memory, template, key, account) either offers undo or asks first, naming what will be deleted. One stray tap never destroys data.
+**Assertion.** An action that permanently deletes something the user saved (conversation, project, tag, memory, template, key, account, share link) either offers undo or asks first, naming what will be deleted. One stray tap never destroys data.
 **Source.** WCAG 2.2 SC 3.3.4 Error Prevention (Legal, Financial, Data) (AA).
 **Verify.** Playwright: activate each delete control once. Assert that no `DELETE` request is sent until a second, explicit step, or that an undo control restores the item.
 

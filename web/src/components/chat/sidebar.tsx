@@ -21,6 +21,7 @@ import {
   Folder,
   FolderPlus,
   Key,
+  Loader2,
   LogIn,
   LogOut,
   MessageSquare,
@@ -40,6 +41,7 @@ import {
   X,
 } from "lucide-react";
 
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -126,7 +128,10 @@ export interface SidebarProps {
   onAssignConversationTags?: (id: string, tagIds: string[]) => void;
   onArchiveConversation?: (id: string, archived: boolean) => void;
   onBulkArchive?: (ids: string[], archived: boolean) => void;
-  onBulkDelete?: (ids: string[]) => void;
+  // Returns the ids that are still present after the request. An empty list
+  // means every requested conversation is gone. A thrown error means none of
+  // the optimistic removal should be treated as final.
+  onBulkDelete?: (ids: string[]) => void | Promise<void | string[]>;
   onBulkAddTag?: (ids: string[], tagId: string) => void;
   onBulkRemoveTag?: (ids: string[], tagId: string) => void;
   onSignIn: () => void;
@@ -1299,6 +1304,14 @@ export function Sidebar({
 
   const [pendingDelete, setPendingDelete] =
     useState<ConversationSummary | null>(null);
+  // Ids waiting on the bulk-delete confirmation. Null when that dialog is closed.
+  const [pendingBulkDelete, setPendingBulkDelete] = useState<string[] | null>(
+    null,
+  );
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
+  const bulkDeleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const selectToggleRef = useRef<HTMLButtonElement | null>(null);
   // Projects/Spaces: the inline create/rename dialog state, and the
   // pending project deletion confirmation. `projectDialog` is null when closed;
   // `{ mode: "create" }` opens a name prompt; `{ mode: "rename", id, name }`
@@ -1484,6 +1497,75 @@ export function Sidebar({
     setPendingDelete(null);
   };
 
+  const bulkDeleteCountLabel = (count: number): string =>
+    count === 1 ? "1 conversation" : `${count} conversations`;
+
+  const requestBulkDelete = (trigger: HTMLButtonElement): void => {
+    if (!onBulkDelete || selectedIdList.length === 0 || bulkDeleting) return;
+    bulkDeleteTriggerRef.current = trigger;
+    setBulkDeleteError(null);
+    setPendingBulkDelete(selectedIdList);
+  };
+
+  const focusAfterBulkConfirmClose = (deleted: boolean): void => {
+    window.requestAnimationFrame(() => {
+      if (!deleted) {
+        const trigger = bulkDeleteTriggerRef.current;
+        if (trigger && document.contains(trigger)) {
+          trigger.focus();
+          return;
+        }
+      }
+      const selectToggle = selectToggleRef.current;
+      if (selectToggle && document.contains(selectToggle)) {
+        selectToggle.focus();
+        return;
+      }
+      const firstLink = document.querySelector<HTMLElement>(
+        '[data-testid="sidebar-conversation-link"]',
+      );
+      firstLink?.focus();
+    });
+  };
+
+  const closeBulkDeleteConfirm = (): void => {
+    if (bulkDeleting) return;
+    setPendingBulkDelete(null);
+    setBulkDeleteError(null);
+    focusAfterBulkConfirmClose(false);
+  };
+
+  const confirmBulkDelete = async (): Promise<void> => {
+    const ids = pendingBulkDelete;
+    if (ids === null || ids.length === 0 || !onBulkDelete || bulkDeleting) {
+      return;
+    }
+    setBulkDeleting(true);
+    setBulkDeleteError(null);
+    try {
+      const remaining = await onBulkDelete(ids);
+      const leftover = Array.isArray(remaining) ? remaining : [];
+      if (leftover.length > 0) {
+        setPendingBulkDelete(leftover);
+        setBulkDeleteError(
+          leftover.length === ids.length
+            ? "Couldn't delete those conversations. Please try again."
+            : `Couldn't delete ${bulkDeleteCountLabel(leftover.length)}. The rest are gone.`,
+        );
+        return;
+      }
+      setPendingBulkDelete(null);
+      exitSelection();
+      focusAfterBulkConfirmClose(true);
+    } catch {
+      setBulkDeleteError(
+        "Couldn't delete those conversations. Please try again.",
+      );
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const renderRow = (conversation: ConversationSummary) => {
     const phase = phaseById.get(conversation.id);
     return (
@@ -1641,6 +1723,7 @@ export function Sidebar({
         <div className="px-2 pb-2">
           <button
             type="button"
+            ref={selectToggleRef}
             onClick={() => setSelectionActive(true)}
             data-testid="sidebar-select-toggle"
             className={cn(
@@ -1776,10 +1859,14 @@ export function Sidebar({
               <Button
                 type="button"
                 variant="ghost"
-                aria-label="Delete selected"
+                aria-label={
+                  hasSelection
+                    ? `Delete selected: ${bulkDeleteCountLabel(selectedIdList.length)}`
+                    : "Delete selected"
+                }
                 data-testid="sidebar-bulk-delete"
-                disabled={!hasSelection}
-                onClick={() => runBulk(onBulkDelete)}
+                disabled={!hasSelection || bulkDeleting}
+                onClick={(event) => requestBulkDelete(event.currentTarget)}
                 className="size-8 rounded-full p-0 text-destructive hover:text-destructive [@media(hover:none)]:size-11"
               >
                 <Trash2 className="size-4" aria-hidden />
@@ -2324,6 +2411,64 @@ export function Sidebar({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <Dialog
+        open={pendingBulkDelete !== null}
+        onOpenChange={(next) => {
+          if (!next) closeBulkDeleteConfirm();
+        }}
+      >
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>
+              {pendingBulkDelete
+                ? `Delete ${bulkDeleteCountLabel(pendingBulkDelete.length)}?`
+                : "Delete conversations?"}
+            </DialogTitle>
+            <DialogDescription>
+              {pendingBulkDelete
+                ? `This will delete ${bulkDeleteCountLabel(pendingBulkDelete.length)} permanently. This can't be undone.`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {bulkDeleteError ? (
+            <Alert variant="inline">{bulkDeleteError}</Alert>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={closeBulkDeleteConfirm}
+              disabled={bulkDeleting}
+              className="h-11 rounded-full px-6"
+              autoFocus
+              data-testid="sidebar-bulk-delete-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void confirmBulkDelete()}
+              disabled={bulkDeleting}
+              data-testid="sidebar-bulk-delete-confirm"
+              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive/90"
+            >
+              {bulkDeleting ? (
+                <>
+                  <Loader2
+                    aria-hidden
+                    className="size-4 motion-safe:animate-spin"
+                  />
+                  <span>Deleting…</span>
+                </>
+              ) : (
+                "Delete"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={pendingDelete !== null}

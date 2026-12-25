@@ -135,6 +135,7 @@ test.describe("share dialog (live BE)", () => {
         r.request().method() === "DELETE",
     );
     await page.getByRole("button", { name: "Remove link" }).click();
+    await page.getByTestId("share-revoke-confirm").click();
     expect((await deletePromise).status()).toBe(204);
 
     await expect(field).toHaveCount(0);
@@ -229,6 +230,7 @@ test.describe("share dialog (stubbed branches)", () => {
         r.request().method() === "DELETE",
     );
     await page.getByRole("button", { name: "Remove link" }).click();
+    await page.getByTestId("share-revoke-confirm").click();
     const deleteResponse = await deletePromise;
     expect(deleteResponse.status()).toBe(204);
 
@@ -506,5 +508,107 @@ test.describe("share dialog (stubbed branches)", () => {
     await expect(
       page.getByRole("button", { name: "Create share link" }),
     ).toBeDisabled();
+  });
+
+  test("asks before removing a share link and sends no DELETE until confirm", async ({
+    page,
+  }) => {
+    let deletes = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "DELETE" &&
+        /\/api\/conversations\/[^/]+\/share$/.test(request.url())
+      ) {
+        deletes += 1;
+      }
+    });
+
+    await openShareDialog(page);
+    await page.getByRole("button", { name: "Create share link" }).click();
+    const field = page.getByRole("textbox", { name: "Public share link" });
+    await expect(field).toBeVisible();
+
+    const removeButton = page.getByTestId("share-remove-link");
+    await removeButton.click();
+
+    const confirm = page.getByRole("dialog", { name: "Remove share link?" });
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText("The existing link stops working.");
+    expect(deletes).toBe(0);
+    await expect(
+      page.locator('input[aria-label="Public share link"]'),
+    ).toHaveCount(1);
+
+    await confirm.getByTestId("share-revoke-cancel").click();
+    await expect(confirm).toHaveCount(0);
+    await expect(removeButton).toBeFocused();
+    expect(deletes).toBe(0);
+    await expect(field).toBeVisible();
+
+    await removeButton.click();
+    await expect(confirm).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(removeButton).toBeFocused();
+    expect(deletes).toBe(0);
+    await expect(field).toBeVisible();
+
+    await removeButton.click();
+    await page.getByTestId("share-revoke-confirm").click();
+    await expect(field).toHaveCount(0);
+    expect(deletes).toBe(1);
+  });
+
+  test("keeps the share link when the confirmed revoke request fails", async ({
+    page,
+  }) => {
+    await page.route("**/api/conversations/*/share", async (route) => {
+      const method = route.request().method();
+      if (method === "POST") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            shareToken: SHARE_TOKEN,
+            sharePath: SHARE_PATH,
+          }),
+        });
+      }
+      if (method === "DELETE") {
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "INTERNAL",
+              severity: "error",
+              title: "Server error",
+              body: "Could not remove the link.",
+            },
+          }),
+        });
+      }
+      return route.fallback();
+    });
+
+    await openShareDialog(page);
+    await page.getByRole("button", { name: "Create share link" }).click();
+    await expect(
+      page.getByRole("textbox", { name: "Public share link" }),
+    ).toBeVisible();
+
+    await page.getByTestId("share-remove-link").click();
+    await page.getByTestId("share-revoke-confirm").click();
+
+    const confirm = page.getByRole("dialog", { name: "Remove share link?" });
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByText("Could not remove the link.")).toBeVisible();
+    await expect(
+      page.locator('input[aria-label="Public share link"]'),
+    ).toHaveCount(1);
+    await confirm.getByTestId("share-revoke-cancel").click();
+    await expect(
+      page.getByRole("textbox", { name: "Public share link" }),
+    ).toBeVisible();
   });
 });

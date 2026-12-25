@@ -392,12 +392,14 @@ test.describe("bug hunt frontend", () => {
     });
 
     await page.getByTestId("sidebar-bulk-delete").click();
-    await visibleLink(keepId).click();
-    await expect(page.getByTestId("user-message-text")).toContainText(
-      "keep this chat",
-    );
-
+    await page.getByTestId("sidebar-bulk-delete-confirm").click();
+    // The confirmation stays open until the request settles, so the other
+    // chat is opened after that. Completing the delete must not clear it.
     gate.resolve();
+    await expect(
+      page.getByRole("dialog", { name: "Delete 2 conversations?" }),
+    ).toHaveCount(0);
+    await visibleLink(keepId).click();
     await expect(page.getByTestId("user-message-text")).toContainText(
       "keep this chat",
     );

@@ -21,17 +21,24 @@ const BASE_TOP_REM: Record<ChatChromeSurface, { mobile: number; desktop: number 
     compare: { mobile: 5.5, desktop: 7 },
   };
 
-/** Each status pill (temporary or degraded) adds ~3rem to the top chrome. */
+/** Each status pill (offline, degraded, or temporary) adds ~3rem to the top chrome. */
 const BANNER_REM = 3;
 
-function topChromeBannerRem(options: {
+export interface ChatChromeBannerOptions {
   isTemporary: boolean;
   statusBannerActive: boolean;
-}): number {
-  const { isTemporary, statusBannerActive } = options;
+  offline?: boolean;
+}
+
+function topChromeBannerRem(options: ChatChromeBannerOptions): number {
+  const { isTemporary, statusBannerActive, offline = false } = options;
+  // Offline and degraded never share the slot: the degraded pill is hidden
+  // while the client is offline. Temporary stacks with whichever of those
+  // two is showing, so each visible pill contributes its own inset.
   return (
-    (isTemporary && !statusBannerActive ? BANNER_REM : 0) +
-    (statusBannerActive ? BANNER_REM : 0)
+    (offline ? BANNER_REM : 0) +
+    (!offline && statusBannerActive ? BANNER_REM : 0) +
+    (isTemporary ? BANNER_REM : 0)
   );
 }
 
@@ -41,10 +48,7 @@ export const CHAT_CHROME_PAD_CLASS =
 
 export function topChromePaddingStyle(
   surface: ChatChromeSurface,
-  options: {
-    isTemporary: boolean;
-    statusBannerActive: boolean;
-  },
+  options: ChatChromeBannerOptions,
 ): CSSProperties {
   const base = BASE_TOP_REM[surface];
   const bannerRem = topChromeBannerRem(options);

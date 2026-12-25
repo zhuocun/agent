@@ -731,9 +731,9 @@ export function ChatThread() {
   const [authOpen, setAuthOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
-  // Lifted from DegradedStatusBanner so the two top status pills can share one
-  // prioritized slot (degraded > temporary) instead of stacking into a
-  // multi-banner wall. The banner stays always-mounted and self-renders null.
+  // Lifted from DegradedStatusBanner so top padding can count the degraded
+  // pill. Temporary stacks with offline or degraded instead of yielding.
+  // The banner stays always-mounted and self-renders null.
   const [degradedActive, setDegradedActive] = useState(false);
   const online = useOnlineStatus();
   const [activeConversationId, setActiveConversationId] = useState<
@@ -4514,9 +4514,9 @@ export function ChatThread() {
                   ) : undefined
                 }
               />
-              {/* One status slot, prioritized offline > degraded > temporary. */}
-              {online ? null : <OfflineBanner temporary={isTemporary} />}
-              {online && isTemporary && !degradedActive ? (
+              {/* Offline hides degraded. Temporary stays visible with either. */}
+              {online ? null : <OfflineBanner />}
+              {isTemporary ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner
@@ -4540,6 +4540,7 @@ export function ChatThread() {
               style={topChromePaddingStyle("compare", {
                 isTemporary,
                 statusBannerActive: degradedActive,
+                offline: !online,
               })}
             >
               <CompareView
@@ -4564,6 +4565,7 @@ export function ChatThread() {
               style={topChromePaddingStyle("welcome", {
                 isTemporary,
                 statusBannerActive: degradedActive,
+                offline: !online,
               })}
             >
               <WelcomeScreen
@@ -4586,6 +4588,7 @@ export function ChatThread() {
               <MessageList
                 isTemporary={isTemporary}
                 statusBannerActive={degradedActive}
+                offline={!online}
               >
                 {messages.map((m, index) => {
                   let precedingUserIsLocal = false;

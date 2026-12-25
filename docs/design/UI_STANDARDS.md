@@ -400,7 +400,7 @@ and assert the result is empty.
 ### UI-STREAM-4 [must] — A turn acknowledges itself within 150 ms
 **Assertion.** A typing indicator is visible within 150 ms of send, is `aria-hidden` (the status region carries its meaning), and is gone before the same message shows content.
 **Source.** `web/src/components/chat/typing-indicator.tsx`.
-**Verify.** Playwright: time from the click to the indicator's first visible frame, ≤ 150 ms. Then assert it is detached before the first token appears. Fails today on a conversation's first turn: §15 C21.
+**Verify.** Playwright: time from the click to the indicator's first visible frame, ≤ 150 ms. Then assert it is detached before the first token appears.
 
 ### UI-STREAM-5 [must] — Auto-scroll never fights the reader
 **Assertion.** If the user has scrolled away from the bottom, incoming tokens do not move the viewport; the jump-to-latest control appears instead, and tapping it re-pins to the bottom and resumes following.
@@ -741,7 +741,6 @@ The clause is right and the code has yet to follow.
 | C4 | UI-TYPE-6 | The desktop column is 736 px, about 86 `ch` at 15 px. |
 | C13 | UI-MOTION-7 | Several components move on stock Tailwind easings. |
 | C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
-| C21 | UI-STREAM-4 | The first turn waits for the 200 ms welcome exit before its indicator mounts. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |
 | C34 | UI-STREAM-9 | Not asserted: a failed turn is not persisted, so its partial text is gone after a reload. |
 | C39 | UI-CRAFT-2 | Bare and arbitrary radii in `ui/button`, `ui/toggle`, `ui/toggle-group`, `ui/checkbox`, the citation marker, inline code, the sources panel and the spend chart. |

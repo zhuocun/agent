@@ -51,6 +51,7 @@ import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
 import { DegradedStatusBanner } from "@/components/chat/degraded-status-banner";
 import { OfflineBanner } from "@/components/chat/offline-banner";
 import { UsageLimitBanner } from "@/components/chat/usage-limit-banner";
+import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import {
   SettingsDialog,
@@ -4633,6 +4634,11 @@ export function ChatThread() {
                   (bootstrap?.conversations.length ?? 0) > 0
                 }
               />
+              {welcomeExiting ? (
+                <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom-inset)+10rem)] flex justify-center">
+                  <TypingIndicator />
+                </div>
+              ) : null}
             </div>
           ) : (
             <div

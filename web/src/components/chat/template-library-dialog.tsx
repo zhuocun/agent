@@ -42,7 +42,7 @@ export interface TemplateLibraryBodyProps {
   active: boolean;
 }
 
-// The prompt library (D23): user-authored, reusable templates. Lists / creates
+// The prompt library: user-authored, reusable templates. Lists / creates
 // / edits / deletes the caller's templates. All endpoints are caller-scoped +
 // anonymous-allowed. Selecting a template (from the composer picker) prefills
 // the composer — this dialog is the editable store behind that affordance.

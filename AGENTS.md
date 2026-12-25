@@ -1,9 +1,10 @@
 # Agent operations brief
 
 Operational source of truth for anyone (human or agent) shipping changes to this
-repo. PRDs and design docs explain *what* and *why* — this explains *where it
-lives*, *how to deploy it*, *how to debug it*. Read once before touching prod;
-re-read when something breaks.
+repo. `docs/design/UI_STANDARDS.md` is the UI review bar.
+`docs/plans/02-agent-architecture.md` is the agent runtime design. This file
+explains *where it lives*, *how to deploy it*, *how to debug it*. Read once
+before touching prod; re-read when something breaks.
 
 ## What ships from this repo
 
@@ -173,8 +174,8 @@ the sandbox; use the GitHub MCP tools or `git push` + GitHub web.
 - **Engine**: Neon Postgres, serverless (scales to zero).
 - **Driver**: SQLAlchemy 2.0 async + asyncpg. Connection string uses
   `postgresql+asyncpg://...?ssl=require` (asyncpg uses `ssl`, not `sslmode`).
-- **Migrations**: Alembic under `api/alembic/versions/`. Head as of this writing
-  is `0027_preferences_popup_selections`. Migrations run once per deploy via the Fly
+- **Migrations**: Alembic under `api/alembic/versions/`. Confirm the current
+  head with `uv run alembic heads`. Migrations run once per deploy via the Fly
   `[deploy] release_command` in `fly.toml` (`uv run alembic upgrade head`) on a
   temporary release machine, BEFORE the app machines roll out — not on every
   machine boot. This keeps the schema-upgrade step off the cold-start request
@@ -306,8 +307,13 @@ auto-compact event's `preTokens` in the session `.jsonl`: ~320K means it works,
 [ Next.js FE on Vercel (web/) ]
   /api/* rewrites server-side to:
 [ FastAPI BE on Fly nrt (api/) ]
-  ├── routes/ — bootstrap, conversations, auth, messages SSE, feedback, prefs, account
+  ├── routes/ — bootstrap, conversations, auth, messages SSE, feedback, prefs, account, projects, memory, tags, billing, share, status
   ├── streaming/ — sse-starlette + DeepSeek/OpenAI-compatible provider wiring
+  ├── agentic/ — Deep Research orchestrator, workers, aggregator, verifier, budget
+  ├── runtime/ — loop state and plural run bounds
+  ├── context/ — prompt assembly and compaction
+  ├── tools/ — tool loop and built-in tools
+  ├── search/ — web search backends
   ├── auth/ — itsdangerous signed-cookie sessions, anonymous-first
   ├── providers/ — DeepSeek (main, via OpenAI-compatible binding) + Anthropic + fake; tier registry; pricing math
   ├── db/ — SQLAlchemy 2.0 async + repositories
@@ -321,10 +327,8 @@ auto-compact event's `preTokens` in the session `.jsonl`: ~320K means it works,
 [ Neon Postgres (ap-southeast-1) ]
 ```
 
-- M0–M4 of `docs/plans/00-backend-minimal.md` shipped on `main`.
-- Post-M4 hardening (10 items: versioned KEK, slowapi, OTel+Sentry,
-  partial UNIQUE email, responds_to_message_id, ON CONFLICT usage,
-  argon2id, cookie re-sign, provider client LRU) shipped via PR #75.
+- UI review bar: `docs/design/UI_STANDARDS.md`.
+- Agent runtime design: `docs/plans/02-agent-architecture.md`.
 
 ## When you need to ship something new
 

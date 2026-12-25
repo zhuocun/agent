@@ -1,4 +1,4 @@
-"""Resumable-stream replay tests (PRD 04 §5.1 P1; flag ON).
+"""Resumable-stream replay tests (flag ON).
 
 Exercises the in-process replay spine gated behind
 `Settings.resumable_streams_enabled`:

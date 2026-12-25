@@ -1,4 +1,4 @@
-"""Projects/Spaces: thin scoping containers for conversations (D20).
+"""Projects/Spaces: thin scoping containers for conversations.
 
 Revision ID: 0022_projects
 Revises: 0021_memory_ledger

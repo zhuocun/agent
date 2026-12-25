@@ -42,7 +42,7 @@ export interface BootstrapResponse {
   modelTiers: ModelTier[];
   suggestions: PromptSuggestion[];
   conversations: ConversationSummary[];
-  // Projects/Spaces (D20). May be absent on a stale BE; the FE treats a missing
+  // Projects/Spaces. May be absent on a stale BE; the FE treats a missing
   // value as an empty list.
   projects?: ProjectSummary[];
   // Tags (Conversation Org v2). May be absent on a stale BE; the FE treats a
@@ -276,7 +276,7 @@ export function fetchAccountExport(
   return apiClient.get<AccountExportResponse>("/api/account/export", signal);
 }
 
-// Fetch the caller's longitudinal spend analytics (PRD 05 §4.5 D27). `days` is
+// Fetch the caller's longitudinal spend analytics. `days` is
 // clamped server-side to 1..365 (default 30). Available to anonymous callers —
 // it's their own data.
 export function fetchSpendAnalytics(
@@ -350,7 +350,7 @@ export function createConversation(
     selectedTierId: ModelTierId;
     isTemporary?: boolean;
     providerId?: string;
-    // Project/Space to file the new conversation under (D20). When the project
+    // Project/Space to file the new conversation under. When the project
     // has a `defaultTierId`, the BE pre-seeds the conversation's tier from it.
     projectId?: string;
   },
@@ -373,8 +373,8 @@ export function branchConversation(
 
 export function patchConversation(
   id: string,
-  // `retentionDays` and `projectId` are THREE-VALUED to match the BE
-  // (D31/D20): omit the key to leave it unchanged, send a value to set it, or
+  // `retentionDays` and `projectId` are THREE-VALUED to match the BE:
+  // omit the key to leave it unchanged, send a value to set it, or
   // send `null` to clear it (retention -> inherit global; project -> un-file).
   // `archived` is a plain bool toggle; `tagIds` is a FULL REPLACE of the
   // conversation's tag set (omit = unchanged, `[]` = clear all) — Conversation
@@ -631,7 +631,7 @@ export function postModerationAppeal(
   return apiClient.post<void>("/api/account/moderation-appeal", body, signal);
 }
 
-// --- Transparent long-term memory (D19) -------------------------------------
+// --- Transparent long-term memory -------------------------------------
 //
 // The editable, attributed fact ledger. All caller-scoped + anonymous-allowed;
 // each mutation emits a `memory.fact_*` audit event on the BE.
@@ -666,7 +666,7 @@ export function deleteMemoryFact(
   return apiClient.del(`/api/account/memory/${encodeURIComponent(id)}`, signal);
 }
 
-// --- Projects/Spaces (D20) --------------------------------------------------
+// --- Projects/Spaces --------------------------------------------------
 //
 // Thin scoping containers for conversations. All caller-scoped +
 // anonymous-allowed; each mutation emits a `project.*` audit event on the BE.
@@ -797,7 +797,7 @@ export function bulkConversationAction(
   );
 }
 
-// --- Prompt library (D23) ---------------------------------------------------
+// --- Prompt library ---------------------------------------------------
 //
 // User-authored, reusable prompt templates. All caller-scoped +
 // anonymous-allowed; each mutation emits a `prompt_template.*` audit event on

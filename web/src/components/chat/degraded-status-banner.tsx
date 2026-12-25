@@ -20,7 +20,7 @@ export interface DegradedStatusBannerProps {
 // minute. The banner only ever renders when the platform reports `degraded`.
 const POLL_INTERVAL_MS = 60_000;
 
-// Calm, dismissible degraded-platform banner (PRD 08 §10). Self-contained: it
+// Calm, dismissible degraded-platform banner. Self-contained: it
 // polls the PUBLIC `/api/status` route on mount + a light interval and renders
 // nothing unless the platform is `degraded` (and the user hasn't dismissed it).
 // Links to the full `/status` page. Dismissal is per-mount — a fresh load

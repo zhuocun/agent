@@ -72,7 +72,7 @@ interface ShareSession {
   error: string | null;
 }
 
-// Share-management dialog (PRD 07 §6.4). Two states inside one surface:
+// Share-management dialog. Two states inside one surface:
 //   - "create": a single button mints the link (idempotent on the BE).
 //   - "ready": the absolute URL in a read-only field + Copy, with Remove link
 //     to revoke and fall back to "create".
@@ -275,7 +275,7 @@ export function ShareDialog({
 
         {/* Scroll body: landscape / short viewports can push the link field past
             the sheet cap under the keyboard, so the content scrolls within the
-            overflow-hidden flex shell rather than clipping (ST5 §c ST-8, R6). */}
+            overflow-hidden flex shell rather than clipping. */}
         <div className="-mr-2 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-2">
           <p className="ui-body text-muted-foreground">
             Anyone with the link can view this conversation read-only. Costs and

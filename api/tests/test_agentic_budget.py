@@ -297,7 +297,7 @@ async def test_mid_flight_cap_halts_partial_synthesis(
 ) -> None:
     """Actual cost breach cancels remaining workers and labels a partial answer."""
     worker_cost = _fake_worker_cost()
-    # The FR-26g worst-case estimate dwarfs fake-provider actuals, so patch the
+    # The worst-case cost estimate dwarfs fake-provider actuals, so patch the
     # estimator down for this test: admit the run, then let the mid-flight
     # actual-cost check fire after the first worker's `SubagentDone`.
     cap = worker_cost * 1.5
@@ -540,7 +540,7 @@ async def test_single_mode_budget_halt_with_no_prose_is_labeled() -> None:
 async def test_a_real_cap_breach_keeps_the_budget_label_and_never_the_trip_label() -> None:
     """One degrade label per channel, from the budget's side.
 
-    The run bounds (`app/runtime/bounds.py`, doc §11.8) cancel a fan-out through
+    The run bounds (`app/runtime/bounds.py`) cancel a fan-out through
     the same plumbing the mid-flight cap kill uses, which is exactly why the two
     have to stay distinguishable on the wire: a cap breach must still say
     "budget", flag `budget_halted`, close its cancelled workers as

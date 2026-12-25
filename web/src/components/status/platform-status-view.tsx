@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { fetchPlatformStatus } from "@/lib/apiClient";
 import type { PlatformStatus } from "@/lib/types";
 
-// Public status page (PRD 08 §10). A calm operational/degraded summary fetched
+// Public status page. A calm operational/degraded summary fetched
 // client-side from the PUBLIC `/api/status` route (no auth). Mirrors the
 // structure of the public share view: a server-component shell owns metadata,
 // this client component owns the live fetch + states.

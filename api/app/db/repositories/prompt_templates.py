@@ -1,4 +1,4 @@
-"""Prompt-template repository (prompt library + user-authored templates, D23).
+"""Prompt-template repository (prompt library + user-authored templates).
 
 Thin async data-access over `PromptTemplate`. All reads/writes are scoped to a
 `user_id` so a template can never leak across users. The library backs the

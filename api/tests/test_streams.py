@@ -1,4 +1,4 @@
-"""Stream lifecycle + dedicated stop endpoint tests (PRD 04 §5.1).
+"""Stream lifecycle + dedicated stop endpoint tests.
 
 Covers the durable `stream` row lifecycle and the `POST /{id}/stop` endpoint.
 

@@ -1,4 +1,4 @@
-"""Orphan-stream reaper (PRD 04 §5.1).
+"""Orphan-stream reaper.
 
 Closes the hard-crash gap in the `stream` lifecycle. The handler transitions
 rows on graceful completion, client disconnect, provider error, and on

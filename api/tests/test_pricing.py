@@ -2,7 +2,7 @@
 
 Two required tests (per M1 spec):
 
-1. PRD 07 §7 rule 7: reasoning tokens bill at the OUTPUT rate. Compute cost
+1. Reasoning tokens bill at the OUTPUT rate. Compute cost
    with and without reasoning_tokens; the delta must equal
    reasoning_tokens x output_per_m / 1e6.
 

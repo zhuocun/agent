@@ -1,4 +1,4 @@
-"""Cost ledger + cost-based budget enforcement tests (PRD 04 §5.6/§6, PRD 05).
+"""Cost ledger + cost-based budget enforcement tests.
 
 Covers the parallel cost field added alongside the integer `used` meter:
 

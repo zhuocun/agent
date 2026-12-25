@@ -81,7 +81,7 @@ function SectionHeading({ children }: { children: string }): JSX.Element {
   );
 }
 
-// Activity & data-access surface (PRD 07 §6.5 / PRD 05 §7.4 / PRD 08 §5.6).
+// Activity & data-access surface.
 // Read-only: the data-access log + the "where your messages were processed"
 // rollup. Both endpoints accept anonymous callers and only ever return the
 // caller's own data.

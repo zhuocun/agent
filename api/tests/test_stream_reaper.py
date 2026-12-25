@@ -1,4 +1,4 @@
-"""Orphan-stream reaper tests (PRD 04 §5.1).
+"""Orphan-stream reaper tests.
 
 Covers the hard-crash gap: a SIGKILL / OOM / power loss leaves a `stream` row
 stranded at `status="active"` forever because no Python cleanup runs. The

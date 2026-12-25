@@ -13,7 +13,7 @@
 // - The build inlines NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 so the
 //   browser talks to the BE directly, exactly like the e2e suite. Going through
 //   the same-origin `/api/*` rewrite buffers the SSE body until the stream
-//   closes (docs/design/audits/ISSUES.md "Harness caveats"), which would make
+//   closes, which would make
 //   the mid-stream surface uncapturable.
 // - The BE reuses the e2e env block (fake provider, fake search, tools,
 //   agentic, fake billing) but points at its own ephemeral SQLite file under

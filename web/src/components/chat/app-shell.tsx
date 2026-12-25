@@ -37,7 +37,7 @@ export function AppShell({
   // Single haptic owner for the mobile drawer: every open (edge-swipe, header
   // tap routed here, programmatic) buzzes `selection` and every close (overlay,
   // close button, Escape, Android back) buzzes the softer `light`, so the drawer
-  // feels consistent regardless of how it was triggered (G9). Feature-detected +
+  // feels consistent regardless of how it was triggered. Feature-detected +
   // no-op on iOS, so it's safe to call unconditionally.
   const handleMobileNavOpenChange = useCallback(
     (open: boolean) => {

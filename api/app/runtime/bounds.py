@@ -1,14 +1,12 @@
 """One owner for a run's PLURAL trip conditions.
 
-`docs/research/2026-08-03/agent-architecture-state-of-the-art.md` §11.8: "Trips
-must be plural — token count alone misses cheap endless loops, step count alone
-misses few-but-expensive calls — so combine token, USD, step, failure and time
-trips with loop detection on a hash of recent tool calls, every stop writing a
-structured log because unlogged breakers cannot be tuned". §17 supplies the
-starting values (10 min per task, 50k tokens per run, 3 failures in 5 attempts,
-loop detection always on) and §7 supplies the rule that a tool result is
-"bound[ed] by construction" — a 10K → 80K token response costs 7-91% answer
-retrieval, so the payload is truncated rather than trusted to be small.
+Trips must be plural: token count alone misses cheap endless loops, step count
+alone misses few-but-expensive calls. Combine token, USD, step, failure and time
+trips with loop detection on a hash of recent tool calls. Every stop writes a
+structured log, because unlogged breakers cannot be tuned. Starting values are
+10 min per task, 3 failures in 5 attempts, and loop detection always on. The
+token cap ships disabled until a p95 is measured. A tool result is bounded by
+construction: the payload is truncated rather than trusted to be small.
 
 What already existed before this module, and stays where it is: the invocation
 bound (`TOOL_MAX_ROUNDS` in `app/tools/agent_loop.py`), the per-round call bound
@@ -26,10 +24,10 @@ Three properties this module encodes:
   A trip therefore has exactly one stop reason for the whole run.
 - **One log line per trip.** The latch means `check()` can be called on every
   event and still write exactly one `agent_loop.tripped` / `agentic.tripped`
-  event, carrying the `StopReason`, its counted event (§3.1: "every bound must
-  name its counted event"), the observed value and the limit. Tuning a breaker
+  event, carrying the `StopReason`, its counted event (every bound must
+  name its counted event), the observed value and the limit. Tuning a breaker
   needs all four.
-- **Bounds are code, not prompt text** (§17). Nothing here is ever rendered into
+- **Bounds are code, not prompt text**. Nothing here is ever rendered into
   an instruction; a model cannot negotiate with a `deque`.
 
 Every stop reason raised here is already a `loop_state.StopReason` member, so the
@@ -71,8 +69,8 @@ TripChannel = Literal["agent_loop", "agentic"]
 _REPEAT_WINDOW_MULTIPLE = 4
 
 # Marker left in place of dropped characters. Explicit and visible: the model
-# should be able to act on "this was cut" (§7 "return tokens the model can act
-# on"), and an operator reading a transcript should not have to guess why a
+# should be able to act on "this was cut", and an operator reading a
+# transcript should not have to guess why a
 # payload ends mid-object.
 _TRUNCATION_MARKER = "…[truncated: {dropped} of {total} characters omitted]"
 
@@ -119,7 +117,7 @@ def _truncation_marker(*, dropped: int, total: int) -> str:
 def bound_tool_result_text(
     text: str, *, max_chars: int = DEFAULT_TOOL_RESULT_MAX_CHARS
 ) -> str:
-    """Truncate `text` to `max_chars`, leaving a visible marker (doc §7).
+    """Truncate `text` to `max_chars`, leaving a visible marker.
 
     The RESULT is bounded, marker included, so the caller gets a size guarantee
     rather than a hope: `len(...) <= max_chars` whenever `max_chars` is at least
@@ -150,7 +148,7 @@ def bound_tool_result_payload(
     *,
     max_chars: int = DEFAULT_TOOL_RESULT_MAX_CHARS,
 ) -> dict[str, Any] | None:
-    """Bound one tool result's structured payload by construction (doc §7).
+    """Bound one tool result's structured payload by construction.
 
     Under the limit the payload is returned unchanged, so a healthy tool result
     is byte-identical to a pre-bound build. Over it, the JSON dump is truncated
@@ -167,7 +165,7 @@ def bound_tool_result_payload(
 
 
 def tool_call_digest(name: str, tool_input: Mapping[str, Any] | None) -> str:
-    """Stable hash of one (tool, arguments) pair — the loop-detection key (§17).
+    """Stable hash of one (tool, arguments) pair — the loop-detection key.
 
     Canonical JSON (sorted keys, no incidental whitespace) so two calls that
     differ only in key order hash the same; `default=str` keeps a non-JSON
@@ -323,7 +321,7 @@ class RunTripwire:
         )
 
     def note_tool_call(self, name: str, tool_input: Mapping[str, Any] | None) -> None:
-        """Record one (tool, arguments) pair for loop detection (§17)."""
+        """Record one (tool, arguments) pair for loop detection."""
         if self._bounds.repeats_tripped_at < 1:
             return
         self._recent_calls.append(tool_call_digest(name, tool_input))

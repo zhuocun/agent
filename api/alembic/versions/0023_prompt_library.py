@@ -1,4 +1,4 @@
-"""Prompt library + user-authored templates (D23).
+"""Prompt library + user-authored templates.
 
 Revision ID: 0023_prompt_library
 Revises: 0021_memory_ledger

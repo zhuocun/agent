@@ -4,7 +4,7 @@ Revision ID: 0009_conversation_share
 Revises: 0008_cost_numeric
 Create Date: 2026-05-30 00:00:00.000000
 
-Public share links (PRD 01 §4.10 / PRD 05 §4.3 / PRD 07 §6.4): the owner mints
+Public share links: the owner mints
 a URL-safe random token; anyone holding it can read a cost-stripped view of the
 conversation without authenticating. The truthiness of `share_token` is the
 share state — NULL means unshared (the default), a non-NULL token means shared,

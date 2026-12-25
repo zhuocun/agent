@@ -84,7 +84,7 @@ def _build_lifespan(settings: Settings) -> Any:
     production-grade reaper belongs in a single coordinated job; see the
     `stream_reap_after_seconds` doc in `app.config`.
 
-    A SECOND pair of seams runs the scheduled retention purge (D31; see
+    A SECOND pair of seams runs the scheduled retention purge (see
     `app.maintenance.purge`): a startup sweep plus a detached interval loop that
     delete expired conversations across all users (per-conversation override
     else the owner's global retention). Gated on `retention_purge_enabled` AND
@@ -119,7 +119,7 @@ def _build_lifespan(settings: Settings) -> Any:
                         interval_seconds=interval_seconds,
                     )
                 )
-        # Scheduled retention purge (D31). Independent of the reaper gate: a
+        # Scheduled retention purge. Independent of the reaper gate: a
         # startup sweep plus a detached interval loop deleting expired
         # conversations across all users. The opportunistic read-path purges
         # keep working regardless of this flag.

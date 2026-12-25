@@ -149,7 +149,7 @@ import type {
 // the live handler. The split keeps the descriptor array free of state
 // closures, which the React Compiler would otherwise flag as ref-tainted.
 // `ShortcutId` is the persistence-safe action id union, shared from `types.ts`
-// so the override map / rebind dialog / resolver agree on it (D23).
+// so the override map / rebind dialog / resolver agree on it.
 type KeyBinding = RebindableBinding;
 const KEY_BINDINGS: KeyBinding[] = [
   {
@@ -234,7 +234,7 @@ const KEY_BINDINGS: KeyBinding[] = [
 ];
 
 // The built-in default keystroke for every action, keyed by id. This is the
-// merge base for the user's `keyboardShortcuts` overrides (D23); the EFFECTIVE
+// merge base for the user's `keyboardShortcuts` overrides; the EFFECTIVE
 // bindings (defaults + overrides) drive the live matcher, palette, and dialog.
 const DEFAULT_BINDINGS = defaultsFromBindings(KEY_BINDINGS);
 
@@ -283,7 +283,7 @@ const PALETTE_ACTION_KEYWORDS: Partial<Record<ShortcutId, string[]>> = {
   "toggle-theme": ["theme", "dark mode", "light mode", "appearance"],
 };
 
-// Shortcuts dialog grouping. Ordered to match the PRD §5.5 table loosely:
+// Shortcuts dialog grouping. Ordered loosely:
 // general (palette/shortcuts/custom-instructions) → navigation → editing.
 const SHORTCUT_DIALOG_SECTIONS: { heading: string; ids: ShortcutId[] }[] = [
   { heading: "General", ids: ["palette", "shortcuts", "custom-instructions"] },
@@ -570,7 +570,7 @@ export function ChatThread() {
   // Chat state. The in-memory message shape carries an optional `error` field
   // on assistant turns — the canonical ApiErrorEnvelope from the terminal
   // frame — so the bubble can render the inline chip + Details + Retry per
-  // PRD 08 §3 + §11.2. Server-loaded conversations never carry it (errored
+  // the error envelope. Server-loaded conversations never carry it (errored
   // turns are not persisted as turns); the field is in-memory only.
   const [messages, setMessages] = useState<LocalChatMessage[]>([]);
   const [selectedTierId, setSelectedTierId] =
@@ -621,7 +621,7 @@ export function ChatThread() {
   const effortAtSendRef = useRef<ReasoningEffortId>(selectedReasoningEffortId);
   const selectedTierIdRef = useRef<ModelTierId>(selectedTierId);
   const selectedProviderIdRef = useRef<string | undefined>(selectedProviderId);
-  // Live mirror of the project context for a NEW chat (D20), so the send path's
+  // Live mirror of the project context for a NEW chat, so the send path's
   // `useCallback` reads the current value without re-creating on every list
   // change. Synced in an effect once `activeProjectId` is derived below.
   const activeProjectIdRef = useRef<string | null>(null);
@@ -760,10 +760,9 @@ export function ChatThread() {
   // caller to echo their email (or "DELETE" when anonymous) — see
   // handleDeleteAccount / the delete confirm dialog below.
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
-  // Welcome→thread choreography (Decision 11, Opportunity 11): on first send
+  // Welcome→thread choreography (Decision 11): on first send
   // the welcome hero exits before the user bubble enters. Sequential — only
-  // one disclosure surface in motion at a time (Pattern: Choreography of
-  // disclosure). The timeout below is the fallback under reduced-motion where
+  // one disclosure surface in motion at a time. The timeout below is the fallback under reduced-motion where
   // animationend won't fire because CSS transition-duration is collapsed.
   // `welcomeSeamLanding` flags the post-exit moment so MessageList enters on
   // the same spring curve from below; cleared after the entrance budget so
@@ -987,7 +986,7 @@ export function ChatThread() {
     }
   }, [bootstrap]);
 
-  // Projects/Spaces (D20). Same hydrate-once-then-own-locally discipline as the
+  // Projects/Spaces. Same hydrate-once-then-own-locally discipline as the
   // conversation list. `Project` (the full shape) is a superset of the bootstrap
   // `ProjectSummary`, so the summaries hydrate this list directly.
   const [projects, setProjects] = useState<Project[]>([]);
@@ -1656,7 +1655,7 @@ export function ChatThread() {
       if (!conversationId) {
         try {
           // File a fresh (non-temporary) chat under the active project context
-          // (D20) when one exists; temp chats can't carry a project.
+          // when one exists; temp chats can't carry a project.
           const projectIdForCreate =
             !isTemporary && activeProjectIdRef.current
               ? activeProjectIdRef.current
@@ -2858,7 +2857,7 @@ export function ChatThread() {
   };
 
   // Set (number) or clear (null) a conversation's per-conversation retention
-  // override (D31). Optimistic, with the same rollback-on-failure discipline as
+  // override. Optimistic, with the same rollback-on-failure discipline as
   // rename / pin. The PATCH carries `retentionDays` three-valued: `null` clears
   // the override so the conversation inherits the global retention.
   const handleSetConversationRetention = (
@@ -2890,7 +2889,7 @@ export function ChatThread() {
     });
   };
 
-  // --- Projects/Spaces (D20) -------------------------------------------------
+  // --- Projects/Spaces -------------------------------------------------
 
   // File (projectId) or un-file (null) a conversation. Optimistic + rollback +
   // toast, mirroring `handleSetConversationRetention`.
@@ -3619,8 +3618,8 @@ export function ChatThread() {
     );
   };
 
-  // Whole-conversation copy-as-markdown (PRD 01 §4.10 P0). Local copy is
-  // exempt from the public-share cost/token redaction rule (PRD 07 §6.4) —
+  // Whole-conversation copy-as-markdown. Local copy is
+  // exempt from the public-share cost/token redaction rule —
   // attribution metadata stays on the in-app message rows; the markdown
   // payload itself is just turns and content so it round-trips cleanly into
   // notes/docs/issues. Reasoning parts are intentionally omitted: they're a
@@ -3976,7 +3975,7 @@ export function ChatThread() {
     ? conversations.find((c) => c.id === activeConversationId)?.title ?? null
     : null;
 
-  // Project/Space context for a NEW chat (D20): when the user is viewing a
+  // Project/Space context for a NEW chat: when the user is viewing a
   // conversation filed under a known project, a fresh chat started from that
   // context inherits the project (so the BE pre-seeds its default tier and
   // scopes its instructions/retention/budget). On the welcome screen (no active
@@ -4089,7 +4088,7 @@ export function ChatThread() {
   };
 
   // The EFFECTIVE bindings = built-in defaults merged with the user's saved
-  // overrides (D23). Drives the live keydown matcher, the palette keycaps, and
+  // overrides. Drives the live keydown matcher, the palette keycaps, and
   // the shortcuts dialog so a remap takes effect everywhere at once.
   // `preferences` can be null before the bootstrap render-gate below, so fall
   // back to "no overrides". `deserializeShortcuts` hardens the wire value: it
@@ -4256,7 +4255,7 @@ export function ChatThread() {
   ];
 
   // Sections rendered by the shortcuts dialog (Hidden entries surface here
-  // too so power users see Cmd+K listed). Ordered to match the PRD §5.5 table.
+  // too so power users see Cmd+K listed).
   // Each row carries its id + effective keystroke so the dialog can render
   // (and, in editable mode, rebind) it.
   const shortcutSections: ShortcutSection[] = SHORTCUT_DIALOG_SECTIONS.map(
@@ -4553,7 +4552,7 @@ export function ChatThread() {
               />
             </div>
           ) : showWelcome ? (
-            // Welcome state is the canonical Ma surface (Decision 11; Spacing §Ma).
+            // Welcome state is the personality surface (Decision 11).
             // Padding on each side equals the chrome floor it must clear, so the
             // greeting sits at the true visual center of the uncovered area —
             // not biased toward either the header or the composer.

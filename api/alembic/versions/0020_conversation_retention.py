@@ -4,7 +4,7 @@ Revision ID: 0020_conversation_retention
 Revises: 0019_preferences_per_conversation_budget
 Create Date: 2026-06-05 00:00:00.000000
 
-A per-conversation retention override (D31). NULL means "inherit the user's
+A per-conversation retention override. NULL means "inherit the user's
 global `preferences.retention_days`" (which is itself NULL = retain forever).
 A non-NULL integer N expires the conversation once `now - updated_at > N days`,
 independent of the global preference — letting a user keep one thread longer

@@ -1,4 +1,4 @@
-"""Resumable-stream replay registry (PRD 04 §5.1 P1).
+"""Resumable-stream replay registry.
 
 Same-device resumable-stream replay, gated behind the default-off
 `Settings.resumable_streams_enabled` flag. The default backend is the existing

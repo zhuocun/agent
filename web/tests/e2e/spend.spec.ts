@@ -1,4 +1,4 @@
-// FE-side coverage for the spend-analytics dashboard (PRD 05 §4.5 D27).
+// FE-side coverage for the spend-analytics dashboard.
 //
 // Mocks the BE so the FE half is exercised deterministically: a mocked
 // /api/bootstrap mints a guest, and /api/account/spend returns a fixed

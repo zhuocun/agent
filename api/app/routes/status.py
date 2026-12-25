@@ -1,4 +1,4 @@
-"""Public platform-status route (PRD 08 §10).
+"""Public platform-status route.
 
 `GET /api/status` — PUBLIC, unauthenticated (mounted like the share route, with
 NO `current_user` dependency so an anonymous status check never mints a cookie).

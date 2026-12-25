@@ -1,6 +1,6 @@
 """Cost computation + attribution assembly.
 
-Per PRD 07 §7 rule 7: reasoning tokens bill at the OUTPUT rate and are never
+Reasoning tokens bill at the OUTPUT rate and are never
 cache-eligible. Enforced in `compute_cost_breakdown` — every call uses
 output_per_m for reasoning_tokens, and cached_input_tokens never includes the
 reasoning slice. A unit test asserts the delta.
@@ -110,7 +110,7 @@ def _flat_subtotal(
 ) -> Decimal:
     """Baseline (no long-context surcharge) subtotal in USD.
 
-    PRD 07 §7 rule 7: reasoning bills at the OUTPUT rate and is never
+    Reasoning bills at the OUTPUT rate and is never
     cache-eligible. Cache reads bill at their own per-million rate.
     """
     input_cost = Decimal(input_tokens) * in_per_m / _MILLION
@@ -344,7 +344,7 @@ def build_attribution(
         substitution=sub_obj,
         # Omit a zero count so memory-off turns keep the pre-memory wire shape;
         # surface the positive count so the FE can render the "Memory used here"
-        # chip (D19).
+        # chip.
         memory_applied=memory_applied or None,
         # The injected fact ids ride alongside the count; empty ⇒ None so the
         # wire shape is unchanged for memory-off turns.

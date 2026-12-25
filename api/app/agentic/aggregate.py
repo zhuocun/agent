@@ -295,7 +295,7 @@ def synthesize(
     `planned` is the number of sub-questions the planner produced; when the run
     was cut short by the per-run budget (`budget_halted`), the synthesis is
     LABELED as a partial answer ("answered N of M planned steps") rather than an
-    error — the graceful-degrade path (FR-26g). With `budget_halted=False` (the
+    error — the graceful-degrade path. With `budget_halted=False` (the
     default) the output is byte-for-byte the historical synthesis (modulo an
     optional clarifications footer when answers were collected).
     """

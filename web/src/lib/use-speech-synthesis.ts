@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // Browser read-aloud (TTS) via the Web Speech `speechSynthesis` API. Like
 // dictation this is ON-DEVICE — the browser/OS voice speaks the text locally,
 // no provider is involved — so the UI labels it honestly and attaches no cost
-// (D22 transparency spine). `SpeechSynthesis`/`SpeechSynthesisUtterance` ARE in
+// (on-device, no provider). `SpeechSynthesis`/`SpeechSynthesisUtterance` ARE in
 // the standard DOM lib, so no local type declarations are needed here.
 //
 // Beyond play/stop, the hook exposes read-aloud POLISH (T09): a speaking RATE

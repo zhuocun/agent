@@ -1,4 +1,4 @@
-"""Project/Space repository (D20).
+"""Project/Space repository.
 
 Thin async data-access over `Project`. All reads/writes are scoped to a
 `user_id` so a Project can never leak across users — the same caller-scoping the

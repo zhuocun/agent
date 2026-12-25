@@ -1,4 +1,4 @@
-// Prompt library + user-authored templates (D23) — runtime coverage against
+// Prompt library + user-authored templates — runtime coverage against
 // the live BE. Drives the real shell + real bootstrap (no stubbing). Two flows:
 //   1. The template manager CRUD: open Settings → "Prompt templates", add /
 //      edit / delete a template, asserting the library updates each step.

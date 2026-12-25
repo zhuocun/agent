@@ -333,7 +333,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const slashListboxId = useId();
     const dictateHintId = useId();
     const slashOptionPrefix = useId();
-    // Prompt library (D23) — a SIBLING popover layer to the slash commands,
+    // Prompt library — a SIBLING popover layer to the slash commands,
     // opened from a toolbar button (NOT the "/" token), so it never touches the
     // load-bearing slash send/stop/Enter handling. Selecting a template prefills
     // the composer with its body (pure prefill — no model/cost change).
@@ -1252,7 +1252,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // Symmetric vertical padding (pt/pb match) gives the two-row capsule
             // a balanced rhythm — the textarea's headroom mirrors the toolbar's
             // clearance from the glass edge. The focus glow rides the chrome
-            // ease-out (Pattern: "focus as the brand moment") and collapses to
+            // ease-out and collapses to
             // an instant state change under reduced motion (Decision 13).
             "group relative flex min-w-0 flex-col px-2 pt-1.5 pb-1.5 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
             heroGlow ? "glass-strong" : "glass-capsule",
@@ -1484,7 +1484,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                       // seam owns the product's personality (Decision 11/16), so
                       // the brand circle lives there. The working thread instead
                       // arms with a NEUTRAL high-contrast `bg-foreground` circle
-                      // — no brand mid-thread (anti-patterns §G), which leaves
+                      // — no brand mid-thread, which leaves
                       // the focus glow as the single accent illumination on the
                       // working surface (Decision 07).
                       canSubmit

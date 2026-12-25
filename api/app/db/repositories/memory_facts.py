@@ -1,4 +1,4 @@
-"""Memory-fact repository (transparent long-term memory v1, D19).
+"""Memory-fact repository (transparent long-term memory v1).
 
 Thin async data-access over `MemoryFact`. All reads/writes are scoped to a
 `user_id` so a fact can never leak across users. The editable ledger is the

@@ -32,7 +32,7 @@
   --font-heading: var(--font-heading-serif, ui-serif), Georgia,
     "Times New Roman", serif;
 
-  /* Semantic roles (PRD 06 §3.1) */
+  /* Semantic roles */
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -81,7 +81,7 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-muted: var(--brand-muted);
 
-  /* Chat roles (PRD 06 §3.1) */
+  /* Chat roles */
   --color-message-user: var(--message-user);
   --color-message-user-foreground: var(--message-user-foreground);
   --color-message-assistant: var(--message-assistant);
@@ -95,7 +95,7 @@
   --color-substitution-callout-foreground: var(--substitution-callout-foreground);
   --color-substitution-callout-border: var(--substitution-callout-border);
 
-  /* Trust roles (PRD 06 §3.1) */
+  /* Trust roles */
   --color-trust-badge: var(--trust-badge);
   --color-trust-badge-foreground: var(--trust-badge-foreground);
   --color-byok-indicator: var(--byok-indicator);
@@ -258,7 +258,7 @@
      (electric-blue bloom up top, warm wash rising from the bottom — Lovable
      reference). Defined as a full-strength color; the gradients/glows below
      dial in their own alpha via color-mix. NOT applied to chrome — it exists
-     only to feed the welcome-only atmosphere tokens (PRD 06: welcome-only). */
+     only to feed the welcome-only atmosphere tokens (Decision 16). */
   --accent-warm: oklch(0.58 0.19 18);
 
   /* Electric-blue greeting bloom for the first-run welcome surface: a soft
@@ -277,9 +277,8 @@
      edge, plus a warm --accent-warm bloom rising from the bottom behind the
      composer (the two hues overlap into a soft purple mid-surface). Layered
      beneath --welcome-ambient's greeting halo. Welcome-only by doctrine —
-     atmosphere on the working thread is the named anti-pattern
-     (03-anti-patterns.md §G), the welcome state is the carve-out
-     (Decision 11/16). Static by design: no drift (§C). The warm layer pulls its
+     atmosphere on the working thread is avoided. The welcome state is the
+     carve-out (Decision 11/16). Static by design: no drift. The warm layer pulls its
      alpha via color-mix so the single --accent-warm token stays the hue source.
      Zeroed under prefers-contrast (below) alongside --welcome-ambient. */
   --hero-gradient:
@@ -816,7 +815,7 @@
   animation: var(--animate-shimmer);
 }
 
-/* Streamed-markdown spacing/typography (PRD 01 §5.4). Zero-specificity :where()
+/* Streamed-markdown spacing/typography. Zero-specificity :where()
    rules so Streamdown's own element classes always win when present. */
 @layer components {
   /* Long chats can have hundreds of rich markdown bubbles. Let Chromium skip
@@ -892,10 +891,9 @@
   }
   /* A model-emitted markdown image carries no intrinsic width, so an over-wide
      one widens the message row and puts a horizontal scrollbar on the page
-     (PRD 01 §5.4, "constrained max-width"). Cap it to the reading column and
+     (UI-PERF-8). Cap it to the reading column and
      keep its aspect ratio. The muted fill reserves a visible box while the
-     image decodes, which is the part of PRD 03 §4.10's CLS protection a
-     stylesheet can carry — an arbitrary remote URL has no dimensions to
+     image decodes. An arbitrary remote URL has no dimensions to
      reserve against. */
   .chat-md :where(img) {
     @apply h-auto max-w-full rounded-lg bg-muted;
@@ -910,7 +908,7 @@
     top: auto;
   }
 
-  /* ── Mobile-first type ramp (ST5 §b) ─────────────────────────────
+  /* ── Mobile-first type ramp ─────────────────────────────────────
      Bigger on the phone, denser on desktop — mirrors .chat-md (17→15)
      and the input pattern (16→14). Interactive roles hold the 16px iOS
      no-zoom floor on mobile; captions bottom out at the 13px minimum.
@@ -1075,7 +1073,7 @@ input[type="search"]::-webkit-search-decoration {
   }
 }
 
-/* Reduced motion (PRD 06 §3.4, Decision 13) — designed parallel surface, not a
+/* Reduced motion (Decision 13) — designed parallel surface, not a
    blanket kill-switch. Each animated affordance has a deliberate static
    alternate so the reduced-motion rendering remains legible and the
    discrete-state semantics survive. A universal `* { animation-duration: 0 }`

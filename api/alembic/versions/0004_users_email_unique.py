@@ -4,7 +4,7 @@ Revision ID: 0004_users_email_unique
 Revises: 0003_user_password_hash
 Create Date: 2026-05-29 00:00:00.000000
 
-Plan §"Post-M4 deferred hardening": today's signup path does a SELECT-then-
+Today's signup path does a SELECT-then-
 UPDATE to enforce email uniqueness, which can race with a concurrent upgrade
 on the same email. This migration adds a partial UNIQUE INDEX so the DB
 itself rejects the dupe and the auth route can catch IntegrityError and

@@ -111,11 +111,11 @@ interface AssistantMessageProps {
   // Gate the follow-up chips to a single message (the trailing assistant turn)
   // so a long thread doesn't sprout chips under every answer.
   showFollowUps?: boolean;
-  // Open the Memory manager (D19). Wired to the "Memory used here" chip that
+  // Open the Memory manager. Wired to the "Memory used here" chip that
   // appears when this turn injected saved facts.
   onMemoryOpen?: () => void;
-  // Open the spend breakdown for this finished turn (UI-TRUST-3 / PRD 07 §8
-  // AC 9). Cost never renders in the thread, so this is the route to it. It
+  // Open the spend breakdown for this finished turn (UI-TRUST-3).
+  // Cost never renders in the thread, so this is the route to it. It
   // surfaces in the message overflow menu.
   onViewSpend?: () => void;
   defaultReasoningOpen?: boolean;
@@ -459,8 +459,8 @@ export function AssistantMessage({
             return null;
           }
           // Rendered AFTER the answer text (the part ordering — text then
-          // sources — is established upstream in chat-thread.tsx). Honesty rule
-          // (PRD 07 §4.3): an empty list with `requested` is the ungrounded
+          // sources — is established upstream in chat-thread.tsx). Honesty rule:
+          // an empty list with `requested` is the ungrounded
           // state — show the calm "Answered without live sources" chip instead
           // of an (empty) sources panel. A non-requested empty list renders
           // nothing (SourcesPanel already no-ops on empty).
@@ -632,7 +632,7 @@ function StoppedChip() {
   );
 }
 
-// "Memory used here" indicator (D19): shown when this turn injected saved facts.
+// "Memory used here" indicator: shown when this turn injected saved facts.
 // Turn-level (not per-fact) attribution is the v1 scope. Clicking opens the
 // Memory manager so the user can review/edit exactly what the assistant can see.
 function MemoryUsedChip({
@@ -681,12 +681,12 @@ function ErrorFooter({
   onDismissError?: () => void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // PRD 08 §3 fallback: when the envelope is absent (shouldn't happen — the
+  // Fallback: when the envelope is absent (shouldn't happen — the
   // terminal handler always synthesizes one), keep a calm, non-empty surface
   // so the bubble still reads as "this errored" rather than going silent.
   const title = error?.title ?? "Message couldn't finish";
   const body = error?.body ?? "";
-  // Anti-pattern A: destructive red is reserved for data-loss class errors.
+  // Destructive red is reserved for data-loss class errors.
   // ErrorSeverity = "info" | "warning" | "error" | "fatal" (apiClient.ts);
   // only "fatal" maps to the destructive token. Everything else — including
   // the common stream/network "error" severity — uses the warning role so
@@ -748,7 +748,7 @@ function ErrorFooter({
   const isSafetyBlocked = error?.code === "SAFETY_BLOCKED";
   // PROVIDER_UPSTREAM is a platform/provider-side failure, so offer a quiet
   // link to the public status page where the user can see if it's a known
-  // incident (PRD 08 §10). Calm, non-blocking — sits beside Retry.
+  // incident. Calm, non-blocking — sits beside Retry.
   const isProviderError = error?.code === "PROVIDER_UPSTREAM";
   const safetyReasonCode = metaString(error?.meta, "reasonCode");
   const safetySource = metaString(error?.meta, "source");

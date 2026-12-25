@@ -84,7 +84,7 @@ function PolicyBlock({
 }): JSX.Element {
   if (policy === null) {
     // A route with no published policy renders honestly as "unavailable" — we
-    // never fabricate a guess (PRD 07 §5).
+    // never fabricate a guess.
     return (
       <p
         className="ui-caption text-muted-foreground"
@@ -187,7 +187,7 @@ function ProviderCard({
   );
 }
 
-// Model & data-policy directory (PRD 05 §4.5 / PRD 07 §5). A read-only,
+// Model & data-policy directory. A read-only,
 // registry-derived catalog of every provider route with its data policy and
 // per-tier capabilities + list prices, so a user can compare routes before
 // choosing one. Anonymous-allowed; the catalog is identical for every caller.

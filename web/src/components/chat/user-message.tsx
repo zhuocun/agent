@@ -262,7 +262,7 @@ export function UserMessage({
       {/* The user's bubble is a flat, faint brand-tinted wash, not a raised
           glass object: `bg-brand-muted` (themed light/dark) is the user's
           single-accent "voice." Message surfaces stay flat — no highlight, no
-          hairline (see docs/design/03-anti-patterns.md §B). Tail-less +
+          hairline. Tail-less +
           continuous rounded-3xl is the modern iOS-26 direction.
           `text-foreground` stays legible over the wash in both themes
           (pale-blue/near-black in light, mid-blue/near-white in dark). Kept

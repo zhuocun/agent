@@ -6,9 +6,9 @@ Until now `auto` statically mapped to the `smart` model class (see
 deterministic, no-extra-LLM-call complexity classifier that picks the CHEAPEST
 capable concrete tier per turn and escalates only on detected complexity.
 
-Design (PRD 05 §5.2 / §5.4 — routing is the margin lever: "classify easy
-queries to the cheapest capable model; escalate only on explicit user choice or
-detected complexity"; PRD §2.2.4 / §7.4 — "never silently downgrade"):
+Design: routing is the margin lever. Classify easy queries to the cheapest
+capable model and escalate only on explicit user choice or detected complexity.
+Never silently downgrade.
 
 - Pure + synchronous + no I/O. Every signal is computed from the prompt text
   and the conversation depth alone, so the classifier is fully unit-testable
@@ -139,8 +139,7 @@ def route_auto(
         _SMART_THRESHOLD <= score < _PRO_*  -> smart (baseline)
         score >= _PRO_THRESHOLD             -> pro   (escalate)
 
-    Default is `fast`: we only escalate on detected complexity, matching the
-    PRD's "cheapest capable model; escalate only on detected complexity."
+    Default is `fast`: we only escalate on detected complexity.
     """
     history = history or []
     text = user_text or ""

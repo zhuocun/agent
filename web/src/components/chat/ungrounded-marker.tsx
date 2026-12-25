@@ -2,7 +2,7 @@
 
 import { SearchX } from "lucide-react";
 
-// Honesty marker for an ungrounded web-search turn (PRD 07 §4.3): web search was
+// Honesty marker for an ungrounded web-search turn: web search was
 // requested but resolved zero usable sources. Calm and informational — NOT an
 // error — so an ungrounded answer never gets to look cited.
 //

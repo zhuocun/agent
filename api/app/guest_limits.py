@@ -1,4 +1,4 @@
-"""Anonymous-guest send limits (PRD 08 §5.4, T07/T06).
+"""Anonymous-guest send limits.
 
 Two gates, both for ANONYMOUS users on PLATFORM-key turns (a guest never has a
 BYOK key, so a BYOK turn is never gated here):

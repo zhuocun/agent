@@ -1,4 +1,4 @@
-// Per-conversation retention override (D31) — sidebar kebab ↔ BE round-trip.
+// Per-conversation retention override — sidebar kebab ↔ BE round-trip.
 //
 // Mirrors conversation.spec.ts: create a conversation via the API (the BE row
 // is otherwise minted lazily on first send), reload, then drive the sidebar

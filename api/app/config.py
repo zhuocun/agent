@@ -31,9 +31,8 @@ MAX_WORKER_ARTIFACTS = 16
 # (`TOOL_RESULT_MAX_CHARS` below). Owned here — same reason as
 # MAX_WORKER_ARTIFACTS — because `app.runtime.bounds` and
 # `app.tools.agent_loop.tool_feedback_to_history` both need the number and
-# neither may import the other's owner. Bounding the payload BY CONSTRUCTION is
-# `docs/research/2026-08-03/agent-architecture-state-of-the-art.md` §7: a tool
-# response growing 10K -> 80K tokens costs 7-91% answer retrieval.
+# neither may import the other's owner. Bounding the payload by construction
+# keeps a large tool response from crowding out the answer.
 DEFAULT_TOOL_RESULT_MAX_CHARS = 8000
 
 
@@ -80,8 +79,8 @@ class Settings(BaseSettings):
     openai_model_pro: str = Field(default="o1")
     openai_model_auto: str = Field(default="gpt-4o")
 
-    # DeepSeek — the canonical / main real provider (cost leader; see
-    # docs/prd/00-product-overview.md D11). DeepSeek is OpenAI-compatible, so the
+    # DeepSeek — the canonical / main real provider (cost leader).
+    # DeepSeek is OpenAI-compatible, so the
     # `deepseek` backend drives the same `OpenAIProvider` adapter against the
     # built-in default `base_url` below. Running `PROVIDER_BACKEND=deepseek`
     # needs only an API key — no base_url/model env gymnastics. The per-tier
@@ -204,13 +203,13 @@ class Settings(BaseSettings):
     rate_limit_moderation_appeal: str = Field(
         default="10/minute", alias="RATE_LIMIT_MODERATION_APPEAL"
     )
-    # Memory-fact CRUD (D19). Anonymous-allowed (guests can keep memory too),
+    # Memory-fact CRUD. Anonymous-allowed (guests can keep memory too),
     # caller-scoped writes/reads over a per-user ledger; bound abusive churn.
     rate_limit_memory: str = Field(default="30/minute", alias="RATE_LIMIT_MEMORY")
-    # Project/Space CRUD (D20). Anonymous-allowed (guests can file conversations
+    # Project/Space CRUD. Anonymous-allowed (guests can file conversations
     # too), caller-scoped writes/reads over a per-user container set; bound churn.
     rate_limit_projects: str = Field(default="30/minute", alias="RATE_LIMIT_PROJECTS")
-    # Prompt-template CRUD (D23). Anonymous-allowed (guests author templates
+    # Prompt-template CRUD. Anonymous-allowed (guests author templates
     # too), caller-scoped writes/reads over a per-user library; bound churn.
     rate_limit_prompt_templates: str = Field(
         default="30/minute", alias="RATE_LIMIT_PROMPT_TEMPLATES"
@@ -235,7 +234,7 @@ class Settings(BaseSettings):
     usage_budget_usd: float = Field(default=0.0, alias="USAGE_BUDGET_USD")
 
     # Fraction of the effective monthly quota at which a soft-cap WARNING surfaces
-    # in the bootstrap usage object (PRD 08 §5.4 / T21). At/above this fraction the
+    # in the bootstrap usage object. At/above this fraction the
     # usage object carries a `PLATFORM_BUDGET_WARNING` envelope; at/above 100% it
     # carries `PLATFORM_BUDGET_SOFT_CAP`. Purely informational — the hard block
     # (`PLATFORM_BUDGET_EXCEEDED`) still governs send. Clamped to (0, 1].
@@ -243,7 +242,7 @@ class Settings(BaseSettings):
         default=0.8, alias="BUDGET_WARNING_THRESHOLD_PCT"
     )
 
-    # Anonymous-guest send limits (PRD 08 §5.4 / T07). `guest_message_limit` is the
+    # Anonymous-guest send limits. `guest_message_limit` is the
     # hard sign-up wall: once an anonymous user has sent this many platform-key
     # messages, the next send is refused with `PLATFORM_GUEST_LIMIT`.
     # `guest_premium_message_limit` is the softer allotment of premium-tier
@@ -255,7 +254,7 @@ class Settings(BaseSettings):
         default=10, alias="GUEST_PREMIUM_MESSAGE_LIMIT"
     )
 
-    # Ephemeral-conversation lifetime (D31 / T13). A conversation created with the
+    # Ephemeral-conversation lifetime. A conversation created with the
     # `isEphemeral` flag is persisted but stamped with `expires_at = now + this
     # many hours`; the retention purge deletes it once that instant passes.
     # Default 24h. `<= 0` falls back to 24h defensively (an ephemeral chat must
@@ -309,7 +308,7 @@ class Settings(BaseSettings):
 
     # Orphan-stream reaper TTL (seconds). A hard worker crash (SIGKILL / OOM /
     # power loss) runs no Python cleanup, so a `stream` row can strand at
-    # `status="active"` forever (PRD 04 §5.1). The reaper sweeps `active` rows
+    # `status="active"` forever. The reaper sweeps `active` rows
     # whose `updated_at` is older than this many seconds and marks them
     # `"error"`. Default 900s (15 min): MVP turns last seconds, and
     # `mark_status` bumps `updated_at` on every transition, so 15 minutes is
@@ -331,7 +330,7 @@ class Settings(BaseSettings):
     # `stream_reap_after_seconds` disables the background loop.
     stream_reap_interval_seconds: int = Field(default=300, alias="STREAM_REAP_INTERVAL_SECONDS")
 
-    # Scheduled retention purge (D31). Retention is also enforced
+    # Scheduled retention purge. Retention is also enforced
     # opportunistically on read paths (bootstrap / history reads / export), but
     # a dormant account's expired conversations would otherwise linger on disk
     # forever. This background sweep deletes expired conversations across ALL
@@ -362,8 +361,7 @@ class Settings(BaseSettings):
     # any non-auto tier.
     auto_routing_enabled: bool = Field(default=True, alias="AUTO_ROUTING_ENABLED")
 
-    # Same-device resumable-stream replay (PRD 04 §5.1 P1; PRD 05 §4.4
-    # "Resumable-stream spine"). DEFAULT-OFF feature flag — a hard safety gate
+    # Same-device resumable-stream replay. DEFAULT-OFF feature flag — a hard safety gate
     # around the highest-risk path in the codebase.
     #
     # When OFF (the default), streaming behavior is byte-identical to today: a
@@ -403,7 +401,7 @@ class Settings(BaseSettings):
     resumable_buffer_max_events: int = Field(default=1000, alias="RESUMABLE_BUFFER_MAX_EVENTS")
     resumable_buffer_max_bytes: int = Field(default=1_048_576, alias="RESUMABLE_BUFFER_MAX_BYTES")
 
-    # Context-window compaction (FR-35) low watermark. `should_compact` is the
+    # Context-window compaction low watermark. `should_compact` is the
     # HIGH watermark (history crowds out the reply budget); when compaction runs
     # it compacts down to this fraction of the same budget so the next several
     # turns fit without recompacting. Batching removals this way is what keeps a
@@ -493,7 +491,7 @@ class Settings(BaseSettings):
     # Per-run cost budget (USD) surfaced on the `run_cost` wire event as the cap.
     # Enforced via pre-spawn admission + mid-flight kill (`agentic/budget.py`).
     agentic_run_budget_usd: float = Field(default=1.0, alias="AGENTIC_RUN_BUDGET_USD")
-    # FR-26g cost-estimate multipliers (reasoning burn x fan-out burn). Defaults
+    # Cost-estimate multipliers (reasoning burn x fan-out burn). Defaults
     # match the historical hardcoded heuristics; tune per environment.
     agentic_reasoning_token_multiplier: float = Field(
         default=4.0, alias="AGENTIC_REASONING_TOKEN_MULTIPLIER"
@@ -536,47 +534,46 @@ class Settings(BaseSettings):
     agentic_verifier: bool = Field(default=False, alias="AGENTIC_VERIFIER")
     agentic_verifier_n: int = Field(default=1, ge=1, le=5, alias="AGENTIC_VERIFIER_N")
 
-    # Run trip conditions (`app/runtime/bounds.py`). Doc §11.8: "Trips must be
-    # plural — token count alone misses cheap endless loops, step count alone
-    # misses few-but-expensive calls". These five sit alongside the bounds that
+    # Run trip conditions (`app/runtime/bounds.py`). Trips must be
+    # plural: token count alone misses cheap endless loops, step count alone
+    # misses few-but-expensive calls. These five sit alongside the bounds that
     # already shipped (TOOL_MAX_ROUNDS = invocations, TOOL_MAX_CALLS_PER_ROUND,
     # TOOL_TIMEOUT_SECONDS, AGENTIC_RUN_BUDGET_USD = the USD cap) and each names
     # the event it counts, because a bound whose counted unit is unnamed cannot
     # be tuned from a log line.
     #
     # Wall-clock deadline for one run, counted in `seconds` from the first
-    # tripwire construction. Doc §17's practitioner value is 10 min/task. `0`
+    # tripwire construction. Default 10 minutes. `0`
     # disables. Bounds when a NEW provider round / worker may start — an
     # in-flight stream is the transport's own timeout to bound.
     run_wall_clock_seconds: float = Field(default=600.0, alias="RUN_WALL_CLOCK_SECONDS")
     # Cumulative token cap for one run, counted in `tokens` (input + output +
-    # reasoning + cached-read, all of which bill). Doc §17 offers 50k as a
-    # STARTING value and says "recalibrate per task class" — this repo ships it
+    # reasoning + cached-read, all of which bill). This repo ships it
     # OFF (`0` disables) until a p95 per task class is actually measured, because
     # a cap guessed below a normal run's usage converts healthy turns into
     # labeled partials.
     run_max_tokens: int = Field(default=0, alias="RUN_MAX_TOKENS")
     # Tool-failure breaker, counted in `tool_failures`: trip once this many
     # results in the last RUN_TOOL_FAILURE_WINDOW attempts came back `failed`
-    # (doc §17's starting value is 3 in 5). `0` disables.
+    # (default 3 in 5). `0` disables.
     run_max_consecutive_tool_failures: int = Field(
         default=3, alias="RUN_MAX_CONSECUTIVE_TOOL_FAILURES"
     )
     run_tool_failure_window: int = Field(default=5, alias="RUN_TOOL_FAILURE_WINDOW")
     # Loop detection on a hash of recent (tool, arguments) pairs, counted in
-    # `tool_call_hash`. Doc §17: "always on — cheap loops evade token caps".
+    # `tool_call_hash`. Always on: cheap loops evade token caps.
     loop_detection_enabled: bool = Field(default=True, alias="LOOP_DETECTION_ENABLED")
     repeated_tool_call_threshold: int = Field(
         default=3, alias="REPEATED_TOOL_CALL_THRESHOLD"
     )
     # Ceiling on the characters of ONE tool result fed back to the model. Not a
     # trip: an over-size payload is truncated with a visible marker and the run
-    # continues (doc §7 "bound results by construction"). `0` disables.
+    # continues. `0` disables.
     tool_result_max_chars: int = Field(
         default=DEFAULT_TOOL_RESULT_MAX_CHARS, alias="TOOL_RESULT_MAX_CHARS"
     )
 
-    # Public platform-status derivation (PRD 08 §10). The `/api/status` route
+    # Public platform-status derivation. The `/api/status` route
     # derives platform health from recent `Stream` telemetry with one COUNT
     # query: it reports `degraded` only when the recent window holds a MEANINGFUL
     # sample (>= `status_min_sample` streams) AND the error ratio EXCEEDS

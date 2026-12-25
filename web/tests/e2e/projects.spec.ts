@@ -1,4 +1,4 @@
-// Projects/Spaces (D20) — sidebar + settings ↔ BE round-trip.
+// Projects/Spaces — sidebar + settings ↔ BE round-trip.
 //
 // Mirrors retention.spec.ts / conversation.spec.ts: drive the real FE against
 // the real BE on :8000. Covers the project lifecycle end-to-end:

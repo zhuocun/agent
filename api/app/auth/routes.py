@@ -5,7 +5,7 @@
   optionally hashes `password`). The row id is unchanged, so every FK from
   `conversation.user_id` / `api_key.user_id` / `preferences.user_id` continues
   to point at the same user without any data migration. This is the whole
-  reason the anonymous-first seam is shaped this way (plan §"Auth seam").
+  reason the anonymous-first seam is shaped this way.
 
 - `POST /api/auth/login` -- authenticate against an existing registered user.
   Unlike upgrade (which merges the current anonymous identity in place), login

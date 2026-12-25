@@ -56,7 +56,7 @@ export interface ModelModePickerProps {
   onSelectEffort: (id: ReasoningEffortId) => void;
   // False when the served provider ignores reasoning effort (e.g. Anthropic).
   // The whole Reasoning-effort section is then OMITTED (progressive disclosure,
-  // 00-principles §20) rather than shown as disabled rows — never an error.
+  // rather than shown as disabled rows — never an error.
   // Defaults to true (supported) when omitted.
   effortSupported?: boolean;
   // Web-search toggle. The "Web search" section is shown ONLY when the
@@ -80,11 +80,11 @@ export interface ModelModePickerProps {
 }
 
 // Shared trigger styling — identical between the desktop dropdown and the
-// mobile bottom-sheet variants per PRD 06 §5.6 / PRD 01 §5.3 (the trigger's
+// mobile bottom-sheet variants (the trigger's
 // appearance is stable; only the disclosure surface changes by modality).
 // Restyled for the trigger's home in the composer TOOLBAR: a compact ghost
 // pill that sits flush with the surrounding muted icon buttons while keeping
-// the 44px touch floor (PRD 06 §3.3). The mobile max-width leaves room for
+// the 44px touch floor. The mobile max-width leaves room for
 // the disclosure and send circles so the trigger cannot push them off-card.
 // The budget is in rem, so at 200% text it would exceed the viewport and
 // crush the pill to its padding; the 6rem floor keeps the label legible and
@@ -117,7 +117,7 @@ export function ModelModePicker({
   disabled,
 }: ModelModePickerProps): JSX.Element {
   const tier = tiers.find((t) => t.id === selectedTierId) ?? tiers[0];
-  // Value-aware hint (PRD 05 §4.5 D27 / PRD 07 §6.3): flag the cheapest capable
+  // Value-aware hint: flag the cheapest capable
   // route. A LABEL ONLY — it never changes the selection automatically.
   const cheapestTierId = cheapestAvailableTierId(tiers);
   const provider =
@@ -194,10 +194,10 @@ export function ModelModePicker({
   return (
     <>
       {/* Desktop: hover/click dropdown anchored to the trigger. Density-splits-
-          by-input-modality (02-patterns §D) — hover does not exist on touch so
+          by input modality — hover does not exist on touch so
           the mobile branch below renders a bottom sheet instead.
 
-          Progressive disclosure (00-principles §20, 02-patterns §75-86): the
+          Progressive disclosure: the
           surface opens as a one-decision QUICK SWITCH. Only the Model tier group
           is shown at the first level; Provider, Reasoning effort, Data policy,
           Web search, and JSON output all live behind the "Advanced" collapsible
@@ -278,7 +278,7 @@ export function ModelModePicker({
             />
           </DropdownMenuGroup>
 
-          {/* Advanced — progressive disclosure (00-principles §20). Provider,
+          {/* Advanced — progressive disclosure. Provider,
               reasoning effort, and data policy collapse here so the picker
               opens minimal; power users expand to reach them. Mirrors the
               mobile sheet's Advanced section for cross-modality parity. */}
@@ -330,7 +330,7 @@ export function ModelModePicker({
 
               {/* Reasoning effort — omitted ENTIRELY when the served provider
                   ignores it (effortSupported=false): per progressive disclosure
-                  (00-principles §20) we hide the whole section rather than show
+                  we hide the whole section rather than show
                   disabled rows plus a note. */}
               {effortSupported ? (
                 <DropdownMenuGroup className="mt-1">
@@ -351,7 +351,7 @@ export function ModelModePicker({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Mobile: bottom sheet. Decision 10 + Pattern: Thumb zone primacy. We
+      {/* Mobile: bottom sheet. Decision 10. We
           ride the shared <DialogContent> shell, which already supplies the
           bottom-sheet geometry (fixed inset-x-0 bottom-0, rounded top, spring
           slide, grabber, swipe-to-dismiss, home-indicator-safe bottom padding)
@@ -361,7 +361,7 @@ export function ModelModePicker({
           We re-state the shell's safe-area `pb` explicitly because a bare `p-4`
           shorthand would twMerge-clobber it and drop the last row under the home
           indicator; `sm:p-6` then restores even padding on the desktop modal.
-          Each row still meets the PRD 06 §3.3 44px touch floor. */}
+          Each row still meets the 44px touch floor. */}
       <Dialog open={sheetOpen} onOpenChange={setSheetOpen}>
         <DialogTrigger
           disabled={disabled}
@@ -440,7 +440,7 @@ export function ModelModePicker({
                 testId="json-mode-toggle"
               />
             </SheetSection>
-            {/* Advanced — progressive disclosure (00-principles §20). Provider,
+            {/* Advanced — progressive disclosure. Provider,
                 reasoning effort, and data policy collapse here for iOS-native
                 simplicity: the sheet opens showing only the Model tier and the
                 two switches, and power users expand to reach the rest. Parity
@@ -477,7 +477,7 @@ export function ModelModePicker({
                   ) : null}
                   {/* Reasoning effort — omitted ENTIRELY when the served provider
                       ignores it (effortSupported=false), rather than rendering
-                      disabled rows plus a note (00-principles §20). */}
+                      disabled rows plus a note. */}
                   {effortSupported ? (
                     <SheetSection title="Reasoning effort">
                       {efforts.map((e) => (
@@ -512,7 +512,7 @@ export function ModelModePicker({
 
 // Group heading for the dropdown. A tight, quiet caption that delineates groups
 // via typographic hierarchy + spacing rather than full-bleed rules
-// (00-principles §20). Reuses the menu label primitive for role/semantics.
+// Reuses the menu label primitive for role/semantics.
 function GroupHeading({ children }: { children: ReactNode }): JSX.Element {
   return (
     <DropdownMenuLabel className="px-2 pt-1 pb-0.5 ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
@@ -524,7 +524,7 @@ function GroupHeading({ children }: { children: ReactNode }): JSX.Element {
 // The primary tier row: a single scannable line (label · model) with a trailing
 // check. The longer marketing `description` is revealed ONLY for the
 // selected tier, in a lighter caption — matching visual weight to the user's
-// current intent (02-patterns §75-86) instead of repeating prose on every row.
+// current intent instead of repeating prose on every row.
 function TierRow({
   tier,
   badge,
@@ -816,7 +816,7 @@ function providerDescription(provider: ProviderTierOption): string {
 
 // A subtle "Cheapest" (or similar) pill rendered next to a model row's label.
 // Purely informational — selection never changes on its own. STATIC chip (never
-// animated/pulsing, per 02-patterns §73).
+// animated/pulsing).
 function ValueBadge({ label }: { label: string }): JSX.Element {
   return (
     <span className="shrink-0 rounded-full bg-foreground/[0.06] px-1.5 py-0.5 ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
@@ -850,7 +850,7 @@ function cheapestAvailableTierId(tiers: ModelTier[]): ModelTierId | null {
 }
 
 // Relative cost/latency hint for an effort row, surfacing the trade-off so a
-// "max reasoning" pick can't be made without seeing it (PRD 01 §4.2). Skipped
+// "max reasoning" pick can't be made without seeing it. Skipped
 // for "Auto" (its hints are "auto", which carry no signal worth showing).
 function effortMeta(effort: ReasoningEffort): string | undefined {
   if (effort.costHint === "auto") return undefined;

@@ -1,4 +1,4 @@
-"""Public platform-status wire schema (PRD 08 §10).
+"""Public platform-status wire schema.
 
 The `/api/status` route is the second unauthenticated read in the API (after
 public share). It exposes a calm, platform-level health summary derived from

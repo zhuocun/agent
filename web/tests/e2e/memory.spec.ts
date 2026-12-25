@@ -1,4 +1,4 @@
-// Transparent long-term memory (D19) — runtime coverage against the live BE.
+// Transparent long-term memory — runtime coverage against the live BE.
 //
 // Drives the real shell + real bootstrap (no stubbing). Two flows:
 //   1. The memory manager CRUD: open Settings → "Memory", toggle the opt-in,

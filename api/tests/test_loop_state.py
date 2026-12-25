@@ -1,9 +1,8 @@
 """The loop-state vocabulary's two mappings must be total and must name a unit.
 
-`app/runtime/loop_state.py` is the typed phase / outcome / stop-reason vocabulary
-from `docs/research/2026-08-03/agent-architecture-state-of-the-art.md` §1.3
-decision 1 and §3.1. These tests pin the properties the rest of the runtime will
-lean on once it is wired up:
+`app/runtime/loop_state.py` is the typed phase / outcome / stop-reason vocabulary.
+These tests pin the properties the rest of the runtime will lean on once it is
+wired up:
 
 - **Total.** Every `StopReason` member resolves to exactly one `RunOutcome` and
   exactly one `CountedEvent`, and every result is a declared member of its alias.
@@ -12,7 +11,7 @@ lean on once it is wired up:
 - **The exhaustiveness guard fires.** An unmapped reason raises rather than
   falling through to a plausible-looking default, which is what makes adding a
   member without a mapping a hard failure instead of silent mislabeling.
-- **A protocol stop is not acceptance** (§1.3 decision 2): it is `completed` as a
+- **A protocol stop is not acceptance**: it is `completed` as a
   loop outcome and counts nothing.
 """
 

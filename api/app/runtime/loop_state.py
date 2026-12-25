@@ -1,18 +1,17 @@
 """The typed loop-state and stop vocabulary for one bounded run.
 
-`docs/research/2026-08-03/agent-architecture-state-of-the-art.md` §1.3 decision 1
-asks for "one typed bounded loop; explicit `sampling / awaiting_tool /
-executing_tool / awaiting_approval / terminal`; one writer", and §3.1 asks for the
-outcomes `completed`, `partial_limit`, `interrupted`, `failed`, `awaiting_input`
-plus the rule that "every bound must name its counted event". `LoopPhase`,
-`RunOutcome` and `StopReason` are that vocabulary, and `outcome_for` /
-`counted_event_for` are the only readings of it: a stop reason resolves to exactly
-one outcome and names exactly one counted event, so a log line or span attribute
-can always say what was counted rather than reporting a bare limit.
+One typed bounded loop, with explicit phases `sampling / awaiting_tool /
+executing_tool / awaiting_approval / terminal` and one writer. Outcomes are
+`completed`, `partial_limit`, `interrupted`, `failed`, `awaiting_input`.
+Every bound names its counted event. `LoopPhase`, `RunOutcome` and `StopReason`
+are that vocabulary, and `outcome_for` / `counted_event_for` are the only
+readings of it: a stop reason resolves to exactly one outcome and names exactly
+one counted event, so a log line or span attribute can always say what was
+counted rather than reporting a bare limit.
 
 Two invariants this module encodes:
 
-- **A protocol stop is NOT acceptance** (§1.3 decision 2). `protocol_stop` means
+- **A protocol stop is NOT acceptance.** `protocol_stop` means
   the model emitted a valid final message and the model-directed loop ended; it
   resolves to `completed` as a *loop* outcome only. Whether the answer is good is
   decided separately, afterwards, by acceptance/verification — never by this
@@ -40,7 +39,7 @@ from __future__ import annotations
 
 from typing import Literal, assert_never, get_args
 
-# The explicit phases of the bounded loop (§1.3 decision 1). `awaiting_tool` is
+# The explicit phases of the bounded loop. `awaiting_tool` is
 # the model having requested a call; `executing_tool` is the server running it;
 # `awaiting_approval` is a human gate parked between the two; `terminal` is the
 # single exit.
@@ -52,7 +51,7 @@ LoopPhase = Literal[
     "terminal",
 ]
 
-# How a run ENDED, as reported (§3.1). `partial_limit` is a labeled partial, not a
+# How a run ENDED, as reported. `partial_limit` is a labeled partial, not a
 # failure: a bound fired and whatever was produced still stands.
 RunOutcome = Literal[
     "completed",
@@ -96,10 +95,10 @@ COUNTED_EVENTS: frozenset[CountedEvent] = frozenset(get_args(CountedEvent))
 
 
 def outcome_for(stop_reason: StopReason) -> RunOutcome:
-    """The one outcome a stop reason resolves to (§3.1).
+    """The one outcome a stop reason resolves to.
 
     Total over `StopReason`. `protocol_stop` resolves to `completed` as a loop
-    outcome and says nothing about acceptance (§1.3 decision 2).
+    outcome and says nothing about acceptance.
     """
     match stop_reason:
         case "protocol_stop":
@@ -123,8 +122,7 @@ def outcome_for(stop_reason: StopReason) -> RunOutcome:
 
 
 def counted_event_for(stop_reason: StopReason) -> CountedEvent:
-    """The unit this stop reason counted (§3.1: "every bound must name its
-    counted event").
+    """The unit this stop reason counted. Every bound names its counted event.
 
     Total over `StopReason`. `"none"` is an answer, not a gap: a protocol stop and
     a provider error end the run without any bound firing.

@@ -76,7 +76,7 @@ interface MessageActionsProps {
   onContinue?: () => void;
   onFeedback?: (next: Feedback) => void;
   // Opens the spend breakdown (Settings → General, scrolled to the panel).
-  // PRD 07 §6.1 keeps cost OUT of the thread — no per-turn figure, no cost
+  // Cost stays OUT of the thread — no per-turn figure, no cost
   // popover — so this is the route from a finished answer to what it cost. It
   // lives in the overflow menu, not the inline strip: the strip is deliberately
   // two hit-targets, and a "View spend" control repeated under every message
@@ -372,7 +372,7 @@ function OverflowMenu({
             aria-label={readAloudLabel}
             checked={speech.supported && speech.speaking}
             disabled={!speech.supported}
-            // On-device TTS (D22): never implies a served model or cost. The
+            // On-device TTS: never implies a served model or cost. The
             // hint says the browser/OS speaks locally.
             closeOnClick={false}
             onCheckedChange={() => speech.toggle(text)}

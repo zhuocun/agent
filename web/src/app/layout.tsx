@@ -9,11 +9,11 @@ import { Toaster } from "@/components/ui/toast";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
 
 // Display serif for hero/heading moments only (the welcome greeting) —
-// Decision 16, exercising Decision 04's revisit clause (a display face for a
-// first-run surface, confined to that surface). `display: "optional"` keeps it
+// Decision 16 (a display face for a first-run surface, confined to that
+// surface). `display: "optional"` keeps it
 // entirely off the critical path: the face renders only if it arrives within
 // the brief block window (or from cache) and NEVER swaps in late, so there is
-// no FOIT and no mid-session layout shift (PRD 01 §5.4 renderer contract).
+// no FOIT and no mid-session layout shift.
 // next/font self-hosts the file (no Google request at runtime) and generates a
 // metric-adjusted fallback. Exposed as `--font-heading-serif`; globals.css
 // composes it into `--font-heading`. Body text stays on the system stack.
@@ -61,7 +61,7 @@ export const metadata: Metadata = {
 // Android soft keyboard shrink the layout viewport (content resizes).
 // `themeColor` tints the OS/browser chrome (Android status bar, iOS Safari
 // web-tinting of the toolbar + status-bar area, iOS standalone tint) to the
-// canon's `--background` token. The light value is emitted UNCONDITIONALLY
+// `--background` token. The light value is emitted UNCONDITIONALLY
 // (no `media`) as the baseline, with dark layered on as a `media` override —
 // rather than two `media`-scoped entries. iOS Safari skips web-tinting when
 // every theme-color is media-scoped (it wants a plain, unconditional one to

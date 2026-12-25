@@ -2,7 +2,7 @@
 
 import type { JSX } from "react";
 
-// EU AI Act Article 50(1) interaction-disclosure surface (PRD 05 §7.5).
+// EU AI Act Article 50(1) interaction-disclosure surface.
 // Shown on the welcome/empty state — not below the composer (#245 removed that
 // placement as chrome clutter). Calm, readable, accessibility-conformant.
 export function AiDisclosure(): JSX.Element {

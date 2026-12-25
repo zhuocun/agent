@@ -1,4 +1,4 @@
-"""Trust-surface tests (PRD 07 §6.5 / PRD 05 §7.4 / PRD 08 §5.6).
+"""Trust-surface tests.
 
 Covers the data-access activity log, the data-processing provenance rollup, the
 moderation-appeal capture, and the new audit emits (login / share-mint /

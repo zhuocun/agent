@@ -38,7 +38,7 @@ async def bootstrap(
     usable_provider_ids = await usable_provider_ids_for_user(db, user, settings)
     prefs = await preferences.get_or_default(db, user.id)
     # Opportunistic retention purge: honors the global preference AND any
-    # per-conversation `retention_days` override (D31), so it runs even when the
+    # per-conversation `retention_days` override, so it runs even when the
     # user has no global window but set one on an individual conversation.
     await conversations.delete_older_than_for_user(
         db,

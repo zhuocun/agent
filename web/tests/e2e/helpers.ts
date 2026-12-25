@@ -7,8 +7,7 @@
 //     resolve, gated on the composer becoming visible (the shell renders an
 //     aria-hidden placeholder until then — see chat-thread.tsx ~L260-305).
 //   - `sessionCookie(context)` reads the BE-origin session cookie, since the
-//     `sid` cookie is set by :8000 (NOT :3000) — see brief §traps
-//     "Cookie origin".
+//     `sid` cookie is set by :8000 (NOT :3000).
 
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 

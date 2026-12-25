@@ -1,4 +1,4 @@
-"""Citation transparency contract tests (D24, PRD 07 §4.3 / §6.4).
+"""Citation transparency contract tests.
 
 Source-side of the transparency contract:
 

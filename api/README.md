@@ -1,12 +1,13 @@
 # api/
 
-FastAPI service that backs the Next.js FE at `../web/`: bootstrap payload that
-replaces every `MOCK_*` constant, conversation CRUD, a single SSE streaming
-endpoint, message feedback, user preferences, BYOK key management, and an
-anonymous-first session seam with an `/api/auth/upgrade` ceremony. Wire is
-camelCase end-to-end. In production the browser calls same-origin `/api/*` on
-Vercel and Next rewrites to this Fly service; direct cross-origin/CORS access is
-for local, e2e, and diagnostic modes.
+FastAPI service that backs the Next.js FE at `../web/`: bootstrap payload,
+conversation CRUD, SSE streaming, message feedback, user preferences, BYOK key
+management, projects, memory, prompt templates, tags, spend, billing, share,
+and platform status, plus an anonymous-first session seam with an
+`/api/auth/upgrade` ceremony. Wire is camelCase end-to-end. In production the
+browser calls same-origin `/api/*` on Vercel and Next rewrites to this Fly
+service; direct cross-origin/CORS access is for local, e2e, and diagnostic
+modes.
 
 ## Stack
 
@@ -53,10 +54,9 @@ Verify with `http://localhost:8000/healthz`.
 uv run pytest
 ```
 
-Tests use a per-test SQLite database — no Postgres needed. Current count:
-**815 passed + 1 known xfail** (the stop-path test; ASGITransport doesn't expose
-mid-stream disconnect to the server side, so we can't exercise that branch
-end-to-end in-process).
+Tests use a per-test SQLite database — no Postgres needed. One stop-path
+test is marked xfail because ASGITransport does not expose mid-stream
+disconnect to the server side.
 
 ### Live Deep Research E2E gate
 
@@ -270,12 +270,14 @@ Controlled by `COOKIE_SECURE` + `COOKIE_SAMESITE`.
 ## Streaming
 
 `POST /api/conversations/:id/messages` returns `text/event-stream`. Event names
-are snake_case (`reasoning`, `text`, `status`, `terminal`); event payloads are
-camelCase JSON.
+are snake_case (`submitted`, `reasoning_delta`, `reasoning_done`, `status`,
+`sources`, `tool_call`, `tool_result`, `answer_delta`, `terminal`, `error`,
+and the agentic events `subagent_started`, `subagent_done`, `run_cost`).
+Event payloads are camelCase JSON.
 
-Stop is disconnect-driven: when the client closes the connection, the server
-finalizes the partial assistant turn with `costConfidence="estimate"` so the
-saved cost is marked as imprecise.
+`POST /api/conversations/:id/stop` is the dedicated server-side stop. A client
+disconnect also finalizes the partial assistant turn. When resumable streams
+are on, a disconnect is not a cancel.
 
 ## Deploy
 
@@ -294,10 +296,13 @@ rollback).
 
 ## Endpoints summary
 
-- `GET /api/bootstrap` — account + conversations + preferences + tiers in one
-  call; replaces every `MOCK_*` constant on the FE.
-- `GET/POST /api/conversations` — list and create.
+- `GET /api/bootstrap` — account, conversations, preferences, projects, tags
+  and tiers in one call.
+- `POST /api/conversations` — create.
+- `GET /api/conversations/search` — search conversations.
+- `POST /api/conversations/bulk` — bulk delete, tag, or untag.
 - `GET/PATCH/DELETE /api/conversations/:id` — read, rename/pin, delete.
+- `POST /api/conversations/:id/branch` — branch a conversation.
 - `POST /api/conversations/:id/share` — mint or return a public share link.
 - `DELETE /api/conversations/:id/share` — revoke a public share link.
 - `POST /api/conversations/:id/messages` — SSE stream + persist.
@@ -306,11 +311,24 @@ rollback).
 - `POST /api/conversations/:id/stop` — best-effort server-side stop for an
   active stream.
 - `GET /api/share/:token` — unauthenticated cost-stripped public share read.
+- `GET /api/status` — unauthenticated platform status.
 - `POST /api/messages/:id/feedback` — thumbs up/down + optional reason.
 - `PUT /api/preferences` — write user preferences, including optional
   `retentionDays` (`null`, `30`, or `90`).
 - `PUT /api/account/byok` — set or replace the per-user key for the provider in the request body.
 - `DELETE /api/account/byok/:provider` — clear the per-user key for a provider.
+- `GET /api/account/spend` — spend analytics.
+- `GET /api/account/activity` — account activity.
+- `GET /api/account/data-processing` — data-processing rollup.
+- `POST /api/account/moderation-appeal` — moderation appeal.
+- `GET/POST /api/account/memory` and `PATCH/DELETE /api/account/memory/:id` — memory facts.
+- `GET/POST /api/account/prompt-templates` and `PATCH/DELETE /api/account/prompt-templates/:id` — prompt templates.
+- `GET/POST /api/projects` and `PATCH/DELETE /api/projects/:id` — projects.
+- `GET/POST /api/tags` and `PATCH/DELETE /api/tags/:id` — tags.
+- `GET /api/models/directory` — model and data-policy directory.
+- `POST /api/billing/checkout` and `POST /api/billing/portal` — billing sessions.
+- `POST /api/billing/webhook` — billing webhook.
+- `POST /api/analytics/events` — analytics event.
 - `POST /api/auth/upgrade` — promote anonymous → email/password.
 - `POST /api/auth/login` — sign in to an existing email/password account.
 - `POST /api/auth/signout` — clear cookie, revoke session row.
@@ -324,5 +342,5 @@ rollback).
 
 ## Pointers
 
-- `../docs/plans/00-backend-minimal.md` — full spec, milestones M0–M4, and the
-  "Post-M4: deferred hardening" section for everything intentionally left out.
+- `../docs/plans/02-agent-architecture.md` — agent runtime design.
+- `../AGENTS.md` — deploy, debug, and repo conventions.

@@ -1,4 +1,4 @@
-"""User-facing trust surfaces (PRD 07 §6.5 / PRD 05 §7.4 / PRD 08 §5.6).
+"""User-facing trust surfaces.
 
 Three read/capture endpoints under `/api/account`, all anonymous-allowed and
 all scoped to the caller — a prosumer trust surface, explicitly NOT an

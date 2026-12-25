@@ -1,6 +1,6 @@
 """SQLAlchemy ORM models.
 
-Matches the plan §"Data model" sketch. Snake_case columns; the Pydantic layer
+Snake_case columns; the Pydantic layer
 emits camelCase to the wire. `JsonVariant` / `UuidVariant` resolve to JSONB +
 PG UUID on Postgres, JSON + 36-char string on SQLite (tests).
 """
@@ -121,13 +121,13 @@ class Preferences(Base):
     per_conversation_budget_usd: Mapped[float | None] = mapped_column(
         Numeric(12, 6, asdecimal=False), nullable=True
     )
-    # Transparent long-term memory opt-in (D19). OFF by default — when False the
+    # Transparent long-term memory opt-in. OFF by default — when False the
     # fact ledger is never injected into a turn. `server_default=false()`
     # backfills existing rows to the privacy-first default.
     memory_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
-    # User remaps of the app's keyboard shortcuts (D23). Map of stable action id
+    # User remaps of the app's keyboard shortcuts. Map of stable action id
     # -> override combo `{key, mod?, shift?}`. Empty map (the default) means
     # every action uses its built-in default. `server_default="'{}'"` backfills
     # existing rows so the column is never NULL.
@@ -192,7 +192,7 @@ class Conversation(Base):
     # NULL". The UNIQUE index makes the token an unguessable primary lookup key
     # and guards against the astronomically unlikely random collision.
     share_token: Mapped[str | None] = mapped_column(String, nullable=True)
-    # Per-conversation retention override (D31). NULL = "inherit the user's
+    # Per-conversation retention override. NULL = "inherit the user's
     # global `preferences.retention_days`" (which is itself NULL = retain
     # forever). When set to an integer N, this conversation expires once
     # `now - updated_at > N days`, regardless of the global preference — so a
@@ -200,7 +200,7 @@ class Conversation(Base):
     # Keyed on `updated_at` to match the global opportunistic purge: a recently
     # renamed / pinned / continued conversation is still active data.
     retention_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Optional Project/Space membership (D20). NULL = unfiled (the default).
+    # Optional Project/Space membership. NULL = unfiled (the default).
     # A Project is a thin scoping container that groups conversations and scopes
     # the existing wedge controls (default tier, retention, budget sub-cap,
     # shared instructions). SET NULL on project delete so removing a Project
@@ -211,7 +211,7 @@ class Conversation(Base):
         ForeignKey("project.id", ondelete="SET NULL"),
         nullable=True,
     )
-    # Absolute expiry instant for ephemeral conversations (D31 / T13). NULL =
+    # Absolute expiry instant for ephemeral conversations. NULL =
     # no hard expiry (the conversation lives until the retention window, if any,
     # purges it). When set, the conversation is purged once `now >= expires_at`,
     # independent of `retention_days` — this is how an `isEphemeral` chat
@@ -219,7 +219,7 @@ class Conversation(Base):
     expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # Sensitivity flag (D31 / T13). NOT NULL, defaults False. Marks a thread the
+    # Sensitivity flag. NOT NULL, defaults False. Marks a thread the
     # user designated as sensitive; future surfaces can use it to tighten
     # disclosure/sharing. `false()` gives a DB-level default so the column
     # backfills on the ALTER and a bare insert never writes NULL.
@@ -315,7 +315,7 @@ class Message(Base):
 
 
 class Stream(Base):
-    """Durable record of a streaming turn (PRD 04 §5.1).
+    """Durable record of a streaming turn.
 
     One row per streaming turn on a non-temporary conversation. Tracks the
     lifecycle `active -> done | stopped | error` and links to the in-progress /
@@ -700,7 +700,7 @@ class AuditEvent(Base):
 
 
 class MemoryFact(Base):
-    """A single editable, attributed long-term-memory fact (D19).
+    """A single editable, attributed long-term-memory fact.
 
     The glass-box differentiator: every fact the assistant may use is a row the
     user can read, edit, and delete. `source` distinguishes user-authored facts
@@ -739,7 +739,7 @@ class MemoryFact(Base):
 
 
 class Project(Base):
-    """A Project/Space: a thin scoping container for conversations (D20).
+    """A Project/Space: a thin scoping container for conversations.
 
     Projects group conversations and scope the EXISTING wedge controls — a
     default tier, retention window, per-conversation budget sub-cap, and shared
@@ -850,7 +850,7 @@ class ConversationTag(Base):
 
 
 class PromptTemplate(Base):
-    """A user-authored, reusable prompt template (D23).
+    """A user-authored, reusable prompt template.
 
     Selecting a template prefills the composer with `body` — a PURE composer
     prefill with NO model/cost/provider change. `body` may carry literal

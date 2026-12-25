@@ -15,7 +15,7 @@ proven here is that the handle records route / usage / cost / outcome, that a
 fallback overrides the served route rather than adding a second one, and that no
 content attribute can ride along.
 
-The last section covers doc §12.3: the run's `invoke_workflow` root — the shape
+The last section covers the run's `invoke_workflow` root — the shape
 of the tree beneath it, the pinned semantic-convention revision, the run-level
 attributes (stop reason with its counted event, fan-out width, depth, retries,
 budget reserved against actual, token classes), distinguishable N>1 verifier
@@ -732,7 +732,7 @@ async def test_closing_the_synthesis_settles_the_usage_it_already_delivered(
     assert aggregator["agentic.cost_usd"] == pytest.approx(_nano(delivered))
 
 
-# Doc §12.3: the run root, the tree beneath it, and the pinned convention --------
+# The run root, the tree beneath it, and the pinned convention --------
 
 # Everything the fixture run says out loud. No span attribute may contain any of
 # it: the prompt, the plan the planner wrote, the sub-questions it decomposed to
@@ -781,7 +781,7 @@ async def _drain_deep_research(
 
 
 def test_the_semantic_convention_revision_is_pinned() -> None:
-    """§12.3: "pin a schema revision and expect migration". The pin is a literal
+    """Pin a schema revision and expect migration. The pin is a literal
     here as well as in the module, so moving the module constant is a deliberate
     migration that fails this test rather than a silent change of what an
     attribute name means."""
@@ -802,7 +802,7 @@ def test_the_workflow_root_emits_the_pinned_revision() -> None:
 
 @pytest.mark.asyncio
 async def test_every_phase_span_nests_under_the_one_workflow_root() -> None:
-    """§12.3's tree shape: `invoke_workflow` -> `invoke_agent` per phase.
+    """Tree shape: `invoke_workflow` -> `invoke_agent` per phase.
 
     One root per run, and every phase — planner, both workers, aggregator, judge
     — a DIRECT child of it. The verifier keeps its deliberate sibling placement
@@ -830,7 +830,7 @@ async def test_every_phase_span_nests_under_the_one_workflow_root() -> None:
 
 
 def test_a_tool_execution_nests_under_the_phase_that_ran_it() -> None:
-    """The bottom of §12.3's tree: `invoke_workflow` -> `invoke_agent` ->
+    """The bottom of the tree: `invoke_workflow` -> `invoke_agent` ->
     `execute_tool`. A tool span parented anywhere else cannot be attributed to
     the subagent that asked for the call."""
     exporter = _capture_spans()
@@ -849,7 +849,7 @@ def test_a_tool_execution_nests_under_the_phase_that_ran_it() -> None:
 
 @pytest.mark.asyncio
 async def test_the_workflow_root_records_the_whole_run() -> None:
-    """§12.3's run-level facts, from a real orchestrated run.
+    """Run-level facts, from a real orchestrated run.
 
     Fan-out width is BOTH numbers (a narrow plan and a wide plan that mostly died
     are not the same run), the reservation is recorded next to what the run
@@ -877,7 +877,7 @@ async def test_the_workflow_root_records_the_whole_run() -> None:
     assert attrs["agentic.depth"] == 1
     assert attrs["agentic.retries"] == 0
     # A clean finish is a PROTOCOL stop and counts nothing — "none" is an answer,
-    # not a gap (doc §3.1).
+    # not a gap.
     assert attrs["agentic.stop_reason"] == "protocol_stop"
     assert attrs["agentic.counted_event"] == "none"
     assert attrs["agentic.run_outcome"] == "completed"
@@ -930,7 +930,7 @@ async def test_a_tripped_run_reports_the_bound_that_stopped_it() -> None:
     attrs = _root_attrs(exporter)
     assert attrs["agentic.stop_reason"] == "token_cap_exceeded"
     assert attrs["agentic.counted_event"] == "tokens"
-    # A bound firing is a LABELED partial, never a failure (doc §3.1).
+    # A bound firing is a LABELED partial, never a failure.
     assert attrs["agentic.run_outcome"] == "partial_limit"
 
 
@@ -995,7 +995,7 @@ async def test_multi_sample_verifier_spans_are_distinguishable() -> None:
 
 @pytest.mark.asyncio
 async def test_no_span_attribute_carries_any_run_content() -> None:
-    """§12.3 keeps content "metadata-only by default"; here it is metadata-only
+    """Content stays metadata-only. Here it is metadata-only
     unconditionally. Nothing the run said — the prompt, the plan, a sub-question,
     the judge's verdict JSON — may appear in any attribute of any span."""
     exporter = _capture_spans()

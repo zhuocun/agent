@@ -1,14 +1,14 @@
 """SSE event encoders.
 
-Wire format (plan §"Streaming"):
+Wire format:
 
     event: <snake_case_type>
     data: <camelCase JSON payload>
     <blank line>
 
-Event names use the names in the plan §"POST /api/conversations/:id/messages"
-(`submitted`, `reasoning_delta`, `reasoning_done`, `status`, `answer_delta`,
-`tool_call`, `tool_result`, `terminal`, `error`). Payloads serialize via
+Event names include `submitted`, `reasoning_delta`, `reasoning_done`, `status`,
+`answer_delta`, `tool_call`, `tool_result`, `sources`, `terminal`, `error`,
+and the agentic events. Payloads serialize via
 `model_dump(by_alias=True)` so field names land as camelCase on the wire.
 
 `sse-starlette`'s `ServerSentEvent` handles the framing — we hand it

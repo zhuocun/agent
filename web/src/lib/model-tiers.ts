@@ -9,9 +9,9 @@ const DEEPSEEK_DATA_POLICY = {
   policyLabel: "May train unless opted out; China data residency",
 } satisfies ProviderDataPolicy;
 
-// Capability tiers shown in the picker (PRD 06 §5.6) — never raw model IDs.
-// Hints are sourced from the registry (PRD 02); values here are mock.
-// Auto leads per PRD 02 FR-7 ("Auto" is the default for new users); its
+// Capability tiers shown in the picker — never raw model IDs.
+// Hints are sourced from the registry; values here are mock.
+// Auto leads because it is the default for new users; its
 // speed/cost/context hints are "auto" because the router resolves to a
 // concrete tier per turn, and a single hint would mislead.
 export const MODEL_TIERS: ModelTier[] = [

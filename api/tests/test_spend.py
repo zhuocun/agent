@@ -1,4 +1,4 @@
-"""Spend-analytics dashboard + per-conversation budget cap tests (D27).
+"""Spend-analytics dashboard + per-conversation budget cap tests.
 
 Covers the longitudinal spend endpoint (`GET /api/account/spend`) and the
 per-conversation budget gate layered over the existing monthly gate:
@@ -373,7 +373,7 @@ async def test_per_conversation_cap_byok_exempt(
     assert frames[-1][1]["attribution"]["isByok"] is True
 
 
-# Project-scoped per-conversation budget sub-cap (D20) -------------------------
+# Project-scoped per-conversation budget sub-cap -------------------------
 
 
 async def test_project_budget_overrides_pref_cap(
@@ -381,7 +381,7 @@ async def test_project_budget_overrides_pref_cap(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     """A Project's `perConversationBudgetUsd` OVERRIDES the user-pref cap for a
-    conversation filed under it (D20): a tiny project sub-cap blocks the next
+    conversation filed under it: a tiny project sub-cap blocks the next
     turn even though the user pref cap is generous (here, unset)."""
     await client.get("/api/bootstrap")
     user_id = await _current_user_id(session_factory)

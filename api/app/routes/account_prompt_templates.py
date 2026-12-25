@@ -1,4 +1,4 @@
-"""Prompt-template CRUD — the user-authored prompt library (D23).
+"""Prompt-template CRUD — the user-authored prompt library.
 
 Four caller-scoped endpoints under `/api/account/prompt-templates`, all
 anonymous-allowed (guests author templates too) and all scoped to the caller.

@@ -1,4 +1,4 @@
-// Voice v1 (D22): dictation (STT) + read-aloud (TTS) via the browser Web Speech
+// Voice v1: dictation (STT) + read-aloud (TTS) via the browser Web Speech
 // API, processed ON-DEVICE.
 //
 // These assertions cover the two things that matter for v1 and are testable

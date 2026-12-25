@@ -1,4 +1,4 @@
-// Keyboard-shortcut customization core (D23).
+// Keyboard-shortcut customization core.
 //
 // "Customization is a labeled default, not a lock." Users may remap the app's
 // otherwise-fixed shortcuts; the overrides persist on

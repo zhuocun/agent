@@ -147,8 +147,8 @@ def _sections(parts: list[dict[str, Any]]) -> list[_Section]:
 
 def _sources_frame(section: _Section) -> ServerSentEvent | None:
     """The stored `sources` part, ungrounded marker included: an empty `items` with
-    `requested=True` is the honest "answered without live sources" state (PRD 07
-    §4.3), so it replays instead of being dropped."""
+    `requested=True` is the honest "answered without live sources" state,
+    so it replays instead of being dropped."""
     part = section.sources
     if part is None:
         return None

@@ -1,4 +1,4 @@
-"""Model & data-policy directory tests (PRD 05 §4.5 / PRD 07 §5).
+"""Model & data-policy directory tests.
 
 The `/api/models/directory` catalog must mirror the live registry exactly: all
 provider routes (including the pending, null-policy Gemini route), each route's
@@ -54,7 +54,7 @@ async def test_directory_lists_all_registry_providers_with_policies_and_prices(
     assert fast["listPriceInPerM"] == 0.14
     assert fast["listPriceOutPerM"] == 0.28
     assert fast["supportsWebSearch"] is True
-    # `modalitiesOut` (D22 precondition) is surfaced per directory tier. Every
+    # `modalitiesOut` is surfaced per directory tier. Every
     # wired route is text-out today, so every tier reports exactly ["text"].
     for tier in deepseek["tiers"]:
         assert tier["modalitiesOut"] == ["text"]

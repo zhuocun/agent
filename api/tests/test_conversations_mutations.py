@@ -804,7 +804,7 @@ async def test_replay_null_attribution_done_row_does_not_500(
         assert json.loads(body)["error"]["code"] == "DUPLICATE_IN_FLIGHT"
 
 
-# Project/Space membership via PATCH + create-in-project (D20) ------------------
+# Project/Space membership via PATCH + create-in-project ------------------
 
 
 async def test_create_in_project_preseeds_tier(client: AsyncClient) -> None:

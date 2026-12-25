@@ -1,4 +1,4 @@
-"""Scheduled retention purge (D31).
+"""Scheduled retention purge.
 
 Retention has historically been enforced OPPORTUNISTICALLY: an expired
 conversation was only deleted the next time its owner hit a read path

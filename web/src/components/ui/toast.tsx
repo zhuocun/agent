@@ -147,7 +147,7 @@ function ToastItem({ toast }: { toast: ToastRecord }) {
 
   // role=alert only for errors, so a screen reader interrupts for a failure
   // and nothing else. Warnings are the dominant severity on the quota path
-  // (budget warning, soft cap, guest limit), and PRD 08 §9 puts them on
+  // (budget warning, soft cap, guest limit), and they sit on
   // role=status so a routine limit notice queues politely behind the
   // streamed-transition region instead of cutting across the answer.
   const role = toast.severity === "error" ? "alert" : "status";

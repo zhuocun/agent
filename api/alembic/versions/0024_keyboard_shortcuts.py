@@ -4,7 +4,7 @@ Revision ID: 0024_keyboard_shortcuts
 Revises: 0021_memory_ledger
 Create Date: 2026-06-05 00:00:00.000000
 
-A per-user map of keyboard-shortcut remaps (D23). Keyed by stable action id
+A per-user map of keyboard-shortcut remaps. Keyed by stable action id
 (`ShortcutId`) -> override combo `{key, mod?, shift?}`. Empty map (the default)
 means every action uses its built-in default. The effective binding (default
 merged with override) drives both the live keydown matcher and the shortcuts

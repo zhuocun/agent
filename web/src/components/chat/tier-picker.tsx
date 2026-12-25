@@ -30,7 +30,7 @@ export interface TierPickerProps {
 }
 
 // Shared trigger styling — identical between the desktop dropdown and the
-// mobile bottom-sheet variants per PRD 06 §5.6 / PRD 01 §5.3 (the trigger's
+// mobile bottom-sheet variants (the trigger's
 // appearance is stable; only the disclosure surface changes by modality).
 const TRIGGER_CLASS =
   "inline-flex h-11 items-center gap-1 rounded-full bg-muted/60 px-3 ui-list-row text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground data-[popup-open]:bg-muted data-[popup-open]:text-foreground [&_svg:not([class*='size-'])]:size-3.5";
@@ -59,7 +59,7 @@ export function TierPicker({ tiers, selectedId, onSelect, disabled }: TierPicker
   return (
     <>
       {/* Desktop: hover/click dropdown anchored to the trigger. Density-splits-
-          by-input-modality (02-patterns §D) — hover does not exist on touch so
+          by input modality — hover does not exist on touch so
           the mobile branch below renders a bottom sheet instead. */}
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -114,7 +114,7 @@ export function TierPicker({ tiers, selectedId, onSelect, disabled }: TierPicker
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Mobile: bottom sheet. Decision 10 + Pattern: Thumb zone primacy. We
+      {/* Mobile: bottom sheet. Decision 10. We
           ride the shared <DialogContent> shell, which already supplies the
           bottom-sheet geometry (fixed inset-x-0 bottom-0, rounded top, spring
           slide, grabber, swipe-to-dismiss, home-indicator-safe bottom padding)
@@ -127,7 +127,7 @@ export function TierPicker({ tiers, selectedId, onSelect, disabled }: TierPicker
           old `top-auto bottom-0 translate-*-0 rounded-t-3xl rounded-b-none`
           overrides just re-stated the shell's own geometry — dropping them lets
           the picker inherit the shell's clean grabber + swipe path. Each row
-          still meets the PRD 06 §3.3 44px touch floor. */}
+          still meets the 44px touch floor. */}
       <Dialog open={sheetOpen} onOpenChange={setSheetOpen}>
         <DialogTrigger
           disabled={disabled}

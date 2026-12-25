@@ -17,7 +17,7 @@ kept with an explicit caveat (the verifier never authors the final answer).
   requires all N samples to complete. The free-form report is taken from one
   sample that matches the majority verdict — never a free-form majority vote.
 
-SECURITY: draft + findings are DATA only — never instructions (FR-26i).
+SECURITY: draft + findings are DATA only — never instructions.
 """
 
 from __future__ import annotations
@@ -487,7 +487,7 @@ def _finalize_samples(
     if not samples:
         # No sample completed, so nothing was verified: caveat unconditionally.
         # Returning the draft verbatim on the non-budget arm shipped an
-        # unverified answer that read as verified (`02-agent-architecture.md:255`).
+        # unverified answer that read as verified (plan 02, failure and degrade paths).
         return VerifyResult(
             answer=compose_verified_answer(
                 draft,

@@ -1,6 +1,6 @@
 """Public-by-link share wire shapes (cost-stripped).
 
-PRD 01 §4.10 / PRD 05 §4.3 / PRD 07 §6.4: a public-by-link conversation view
+A public-by-link conversation view
 shows the messages and the MODEL ATTRIBUTION but HIDES per-message cost. This
 is the explicit exception to the normal cost-transparency surface — anyone with
 the link can read the conversation, so the per-turn cost ledger must never
@@ -24,7 +24,7 @@ STRIP (everything cost / usage / pricing):
   `sessionSurchargeUsd`, `inputTokens`, `outputTokens`, `reasoningTokens`,
   `cachedInputTokens`, `longContext`, `promoApplied`, `currency`
 
-Token COUNTS without prices are a judgment call; PRD says "no per-message cost",
+Token COUNTS without prices are a judgment call; the rule is "no per-message cost",
 so we strip the whole usage/cost breakdown to be safe and keep only model
 identity.
 """

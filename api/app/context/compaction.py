@@ -1,4 +1,4 @@
-"""Context-window compaction (FR-35).
+"""Context-window compaction.
 
 A long conversation eventually exceeds the model's context window. Before a turn
 is sent to the provider we estimate the history's token footprint and, when it

@@ -41,7 +41,7 @@ test.describe("code block chrome", () => {
     await expect(header).toContainText("python");
 
     // The copy control must put the fence's SOURCE on the clipboard, not the
-    // highlighted DOM text (PRD 01 §5.4).
+    // highlighted DOM text.
     await assistant
       .locator('[data-streamdown="code-block-copy-button"]')
       .click();
@@ -100,7 +100,7 @@ test.describe("reasoning panel", () => {
 
     await expect(assistant.getByTestId("reasoning-panel")).toHaveCount(0);
     // The affordance matters as much as the panel: a chevron with nothing
-    // behind it is the likelier regression (PRD 01 §4.2 AC).
+    // behind it is the likelier regression.
     await expect(
       assistant.getByRole("button", { name: /reasoning|thought/i }),
     ).toHaveCount(0);

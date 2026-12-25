@@ -76,6 +76,20 @@ export function AppShell({
     onCloseRef.current = handleMobileNavOpenChange;
   });
 
+  // Crossing the desktop breakpoint must drop the drawer. The rail replaces
+  // it at 768 px, and a leftover dialog/scrim would cover the desktop layout
+  // (UI-LAYOUT-6). Close without the haptic path: a resize is not a tap.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const closeIfDesktop = () => {
+      if (desktop.matches && mobileNavOpen) onMobileNavOpenChange(false);
+    };
+    closeIfDesktop();
+    desktop.addEventListener("change", closeIfDesktop);
+    return () => desktop.removeEventListener("change", closeIfDesktop);
+  }, [mobileNavOpen, onMobileNavOpenChange]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
 

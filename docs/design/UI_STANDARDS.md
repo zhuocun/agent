@@ -85,7 +85,7 @@ Comments and clauses that say "Decision NN" resolve here.
 
 ### UI-LAYOUT-6 [must] — Crossing the desktop breakpoint leaves one sidebar
 **Assertion.** Resizing or rotating across 768 px swaps the navigation drawer for the sidebar rail without a reload. At any width exactly one sidebar is exposed, and no drawer or scrim outlives the layout that opened it.
-**Verify.** Playwright: open the drawer at 390 px and resize to 1280 px. Assert that no `[role="dialog"]` or `[data-slot="drawer-backdrop"]` remains and that one conversation-history `navigation` is visible. Resize back and assert the drawer is closed. Fails today: §15 C61.
+**Verify.** Playwright: open the drawer at 390 px and resize to 1280 px. Assert that no `[role="dialog"]` or `[data-slot="drawer-backdrop"]` remains and that one conversation-history `navigation` is visible. Resize back and assert the drawer is closed.
 
 ### UI-LAYOUT-8 [must] — RTL renders without layout breakage
 **Assertion.** Under `dir="rtl"`, prose and user text align to the start edge, code stays LTR, icons that point along the reading direction are mirrored, no control overlaps another, and UI-LAYOUT-1 still holds.
@@ -753,7 +753,6 @@ The clause is right and the code has yet to follow.
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |
 | C60 | UI-PERF-3 | No field vitals are collected. |
-| C61 | UI-LAYOUT-6 | A drawer left open stays over the desktop layout after a resize or rotation. |
 | C64 | UI-FOCUS-11 | Settings jumps from `h2` to `h4` at "Usage & spend". |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
 

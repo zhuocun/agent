@@ -182,7 +182,7 @@ and assert the result is empty.
 **Assertion.** Whatever a user needs to see to find a control or read its state reaches 3:1 against the adjacent color in both themes: the boundary of a control that nothing else identifies, checkbox and switch outlines, meaningful icons, and the focus indicator.
 **Scope.** A card edge, table rule or divider owes nothing and stays on the quiet `--border`. So does a control identified by its text or icon, and a graphic whose value is also in text, such as the usage meter. A boundary that is the only sign of a control takes `--control-border`. The follow-up chip is the model case: its label is a sentence under body prose, so the outline is what says "button".
 **Source.** WCAG 2.2 SC 1.4.11 Non-text Contrast (AA).
-**Verify.** Compute the ratio of each such color against the page and against the control's own fill, at rest and on hover, per theme. Fails today: §15 C54.
+**Verify.** Compute the ratio of each such color against the page and against the control's own fill, at rest and on hover, per theme.
 
 ### UI-COLOR-5 [must] — Color is never the sole carrier of state
 **Assertion.** Every state distinction (JSON valid vs invalid, approaching vs exceeded limit, playing vs paused, selected vs unselected) is carried by text or glyph in addition to color.
@@ -753,7 +753,6 @@ The clause is right and the code has yet to follow.
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
 | C48 | UI-STATE-8 | The 5 s toast timer ignores hover and focus. |
 | C53 | UI-COLOR-3 | Light: `--destructive` on its 10% tint, and `--destructive-text` on its 20% tint, are 3.9:1. |
-| C54 | UI-COLOR-4 | Checkbox and unchecked-switch outlines are about 1.3:1. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
 | C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |

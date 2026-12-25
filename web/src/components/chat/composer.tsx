@@ -54,6 +54,11 @@ import { useLocale, useT } from "@/lib/i18n/context";
 import { RTL_LOCALES } from "@/lib/i18n/messages";
 import { yieldToMain } from "@/lib/scheduler-yield";
 import {
+  composerEnterKeyHint,
+  enterSendsMessage,
+  isHardwareKeyboardEvent,
+} from "@/lib/composer-enter";
+import {
   NEW_CHAT_DRAFT_KEY,
   deleteDraft,
   loadDraft,
@@ -95,6 +100,9 @@ interface ComposerProps {
   readTurnGeneration: () => number;
   onStop: () => void;
   sendOnEnter?: boolean;
+  // When set, send is blocked and this reason is shown next to the composer
+  // (UI-STATE-1 / UI-STATE-4). The draft stays editable.
+  sendBlockedReason?: string | null;
   supportsAttachments?: boolean;
   // Whether the active tier can INTERPRET images. DISTINCT from
   // `supportsAttachments`: a tier may accept files (PDF/text as transcript)
@@ -286,6 +294,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       onStop,
       readTurnGeneration,
       sendOnEnter = true,
+      sendBlockedReason = null,
       supportsAttachments = false,
       supportsVision = true,
       estimateTier,
@@ -310,6 +319,33 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // the slash token disappears (e.g. user backspaces out or types past it),
     // then arm again on the next fresh "/…" token.
     const [slashDismissed, setSlashDismissed] = useState(false);
+    // Latched once a hardware-only key arrives, so a tablet with a keyboard
+    // keeps following "send on Enter" after the first hardware chord.
+    const [hardwareKeyboardSeen, setHardwareKeyboardSeen] = useState(false);
+    // SSR and the first client paint follow the setting; the touch policy
+    // applies after mount so `enterKeyHint` does not hydrate mismatched.
+    const [enterSends, setEnterSends] = useState(sendOnEnter);
+    useEffect(() => {
+      const sync = () =>
+        setEnterSends(
+          enterSendsMessage({
+            sendOnEnter,
+            hardwareKeyboardActive: hardwareKeyboardSeen,
+          }),
+        );
+      sync();
+      const hoverNone = window.matchMedia("(hover: none)");
+      const finePointer = window.matchMedia("(any-pointer: fine)");
+      const anyHover = window.matchMedia("(any-hover: hover)");
+      hoverNone.addEventListener("change", sync);
+      finePointer.addEventListener("change", sync);
+      anyHover.addEventListener("change", sync);
+      return () => {
+        hoverNone.removeEventListener("change", sync);
+        finePointer.removeEventListener("change", sync);
+        anyHover.removeEventListener("change", sync);
+      };
+    }, [sendOnEnter, hardwareKeyboardSeen]);
     const ref = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     // Separate hidden input wired with `capture="environment"` so mobile
@@ -770,6 +806,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         return;
       if (pendingAttachmentReads > 0) return;
       if (attachments.length > 0 && !supportsAttachments) return;
+      if (sendBlockedReason) return;
       haptic("selection");
       const outgoingText = text;
       const outgoingAttachments = attachments;
@@ -883,7 +920,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const canSubmit =
       (value.trim().length > 0 || attachments.length > 0) &&
       !attachedSendBlocked &&
-      !attachmentReadPending;
+      !attachmentReadPending &&
+      !sendBlockedReason;
 
     // ---- Secondary-control renderers ---------------------------------------
     // Each action is one full-width row inside the "More actions" popover.
@@ -1024,6 +1062,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       // IME-safe: leave Esc/Enter to the composition layer (CJK).
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      if (isHardwareKeyboardEvent(e)) setHardwareKeyboardSeen(true);
+      const enterSendsNow = enterSendsMessage({
+        sendOnEnter,
+        hardwareKeyboardActive:
+          hardwareKeyboardSeen || isHardwareKeyboardEvent(e),
+      });
       // Template-picker layer runs FIRST and only when the picker is open. Each
       // branch returns, so when the picker is closed none of the slash / stream-
       // stop / send invariants below are touched. Opened from a toolbar button
@@ -1099,7 +1143,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           if (
             e.key === "Enter" &&
             !e.shiftKey &&
-            sendOnEnter &&
+            enterSendsNow &&
             slashHighlightIndex >= 0
           ) {
             e.preventDefault();
@@ -1114,16 +1158,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         onStop();
         return;
       }
-      if (sendOnEnter) {
+      if (enterSendsNow) {
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
           submit();
         }
-      } else {
-        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-          e.preventDefault();
-          submit();
-        }
+      } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        // Setting off, or a touch software keyboard: Mod+Enter still sends
+        // when a hardware keyboard can produce the chord.
+        e.preventDefault();
+        submit();
       }
     };
 
@@ -1324,7 +1368,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // iOS shows a generic return key unless the intent is declared.
             // `sentences` + autocorrect match a prose composer; `text` keeps the
             // full keyboard for a multiline field.
-            enterKeyHint="send"
+            enterKeyHint={composerEnterKeyHint(enterSends)}
             inputMode="text"
             autoCapitalize="sentences"
             autoCorrect="on"

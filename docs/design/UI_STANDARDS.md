@@ -360,7 +360,7 @@ and assert the result is empty.
 
 ### UI-COMPOSER-4 [must] — Enter does what the platform and the setting say, and IME wins
 **Assertion.** With a hardware keyboard and "send on Enter" on, Enter sends and Shift+Enter inserts a newline. With the setting off, Enter inserts a newline and Mod+Enter sends. On touch, Enter inserts a newline and Send sends. During IME composition neither Enter nor Escape is intercepted.
-**Verify.** Playwright: at 1280 px assert each of the first two behaviours. At 390 px with touch, press Enter and assert a newline and no request. Dispatch a `keydown` with `isComposing: true` during a stream and assert generation continues. Fails today on touch: §15 C16.
+**Verify.** Playwright: at 1280 px assert each of the first two behaviours. At 390 px with touch, press Enter and assert a newline and no request. Dispatch a `keydown` with `isComposing: true` during a stream and assert generation continues.
 
 ### UI-COMPOSER-5 [must] — Composer focus is the only ambient accent illumination
 **Assertion.** The focused composer shows its focus-glow treatment, and nothing else on the working thread carries a persistent brand glow. The hero glow tokens resolve on the welcome surface only.
@@ -742,7 +742,6 @@ The clause is right and the code has yet to follow.
 | C13 | UI-MOTION-7 | Several components move on stock Tailwind easings. |
 | C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
 | C15 | UI-PREF-5 | Print clips to one viewport, omits virtualized rows, and keeps the header and composer. Its toast rule targets a `data-slot` that no element has. |
-| C16 | UI-COMPOSER-4 | Enter sends on touch. When fixed, `enterkeyhint` changes with it (UI-COMPOSER-6). |
 | C18 | UI-STATE-4 | No limit notice exists outside Settings. The API sends one at 80% and at 100%, and the frontend ignores it. |
 | C21 | UI-STREAM-4 | The first turn waits for the 200 ms welcome exit before its indicator mounts. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |

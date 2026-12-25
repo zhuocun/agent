@@ -342,7 +342,7 @@ export function AssistantMessage({
         <p
           role="status"
           data-testid="agentic-coercion-callout"
-          className="rounded-lg border border-warning-foreground/20 bg-warning/40 px-3 py-2 ui-caption text-warning-foreground"
+          className="rounded-lg border border-warning-foreground/20 bg-warning px-3 py-2 ui-caption text-warning-foreground"
         >
           Deep Research needs Pro or your own API key — ran as a single agent
           instead.
@@ -858,7 +858,7 @@ function ErrorFooter({
       </div>
       {isSafetyBlocked ? (
         <div
-          className="space-y-2 rounded-xl border border-warning-foreground/20 bg-warning/40 px-3 py-2"
+          className="space-y-2 rounded-xl border border-warning-foreground/20 bg-warning px-3 py-2"
           data-testid="safety-blocked-detail"
         >
           <p className="ui-body leading-snug text-warning-foreground">

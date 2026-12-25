@@ -82,8 +82,6 @@
   --color-brand-muted: var(--brand-muted);
 
   /* Chat roles */
-  --color-message-user: var(--message-user);
-  --color-message-user-foreground: var(--message-user-foreground);
   --color-message-assistant: var(--message-assistant);
   --color-message-assistant-foreground: var(--message-assistant-foreground);
   --color-reasoning-muted: var(--reasoning-muted);
@@ -96,8 +94,6 @@
   --color-substitution-callout-border: var(--substitution-callout-border);
 
   /* Trust roles */
-  --color-trust-badge: var(--trust-badge);
-  --color-trust-badge-foreground: var(--trust-badge-foreground);
   --color-byok-indicator: var(--byok-indicator);
   --color-byok-indicator-foreground: var(--byok-indicator-foreground);
   --color-temporary-chat-banner: var(--temporary-chat-banner);
@@ -163,11 +159,9 @@
   --shadow-float: var(--float-shadow);
   --shadow-pill: var(--pill-shadow);
 
-  /* Activated focus glow — lit brand edge + soft outward halo.
-     Exposed as `shadow-focus-edge` / `shadow-focus-halo`; typically composed
-     together inside an arbitrary shadow stack on activated surfaces. */
+  /* Activated focus glow — lit brand edge only.
+     Exposed as `shadow-focus-edge`. */
   --shadow-focus-edge: var(--focus-glow-edge);
-  --shadow-focus-halo: var(--focus-glow-halo);
 
   /* Welcome-hero composer glow — the resting sibling of the focus glow,
      exposed as `shadow-hero-edge` / `shadow-hero-halo`. Welcome surface only
@@ -286,8 +280,6 @@
     radial-gradient(130% 75% at 50% 116%, color-mix(in oklch, var(--accent-warm), transparent 88%), transparent 64%);
 
   /* Chat surfaces */
-  --message-user: oklch(0.955 0.005 250);
-  --message-user-foreground: oklch(0.2 0.006 250);
   --message-assistant: transparent;
   --message-assistant-foreground: oklch(0.18 0.005 250);
   --reasoning-muted: oklch(0.972 0.004 250);
@@ -300,8 +292,6 @@
   --substitution-callout-border: oklch(0.85 0.072 75);
 
   /* Trust — hue identities preserved, surface chroma capped at 0.012. */
-  --trust-badge: oklch(0.96 0.012 245);
-  --trust-badge-foreground: oklch(0.45 0.05 245);
   --byok-indicator: oklch(0.95 0.012 280);
   --byok-indicator-foreground: oklch(0.45 0.11 280);
   /* "Off the record" — a calm, cool slate (low chroma, distinct from amber). */
@@ -372,9 +362,9 @@
      any control fill. */
   --focus-ring: 0 0 0 2px var(--background), 0 0 0 4px oklch(0.59 0.20 247);
 
-  /* Activated focus glow — lit brand edge + soft outward halo that fades. */
-  --focus-glow-edge: 0 0 0 1.5px oklch(0.59 0.20 247 / 0.8);
-  --focus-glow-halo: 0 0 24px 2px oklch(0.59 0.20 247 / 0.28);
+  /* Activated focus glow — opaque brand edge. The previous 80% alpha
+     measured 2.95:1 against the light page, under the 3:1 non-text floor. */
+  --focus-glow-edge: 0 0 0 1.5px var(--brand);
 
   /* Warm underglow for the welcome-hero composer — a soft --accent-warm bloom
      dropped below the card so the composer sits in the dual-hue field (electric
@@ -420,7 +410,10 @@
   --accent-foreground: oklch(0.96 0.003 250);
 
   --destructive: oklch(0.704 0.172 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
+  /* Dark fill is a light red; near-white label text measured 2.73:1. Dark
+     label text matches the other dark-theme semantic fills (success, warning,
+     info) and clears 4.5:1 on the solid fill. */
+  --destructive-foreground: oklch(0.18 0.03 22);
   /* Error *text* runs lighter than the fill so small body copy clears AA on the
      near-black canvas; the shared --destructive stays tuned for button fills. */
   --destructive-text: oklch(0.8 0.15 22.216);
@@ -470,11 +463,7 @@
     linear-gradient(to bottom, oklch(0.74 0.20 254 / 0.12), transparent 42%),
     radial-gradient(130% 80% at 50% 118%, color-mix(in oklch, var(--accent-warm), transparent 76%), transparent 66%);
 
-  /* Lifted above 0.27 so the user surface reads as distinct from the dark
-     `--code-block` (oklch 0.235); the code inversion needs the lightness gap
-     to land as "this is code, not prose" without an extra badge. */
-  --message-user: oklch(0.305 0.006 250);
-  --message-user-foreground: oklch(0.96 0.003 250);
+  /* Chat surfaces */
   --message-assistant: transparent;
   --message-assistant-foreground: oklch(0.96 0.003 250);
   --reasoning-muted: oklch(0.225 0.005 250);
@@ -486,8 +475,6 @@
   --substitution-callout-foreground: oklch(0.88 0.072 80);
   --substitution-callout-border: oklch(0.45 0.072 75);
 
-  --trust-badge: oklch(0.3 0.012 245);
-  --trust-badge-foreground: oklch(0.82 0.063 245);
   --byok-indicator: oklch(0.3 0.012 280);
   --byok-indicator-foreground: oklch(0.85 0.081 280);
   /* "Off the record" — a calm, cool slate (low chroma, distinct from amber). */
@@ -548,9 +535,8 @@
      the near-black canvas clears 3:1; the 42%-alpha single ring did not. */
   --focus-ring: 0 0 0 2px var(--background), 0 0 0 4px oklch(0.74 0.17 247);
 
-  /* Activated focus glow — lit brand edge + soft outward halo that fades. */
-  --focus-glow-edge: 0 0 0 1.5px oklch(0.72 0.18 247 / 0.85);
-  --focus-glow-halo: 0 0 28px 4px oklch(0.72 0.18 247 / 0.35);
+  /* Activated focus glow — opaque brand edge, dark parity. */
+  --focus-glow-edge: 0 0 0 1.5px var(--brand);
 
   /* Warm composer underglow — dark parity (see :root). Stronger than light so
      the warm field reads under the card against the near-black canvas. */
@@ -1235,6 +1221,15 @@ input[type="search"]::-webkit-search-decoration {
   [data-testid="user-message-edit"],
   [data-testid="public-user-message"] {
     border: 1px solid CanvasText;
+  }
+
+  /* Keyboard focus is a box-shadow ring plus outline-none. Forced colors
+     strips the shadow and leaves no indicator. Restore a system outline on
+     every keyboard-focused control; !important beats the outline-none
+     utilities those controls already carry. */
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
   }
 }
 

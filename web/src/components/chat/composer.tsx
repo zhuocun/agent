@@ -1239,10 +1239,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           // with an inline border-radius (inline style always wins).
           // --radius-3xl lives in `@theme inline` (not emitted as a runtime
           // var), so its calc() recipe is restated here.
-          // Focus halo: dropped `--focus-glow-halo` (a 24px outer glow) from the
-          // focus-within stack — iOS text fields don't glow. The thin lit edge
-          // (`--focus-glow-edge`) + highlight + ambient/key shadows remain; the
-          // brand send button is the real focus signal.
+          // Focus treatment is the lit brand edge (`--focus-glow-edge`) plus
+          // highlight and ambient/key shadows. The unused halo token is gone.
           style={{ borderRadius: "calc(var(--radius) * 2.4)" }}
           // Welcome surface (heroGlow) wears the more opaque `glass-strong`
           // material for the darker, weightier Lovable hero card; the working

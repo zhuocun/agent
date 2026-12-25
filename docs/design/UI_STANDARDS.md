@@ -176,7 +176,7 @@ and assert the result is empty.
 ### UI-COLOR-3 [must] — Body text meets 4.5:1 in both themes
 **Assertion.** Every text and background pair reaches 4.5:1 in light and in dark, or 3:1 for text of at least 24 px, or 18.66 px bold. This includes text on tinted, translucent and filled surfaces, and in hover and focus states. Disabled controls are exempt.
 **Source.** WCAG 2.2 SC 1.4.3 Contrast (Minimum) (AA).
-**Verify.** Run axe `color-contrast` in both themes and resolve every "incomplete" result by hand. For a translucent fill such as `bg-warning/40`, composite it over its real backdrop first: a `-foreground` token is only proven on its solid partner. Fails today: §15 C53.
+**Verify.** Run axe `color-contrast` in both themes and resolve every "incomplete" result by hand. For a translucent fill, composite it over its real backdrop first: a `-foreground` token is only proven on its solid partner. Fails today: §15 C53.
 
 ### UI-COLOR-4 [must] — Non-text UI meets 3:1
 **Assertion.** Whatever a user needs to see to find a control or read its state reaches 3:1 against the adjacent color in both themes: the boundary of a control that nothing else identifies, checkbox and switch outlines, meaningful icons, and the focus indicator.
@@ -211,8 +211,8 @@ and assert the result is empty.
 ### UI-FOCUS-2 [must] — Focus is always visible
 **Assertion.** Every focusable element shows a visible indicator on keyboard focus, in light, in dark and under `forced-colors: active`. A mouse click on a button shows none. A text field may show it on click, because `:focus-visible` always matches there.
 **Source.** WCAG 2.2 SC 2.4.7 Focus Visible (AA). `--focus-ring` is the default indicator. Another is acceptable if it meets UI-COLOR-4.
-**How to write it.** Forced colors removes every `box-shadow`, so a shadow ring alone disappears for the users who most need it. Pair it with `focus-visible:outline-hidden`, whose transparent outline forced colors repaints. `outline-none` removes it for good.
-**Verify.** Playwright: Tab through the surface and assert each stop's computed `box-shadow` or `outline` differs from its unfocused value. Repeat with `emulateMedia({ forcedColors: "active" })`, where only a non-`none` `outline-style` or a changed border counts. Fails today under forced colors: §15 C51.
+**How to write it.** Forced colors removes every `box-shadow`, so a shadow ring alone disappears. `web/src/app/globals.css` restores a 2 px `Highlight` outline on `:focus-visible` under `@media (forced-colors: active)`, including on controls that set `outline-none`.
+**Verify.** Playwright: Tab through the surface and assert each stop's computed `box-shadow` or `outline` differs from its unfocused value. Repeat with `emulateMedia({ forcedColors: "active" })`, where only a non-`none` `outline-style` or a changed border counts.
 
 ### UI-FOCUS-3 [must] — Focus is not obscured by sticky chrome
 **Assertion.** A keyboard-focused element in the thread is never entirely hidden behind the header, a banner or the composer.
@@ -364,7 +364,7 @@ and assert the result is empty. Fails today: §15 C58.
 
 ### UI-COMPOSER-5 [must] — Composer focus is the only ambient accent illumination
 **Assertion.** The focused composer shows its focus-glow treatment, and nothing else on the working thread carries a persistent brand glow. The hero glow tokens resolve on the welcome surface only.
-**Source.** Decision 07; Decision 16. Whether the glow includes the halo is open: §15 C17.
+**Source.** Decision 07; Decision 16. The focused composer shows the brand edge only (`--focus-glow-edge`). The edge meets 3:1 against the page and the capsule fill in both themes.
 **Verify.** Playwright: focus the composer in a thread and assert the focus-edge layer is visible. Assert that no element there has a `box-shadow` containing the resolved `--hero-glow-edge` or `--hero-glow-halo`.
 
 ### UI-COMPOSER-6 [must] — The software keyboard matches the field
@@ -730,10 +730,7 @@ Until one is decided, the shipped behaviour stands and is not a defect.
 
 | ID | Question |
 | --- | --- |
-| C17 | Decision 07's focus glow was specified as an edge plus a halo. Only the edge ships, and `--focus-glow-halo` is unused. |
-| C30 | `--trust-badge` is defined and nothing uses it. Ship a badge or retire the token. |
 | C31 | The AI disclosure is hidden from any user who already has a conversation. |
-| C44 | The user bubble paints `--brand-muted`, and its own `--message-user` token is unused. |
 | C49 | A link in an answer is a `button` with a confirmation step, so it has no link role, middle-click or "copy link address". A real link with a visible host would keep UI-TRUST-13's guarantee and restore them. |
 | C63 | Code has no syntax highlighting and LaTeX renders as source, because `markdown-renderer.tsx` supplies Streamdown with a Mermaid plugin only. |
 
@@ -758,10 +755,9 @@ The clause is right and the code has yet to follow.
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
 | C45 | UI-TRUST-10 | The degraded banner replaces the temporary one. The offline banner names the mode, but not that the chat is unsaved or how to leave. |
 | C48 | UI-STATE-8 | The 5 s toast timer ignores hover and focus. |
-| C51 | UI-FOCUS-2 | Under forced colors almost no control shows focus: the ring is a `box-shadow` and the outline is `none`. |
 | C52 | UI-FOCUS-4 | The link confirmation is a `role="button"` overlay. Focus stays behind it, and its scrim covers only the message it sits in. |
-| C53 | UI-COLOR-3 | Dark: `--warning-foreground` on `bg-warning/40` is 2.0:1, and `--destructive-foreground` on `--destructive` is 2.7:1. Light: `--destructive` on its 10% tint, and `--destructive-text` on its 20% tint, are 3.9:1. |
-| C54 | UI-COLOR-4 | Checkbox and unchecked-switch outlines are about 1.3:1. The composer's focus edge is 2.9:1 in light. |
+| C53 | UI-COLOR-3 | Light: `--destructive` on its 10% tint, and `--destructive-text` on its 20% tint, are 3.9:1. |
+| C54 | UI-COLOR-4 | Checkbox and unchecked-switch outlines are about 1.3:1. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
 | C56 | UI-STATE-3 | The retry countdown announces every second. |
 | C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |

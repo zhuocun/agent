@@ -2356,7 +2356,7 @@ export function Sidebar({
               // Solid native-destructive fill (not the soft tint the variant
               // uses elsewhere) so the primary commit action reads clearly; 44px
               // iOS touch target.
-              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive/90"
+              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive"
             >
               Delete
             </Button>
@@ -2452,7 +2452,7 @@ export function Sidebar({
               variant="destructive"
               onClick={confirmProjectDelete}
               data-testid="sidebar-project-delete-confirm"
-              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive/90"
+              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive"
             >
               Delete
             </Button>
@@ -2548,7 +2548,7 @@ export function Sidebar({
               variant="destructive"
               onClick={confirmTagDelete}
               data-testid="sidebar-tag-delete-confirm"
-              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive/90"
+              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive"
             >
               Delete
             </Button>

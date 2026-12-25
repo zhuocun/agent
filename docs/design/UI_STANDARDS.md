@@ -503,7 +503,7 @@ and assert the result is empty. Fails today: §15 C58.
 ### UI-STATE-3 [must] — A wait shows how long, and ends by itself
 **Assertion.** When the server gives a `retryAfterMs`, the surface shows a countdown computed from it, keeps Retry disabled until zero, and then enables it with no reload. Screen readers hear the wait when it starts and when it ends, not every second.
 **Source.** WCAG 2.2 SC 4.1.3 Status Messages (AA) for the announcement; the retry footer in `web/src/components/chat/assistant-message.tsx`.
-**Verify.** Playwright: fulfil a send with a 429 whose `retry_after_ms` is 5000. Assert the visible count drops within 2 s and Retry is enabled at zero. With a `MutationObserver`, assert the live region changes at most twice. Fails today on the last step: §15 C56.
+**Verify.** Playwright: fulfil a send with a 429 whose `retry_after_ms` is 5000. Assert the visible count drops within 2 s and Retry is enabled at zero. With a `MutationObserver`, assert the live region changes at most twice.
 
 ### UI-STATE-4 [must] — Limits warn before they block
 **Assertion.** Below 80% of quota only the meter shows usage. From 80% a notice appears on the working surface, not only in Settings. From 95% it adds a way to continue, such as a cheaper tier or the user's own key. At 100% send is blocked with the reason, and no provider call is made.
@@ -755,7 +755,6 @@ The clause is right and the code has yet to follow.
 | C53 | UI-COLOR-3 | Light: `--destructive` on its 10% tint, and `--destructive-text` on its 20% tint, are 3.9:1. |
 | C54 | UI-COLOR-4 | Checkbox and unchecked-switch outlines are about 1.3:1. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
-| C56 | UI-STATE-3 | The retry countdown announces every second. |
 | C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |
 | C60 | UI-PERF-3 | No field vitals are collected. |

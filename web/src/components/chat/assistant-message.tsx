@@ -711,13 +711,23 @@ function ErrorFooter({
   const secondsFromDeadline = () =>
     deadline > 0 ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
   const [secondsLeft, setSecondsLeft] = useState(secondsFromDeadline);
+  // Announce the wait once when it starts and once when Retry is available.
+  // The visible count still ticks every second; putting that tick in the live
+  // region would speak every remaining second (UI-STATE-3).
+  const [retryAnnouncement, setRetryAnnouncement] = useState(() => {
+    const initial = secondsFromDeadline();
+    return initial > 0 ? `Try again in ${initial} seconds` : "";
+  });
 
   useEffect(() => {
     if (deadline <= 0) return;
     const id = window.setInterval(() => {
       const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       setSecondsLeft(next);
-      if (next <= 0) window.clearInterval(id);
+      if (next <= 0) {
+        window.clearInterval(id);
+        setRetryAnnouncement("Retry available");
+      }
     }, 1000);
     return () => window.clearInterval(id);
   }, [deadline]);
@@ -814,14 +824,14 @@ function ErrorFooter({
                 Try again in {secondsLeft}s
               </span>
             ) : null}
-            {retryDisabled ? (
+            {retryAnnouncement ? (
               <span
                 className="sr-only"
                 role="status"
                 aria-live="polite"
-                aria-label="Retry countdown"
+                data-testid="assistant-retry-countdown-live"
               >
-                Try again in {secondsLeft} seconds
+                {retryAnnouncement}
               </span>
             ) : null}
           </>

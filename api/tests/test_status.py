@@ -1,4 +1,4 @@
-"""Public platform-status tests (PRD 08 §10).
+"""Public platform-status tests.
 
 Covers the `/api/status` health derivation from `Stream` telemetry:
 - no streams -> `operational` (and the route needs NO session cookie),

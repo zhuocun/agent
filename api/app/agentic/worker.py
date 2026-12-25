@@ -529,7 +529,7 @@ WorkerOutcomeLabel = Literal[
 # by the label — see `_worker_stop_reason`.
 _LABEL_STOP_REASONS: dict[WorkerOutcomeLabel, StopReason] = {
     # A loop that ran to its own final message. Acceptance is decided elsewhere
-    # (doc §1.3 decision 2), which is exactly what `protocol_stop` means.
+    # (a protocol stop is not acceptance), which is exactly what `protocol_stop` means.
     "succeeded": "protocol_stop",
     "failed": "provider_error",
     "budget_cancelled": "usd_cap_exceeded",
@@ -624,12 +624,12 @@ class WorkerRunner:
         self._budget_gate = budget_gate
         self._allowed_tools = allowed_tools
         self._is_run_budget_halted = is_run_budget_halted
-        # This worker's handle on the RUN's trip conditions (doc §11.8). Passed
+        # This worker's handle on the RUN's trip conditions. Passed
         # straight through to the agent loop, which owns the degrade; the runner
         # only reads the latch to label a cancelled row honestly. None = the run
         # set no bounds, so nothing changes.
         self._tripwire = tripwire
-        # The run root this worker's phase span hangs under (doc §12.3). The root
+        # The run root this worker's phase span hangs under. The root
         # is not current — a worker runs in its own task — so parentage is passed.
         self._parent = parent
         self._outcome: WorkerOutcome | None = None

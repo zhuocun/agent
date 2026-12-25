@@ -126,7 +126,7 @@ export function AppHeader({
           variant="ghost"
           size="bare"
           aria-label="Open sidebar"
-          // Drawer open-by-tap buzzes to match the edge-swipe open path (G9);
+          // Drawer open-by-tap buzzes to match the edge-swipe open path;
           // feature-detected + no-op on iOS.
           onClick={() => {
             haptic("selection");

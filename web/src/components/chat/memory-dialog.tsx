@@ -44,7 +44,7 @@ export interface MemoryBodyProps {
   onMemoryEnabledChange: (next: boolean) => void;
 }
 
-// The editable, attributed fact ledger (D19) — the glass-box differentiator
+// The editable, attributed fact ledger — the glass-box differentiator
 // made operable. Lists/adds/edits/deletes the caller's saved facts and exposes
 // the opt-in toggle. All endpoints are caller-scoped + anonymous-allowed.
 //

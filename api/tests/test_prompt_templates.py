@@ -1,4 +1,4 @@
-"""Prompt library + user-authored templates tests (D23).
+"""Prompt library + user-authored templates tests.
 
 Covers:
 - CRUD on `/api/account/prompt-templates` (list / create / edit / delete),

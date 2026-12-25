@@ -1,4 +1,4 @@
-"""Model & data-policy directory route (PRD 05 §4.5 / PRD 07 §5).
+"""Model & data-policy directory route.
 
 `GET /api/models/directory` — the browsable catalog of provider routes and
 their tiers' capabilities + list prices, read entirely from the live registry

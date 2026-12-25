@@ -80,7 +80,7 @@ class UsageBudget(CamelModel):
     # user cap (whichever positive caps exist). None when neither caps spend.
     effective_quota_usd: float | None = None
     recent_ledger_entries: list[UsageLedgerEntry] = Field(default_factory=list)
-    # Soft-cap / budget transparency callout (PRD 08 §5.4, T21). A
+    # Soft-cap / budget transparency callout. A
     # `PLATFORM_BUDGET_WARNING` envelope once spend crosses the configured
     # threshold (e.g. 80%) of the effective quota, a `PLATFORM_BUDGET_SOFT_CAP`
     # envelope at/over 100%, else None. Informational only — never a block.
@@ -109,7 +109,7 @@ class SpendConversationBucket(CamelModel):
 
 
 class SpendAnalytics(CamelModel):
-    """Longitudinal spend analytics for the caller (PRD 05 §4.5 D27).
+    """Longitudinal spend analytics for the caller.
 
     Two cost bases are surfaced HONESTLY because they legitimately differ
     (see `app/db/repositories/usage.py` module docstring):
@@ -163,7 +163,7 @@ class AnalyticsEventExport(CamelModel):
 
 
 class AccountExport(CamelModel):
-    """GDPR data-export envelope (PRD 05 §7.3).
+    """GDPR data-export envelope.
 
     A single self-contained JSON document of everything we hold for the caller.
     Deliberately reuses the existing wire schemas so the export mirrors what the
@@ -182,15 +182,15 @@ class AccountExport(CamelModel):
     conversations: list[Conversation]
     audit_events: list[AuditEventExport]
     analytics_events: list[AnalyticsEventExport]
-    # Transparent long-term memory (D19): the caller's full editable fact ledger.
+    # Transparent long-term memory: the caller's full editable fact ledger.
     memory_facts: list[MemoryFact]
-    # Projects/Spaces (D20): the caller's full set of scoping containers. Present
+    # Projects/Spaces: the caller's full set of scoping containers. Present
     # from first ship so an export is never silently missing project metadata.
     projects: list[Project]
     # Tags (Conversation Org v2): the caller's full set of labels. The
     # conversation entries above already carry their assigned `tagIds`.
     tags: list[Tag]
-    # Prompt library (D23): the caller's user-authored, reusable templates.
+    # Prompt library: the caller's user-authored, reusable templates.
     prompt_templates: list[PromptTemplate]
     exported_at: str
 

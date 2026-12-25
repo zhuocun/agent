@@ -382,7 +382,7 @@ async def run_agent_loop(
     **single-use**: consuming it to execute removes it from the set. Provider-
     emitted ``approval_state="approved"`` is never trusted on its own.
 
-    ``tripwire`` (doc §11.8): the run's plural trip conditions — wall clock,
+    ``tripwire``: the run's plural trip conditions — wall clock,
     cumulative tokens, repeated tool calls, tool-failure breaker. ``None`` (the
     default) means no extra bounds, so every existing caller behaves exactly as
     before; the agentic orchestrator passes one handle per loop. When a bound
@@ -775,7 +775,7 @@ async def run_agent_loop(
         if tripped is not None and not (
             has_final_pass and allows_final_answer_pass(tripped)
         ):
-            # Degrade ladder (doc §11.8): stop scheduling new actions — no further
+            # Degrade ladder: stop scheduling new actions — no further
             # action round and, for a PHYSICAL bound, not even the reserved pass —
             # keep the partials already produced, and end through the same terminal
             # decision every other stop uses, so the wire sees exactly one terminal

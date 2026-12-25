@@ -1,4 +1,4 @@
-"""Account data routes — GDPR export + right-to-erasure (PRD 05 §7.3, PRD 04 §5.7).
+"""Account data routes — GDPR export + right-to-erasure.
 
 Two endpoints under the `/api/account` prefix that let any caller (including
 anonymous users — they accrue data too) get all their data out and erase their
@@ -122,7 +122,7 @@ async def export_account(
     rollups = await usage.list_rollups_for_user(db, user.id)
     prefs = await preferences.get_or_default(db, user.id)
     # Purge expired conversations (global window AND per-conversation overrides,
-    # D31) before snapshotting the export so it never ships already-expired data.
+    # ) before snapshotting the export so it never ships already-expired data.
     await conversations.delete_older_than_for_user(
         db,
         user_id=user.id,
@@ -256,7 +256,7 @@ async def account_spend(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SpendAnalytics:
-    """Return the caller's longitudinal spend analytics (PRD 05 §4.5 D27).
+    """Return the caller's longitudinal spend analytics.
 
     Allowed for anonymous users — they accrue spend too, and this is their own
     data. `days` is clamped to 1..365 (default 30) in the repo rather than

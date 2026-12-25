@@ -1,4 +1,4 @@
-// Inline `[n]` citation markers (PRD 07 §4.3 / D24).
+// Inline `[n]` citation markers.
 //
 // A rehype (HAST) transform that turns bare `[n]` tokens in the rendered answer
 // into a custom `<citationmarker>` element keyed on the source id, which the

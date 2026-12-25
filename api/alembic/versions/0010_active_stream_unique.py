@@ -4,7 +4,7 @@ Revision ID: 0010_active_stream_unique
 Revises: 0009_conversation_share
 Create Date: 2026-05-31 00:00:00.000000
 
-Concurrency guard (PRD 04 §5.1): a concurrent double-submit / double-regenerate
+Concurrency guard: a concurrent double-submit / double-regenerate
 on the same conversation could open two `active` stream rows, double-streaming
 and double-billing the turn. A partial UNIQUE INDEX on `conversation_id`
 restricted to `status = 'active'` rows makes the DB itself reject the second

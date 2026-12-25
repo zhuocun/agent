@@ -3,9 +3,9 @@
 - `PUT /api/account/byok` -- upsert the user's BYOK key for a provider.
 - `DELETE /api/account/byok/{provider}` -- remove the user's BYOK key.
 
-Both are 403 ANONYMOUS_REQUIRED for anonymous users (plan §"BYOK gating" /
-PRD 04 §5.2). The PUT body is validated by Pydantic; an empty `apiKey` after
-trimming, or one shorter than 8 chars, is rejected as 400 INVALID_INPUT.
+Both are 403 ANONYMOUS_REQUIRED for anonymous users. The PUT body is validated
+by Pydantic; an empty `apiKey` after trimming, or one shorter than 8 chars, is
+rejected as 400 INVALID_INPUT.
 
 Returns the updated `AccountInfo` so the FE doesn't need a follow-up GET.
 DELETE is idempotent -- removing a non-existent row returns 200 with the
@@ -122,8 +122,7 @@ async def delete_byok(
     """Remove the user's BYOK key for `provider`. Idempotent.
 
     Returns 200 with the updated AccountInfo even if the row didn't exist
-    (per plan §"DELETE /api/account/byok/:provider" -- "Returns updated
-    AccountInfo. Idempotent."). Anonymous users get 403 regardless.
+    (returns updated AccountInfo; idempotent). Anonymous users get 403 regardless.
     """
     if user.is_anonymous:
         raise _anonymous_required()

@@ -24,7 +24,7 @@ export const MOCK_PREFERENCES: UserPreferences = {
   deepResearchDefault: false,
 };
 
-// Native slash commands (PRD 01 §4.3 / §5.3). Templates end with a trailing
+// Native slash commands. Templates end with a trailing
 // space (one-liners) or an empty body inside code fences (multi-line) so the
 // caret lands where the user needs to type next. These stay client-static —
 // the BE serves prompt suggestions via bootstrap but the slash registry is

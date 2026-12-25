@@ -1,6 +1,6 @@
 """Account data route tests — GDPR export + right-to-erasure.
 
-Covers (PRD 05 §7.3, PRD 04 §5.7):
+Covers:
 - GET /api/account/export returns 200 with the caller's conversations/messages/
   preferences, an attachment Content-Disposition header, and NO secret material
   (no ciphertext, no decrypted BYOK key).

@@ -5,7 +5,7 @@ part across turns:
 
 - `build_system_prefix(custom_instructions, memory_facts, *, now)` — the system
   preamble. Stable content leads: the user's long-term memory facts, then their
-  saved custom instructions (D19/D20). The current UTC date and time comes LAST,
+  saved custom instructions. The current UTC date and time comes LAST,
   immediately before the user turn, so the model always has a clock without the
   volatile bytes poisoning the prefix. Ordering matters because the production
   provider (DeepSeek via the OpenAI-compatible binding) caches on the longest

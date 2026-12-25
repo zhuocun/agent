@@ -1559,7 +1559,7 @@ async def test_run_verifier_failure_modes_never_return_a_bare_draft(
 
     One case per non-`pass` outcome — `budget_halted`, `failed`, `unavailable`,
     `partial` — so the honesty contract at
-    `docs/plans/02-agent-architecture.md:255` is executable and a future return
+    the plan 02 failure and degrade paths is executable and a future return
     path cannot quietly reintroduce a bare draft. Consumed judge tokens are
     billed in every mode.
     """

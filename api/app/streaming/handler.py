@@ -12,7 +12,7 @@ generator polls `request.is_disconnected()` between yields. On disconnect:
 cancel the task, flush accumulators into parts, persist with `status=stopped`,
 and exit WITHOUT yielding terminal (socket is already closed).
 
-Per plan §"Streaming" invariant: exactly one `reasoning_done` precedes any
+Streaming invariant: exactly one `reasoning_done` precedes any
 `answer_delta`. We track `_emitted_answer_delta` and `_emitted_reasoning_done`
 to enforce this — if the provider yields an `AnswerDelta` before
 `ReasoningDone` but after at least one `ReasoningDelta`, we emit
@@ -23,7 +23,7 @@ Title autogen: on the FIRST terminal of a conversation (count(role=assistant)
 that calls `provider.complete(...)` on the small/fast tier and writes
 `conversation.title`. Fire-and-forget — does NOT block the streaming
 response. If the worker dies before the task completes, title stays "New
-chat" until next turn fires the check again (plan §"Explicit non-features").
+chat" until next turn fires the check again.
 """
 
 from __future__ import annotations
@@ -557,7 +557,7 @@ class _PumpError:
     raises mid-stream we must surface that to the consumer loop rather than
     swallow it. Enqueuing this sentinel lets the consumer re-raise the
     original exception so the top-level handler emits an `error` frame and
-    skips persistence (plan §"Persistence": `error` does not persist).
+    skips persistence (`error` does not persist).
     """
 
     exc: BaseException
@@ -676,7 +676,7 @@ async def _autogen_title(
         log.warning("autogen_title.failed", exc_info=exc)
 
 
-# Memory auto-extraction (D19). After a turn completes we ask the model to pull
+# Memory auto-extraction. After a turn completes we ask the model to pull
 # a handful of durable, personal facts out of the exchange and append them to
 # the user's ledger. Bounded hard: at most `_MEMORY_EXTRACT_MAX` facts per turn,
 # and never beyond `_MEMORY_FACTS_PER_USER_CAP` total per user, so an automated
@@ -991,7 +991,7 @@ async def stream_and_persist(
     handler_settings = get_settings()
     # `RunBounds.from_settings` is the one place settings become bounds, so the
     # ceiling on a model-visible tool result is read from there rather than off
-    # `handler_settings` a second time (doc §7).
+    # `handler_settings` a second time.
     tool_result_max_chars = RunBounds.from_settings(handler_settings).tool_result_max_chars
     tools_active = handler_settings.tools_enabled
     # Agentic mode (T1 seam): route into the orchestrator ONLY when the flag is
@@ -1089,7 +1089,7 @@ async def stream_and_persist(
         """Push one event through the shared fold. Delivery stays outside."""
         turn_reducer.reduce(state, ev, time.monotonic())
 
-    # Transparent long-term memory (D19): how many facts were injected into this
+    # Transparent long-term memory: how many facts were injected into this
     # turn. Surfaced on the attribution (and thus the persisted message + the
     # terminal frame) so the FE can render the "Memory used here" chip. Zero when
     # memory is off, no facts exist, or the turn is temporary (the caller passes
@@ -1099,7 +1099,7 @@ async def stream_and_persist(
         [fact for fact in (memory_facts or []) if fact and fact.strip()]
     )
     # The ids of the injected facts, recorded on the attribution so the FE can
-    # link the "Memory used here" chip back to the exact ledger rows (D19).
+    # link the "Memory used here" chip back to the exact ledger rows.
     # None when nothing was injected so the wire shape is unchanged.
     memory_fact_ids_applied = list(memory_fact_ids or []) or None
     # T19: count image attachments once so the cost math can fold in a per-image
@@ -2323,8 +2323,8 @@ async def stream_and_persist(
         while True:
             # Tear down on EITHER a server-side stop request (the dedicated stop
             # endpoint set the in-process signal for this stream_id) OR the
-            # client closing the socket (disconnect, per plan §"Streaming" rule
-            # 6). Both persist the same `status="stopped"` row.
+            # client closing the socket (disconnect). Both persist the same
+            # `status="stopped"` row.
             if (
                 stream_id is not None and await is_stop_requested_async(stream_id)
             ) or await request.is_disconnected():
@@ -2958,7 +2958,7 @@ async def stream_and_persist(
             )
             return
 
-        # Honesty rule (PRD 07 §4.3): web search was effective for this turn but
+        # Honesty rule: web search was effective for this turn but
         # NO `Sources` event arrived — the answer is ungrounded. Emit a final
         # `sources` frame with empty items + `requested=True` so the live turn
         # is visibly marked "Answered without live sources" rather than looking
@@ -3010,7 +3010,7 @@ async def stream_and_persist(
 
         # Persist the assistant message (skipped for temporary).
         # First-terminal check happens BEFORE the create so we don't count
-        # the row we're about to insert. Plan §"Behavior" + §"Title autogen":
+        # the row we're about to insert. Title autogen:
         # only fire on the FIRST assistant message for the conversation.
         assistant_id: UUID | None = None
         is_first_terminal = False
@@ -3127,7 +3127,7 @@ async def stream_and_persist(
                 _BG_TASKS.add(task)
                 task.add_done_callback(_BG_TASKS.discard)
 
-            # Memory auto-extraction (D19). Fire-and-forget on a clean `done`
+            # Memory auto-extraction. Fire-and-forget on a clean `done`
             # turn when memory is enabled (the route only sets `memory_enabled`
             # for non-temporary turns). Pulls 0-3 durable facts from the turn
             # into the ledger, bounded per-user. Best-effort: the task owns its
@@ -3194,7 +3194,7 @@ async def stream_and_persist(
         # this never runs and the row would stay `active`. That gap is closed by
         # the orphan-stream reaper (`app.streaming.reaper` +
         # `streams_repo.reap_stale_active`), which sweeps stale `active` rows to
-        # `"error"` on startup and on an interval (PRD 04 §5.1).
+        # `"error"` on startup and on an interval.
         await _drop_unfilled_attempt()
         await turn_lifecycle.hard_cancelled()
         # Re-raise so the event loop sees the cancellation rather than
@@ -3235,7 +3235,7 @@ async def stream_and_persist(
                 body="The provider stream errored.",
             )
         yield encode_error(envelope)
-        # `error` does NOT keep an assistant row (plan §"Persistence" rule).
+        # `error` does NOT keep an assistant row.
         # The unfilled regenerate or continue claim was deleted above. The
         # lifecycle terminalizes the durable `stream` row for us — on a
         # fresh session, because the request session may be poisoned after the

@@ -57,11 +57,11 @@ class Conversation(CamelModel):
     messages: list[ChatMessage]
     selected_tier_id: ModelTierId
     is_temporary: bool
-    # Per-conversation retention override in days (D31). `None` = inherit the
+    # Per-conversation retention override in days. `None` = inherit the
     # user's global `preferences.retention_days`. Surfaced so the FE can show
     # "expires in ~N days" and pre-fill the per-conversation retention control.
     retention_days: int | None = None
-    # Project/Space membership (D20). `None` = unfiled. Surfaced so the FE can
+    # Project/Space membership. `None` = unfiled. Surfaced so the FE can
     # group the conversation under its Project and default the picker to it.
     project_id: str | None = None
     # Archive flag (Conversation Org v2). `True` = hidden from the sidebar's main
@@ -70,10 +70,10 @@ class Conversation(CamelModel):
     # Assigned tag ids (Conversation Org v2). The FE renders tag chips and the
     # tag picker from these; an empty list = no tags.
     tag_ids: list[str] = Field(default_factory=list)
-    # Absolute expiry instant for an ephemeral conversation (D31 / T13), ISO
+    # Absolute expiry instant for an ephemeral conversation, ISO
     # string. `None` = no hard expiry. Surfaced so the FE can show "expires at".
     expires_at: str | None = None
-    # User-designated sensitivity flag (D31 / T13). Defaults False.
+    # User-designated sensitivity flag. Defaults False.
     is_sensitive: bool = False
 
 
@@ -83,11 +83,11 @@ class ConversationSummary(CamelModel):
     updated_at: str
     is_temporary: bool | None = None
     pinned: bool | None = None
-    # Per-conversation retention override in days (D31), echoed on the sidebar
+    # Per-conversation retention override in days, echoed on the sidebar
     # summary so the kebab control + "expires in ~N days" hint render without a
     # follow-up GET. `None` = inherit the user's global retention.
     retention_days: int | None = None
-    # Project/Space membership (D20), echoed on the sidebar summary so the
+    # Project/Space membership, echoed on the sidebar summary so the
     # Projects grouping renders without a follow-up GET. `None` = unfiled.
     project_id: str | None = None
     # Archive flag (Conversation Org v2), echoed on the sidebar summary so the
@@ -120,16 +120,16 @@ class CreateConversationRequest(CamelModel):
     selected_tier_id: ModelTierId
     is_temporary: bool = False
     provider_id: str | None = None
-    # Optional Project/Space to file the new conversation under (D20). When the
+    # Optional Project/Space to file the new conversation under. When the
     # project has a `defaultTierId`, the route pre-seeds the conversation's
     # `selectedTierId` from it (a create-time default, not a send-path lock).
     # Ignored on the temporary branch (temp chats have no persisted row).
     project_id: str | None = None
-    # Ephemeral mode (D31 / T13). When True (and not `isTemporary`), the
+    # Ephemeral mode. When True (and not `isTemporary`), the
     # conversation IS persisted but stamped with an `expires_at` of now plus the
     # configured TTL, so the retention purge auto-deletes it after that window.
     is_ephemeral: bool = False
-    # User-designated sensitivity flag (D31 / T13), persisted on create.
+    # User-designated sensitivity flag, persisted on create.
     is_sensitive: bool = False
 
 
@@ -157,14 +157,14 @@ class PatchConversationRequest(CamelModel):
         | None
     ) = None
     pinned: bool | None = None
-    # Per-conversation retention override in days (D31). THREE-VALUED on the
+    # Per-conversation retention override in days. THREE-VALUED on the
     # wire: omitted = leave unchanged; an integer 1..3650 = set the override;
     # explicit `null` = CLEAR the override (inherit the global retention). The
     # route reads `model_fields_set` to tell "omitted" from an explicit `null`,
     # so the field type permits `None` while the bound (>= 1) only applies when
     # an integer is sent. Capped at 3650 (~10y) as a sanity bound.
     retention_days: Annotated[int, Field(ge=1, le=3650)] | None = None
-    # Project/Space membership (D20). THREE-VALUED on the wire like
+    # Project/Space membership. THREE-VALUED on the wire like
     # `retentionDays`: omitted = leave unchanged; a project id (UUID string) =
     # file the conversation under it; explicit `null` = un-file (detach). The
     # route reads `model_fields_set` to tell "omitted" from an explicit `null`.

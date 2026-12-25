@@ -1,4 +1,4 @@
-"""Stream repository (PRD 04 §5.1).
+"""Stream repository.
 
 Durable lifecycle of a streaming turn. One row per non-temporary streaming
 turn: created `active` when the turn starts, transitioned to `done` /
@@ -124,7 +124,7 @@ async def reap_stale_active(
 ) -> list[UUID]:
     """Transition orphaned `active` stream rows to a terminal state. Flush.
 
-    Closes the hard-crash gap (PRD 04 §5.1): a SIGKILL / OOM / power loss kills
+    Closes the hard-crash gap: a SIGKILL / OOM / power loss kills
     the worker mid-stream WITHOUT running any Python exception path (not even
     `asyncio.CancelledError`), so the handler's cleanup never fires and the
     row strands at `status="active"` forever. This sweeps every `active` row
@@ -168,7 +168,7 @@ async def recent_health(
     *,
     window_seconds: int,
 ) -> dict[str, int]:
-    """Return stream-lifecycle counts within a recent window (PRD 08 §10).
+    """Return stream-lifecycle counts within a recent window.
 
     Cheap, platform-level health signal for the public `/api/status` route:
     ONE grouped COUNT over `stream` rows created within `window_seconds`,

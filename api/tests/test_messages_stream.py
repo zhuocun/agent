@@ -308,7 +308,7 @@ async def test_project_custom_instructions_reach_composed_user_turn(
 ) -> None:
     """A Project's `customInstructions` are CONCATENATED with the user-global
     instructions (user first, project appended) and reach the same user-turn
-    wrapper the user-global instructions use (D20). Unfiled conversations see
+    wrapper the user-global instructions use. Unfiled conversations see
     only the user-global instructions (no project bleed)."""
     await client.get("/api/bootstrap")
     await client.put(

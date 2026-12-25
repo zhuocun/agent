@@ -115,7 +115,7 @@ def not_found(what: str) -> AppError:
 
 
 def platform_budget_warning_envelope(*, percent: int) -> ErrorEnvelope:
-    """Pre-wall budget alert (PRD 08 §5.4, T21).
+    """Pre-wall budget alert.
 
     A transparency callout, NOT a block (`severity: "warning"`): surfaced in the
     bootstrap usage object once spend crosses the configured threshold (e.g.
@@ -136,7 +136,7 @@ def platform_budget_warning_envelope(*, percent: int) -> ErrorEnvelope:
 
 
 def platform_budget_soft_cap_envelope(*, percent: int) -> ErrorEnvelope:
-    """Soft-cap reached (PRD 08 §5.4, T21).
+    """Soft-cap reached.
 
     Surfaced in the bootstrap usage object once spend reaches 100% of the
     effective quota. `severity: "warning"` and a transparency callout, NOT the
@@ -156,13 +156,13 @@ def platform_budget_soft_cap_envelope(*, percent: int) -> ErrorEnvelope:
 
 
 def platform_guest_limit_envelope(*, limit: int) -> AppError:
-    """Anonymous-guest hard sign-up wall (PRD 08 §5.4 / §7.4, T06).
+    """Anonymous-guest hard sign-up wall.
 
     A BLOCK (raised as `AppError`): once a guest has sent `limit` persisted
     messages, the next send is refused until they sign up / sign in. Distinct
     from `PLATFORM_GUEST_DOWNGRADE`, which is a non-blocking transparency
     callout that fires earlier (premium-allotment exhausted). The copy names the
-    limit per the PRD 08 copy rule ("state the limit").
+    limit ("state the limit").
     """
     return AppError(
         ErrorEnvelope(
@@ -180,12 +180,12 @@ def platform_guest_limit_envelope(*, limit: int) -> AppError:
 
 
 def platform_guest_downgrade_envelope(*, served_tier_label: str) -> ErrorEnvelope:
-    """Anonymous-guest model downgrade callout (PRD 08 §5.4 / §7.4, T06).
+    """Anonymous-guest model downgrade callout.
 
     A transparency callout (`severity: "info"`), NOT a block: once a guest has
     exhausted their premium-tier allotment, the next premium turn is served by
     the cheaper `fast` tier instead. Generation CONTINUES — only
-    `PLATFORM_GUEST_LIMIT` blocks send. Per the PRD this reuses the §5.4
+    `PLATFORM_GUEST_LIMIT` blocks send. This reuses the
     substitution-callout (a guest downgrade is never silent), so on the wire the
     turn also carries an `auto_downgrade` substitution on its attribution.
     """

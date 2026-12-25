@@ -13,7 +13,7 @@ CustomInstructions = Annotated[str, StringConstraints(max_length=4000)]
 
 
 class ShortcutOverride(CamelModel):
-    """A single user-supplied keyboard-shortcut override (D23).
+    """A single user-supplied keyboard-shortcut override.
 
     Mirrors the FE `ShortcutKeys` shape that the live keydown matcher and the
     shortcuts dialog consume (`web/src/lib/use-keyboard-shortcuts.ts`). Only the
@@ -57,11 +57,11 @@ class UserPreferences(CamelModel):
     # (BYOK/temporary turns are exempt) once a conversation's accumulated
     # assistant cost reaches it.
     per_conversation_budget_usd: float | None = None
-    # Transparent long-term memory opt-in (D19). OFF by default. When True (and
+    # Transparent long-term memory opt-in. OFF by default. When True (and
     # the turn is not temporary) the user's saved facts are injected into the
     # turn — see `app.streaming.handler._apply_memory`.
     memory_enabled: bool = False
-    # User remaps of the app's keyboard shortcuts (D23). Empty map = every action
+    # User remaps of the app's keyboard shortcuts. Empty map = every action
     # uses its built-in default; each entry overrides one action's combo. The
     # effective binding (default merged with override) drives both the live
     # matcher and the shortcuts dialog on the FE.
@@ -102,10 +102,10 @@ class UserPreferencesRequest(CamelModel):
     # User-set per-conversation platform-spend ceiling in USD. Non-negative;
     # None clears it.
     per_conversation_budget_usd: Annotated[float, Field(ge=0)] | None = None
-    # Transparent long-term memory opt-in (D19). Optional for stale clients;
+    # Transparent long-term memory opt-in. Optional for stale clients;
     # omission preserves the existing saved value (mirrors `telemetry_enabled`).
     memory_enabled: bool | None = None
-    # Keyboard-shortcut remaps (D23). Optional for stale clients; omission
+    # Keyboard-shortcut remaps. Optional for stale clients; omission
     # preserves the existing saved map (mirrors `telemetry_enabled`). When
     # present the map fully replaces the saved one (an empty map clears all
     # overrides back to defaults).

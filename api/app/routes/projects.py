@@ -1,4 +1,4 @@
-"""Project/Space CRUD — thin scoping containers for conversations (D20).
+"""Project/Space CRUD — thin scoping containers for conversations.
 
 Four caller-scoped endpoints under `/api/projects`, all anonymous-allowed
 (guests file conversations too) and all scoped to the caller. A Project groups

@@ -10,7 +10,7 @@ Maps `client.messages.stream(...)` events to our internal `ProviderEvent`s:
   `get_final_message().usage` reconciles both into one `Usage`, from which we
   emit a single final `UsageUpdate` + `Complete`.
 
-Per PRD 07 §7 rule 7 (enforced in `pricing.py`), reasoning tokens bill at the
+Enforced in `pricing.py`: reasoning tokens bill at the
 output rate. Extended thinking is not enabled on the real provider, so
 `reasoning_tokens` stays 0 here; reasoning attribution is exercised by the
 FakeProvider only. Cache token counts map cleanly.

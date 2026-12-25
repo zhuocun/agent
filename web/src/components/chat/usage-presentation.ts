@@ -3,7 +3,7 @@ import type { UsageBudget } from "@/lib/types";
 
 const WARN_THRESHOLD = 0.8;
 const CRIT_THRESHOLD = 0.95;
-// Spend soft-cap thresholds (PRD 05 §4.5 D27). Layered OVER the shipped hard
+// Spend soft-cap thresholds. Layered OVER the shipped hard
 // gate (which still blocks at the effective cap): warn as spend approaches the
 // cap, escalate to critical once it's reached.
 const SPEND_WARN_THRESHOLD = 0.8;

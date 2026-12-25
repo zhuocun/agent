@@ -1,10 +1,8 @@
 """The run's PLURAL trip conditions, and the one place they are decided.
 
-`app/runtime/bounds.py` implements
-`docs/research/2026-08-03/agent-architecture-state-of-the-art.md` §11.8 ("trips
-must be plural … every stop writing a structured log because unlogged breakers
-cannot be tuned"), §17 (the starting values) and §7 (bound a tool result by
-construction). These tests pin the properties the runtime leans on:
+`app/runtime/bounds.py` implements plural trips, a structured log on every stop,
+and a tool-result bound by construction. These tests pin the properties the
+runtime leans on:
 
 - **Each trip fires at its boundary and not before.** A bound that fires early
   converts healthy turns into labeled partials; one that fires late is not a
@@ -19,7 +17,7 @@ construction). These tests pin the properties the runtime leans on:
   `counted_event_for` to a `partial_limit` that names its unit.
 - **Default-safe.** A loop driven with no tripwire and the same loop driven with
   an all-disabled one emit the identical event sequence.
-- **The degrade ladder holds** (§11.8): a trip stops new provider rounds, keeps
+- **The degrade ladder holds**: a trip stops new provider rounds, keeps
   the work already produced, names what tripped, and still leaves the wire with
   exactly one terminal `Complete`.
 """
@@ -536,7 +534,7 @@ def test_the_usd_cap_is_not_the_tripwire_s_to_report() -> None:
     assert "usd_cap_exceeded" not in TRIPWIRE_REASONS
 
 
-# --- bounding a tool result by construction (§7) ------------------------------
+# --- bounding a tool result by construction ------------------------------
 
 
 def test_text_under_the_limit_is_returned_unchanged() -> None:
@@ -691,7 +689,7 @@ def _greedy_stream_factory(
 
 
 async def test_a_behavioral_trip_still_runs_the_tool_suppressed_final_pass() -> None:
-    """Degrade ladder (§11.8): stop scheduling new ACTIONS, keep the partials
+    """Degrade ladder: stop scheduling new ACTIONS, keep the partials
     already produced, and leave the wire exactly one terminal Complete.
 
     The reserved final pass is not a new action: `suppress_tools=True` advertises

@@ -1,7 +1,7 @@
 // Shared domain types for the chat thread.
-// Mirrors the PRD data model: typed multi-part messages (PRD 01 §4.4 / PRD 04),
-// per-message model + cost transparency (PRD 07), and served-vs-requested
-// substitution (PRD 01 §4.6 / PRD 07 §5).
+// Typed multi-part messages,
+// per-message model + cost transparency, and served-vs-requested
+// substitution.
 
 export type ModelTierId = "fast" | "smart" | "pro" | "auto";
 
@@ -24,7 +24,7 @@ export interface ProviderDataPolicy {
 
 export interface ModelTier {
   id: ModelTierId;
-  label: string; // user-facing: never a raw model ID (PRD 06 §5.6)
+  label: string; // user-facing: never a raw model ID
   description: string;
   speedHint: "fastest" | "fast" | "balanced" | "slow";
   costHint: "lowest" | "low" | "medium" | "high";
@@ -54,7 +54,7 @@ export interface ModelTier {
   // auto-removes image attachments while keeping PDFs/text. Filled by the BE
   // from the active provider backend.
   supportsVision?: boolean;
-  // Output modalities this tier's served model can PRODUCE (D22 precondition).
+  // Output modalities this tier's served model can PRODUCE.
   // Defaults to ["text"] — every wired route is text-out today. Voice in v1
   // (dictation + read-aloud) runs ON-DEVICE in the browser via the Web Speech
   // API, so it is NOT reflected here as a provider output modality.
@@ -81,7 +81,7 @@ export interface ProviderTierOption {
   supportsWebSearch: boolean;
   supportsAttachments: boolean;
   supportsVision?: boolean;
-  // Output modalities this route's model can PRODUCE (D22 precondition).
+  // Output modalities this route's model can PRODUCE.
   // Defaults to ["text"] — mirrors `ModelTier` above.
   modalitiesOut?: string[];
   defaultRouteEligible: boolean;
@@ -92,8 +92,8 @@ export interface ProviderTierOption {
   listPriceOutPerM: number;
 }
 
-// Reasoning-effort / extended-thinking control surfaced in the composer
-// (PRD 01 §4.2 / §4.3). Mapping to provider knobs lives in PRD 02; the UI
+// Reasoning-effort / extended-thinking control surfaced in the composer.
+// The UI
 // only needs the relative cost/latency hints to honour the transparency
 // wedge ("higher reasoning ⇒ higher cost, slower").
 export type ReasoningEffortId = "auto" | "minimal" | "standard" | "extended";
@@ -102,7 +102,7 @@ export interface ReasoningEffort {
   id: ReasoningEffortId;
   label: string;
   description: string;
-  // Relative hints; map to provider knobs in PRD 02. UI uses them for the
+  // Relative hints. The UI uses them for the
   // "Cost: …" / "Latency: …" indicators in the dropdown.
   costHint: "auto" | "lowest" | "low" | "medium" | "high";
   latencyHint: "auto" | "fastest" | "fast" | "balanced" | "slow";
@@ -116,7 +116,7 @@ export type SubstitutionReasonCode =
   | "deprecated_model"
   | "gateway_route";
 
-// Served-vs-requested substitution detail (PRD 01 §4.6 / PRD 07 §5). Present
+// Served-vs-requested substitution detail. Present
 // only when the served tier/model differs from what the user requested
 // (silent-downgrade prevention). Named so the full `ModelAttribution` (private
 // surface) and the cost-stripped `PublicAttribution` (share surface) reuse one
@@ -126,7 +126,7 @@ export interface Substitution {
   reasonText: string; // e.g. "answered by Fast because Pro was rate-limited"
 }
 
-// Faithful UI subset of PRD 07 §4.1 cost_breakdown.
+// UI subset of the cost breakdown.
 export interface LongContext {
   flat: boolean; // flat pricing: no long-context surcharge, e.g. DeepSeek (first-class positive fact)
   tierScope?: "session" | "overage";
@@ -172,7 +172,7 @@ export interface ModelAttribution {
   // optional fields on the BE `terminal` frame's attribution.
   outputFormat?: "json_object" | "json_schema";
   outputValid?: boolean;
-  // Transparent long-term memory (D19): how many saved facts were injected into
+  // Transparent long-term memory: how many saved facts were injected into
   // this turn. Present (and > 0) only when memory was applied — the FE renders
   // the "Memory used here" chip from this turn-level count. Mirrors the new
   // optional field on the BE `terminal` frame's attribution.
@@ -189,7 +189,7 @@ export interface SourceItem {
   url: string;
   snippet?: string;
   domain?: string;
-  // Origin class (PRD 07 §4.3 transparency contract). `web` is the only live
+  // Origin class. `web` is the only live
   // one today; `knowledge` (private RAG) and `connector` (third-party docs) are
   // RESERVED so the field round-trips now without a later migration. Absent is
   // treated as `web` by the UI.
@@ -244,7 +244,7 @@ export interface SubagentPart {
 }
 
 /**
- * Turn-level partial-synthesis signal (FE-015 / PRD08). `paused` marks a row
+ * Turn-level partial-synthesis signal. `paused` marks a row
  * parked at an approval boundary: neither finished nor degraded, so it never
  * raises the partial chip.
  */
@@ -327,7 +327,7 @@ export interface AttachmentPart {
 
 export type MessageRole = "user" | "assistant";
 
-// Per-assistant-message stream lifecycle (PRD 01 §5.1).
+// Per-assistant-message stream lifecycle.
 export type StreamStatus =
   | "idle"
   | "submitted" // pre-first-token
@@ -363,7 +363,7 @@ export interface UsageBudget {
   creditBalanceUsd?: number;
   platformRemainingUsd?: number | null;
   recentLedgerEntries?: UsageLedgerEntry[];
-  // User-set monthly spend cap (PRD 07 §5.x). `null`/absent means no user cap.
+  // User-set monthly spend cap. `null`/absent means no user cap.
   // Surfaced + edited in the settings budget UI.
   userBudgetUsd?: number | null;
   // The cap actually ENFORCED this period — the tighter of the user cap and any
@@ -382,7 +382,7 @@ export interface UsageLedgerEntry {
   createdAt: string;
 }
 
-// --- Longitudinal spend analytics (PRD 05 §4.5 D27) -------------------------
+// --- Longitudinal spend analytics -------------------------
 //
 // Mirrors api/app/schemas/account.py `SpendAnalytics`. Two cost bases are
 // surfaced HONESTLY because they legitimately differ:
@@ -427,11 +427,11 @@ export interface Conversation {
   messages: ChatMessage[];
   selectedTierId: ModelTierId;
   isTemporary: boolean;
-  // Per-conversation retention override in days (D31). `null`/absent = inherit
+  // Per-conversation retention override in days. `null`/absent = inherit
   // the user's global `UserPreferences.retentionDays`. Drives the kebab
   // retention control + the "expires in ~N days" hint.
   retentionDays?: number | null;
-  // Project/Space membership (D20). `null`/absent = unfiled. Drives the
+  // Project/Space membership. `null`/absent = unfiled. Drives the
   // Projects grouping in the sidebar + the "Assign to project" control.
   projectId?: string | null;
   // Archive flag (Conversation Org v2). `true` = hidden from the sidebar's main
@@ -442,7 +442,7 @@ export interface Conversation {
   tagIds?: string[];
 }
 
-// A lightweight history-list entry for the sidebar (PRD 01 §4.2 / PRD 03).
+// A lightweight history-list entry for the sidebar.
 // The full message body is loaded on demand; the list only needs identity,
 // a title, recency for grouping, and a couple of display flags.
 export interface ConversationSummary {
@@ -453,11 +453,11 @@ export interface ConversationSummary {
   pinned?: boolean;
   matchSnippet?: string;
   matchedMessageId?: string | null;
-  // Per-conversation retention override in days (D31). `null`/absent = inherit
+  // Per-conversation retention override in days. `null`/absent = inherit
   // the user's global retention. Echoed on the sidebar summary so the kebab
   // control + "expires in ~N days" hint render without a follow-up GET.
   retentionDays?: number | null;
-  // Project/Space membership (D20). `null`/absent = unfiled. Echoed on the
+  // Project/Space membership. `null`/absent = unfiled. Echoed on the
   // sidebar summary so the Projects grouping renders without a follow-up GET.
   projectId?: string | null;
   // Archive flag (Conversation Org v2). `true` = hidden into the "Archived"
@@ -490,7 +490,7 @@ export interface SearchFilters {
   tagId?: string;
 }
 
-// A Project/Space (D20): a thin scoping container that groups conversations and
+// A Project/Space: a thin scoping container that groups conversations and
 // scopes the existing wedge controls — default tier, retention, per-conversation
 // budget sub-cap, and shared custom instructions. Every setting is OPTIONAL and
 // `null` means "inherit the user-global value" (a labeled default, not a lock).
@@ -527,7 +527,7 @@ export interface Tag {
   updatedAt: string;
 }
 
-// User-editable preferences surfaced in the settings panel (PRD 06 §5.7 / PRD 05).
+// User-editable preferences surfaced in the settings panel.
 // Privacy-first defaults: temporary off, training opt-in OFF.
 export interface UserPreferences {
   defaultTierId: ModelTierId;
@@ -544,12 +544,12 @@ export interface UserPreferences {
   monthlyBudgetUsd: number | null;
   // User-set per-conversation spend ceiling in USD, or null for no cap. The BE
   // refuses the next platform-key turn once a conversation's accumulated
-  // surviving-assistant cost reaches this cap (PRD 05 §4.5 D27).
+  // surviving-assistant cost reaches this cap.
   perConversationBudgetUsd: number | null;
-  // Transparent long-term memory opt-in (D19). OFF by default. When on (and the
+  // Transparent long-term memory opt-in. OFF by default. When on (and the
   // turn isn't temporary) the BE injects the user's saved facts into the turn.
   memoryEnabled: boolean;
-  // User remaps of the app's keyboard shortcuts (D23). Keyed by stable
+  // User remaps of the app's keyboard shortcuts. Keyed by stable
   // `ShortcutId` -> an override combo. An empty/missing entry for an action
   // means "use the built-in default". Optional on the wire so older bootstrap
   // payloads (and partial test stubs) still parse; the resolver treats a missing
@@ -576,7 +576,7 @@ export interface UserPreferences {
   updatedAt?: string;
 }
 
-// Stable, persistence-safe identifiers for each rebindable action (D23). These
+// Stable, persistence-safe identifiers for each rebindable action. These
 // are the keys of the `keyboardShortcuts` override map and MUST stay in sync
 // with the `ShortcutId` union driving `KEY_BINDINGS` in chat-thread.tsx. Kept
 // here so the override map, the rebind dialog, and the resolver can share one
@@ -596,7 +596,7 @@ export type ShortcutId =
   | "toggle-theme"
   | "search-history";
 
-// A single user-supplied shortcut override (D23). Mirrors the matcher-
+// A single user-supplied shortcut override. Mirrors the matcher-
 // significant fields of `ShortcutKeys` (`web/src/lib/use-keyboard-shortcuts.ts`)
 // and the BE `ShortcutOverride` schema. `allowInInput` is intentionally NOT part
 // of an override — it's a per-action trait owned by the built-in default.
@@ -611,7 +611,7 @@ export interface ShortcutOverride {
 // ignored by the resolver.
 export type KeyboardShortcuts = Partial<Record<ShortcutId, ShortcutOverride>>;
 
-// A single editable, attributed long-term-memory fact (D19). The glass-box
+// A single editable, attributed long-term-memory fact. The glass-box
 // differentiator: every fact the assistant may use is a row the user can read,
 // edit, and delete. Mirrors api/app/schemas/memory.py `MemoryFact`.
 export interface MemoryFact {
@@ -623,7 +623,7 @@ export interface MemoryFact {
   updatedAt: string; // ISO
 }
 
-// A user-authored, reusable prompt template (D23). Selecting one prefills the
+// A user-authored, reusable prompt template. Selecting one prefills the
 // composer with `body` — a PURE composer prefill, NO model/cost/provider
 // change. `body` may carry literal variable placeholders (e.g. `{{topic}}`)
 // the user fills in after insertion. Mirrors
@@ -637,7 +637,7 @@ export interface PromptTemplate {
   updatedAt: string; // ISO
 }
 
-// Account / billing identity for the sidebar footer + settings (PRD 05 / PRD 07 §5.8).
+// Account / billing identity for the sidebar footer + settings.
 export interface AccountInfo {
   name: string;
   email: string;
@@ -674,7 +674,7 @@ export interface ByokKeyStatus {
 
 // Single source of truth for the guest/registered split. Prefer the
 // authoritative `isAnonymous` wire field; fall back to email-presence only as
-// a safety net for any payload that predates the field (PRD 04 §6: guests have
+// a safety net for any payload that predates the field (guests have
 // null email). The `as` cast keeps the fallback honest if a caller passes an
 // object that hasn't been refreshed yet.
 export function isAnonymousAccount(account: AccountInfo): boolean {
@@ -683,7 +683,7 @@ export function isAnonymousAccount(account: AccountInfo): boolean {
   return account.email.trim().length === 0;
 }
 
-// Onboarding / empty-state prompt starters (PRD 01 §4.3).
+// Onboarding / empty-state prompt starters.
 // `icon` is a stable key the welcome screen maps to a lucide glyph — keeps the
 // data layer free of React/component imports.
 export interface PromptSuggestion {
@@ -693,7 +693,7 @@ export interface PromptSuggestion {
   prompt: string; // full text inserted into the composer on pick
 }
 
-// Native slash command (PRD 01 §4.3 / §5.3). The composer popover renders these
+// Native slash command. The composer popover renders these
 // when the user types "/" at line start. `name` is the bare slug (no leading
 // slash); the UI prefixes it. `prompt` is the template inserted verbatim into
 // the textarea on pick. `icon` follows the same stable-key pattern as
@@ -718,7 +718,7 @@ export interface SlashCommand {
 
 // --- Public-by-link share wire shapes (cost-stripped) -----------------------
 //
-// PRD 01 §4.10 / PRD 05 §4.3 / PRD 07 §6.4: a shared-by-link conversation shows
+// A shared-by-link conversation shows
 // the messages and the MODEL ATTRIBUTION but HIDES per-message cost. This is
 // the deliberate exception to the cost-transparency surface — anyone with the
 // link can read the conversation, so the per-turn cost ledger must never leak.
@@ -761,7 +761,7 @@ export interface PublicConversation {
   messages: PublicMessage[];
 }
 
-// --- Trust surfaces (PRD 07 §6.5 / PRD 05 §7.4 / PRD 08 §5.6) ----------------
+// --- Trust surfaces ----------------
 //
 // The data-access activity log, the per-message processing-provenance rollup,
 // and the moderation-appeal capture. Mirror api/app/schemas/activity.py. None
@@ -803,7 +803,7 @@ export interface ModerationAppealRequest {
   note?: string;
 }
 
-// --- Model & data-policy directory (PRD 05 §4.5 / PRD 07 §5) -----------------
+// --- Model & data-policy directory -----------------
 //
 // A browsable catalog of every provider route in the registry plus its tiers'
 // capabilities + list prices, so a user can compare data policies and pricing.
@@ -818,7 +818,7 @@ export interface ModelDirectoryTier {
   supportsWebSearch: boolean;
   supportsAttachments: boolean;
   supportsVision: boolean;
-  // Output modalities this tier's model can PRODUCE (D22 precondition).
+  // Output modalities this tier's model can PRODUCE.
   // Defaults to ["text"] — every wired route is text-out today.
   modalitiesOut?: string[];
 }
@@ -832,7 +832,7 @@ export interface ModelDirectoryEntry {
   tiers: ModelDirectoryTier[];
 }
 
-// --- Public platform status (PRD 08 §10) ------------------------------------
+// --- Public platform status ------------------------------------
 //
 // The calm health verdict behind the /status page + degraded banner. Derived
 // server-side from recent Stream telemetry; carries no user/conversation

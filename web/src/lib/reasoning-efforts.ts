@@ -1,6 +1,6 @@
 import type { ReasoningEffort, ReasoningEffortId } from "@/lib/types";
 
-// Reasoning-effort options shown in the composer toggle (PRD 01 §4.2 line 78).
+// Reasoning-effort options shown in the composer toggle.
 // The dropdown surfaces costHint / latencyHint as visible chips so a "max
 // reasoning" pick can't be made without seeing the trade-off.
 export const REASONING_EFFORTS: ReasoningEffort[] = [

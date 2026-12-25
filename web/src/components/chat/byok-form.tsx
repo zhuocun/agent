@@ -26,7 +26,7 @@ import {
 } from "@/lib/types";
 import { reportTelemetry } from "@/lib/telemetry";
 
-// PRD 04 §5.2 — surface providers as user-facing labels; the canonical id list
+// Surface providers as user-facing labels; the canonical id list
 // is not yet exported from `lib/`, so the form hardcodes the MVP providers with
 // the same ids the gateway accepts. Replace with a registry import once one
 // lands.

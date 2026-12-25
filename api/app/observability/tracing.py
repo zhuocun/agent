@@ -186,8 +186,7 @@ _AGENTIC_TRACER = "app.agentic"
 
 # Which revision of OpenTelemetry's semantic conventions the attribute names on
 # these spans target. The GenAI conventions are Development status
-# (`docs/research/2026-08-03/agent-architecture-state-of-the-art.md` §12.3: "pin
-# a schema revision and expect migration"), so the pin rides on the workflow root
+# so the pin rides on the workflow root
 # as an attribute: a consumer reading a trace can tell which revision produced
 # the names it is reading, and moving to a newer revision is a deliberate edit
 # here — with its test — rather than a silent change of what a name means.
@@ -199,7 +198,7 @@ def _record_stop_reason(span: Any, stop_reason: StopReason) -> None:
     """Write the stop vocabulary onto one span, in one place.
 
     A reason never lands without the unit it counted and the outcome it resolves
-    to (§3.1: "every bound must name its counted event"), so no trace consumer
+    to (every bound must name its counted event), so no trace consumer
     has to re-derive either mapping from a bare label.
     """
     span.set_attribute("agentic.stop_reason", stop_reason)
@@ -406,7 +405,7 @@ class WorkflowSettlement(SpanHandle):
 def invoke_workflow_span(*, mode: str) -> Iterator[WorkflowSettlement]:
     """Manual OTel span for ONE agentic run — the root of the run's span tree.
 
-    Doc §12.3 asks for the tree `invoke_workflow` -> `invoke_agent` ->
+    The tree is `invoke_workflow` -> `invoke_agent` ->
     `execute_tool`. This is that root: opened once per run, it is the parent every
     phase span nests under, so a trace consumer reads one run as one subtree
     instead of a flat list of phases it has to re-group by trace id.

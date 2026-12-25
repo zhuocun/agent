@@ -1,4 +1,4 @@
-"""Memory-fact wire schemas (transparent long-term memory v1, D19).
+"""Memory-fact wire schemas (transparent long-term memory v1).
 
 camelCase wire shapes (via `CamelModel`) for the `/api/account/memory` CRUD
 surface and the account export. `MemoryFact` mirrors `web/src/lib/types.ts`.

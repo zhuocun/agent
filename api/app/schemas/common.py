@@ -58,7 +58,7 @@ StreamStatus = Literal[
 ]
 Feedback = Literal["up", "down"]  # null serialized as `feedback: null` on the wire
 
-# The six SubstitutionReasonCodes the FE renders. PRD-only codes
+# The six SubstitutionReasonCodes the FE renders. Unused codes
 # (`auto_route`, `budget_cap`, `policy_route`) are intentionally excluded —
 # they ship when the FE renders them.
 SubstitutionReasonCode = Literal[

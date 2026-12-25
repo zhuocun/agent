@@ -1,4 +1,4 @@
-"""Transparent long-term memory v1 (D19): fact ledger + opt-in toggle.
+"""Transparent long-term memory v1: fact ledger + opt-in toggle.
 
 Revision ID: 0021_memory_ledger
 Revises: 0020_conversation_retention

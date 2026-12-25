@@ -190,7 +190,7 @@ async def _enforce_retention(db: AsyncSession, user_id: UUID) -> None:
     """Apply the caller's retention policy before reading history.
 
     Honors BOTH the global `preferences.retention_days` and any per-conversation
-    `retention_days` override (D31), so the purge fires even when the user has no
+    `retention_days` override, so the purge fires even when the user has no
     global window but has set a finite window on an individual conversation.
     """
     prefs = await preferences_repo.get_or_default(db, user_id)
@@ -271,7 +271,7 @@ def _selected_provider_id(provider_id: str | None, settings: Settings) -> str:
 
 
 def _ephemeral_expires_at(settings: Settings) -> datetime:
-    """Absolute expiry instant for an ephemeral conversation (D31 / T13).
+    """Absolute expiry instant for an ephemeral conversation.
 
     `now + EPHEMERAL_CONVERSATION_TTL_HOURS`. A non-positive TTL falls back to
     24h defensively so an ephemeral chat always carries a finite expiry.
@@ -286,12 +286,12 @@ def _combine_instructions(
     user_instructions: str | None,
     project_instructions: str | None,
 ) -> str:
-    """Concat user-global + project custom instructions for a Project (D20).
+    """Concat user-global + project custom instructions for a Project.
 
     The user-global instructions come first, the project's are appended,
     separated by a blank line. Empty/whitespace-only parts are dropped so we
     never emit a leading/trailing blank-line artifact, and an all-empty result
-    is `""` (byte-for-byte what the pre-D20 path passed). NEVER replaces — a
+    is `""` (byte-for-byte what the path without project instructions passed). NEVER replaces — a
     Project's instructions are additive, a labeled default layered on top of the
     user's own. The result threads to the SAME user-turn wrapper the user-global
     instructions already used (there is no system-prompt seam in this codebase).
@@ -1276,7 +1276,7 @@ async def create_conversation(
 
     if body.is_temporary:
         # Temporary chats have no persisted row, so they can NEVER carry a
-        # Project membership (D20). Silently ignore any `projectId` here rather
+        # Project membership. Silently ignore any `projectId` here rather
         # than erroring — the FE simply shows an unfiled temp chat. A temp chat
         # is inherently ephemeral; surface an `expires_at` for transparency even
         # though there is no row to purge.
@@ -1292,7 +1292,7 @@ async def create_conversation(
             is_sensitive=body.is_sensitive,
         )
 
-    # Resolve the Project membership (D20). A forged / not-owned project id is a
+    # Resolve the Project membership. A forged / not-owned project id is a
     # 404 (never leaks another user's project). When the project has a
     # `defaultTierId`, pre-seed the conversation's tier from it — a create-time
     # default only (the send-path tier resolution is untouched; the FE picker
@@ -1314,7 +1314,7 @@ async def create_conversation(
         ):
             selected_tier_id = cast(ModelTierId, project.default_tier_id)
 
-    # Ephemeral mode (D31 / T13): a persisted conversation that auto-expires
+    # Ephemeral mode: a persisted conversation that auto-expires
     # after the configured TTL. `expires_at` drives the retention purge.
     expires_at = _ephemeral_expires_at(settings) if body.is_ephemeral else None
     convo = await conversations_repo.create_for_user(
@@ -1380,7 +1380,7 @@ async def patch_conversation(
     """Rename / pin / archive / set retention / file under a Project / set tags.
     Returns the full updated body so the FE avoids a follow-up GET.
 
-    `retentionDays` and `projectId` are THREE-VALUED (D31/D20): omitted leaves
+    `retentionDays` and `projectId` are THREE-VALUED: omitted leaves
     the field unchanged; a value sets it; explicit `null` CLEARS it (retention
     falls back to the global; project un-files the conversation).
     `model_fields_set` distinguishes "omitted" from an explicit `null` so a clear
@@ -1856,13 +1856,13 @@ async def send_message(
     effective_quota_usd = _effective_quota_usd(
         settings.usage_budget_usd, user_prefs.monthly_budget_usd
     )
-    # Project/Space scoping (D20). Loaded once below when the conversation's
+    # Project/Space scoping. Loaded once below when the conversation's
     # owner row is fetched (temp chats have no row, so they have no project).
     # `effective_instructions` is the non-empty join of the user-global custom
     # instructions and the conversation's Project instructions (user first,
     # project appended) — threaded to EVERY `custom_instructions=` call site that
     # currently consumes `user_prefs.custom_instructions`. With no project it is
-    # byte-for-byte the user-global value, so the non-D20 path is unchanged.
+    # byte-for-byte the user-global value, so the path without a project is unchanged.
     conversation_project: Project | None = None
     effective_instructions: str = user_prefs.custom_instructions
     selected_provider_id = _selected_provider_id(body.provider_id, settings)
@@ -1930,7 +1930,7 @@ async def send_message(
             db, user_id=user.id, provider=binding.provider_id
         )
 
-    # Guest send-limit state (PRD 08 §5.4 / §7.4, T06). Decided inside the
+    # Guest send-limit state. Decided inside the
     # persisted-turn block below; defaulted here so the router rebind can read it
     # on every path (it stays False on the temp-chat path — temp chats persist
     # nothing and are the deliberate escape hatch, so they are never gated).
@@ -1943,7 +1943,7 @@ async def send_message(
         if owner_row is None:
             raise not_found("conversation")
 
-        # Project/Space scoping (D20). Load the conversation's Project once here
+        # Project/Space scoping. Load the conversation's Project once here
         # (owner-scoped, so a not-owned project can never be read) and compute
         # the effective custom instructions = user-global + project (concat,
         # never replace). Threaded to every `custom_instructions=` call site
@@ -1986,7 +1986,7 @@ async def send_message(
             if replay is not None:
                 return replay
 
-        # Anonymous-guest send limits (PRD 08 §5.4 / §7.4, T06). Two gates, both
+        # Anonymous-guest send limits. Two gates, both
         # for ANONYMOUS users on persisted platform-key turns (a guest never
         # holds a BYOK key, so `resolved_api_key` is always None here). Placed
         # AFTER the idempotent replay so an already-billed retry is never
@@ -2061,14 +2061,14 @@ async def send_message(
                     await event_db.commit()
                 raise _budget_exceeded()
 
-        # Per-conversation budget cap (D27). Layered OVER the monthly gate and
+        # Per-conversation budget cap. Layered OVER the monthly gate and
         # independent of it: platform-key turns only (BYOK pays their own
         # provider), non-temporary only (temp chats have no persisted cost
         # ledger), and only when a positive cap applies. Reaching the
         # conversation's accumulated surviving-assistant cost refuses the next
         # turn — same best-effort/post-hoc semantics as the monthly gate.
         #
-        # Project scoping (D20): a Project's `per_conversation_budget_usd`
+        # Project scoping: a Project's `per_conversation_budget_usd`
         # OVERRIDES the user preference when the conversation is filed under a
         # Project that set one; otherwise the user-pref cap applies. The gate
         # machinery below is unchanged.
@@ -2372,7 +2372,7 @@ async def send_message(
     #
     # Honest surfacing: when the routed tier is CHEAPER than the auto baseline
     # (`smart`), we set a router-side `auto_downgrade` substitution so the
-    # downgrade is visible on the wire — never silent (PRD §2.2.4 / §7.4).
+    # downgrade is visible on the wire — never silent.
     # `auto_downgrade` is the only auto-routing reason code the FE renders
     # (web/src/lib/types.ts::SubstitutionReasonCode). Routing to baseline or
     # escalating above it emits no substitution. The router-side reason is the
@@ -2381,7 +2381,7 @@ async def send_message(
     router_substitution: SubstitutionReasonCode | None = None
     settings_for_routing = settings
     if guest_downgrade:
-        # Guest premium-allotment downgrade (PRD 08 §5.4 / §7.4, T06). Rebind to
+        # Guest premium-allotment downgrade. Rebind to
         # the `fast` tier and seed an `auto_downgrade` substitution so the wire
         # discloses the swap (PLATFORM_GUEST_DOWNGRADE — never silent). The
         # `requested_tier_id` stays the premium tier the guest asked for (threaded
@@ -2531,7 +2531,7 @@ async def send_message(
         await db.commit()
 
     try:
-        # Context-window compaction (FR-35). Keep the replayed history within the
+        # Context-window compaction. Keep the replayed history within the
         # finalized binding's token budget before the provider call. A no-op for the
         # common short conversation (`should_compact` returns False); a long one
         # gets its older prefix replaced by a provider-written summary, falling back
@@ -2579,7 +2579,7 @@ async def send_message(
                 )
                 await db.commit()
 
-        # Durable stream lifecycle (PRD 04 §5.1). The active row was claimed before
+        # Durable stream lifecycle. The active row was claimed before
         # message-history mutation and committed by the accepted branch above. The id
         # is threaded into `stream_and_persist`, which transitions it to done /
         # stopped / error and links the assistant `message_id`.
@@ -2702,7 +2702,7 @@ async def send_message(
                     },
                 )
 
-        # Transparent long-term memory (D19): load the caller's saved facts to inject
+        # Transparent long-term memory: load the caller's saved facts to inject
         # ONLY when memory is opt-in enabled AND the turn is not temporary. Temporary
         # chats skip persistence (handler.py) and must skip injection too — they are
         # the user's escape hatch from memory. The handler folds these into the
@@ -3137,7 +3137,7 @@ async def reconnect_stream(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ) -> EventSourceResponse:
-    """Re-attach to a live (or just-finished) resumable stream (PRD 04 §5.1 P1).
+    """Re-attach to a live (or just-finished) resumable stream.
 
     Same-device replay: subscribe to the in-process ReplayBuffer for
     `stream_id`, replay every buffered event from the start, then tail live
@@ -3232,7 +3232,7 @@ async def stop_stream(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """Dedicated server-side stop for an in-flight streaming turn (PRD 04 §5.1).
+    """Dedicated server-side stop for an in-flight streaming turn.
 
     P0 foundation for the P1 dedicated-stop / resumable-stream semantics. Today
     "stop" is implicit (the client closing the SSE socket -> the handler's
@@ -3338,7 +3338,7 @@ async def _prepare_regenerate(
     call. The returned `user_message_id` is the EXISTING trailing user message's
     id — `submitted` will echo it, the FE keeps the same user bubble.
     `user_text` is the original user message text (the body's `text` is ignored
-    on regenerate per plan §"Behavior - Regenerate": user message not re-sent).
+    on regenerate: user message not re-sent).
     """
     # Must have a trailing user message to regenerate against.
     last_user = await messages_repo.get_last_user_message(db, conversation_id)
@@ -4072,7 +4072,7 @@ async def _prepare_edit(
 def _semantic_replay_response(frames: list[ServerSentEvent]) -> EventSourceResponse:
     """Stream one canonical semantic replay of a prior terminal. No DB writes.
 
-    Plan §"Behavior - Idempotency": the projection already decided the frames
+    Idempotency: the projection already decided the frames
     and their order, so this only delivers them.
     """
 

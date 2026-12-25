@@ -1,4 +1,4 @@
-"""Per-conversation retention + scheduled purge tests (D31).
+"""Per-conversation retention + scheduled purge tests.
 
 Covers the durable per-conversation retention override and the scheduled purge:
 
@@ -334,7 +334,7 @@ async def test_sweep_spans_multiple_users(
     assert sorted(await _purge_audit_counts(session_factory, user_b)) == [1]
 
 
-# Project-tier retention precedence (D20): conv > project > global ------------
+# Project-tier retention precedence: conv > project > global ------------
 
 
 async def test_project_retention_expires_without_global(
@@ -434,7 +434,7 @@ async def test_project_retention_beats_global(
 async def test_per_user_purge_honors_project_retention(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """The opportunistic per-user purge uses the project tier too (D20)."""
+    """The opportunistic per-user purge uses the project tier too."""
     user_id = await _seed_user(session_factory)
     project_id = await _seed_project(
         session_factory, user_id=user_id, retention_days=7

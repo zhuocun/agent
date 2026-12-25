@@ -1,7 +1,7 @@
 """Agentic run budget: worst-case cost estimate + admission control (M3).
 
 Reuses `app/providers/pricing.py` — there is NO parallel cost model. The per-run
-budget is enforced at two gates (PRD 01 §"Cost & budget"):
+budget is enforced at two gates:
 
 - **Pre-spawn reservation** (`estimate_run_cost` + `admit`). Before fan-out, the
   orchestrator estimates the run's WORST-CASE cost and reserves it against the
@@ -15,7 +15,7 @@ budget is enforced at two gates (PRD 01 §"Cost & budget"):
   On breach it stops spawning, cancels in-flight workers, and aggregates the
   workers that completed (a labeled partial synthesis).
 
-The estimate is sized against the PRODUCT of the two FR-26g multipliers
+The estimate is sized against the PRODUCT of the two cost-estimate multipliers
 (reasoning-token burn x multi-agent fan-out burn), not either alone, so the cap
 guards the realistic worst case rather than a single-turn baseline.
 
@@ -99,7 +99,7 @@ def residual_phase_count(
 
 
 def priced_phase_cost(unit_usd: float, *, phases: int, settings: Settings) -> float:
-    """Scale one subagent's priced usage by phase count and both FR-26g multipliers."""
+    """Scale one subagent's priced usage by phase count and both cost-estimate multipliers."""
     return (
         unit_usd
         * phases
@@ -196,7 +196,7 @@ def estimate_clarification_uplift(
 ) -> float:
     """USD added when clarification text is copied onto the remaining phases.
 
-    This is the raw token price, not the FR-26g product. Admission adds the
+    This is the raw token price, not the cost-estimate product. Admission adds the
     same amount on top of the residual so the hold and the admit check match.
     """
     if not records:

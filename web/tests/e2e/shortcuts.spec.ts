@@ -1,4 +1,4 @@
-// Customizable keyboard shortcuts (D23) E2E.
+// Customizable keyboard shortcuts E2E.
 //
 // Drives the real fake-provider BE: open Settings -> "Customize" -> the editable
 // shortcuts dialog, rebind one action by capturing a new combo, and assert the

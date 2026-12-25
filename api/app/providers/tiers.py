@@ -240,7 +240,7 @@ def require_available_provider_route(settings: Settings) -> ProviderRoute:
 
 @dataclass(frozen=True)
 class SessionMultiplierPricing:
-    """Whole-session reprice above a token threshold (OpenAI style; PRD 07 §4.1a).
+    """Whole-session reprice above a token threshold (OpenAI style).
 
     Crossing `threshold_tokens` of request context reprices the WHOLE request:
     input and output bill at their list rate times `input` / `output`
@@ -255,7 +255,7 @@ class SessionMultiplierPricing:
 
 @dataclass(frozen=True)
 class PricingBand:
-    """A stepped per-band base rate above a threshold (Gemini style; PRD 07 §4.1b).
+    """A stepped per-band base rate above a threshold (Gemini style).
 
     Tokens of request context above `threshold_tokens` (the band floor) are
     repriced at this band's absolute per-million rates; tokens below stay at the
@@ -273,7 +273,7 @@ class PricingBand:
 
 @dataclass(frozen=True)
 class PromoPricing:
-    """A time-boxed promotional price for a binding (PRD 07 §4.1 `promo`).
+    """A time-boxed promotional price for a binding.
 
     When active (the turn instant is at/before `effective_until`, or
     `effective_until` is None for an open-ended promo), the binding bills at the
@@ -371,7 +371,7 @@ class TierBinding:
     # (the canonical OpenAI-compatible prod route) is NOT multimodal, so the
     # OpenAI-compatible binding stays conservative (`supports_vision=False`).
     supports_vision: bool = False
-    # Output modalities this binding can PRODUCE (D22 precondition). Every wired
+    # Output modalities this binding can PRODUCE. Every wired
     # route is text-out today, so this defaults to ("text",); the field documents
     # the contract so a future audio/image-out route declares it here and it
     # threads to the FE exactly like `supports_vision`. This is registry metadata
@@ -379,7 +379,7 @@ class TierBinding:
     # via the Web Speech API and never touches a provider, so no route claims an
     # audio output modality.
     modalities_out: tuple[str, ...] = ("text",)
-    # Context-window budgeting (FR-35). `context_window` is the binding's total
+    # Context-window budgeting. `context_window` is the binding's total
     # token budget (prompt + completion) and `max_output_tokens` is the slice
     # reserved for the model's reply. The context-compaction pass
     # (`app/context/compaction.py`) reads both to decide when a turn's history
@@ -423,8 +423,8 @@ def _tier(
 
 # Order matters: the FE keeps the same order in its picker.
 #
-# CANONICAL = DeepSeek — the main/default real provider (cost leader; see
-# docs/prd/00-product-overview.md D11). The default/`fake`/`deepseek` paths and
+# CANONICAL = DeepSeek — the main/default real provider (cost leader).
+# The default/`fake`/`deepseek` paths and
 # bootstrap all reflect this table. Anthropic and OpenAI are alternate paths
 # selected by `PROVIDER_BACKEND` (see `_anthropic_binding` / `_openai_binding`).
 #
@@ -880,7 +880,7 @@ def list_tiers(
 def list_provider_directory(
     settings: Settings | None = None,
 ) -> list[ProviderDirectoryEntry]:
-    """Build the model & data-policy directory catalog (PRD 05 §4.5 / PRD 07 §5).
+    """Build the model & data-policy directory catalog.
 
     Emits EVERY route in `PROVIDER_ROUTES` (including `pending`/`unavailable`
     ones) with its data policy and the per-tier capabilities + list prices

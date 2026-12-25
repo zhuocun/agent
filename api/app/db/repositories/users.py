@@ -79,13 +79,13 @@ async def delete_user_and_data(db: AsyncSession, *, user_id: UUID) -> None:
     await db.execute(delete(UsageRollup).where(UsageRollup.user_id == user_id))
     await db.execute(delete(Preferences).where(Preferences.user_id == user_id))
     await db.execute(delete(Session).where(Session.user_id == user_id))
-    # Memory ledger (D19). FK to users is CASCADE and to conversation is SET NULL,
+    # Memory ledger. FK to users is CASCADE and to conversation is SET NULL,
     # but SQLite (tests) enforces neither, so remove it explicitly — same
     # explicit-cascade rationale as the rows above. Ordering vs. conversation is
     # unconstrained (SET NULL, not RESTRICT), so deleting here is safe even after
     # the conversation rows are gone.
     await db.execute(delete(MemoryFact).where(MemoryFact.user_id == user_id))
-    # Projects/Spaces (D20). FK to users is CASCADE; `conversation.project_id` is
+    # Projects/Spaces. FK to users is CASCADE; `conversation.project_id` is
     # SET NULL, but the owner's conversations are already deleted above, so the
     # ordering is unconstrained. SQLite (tests) enforces neither, so remove the
     # ledger explicitly — same explicit-cascade rationale as the rows above.
@@ -94,7 +94,7 @@ async def delete_user_and_data(db: AsyncSession, *, user_id: UUID) -> None:
     # removed with the conversations above, but SQLite (tests) enforces neither,
     # so remove the tag rows explicitly — same explicit-cascade rationale.
     await db.execute(delete(Tag).where(Tag.user_id == user_id))
-    # Prompt library (D23). FK to users is CASCADE, but SQLite (tests) does not
+    # Prompt library. FK to users is CASCADE, but SQLite (tests) does not
     # enforce it, so remove it explicitly — same explicit-cascade rationale as
     # the rows above.
     await db.execute(delete(PromptTemplate).where(PromptTemplate.user_id == user_id))
@@ -114,7 +114,7 @@ def to_account_info(
     """Map ORM User -> wire AccountInfo.
 
     For anonymous users we synthesize an empty email + "Free" plan. The FE
-    renders these as a placeholder identity per plan §"Bootstrap".
+    renders these as a placeholder identity.
 
     `byok_masked_key` is propagated as-is — the caller (bootstrap / BYOK
     routes) picks one of the user's BYOK rows' `masked_key` values to surface.

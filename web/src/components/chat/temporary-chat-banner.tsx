@@ -12,7 +12,7 @@ export interface TemporaryChatBannerProps {
 }
 
 // Slim transparency bar shown under the app header while a chat is in
-// temporary mode (PRD 06 — privacy-first). Informational, not a live region:
+// temporary mode. Informational, not a live region:
 // the parent only mounts it when temporary mode is active, so a screen reader
 // encounters it on entry rather than as an interruption. The dedicated banner
 // tokens carry the muted "off the record" treatment in both themes.

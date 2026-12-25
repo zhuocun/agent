@@ -100,7 +100,7 @@ class TurnState:
     latest_status: tuple[str, str] | None = None
     search_items: list[SourceItem] = field(default_factory=list)
     # Whether a `Sources` event arrived at all — distinct from `search_items`
-    # being empty, because the honesty rule (PRD 07 §4.3) still needs to know
+    # being empty, because the honesty rule still needs to know
     # that web search RAN. Set by a tagged event too (FL-35).
     saw_sources: bool = False
     first_answer_ms: int | None = None
@@ -234,8 +234,8 @@ def build_agentic_run_summary_part(ev: RunCost) -> AgenticRunSummaryPart:
 
     A pause boundary (the receipt a plan / clarify / HITL pause carries) folds
     to ``paused``: the run is resumable, so it is neither complete nor a
-    degraded answer. The partial chip labels a degraded synthesis (PRD 08
-    §5.4); a pause is the ``awaiting_approval`` terminal, and flagging it
+    degraded answer. The partial chip labels a degraded synthesis;
+    a pause is the ``awaiting_approval`` terminal, and flagging it
     partial told the user research steps had failed before they had even
     approved the plan. Otherwise a non-final phase is by definition not a
     finished run, so it folds to ``partial`` regardless of the flags.

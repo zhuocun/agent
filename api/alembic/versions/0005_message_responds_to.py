@@ -4,7 +4,7 @@ Revision ID: 0005_message_responds_to
 Revises: 0004_users_email_unique
 Create Date: 2026-05-29 00:01:00.000000
 
-Plan §"Post-M4 deferred hardening": the M1 `_maybe_replay` idempotency path
+The M1 `_maybe_replay` idempotency path
 pairs the i-th user message with the i-th assistant message ordered by
 `(created_at, id)`. That works for M1's "one assistant per user" invariant,
 but is fragile against regenerate, edit, and any future tool/branch shapes.

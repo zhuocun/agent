@@ -1,4 +1,4 @@
-"""Ephemeral expiry + sensitivity flag on conversation (D31 / T13).
+"""Ephemeral expiry + sensitivity flag on conversation.
 
 Revision ID: 0026_conversation_expiry_sensitive
 Revises: 0025_conversation_tags_archive

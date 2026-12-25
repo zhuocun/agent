@@ -96,12 +96,12 @@ export interface SidebarProps {
   onRenameConversation: (id: string, newTitle: string) => void;
   onDeleteConversation: (id: string) => void;
   onTogglePinConversation: (id: string) => void;
-  // Set (number) or clear (null) the per-conversation retention override (D31).
+  // Set (number) or clear (null) the per-conversation retention override.
   onSetConversationRetention: (id: string, retentionDays: number | null) => void;
   onCopyConversation: (id: string) => void;
   onDownloadConversation: (id: string) => void;
   onOpenSettings: () => void;
-  // Projects/Spaces (D20). `projects` is the caller's container set; the other
+  // Projects/Spaces. `projects` is the caller's container set; the other
   // callbacks file/un-file a conversation and create/rename/delete a project.
   // `onManageProjects` opens the per-project settings panel (in the settings
   // dialog). All optional so a stale embedding of <Sidebar/> still type-checks.
@@ -215,7 +215,7 @@ function groupConversations(
   return groups;
 }
 
-// Per-conversation retention options (D31) surfaced in the kebab submenu.
+// Per-conversation retention options surfaced in the kebab submenu.
 // `value` is the wire `retentionDays`: `null` clears the override so the
 // conversation inherits the user's global retention; a number sets a durable
 // per-conversation window. Mirrors the global retention choices (30 / 90) plus
@@ -421,7 +421,7 @@ function ConversationRow({
     .filter((t): t is Tag => t !== undefined);
   const assignedTagIds = new Set(conversation.tagIds ?? []);
   const matchSnippet = conversation.matchSnippet?.trim();
-  // "expires in ~N days" hint for a per-conversation retention override (D31).
+  // "expires in ~N days" hint for a per-conversation retention override.
   // Suppressed while a search snippet is showing (the snippet wins the one line).
   const retentionExpiresHint = expiresHint(
     conversation.retentionDays,
@@ -641,7 +641,7 @@ function ConversationRow({
             ) : retentionExpiresHint ? (
               <span
                 // E2E + a11y target: the per-conversation retention countdown,
-                // shown only when an override is set (D31).
+                // shown only when an override is set.
                 data-testid="sidebar-conversation-retention-hint"
                 className="mt-0.5 flex items-center gap-1 truncate ui-caption text-muted-foreground"
               >
@@ -1299,7 +1299,7 @@ export function Sidebar({
 
   const [pendingDelete, setPendingDelete] =
     useState<ConversationSummary | null>(null);
-  // Projects/Spaces (D20): the inline create/rename dialog state, and the
+  // Projects/Spaces: the inline create/rename dialog state, and the
   // pending project deletion confirmation. `projectDialog` is null when closed;
   // `{ mode: "create" }` opens a name prompt; `{ mode: "rename", id, name }`
   // pre-fills the existing name. The dialog is functional and consistent with
@@ -1909,7 +1909,7 @@ export function Sidebar({
                   </div>
                   {collectionsOpen ? (
                     <div id="sidebar-collections-panel">
-                      {/* Projects/Spaces (D20). Each project is a labeled
+                      {/* Projects/Spaces. Each project is a labeled
                   container with its filed conversations and a kebab to manage
                   settings / rename / delete. */}
               {onCreateProject || projects.length > 0 ? (
@@ -2364,7 +2364,7 @@ export function Sidebar({
         </DialogContent>
       </Dialog>
 
-      {/* Project create / rename prompt (D20). */}
+      {/* Project create / rename prompt. */}
       <Dialog
         open={projectDialog !== null}
         onOpenChange={(next) => {
@@ -2421,7 +2421,7 @@ export function Sidebar({
         </DialogContent>
       </Dialog>
 
-      {/* Project delete confirmation (D20). Un-files conversations, never deletes
+      {/* Project delete confirmation. Un-files conversations, never deletes
           them — the copy makes that explicit. */}
       <Dialog
         open={pendingProjectDelete !== null}

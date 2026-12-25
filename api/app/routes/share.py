@@ -2,8 +2,7 @@
 
 `GET /api/share/{share_token}` — the ONE public, unauthenticated read in the
 API. It returns a cost-stripped snapshot of a shared conversation (messages +
-model attribution, never per-message cost) per PRD 01 §4.10 / PRD 05 §4.3 /
-PRD 07 §6.4.
+model attribution, never per-message cost).
 
 Deliberately NOT under the `/api/conversations` router and NOT depending on
 `current_user`: this is public-by-link, so adding the auth dependency would

@@ -1,4 +1,4 @@
-"""Project/Space wire schemas (D20).
+"""Project/Space wire schemas.
 
 camelCase wire shapes (via `CamelModel`) for the `/api/projects` CRUD surface,
 the bootstrap payload, and the account export. `Project` mirrors

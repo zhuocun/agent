@@ -60,7 +60,7 @@ class SourcesPart(CamelModel):
 
     type: Literal["sources"] = "sources"
     items: list[SourceItem]
-    # Honesty rule (PRD 07 §4.3): `requested=True` means web search was
+    # Honesty rule: `requested=True` means web search was
     # EFFECTIVE for this turn. A turn is grounded iff `items` is non-empty; an
     # empty `items` with `requested=True` is the ungrounded state ("Answered
     # without live sources"). When search was never requested, no sources part
@@ -233,13 +233,13 @@ class ModelAttribution(CamelModel):
     # positional/test usage is unaffected.
     output_format: Literal["json_object", "json_schema"] | None = None
     output_valid: bool | None = None
-    # Transparent long-term memory (D19): how many saved facts were injected into
+    # Transparent long-term memory: how many saved facts were injected into
     # this turn. Present (and > 0) ONLY when memory was applied; omitted otherwise
     # so the wire is unchanged for memory-off turns. The FE renders the "Memory
     # used here" chip from this turn-level count. Kept at the END so existing
     # positional/test usage is unaffected.
     memory_applied: int | None = None
-    # The ids of the memory facts injected into this turn (D19). Present (and
+    # The ids of the memory facts injected into this turn. Present (and
     # non-empty) only alongside `memory_applied`; lets the FE link the "Memory
     # used here" chip back to the exact ledger rows. Omitted (None) for
     # memory-off turns so the wire shape is unchanged.
@@ -271,7 +271,7 @@ class SubagentPart(CamelModel):
 
 
 class AgenticRunSummaryPart(CamelModel):
-    """Turn-level agentic run outcome for partial-synthesis UX (FE-015 / PRD08).
+    """Turn-level agentic run outcome for partial-synthesis UX.
 
     Persisted on the final assistant message when a deep-research run completed
     with missing/failed workers or a mid-flight budget halt. The FE renders a

@@ -166,7 +166,7 @@ export function AuthDialog({
 
         {/* Scroll body: in landscape / short viewports the keyboard can push the
             fields past the sheet cap, so the content scrolls within an
-            overflow-hidden flex shell rather than clipping (ST5 §c ST-8, R6).
+            overflow-hidden flex shell rather than clipping.
             A scroller clips on both axes, so the body is padded out on every
             side (and pulled back by equal negative margins) to leave room for
             the 4px focus ring of a full-width field. */}

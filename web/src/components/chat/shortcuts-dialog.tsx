@@ -39,7 +39,7 @@ export interface ShortcutSection {
 // body the Settings hub hosts as a tab.
 export interface ShortcutsBodyProps {
   shortcuts: ShortcutSection[];
-  // --- Editable mode (D23) ------------------------------------------------
+  // --- Editable mode ------------------------------------------------
   // When `editable` is set, rows expose a capture-to-rebind control, a per-row
   // reset, and the footer exposes reset-to-defaults. Omit for the read-only
   // "show all shortcuts" view.
@@ -244,7 +244,7 @@ function EditableRow({
   );
 }
 
-// PRD 01 §4.9 / §5.7 — "show all shortcuts" body. In editable mode (D23) each
+// "Show all shortcuts" body. In editable mode each
 // row gains a capture-to-rebind control with a reserved-combo guard, a per-row
 // reset, and a global reset-to-defaults. The body owns the capture state so it
 // works identically whether it sits in its own Dialog (below) or inside the

@@ -41,7 +41,7 @@ export interface SourcesPanelHandle {
 // How long the highlight pulse stays on a revealed source card (ms).
 const HIGHLIGHT_MS = 1600;
 
-// "From the web" today; the other origins are reserved (PRD 07 §4.3) and not
+// "From the web" today; the other origins are reserved and not
 // yet produced by the backend, but the label is ready for them.
 function provenanceLabel(p: SourceItem["provenance"]): string {
   switch (p) {

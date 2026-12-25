@@ -1,4 +1,4 @@
-"""Context-window compaction tests (FR-35).
+"""Context-window compaction tests.
 
 Covers the cheap token estimate, the `should_compact` budget gate, and the
 `compact_history` behavior: no-op under budget, provider summary + sliding
@@ -429,7 +429,7 @@ def test_summary_prompt_carries_the_preservation_contract() -> None:
 
 
 def test_default_binding_carries_window_budget() -> None:
-    # The defaults land on the dataclass (FR-35) so a binding always exposes a
+    # The defaults land on the dataclass so a binding always exposes a
     # budget for the compaction pass.
     base = get_binding("smart")
     assert base is not None

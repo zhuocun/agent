@@ -16,7 +16,7 @@ export interface PublicAttributionRowProps {
 // would force fabricated cost props. Instead this is a trimmed, static byline
 // that keeps the SAME typography and the SAME model-identity semantics — served
 // model label, substitution callout, optional BYOK chip — minus the interactive
-// cost popover. The callout is NOT optional here: PRD 07 §6.4 ships
+// cost popover. The callout is NOT optional here: the public payload ships
 // `substitution` on the public payload precisely so a stranger sees when the
 // served model differed from the one asked for, and UI-TRUST-5 makes rendering
 // it a must. Only cost is stripped on this surface.

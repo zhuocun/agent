@@ -292,7 +292,7 @@ export function MarkdownRenderer({
     // An image in streamed markdown comes straight from the model, so neither
     // `loading` nor a usable `alt` is guaranteed. Supply both here rather than
     // trusting the content: lazy + async decode keep an off-screen image off
-    // the first paint, and a generic label is what PRD 01 §5.4 asks for when
+    // the first paint, and a generic label is supplied when
     // the model gives none. The width cap lives in `.chat-md :where(img)`.
     const Img = (props: { src?: string; alt?: string; title?: string }) => (
       // A remote, model-supplied URL has no known dimensions and no configured

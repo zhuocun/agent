@@ -1,4 +1,4 @@
-"""Stop signal store for streaming turns (PRD 04 §5.1).
+"""Stop signal store for streaming turns.
 
 Bridges a stop *request* (the `POST /{id}/stop` route, running on one
 request/session) to the running stream *generator* (`stream_and_persist`, on a

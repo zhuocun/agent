@@ -1,7 +1,7 @@
 """Error-envelope coverage (M4).
 
 Asserts every error path (`AppError`, `RequestValidationError`, unhandled
-exception, SSE stream-error frame) goes through the PRD-08 envelope shape
+exception, SSE stream-error frame) goes through the error envelope shape
 with camelCase keys.
 
 The first three tests mount a tiny throwaway FastAPI app so we can exercise

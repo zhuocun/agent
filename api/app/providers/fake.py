@@ -107,8 +107,8 @@ renderer, neither of which any other marker reaches.
 No reasoning: when `user_text` starts with `NO_REASONING:`, the provider skips
 the reasoning block entirely and streams only answer deltas. Every other marker
 emits reasoning, so without this one there is no way to reach a turn that has
-none — which is the state PRD 01 §4.2 makes an acceptance criterion ("no
-panel/affordance appears") and `UI_STANDARDS.md` UI-TRUST-12 asserts.
+none — which is the state `UI_STANDARDS.md` UI-TRUST-12 asserts ("no
+panel/affordance appears").
 
 Structured output: when a `response_format` is requested (any type), the
 provider emits a deterministic JSON answer instead of the templated text. By
@@ -900,7 +900,7 @@ class FakeProvider:
                 )
 
         # Synthetic usage. Reasoning tokens stay nonzero so pricing tests
-        # exercise the PRD 07 §7 rule 7 path.
+        # exercise the reasoning-at-output-rate path.
         usage = UsageUpdate(
             input_tokens=50,
             output_tokens=100,

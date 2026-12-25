@@ -591,7 +591,7 @@ test.describe("agentic mode (deep research)", () => {
 
   // FE contract role list (docs/plans/02-agent-architecture.md): `verifier` is a
   // first-class role, but the e2e backend never runs the judge (it is off by
-  // default per spec open question 1 and enabling it in the shared BE env would
+  // default (`AGENTIC_VERIFIER`) and enabling it in the shared BE env would
   // change every spec's cost and timing), so the cased label shipped unasserted
   // and degraded to the raw wire string. Inject the role the backend persists
   // (api/tests/test_agentic_safety.py pins that the wire/persist shape is

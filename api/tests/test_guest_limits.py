@@ -1,4 +1,4 @@
-"""Anonymous-guest send-limit tests (PRD 08 §5.4 / §7.4, T06).
+"""Anonymous-guest send-limit tests.
 
 Two gates for ANONYMOUS users on persisted platform-key turns:
 
@@ -298,7 +298,7 @@ async def test_guest_hard_wall_refuses_after_limit(
     payload = resp.json()
     assert payload["error"]["code"] == "PLATFORM_GUEST_LIMIT"
     assert payload["error"]["actions"][0]["kind"] == "open_settings"
-    # The copy states the limit (PRD 08 copy rule).
+    # The copy states the limit.
     assert "2-message" in payload["error"]["body"]
 
 

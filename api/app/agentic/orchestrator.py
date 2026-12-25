@@ -160,7 +160,7 @@ _TRUNCATED_PARTIAL_SUFFIX = (
 )
 
 
-# Doc §11.8 degrade ladder, step 3: "name what tripped". A run bound firing is
+# Name what tripped. A run bound firing is
 # its OWN label channel — `_SINGLE_BUDGET_HALT_LABEL` / `RunCost.budget_halted`
 # stay the USD cap's, so a trip never borrows the budget's copy or its flag and a
 # real cap breach is never reported as a trip. Only the four reasons the tripwire
@@ -204,7 +204,7 @@ def _run_stop_reason(
     `partial=True, budget_halted=True`, so a root reading `usd_cap_exceeded` /
     `usd` says what the turn already said. A run that reached neither channel ended
     on its own final message, which is what `protocol_stop` means and all it means
-    (doc §1.3 decision 2: it is not acceptance).
+    (a protocol stop is not acceptance).
     """
     if paused:
         return "awaiting_approval"
@@ -664,7 +664,7 @@ async def _finalize_synthesis(
     continuation; `aggregate.synthesize` cannot express that clause, so it is
     appended here and raises `partial`.
 
-    ``tripped`` (doc §11.8) names a run bound that already fired. The suffix is
+    ``tripped`` names a run bound that already fired. The suffix is
     its own channel: it raises `partial` and leaves `budget_halted` on the USD
     gate.
 
@@ -815,8 +815,8 @@ async def _finalize_synthesis_streamed(
     Every degrade here keeps its own label channel and its own flag (FL-06): an
     aggregator crash labels a synthesis failure with `budget_halted=False`, a cap
     breach labels a budget halt with `budget_halted=True`, a degraded
-    verification caveats the answer and raises `partial`, and ``tripped`` (doc
-    §11.8) names the run bound that fired while leaving `budget_halted` untouched.
+    verification caveats the answer and raises `partial`, and ``tripped``
+    names the run bound that fired while leaving `budget_halted` untouched.
 
     ``ledger`` (AC-02): aggregator / verifier phases settle into the run's one
     accounting owner and the terminal `RunCost` carries its receipt.
@@ -1063,7 +1063,7 @@ async def _finalize_synthesis_streamed(
                 yield event
         else:
             # FL-18: a verifier skipped for budget must say so and flag the
-            # receipt (spec `02-agent-architecture.md:255`). Silence shipped an
+            # receipt (plan 02, failure and degrade paths). Silence shipped an
             # unverified answer that looked verified.
             final_answer = verifier.compose_verified_answer(
                 draft, verdict="pass", report="", budget_halted=True
@@ -1175,7 +1175,7 @@ async def _collect_answer(
     The A-5 fallback retry is a second call, so it opens and settles its own span
     with the fallback route rather than overwriting the failed primary's.
 
-    ``parent`` is the run root this pass's span hangs under (doc §12.3).
+    ``parent`` is the run root this pass's span hangs under.
     """
     answer_parts: list[str] = []
     usage = UsageUpdate()
@@ -1265,7 +1265,7 @@ async def run_single(
     boundary receipt makes the resumed run's already-billed floor exact instead
     of reconstructed, so only this continuation's increment is billed again.
 
-    ``workflow`` is the run root's settlement (doc §12.3). In single mode the
+    ``workflow`` is the run root's settlement. In single mode the
     primary IS the run, so the reason that closes its phase span is the run's own
     stop reason and both are settled together.
     """
@@ -1318,7 +1318,7 @@ async def run_single(
 
     if workflow is not None:
         # What this run reserved, recorded where the reservation is made so the
-        # root can be read against the settled total later (doc §12.3).
+        # root can be read against the settled total later.
         workflow.settle_run(
             budget_reserved_usd=decision.estimated_usd,
             budget_cap_usd=decision.effective_cap_usd,
@@ -1408,7 +1408,7 @@ async def run_single(
     session_usage = UsageUpdate()
     answer_parts: list[str] = []
     budget_halted = False
-    # Doc §11.8: the run's plural trip conditions, one owner for the whole run.
+    # The run's plural trip conditions, one owner for the whole run.
     # A trip is a SEPARATE degrade channel from the USD cap above — the loop stops
     # opening rounds and the tail labels it; `budget_halted` stays the cap's.
     tripwire = RunTripwire.from_settings(settings)
@@ -1628,7 +1628,7 @@ async def _resume_worker_continuation(
     this continuation's increment rather than re-charging the whole pre-pause
     fan-out.
 
-    ``parent`` is the run root every phase span here hangs under (doc §12.3).
+    ``parent`` is the run root every phase span here hangs under.
     """
     scaffolded = settings.provider_backend == "fake"
     cap = settings.agentic_run_budget_usd
@@ -2116,7 +2116,7 @@ async def _run_deep_research(
     one: the resumed run's already-billed floor is then the pause boundary's own
     cumulative total rather than a reconstruction of it.
 
-    ``workflow`` is the run root's settlement (doc §12.3). Only the facts that
+    ``workflow`` is the run root's settlement. Only the facts that
     never reach the wire are recorded from in here — the plan's width, the
     reservation, the terminal stop reason; everything countable is tallied from
     the event stream by the caller, so one observer covers every exit.
@@ -2549,7 +2549,7 @@ async def _run_deep_research(
     # worker, and is settled by the runner on that worker's terminal; on a cap
     # breach, cancel the remaining workers.
     budget_halted = False
-    # Doc §11.8: ONE tripwire for this run. Each worker gets its own handle, so
+    # ONE tripwire for this run. Each worker gets its own handle, so
     # the wall clock and the token total are shared while loop detection stays
     # per-worker (two workers issuing the same call are not a loop). A trip
     # cancels the fan-out exactly as a cap breach does, and is labeled through its
@@ -3270,7 +3270,7 @@ async def run_orchestrator(
       from it when a phase was substituted; omitted, the spans simply carry no
       route (direct unit calls).
 
-    Doc §12.3: this is where the run's `invoke_workflow` root opens, so every
+    This is where the run's `invoke_workflow` root opens, so every
     phase span below nests under one subtree, and where the root is settled from
     the run's own event stream on the way past — no exit path has to remember to.
     """

@@ -9,7 +9,7 @@
 // Boot model: two `webServer` entries (BE uvicorn + FE `next dev`) launched
 // in parallel by Playwright. BE health-checks `/healthz`; FE health-checks
 // the root `/` (we deliberately do NOT probe a page that itself calls the BE
-// — see brief §critical-correctness-traps "Order of webServers").
+// — the FE root does not depend on the BE being up).
 //
 // DB ephemerality: the BE webServer command resets a fresh SQLite schema under
 // `test-results/.playwright-db/test.sqlite3` before uvicorn starts. The path
@@ -24,7 +24,7 @@
 // We keep `workers` at the Playwright default (parallel locally, 1 in CI via
 // `process.env.CI`).
 //
-// Chromium-only by design (see brief §Scope.1): keeps CI under 3 minutes.
+// Chromium-only by design: keeps CI under 3 minutes.
 
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";

@@ -4,7 +4,7 @@ Revision ID: 0007_stream_table
 Revises: 0006_message_usage_cost
 Create Date: 2026-05-29 00:03:00.000000
 
-PRD 04 §5.1: persist the in-progress assistant message + track the active
+Persist the in-progress assistant message + track the active
 stream id per conversation so "stop" can be a dedicated server-side action
 (and, later, so streams can be resumed). One row per streaming turn on a
 non-temporary conversation; lifecycle `active -> done | stopped | error`.

@@ -59,12 +59,12 @@ if TYPE_CHECKING:
 
 # Default monthly cap for the integer `used` meter. The FE renders
 # `used / limit` raw with no unit, so the number is informational. Cost-based
-# caps (PRD 07) are the enforced gate today — see `get_period_cost` and the
+# caps are the enforced gate today — see `get_period_cost` and the
 # `usage_budget_usd` / `monthly_budget_usd` checks in `send_message`.
 _DEFAULT_LIMIT = 1000
 _DEFAULT_PERIOD = "this month"
 _LEDGER_RECENT_LIMIT = 10
-# Spend-analytics range clamp (D27). Default 30 days; bounded to a sane window.
+# Spend-analytics range clamp. Default 30 days; bounded to a sane window.
 _SPEND_MIN_DAYS = 1
 _SPEND_MAX_DAYS = 365
 _SPEND_DEFAULT_DAYS = 30
@@ -652,8 +652,8 @@ async def get_current_budget(
     """Return the current month's rollup as a FE-shape `UsageBudget`.
 
     `is_byok` reflects the caller's current key state, not the rollup row's
-    historical flag -- the column is analytics-only (see plan §"UsageBudget
-    semantics"). Returns the default-zero budget when no row exists for the
+    historical flag -- the column is analytics-only. Returns the default-zero
+    budget when no row exists for the
     period yet.
 
     `user_budget_usd` is the user's own monthly cap (from preferences). The
@@ -756,7 +756,7 @@ async def get_spend_analytics(
     user_id: UUID,
     days: int = _SPEND_DEFAULT_DAYS,
 ) -> SpendAnalytics:
-    """Aggregate the caller's spend over the trailing `days` window (D27).
+    """Aggregate the caller's spend over the trailing `days` window.
 
     Returns BOTH honest cost bases (see `SpendAnalytics` / module docstring):
     the cumulative meter (`usage_rollup.cost_usd`) and the surviving-messages

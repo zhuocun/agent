@@ -1,4 +1,4 @@
-"""Transparent long-term memory v1 tests (D19).
+"""Transparent long-term memory v1 tests.
 
 Covers:
 - CRUD on `/api/account/memory` (list / add / edit / delete), caller-scoped.

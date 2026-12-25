@@ -1,4 +1,4 @@
-"""Prompt-template wire schemas (prompt library, D23).
+"""Prompt-template wire schemas (prompt library).
 
 camelCase wire shapes (via `CamelModel`) for the `/api/account/prompt-templates`
 CRUD surface and the account export. `PromptTemplate` mirrors

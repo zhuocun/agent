@@ -18,7 +18,7 @@ class BootstrapResponse(CamelModel):
     model_tiers: list[ModelTier]
     suggestions: list[PromptSuggestion]
     conversations: list[ConversationSummary]
-    # Projects/Spaces (D20): the caller's scoping containers, so the sidebar can
+    # Projects/Spaces: the caller's scoping containers, so the sidebar can
     # render the Projects section and the settings panel on first paint.
     projects: list[ProjectSummary]
     # Tags (Conversation Org v2): the caller's labels, so the sidebar can render

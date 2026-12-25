@@ -1,4 +1,4 @@
-"""Trust-surface wire shapes (PRD 07 §6.5 / PRD 05 §7.4 / PRD 08 §5.6).
+"""Trust-surface wire shapes.
 
 The data-access activity log, the per-message processing-provenance rollup, and
 the moderation-appeal capture. All camelCase on the wire via `CamelModel`. None

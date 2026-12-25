@@ -119,7 +119,7 @@ type RemoteConversationState = {
 };
 
 // Cap for the "Recent" section when there's no query. Searching a non-empty
-// query spans all conversations per PRD §4.9.
+// query spans all conversations.
 const RECENT_CAP = 5;
 
 function buildItems(

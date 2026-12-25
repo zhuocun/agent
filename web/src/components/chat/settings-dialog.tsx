@@ -113,9 +113,9 @@ export interface SettingsDialogProps {
   onRequestSignIn: () => void;
   onExportData: () => void;
   onDeleteAccount: () => void;
-  // Projects/Spaces (D20). The caller's projects + an updater that PATCHes a
+  // Projects/Spaces. The caller's projects + an updater that PATCHes a
   // project's settings (default tier, retention, budget sub-cap, shared
-  // instructions). Optional so embeddings that predate D20 still type-check.
+  // instructions). Optional so embeddings that predate projects still type-check.
   projects?: Project[];
   onUpdateProject?: (id: string, patch: ProjectUpdateInput) => void;
 
@@ -133,14 +133,14 @@ export interface SettingsDialogProps {
   // mobile grouped list, which a plain `initialTab="general"` would show. The
   // per-message "View spend" control (UI-TRUST-3) is the caller.
   initialFocus?: "spend";
-  // Memory tab (D19): the opt-in state + a persister wired through the parent's
+  // Memory tab: the opt-in state + a persister wired through the parent's
   // existing preferences flow (so the toggle round-trips to the BE).
   memoryEnabled: boolean;
   onMemoryEnabledChange: (next: boolean) => void;
   // Activity tab: open the model picker so the user can switch their route.
   // Wired by the parent to the composer picker; when absent the affordance hides.
   onActivitySwitchRoute?: () => void;
-  // Shortcuts tab (D23): the editable rebind surface's data + handlers.
+  // Shortcuts tab: the editable rebind surface's data + handlers.
   shortcuts: ShortcutsBodyProps["shortcuts"];
   shortcutsEditable?: ShortcutsBodyProps["editable"];
   effectiveBindings?: ShortcutsBodyProps["effectiveBindings"];
@@ -431,7 +431,7 @@ function BudgetEditor({
   );
 }
 
-// Per-conversation spend-cap editor (PRD 05 §4.5 D27). Mirrors `BudgetEditor`
+// Per-conversation spend-cap editor. Mirrors `BudgetEditor`
 // but writes the `perConversationBudgetUsd` preference: the BE refuses the next
 // platform-key turn once a single conversation's accumulated cost reaches it.
 function PerConversationBudgetEditor({
@@ -501,7 +501,7 @@ function PerConversationBudgetEditor({
   );
 }
 
-// Tier options for a Project's create-time default (D20), including the
+// Tier options for a Project's create-time default, including the
 // "Inherit" choice (`null` = use the user's global default tier). The concrete
 // tiers mirror the global tier picker's `MODEL_TIERS`.
 const PROJECT_TIER_OPTIONS: Array<{ value: ModelTierId | null; label: string }> = [
@@ -509,7 +509,7 @@ const PROJECT_TIER_OPTIONS: Array<{ value: ModelTierId | null; label: string }> 
   ...MODEL_TIERS.map((tier) => ({ value: tier.id, label: tier.label })),
 ];
 
-// Retention options for a Project (D20). `null` = inherit the user-global
+// Retention options for a Project. `null` = inherit the user-global
 // retention. Mirrors the per-conversation retention choices.
 const PROJECT_RETENTION_OPTIONS: Array<{ value: number | null; label: string }> = [
   { value: null, label: "Inherit" },
@@ -517,7 +517,7 @@ const PROJECT_RETENTION_OPTIONS: Array<{ value: number | null; label: string }> 
   { value: 90, label: "90 days" },
 ];
 
-// The per-project settings panel (D20). A project selector plus the four wedge
+// The per-project settings panel. A project selector plus the four wedge
 // controls — shared instructions, default tier, retention, and a
 // per-conversation budget sub-cap — each writing to the project PATCH endpoint
 // via `onUpdate`. Mirrors the global controls; every setting is OPTIONAL and
@@ -704,7 +704,7 @@ function ProjectInstructionsEditor({
   );
 }
 
-// A keyed per-conversation budget sub-cap editor for a Project (D20). Mirrors
+// A keyed per-conversation budget sub-cap editor for a Project. Mirrors
 // `PerConversationBudgetEditor` but its empty value means "inherit the user
 // preference" rather than "no cap".
 function ProjectBudgetEditor({
@@ -878,7 +878,7 @@ function UsageDetails({
   );
 }
 
-// Settings panel (PRD 06 §5.7 / PRD 05). Privacy-first copy + defaults:
+// Settings panel. Privacy-first copy + defaults:
 // training opt-in is framed as off-by-default and never assumed.
 export function SettingsDialog({
   open,
@@ -1382,7 +1382,7 @@ export function SettingsDialog({
             </Collapsible>
           </section>
 
-          {/* Projects/Spaces (D20). Per-project scoping of the wedge controls.
+          {/* Projects/Spaces. Per-project scoping of the wedge controls.
               Only rendered when an updater is wired (the parent owns the PATCH);
               the panel itself handles the empty-project case with a hint.
               Collapsed by default so the General tab reads as account +

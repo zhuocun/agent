@@ -35,7 +35,7 @@ class ProviderRouteOption(CamelModel):
     supports_web_search: bool = False
     supports_attachments: bool = False
     supports_vision: bool = False
-    # Output modalities this route can PRODUCE (D22 precondition). Defaults to
+    # Output modalities this route can PRODUCE. Defaults to
     # ["text"] — every wired route is text-out today. Mirrors `ModelTier` below.
     modalities_out: list[str] = Field(default_factory=lambda: ["text"])
     default_route_eligible: bool = False
@@ -55,8 +55,8 @@ class ModelTier(CamelModel):
     cost_hint: CostHint
     context_hint: str
     # Curated display name of the model the tier actually serves (e.g.
-    # "DeepSeek V4 Flash") — a friendly label, never a raw model id (PRD 06
-    # §5.6). Populated by bootstrap from the ACTIVE backend's binding, so it
+    # "DeepSeek V4 Flash") — a friendly label, never a raw model id.
+    # Populated by bootstrap from the ACTIVE backend's binding, so it
     # reflects what really answers. Empty for `auto` (the router picks per
     # message, so there is no single model) and as the backend-independent
     # default on the canonical tier objects.
@@ -75,7 +75,7 @@ class ModelTier(CamelModel):
     # transcript text) without being multimodal. The FE composer auto-removes
     # image attachments (keeping PDFs/text) when this is False.
     supports_vision: bool = False
-    # Output modalities this tier's served model can PRODUCE (D22 precondition).
+    # Output modalities this tier's served model can PRODUCE.
     # Defaults to ["text"]; every wired route is text-out today. Documents the
     # output-modality contract so a future audio/image-out route surfaces
     # honestly. Voice in v1 (dictation + read-aloud) is ON-DEVICE in the browser

@@ -448,7 +448,7 @@ async def create_for_user(
     under a Project with a `default_tier_id`, the route pre-seeds it from the
     project's create-time default (a labeled default, not a send-path lock). The
     repo does not load the project itself; it just persists the membership +
-    pre-seeded tier. `expires_at` stamps an ephemeral lifetime (D31 / T13);
+    pre-seeded tier. `expires_at` stamps an ephemeral lifetime;
     `is_sensitive` marks the thread sensitive.
     """
     convo = Conversation(
@@ -506,7 +506,7 @@ async def branch_for_user(
         title=source.title,
         selected_tier_id=source.selected_tier_id,
         pinned=False,
-        # A branch inherits the source's Project membership (D20) so it stays
+        # A branch inherits the source's Project membership so it stays
         # grouped alongside its origin in the sidebar.
         project_id=source.project_id,
         created_at=now,
@@ -766,10 +766,10 @@ def _effective_retention_days(
     project_retention_days: int | None,
     global_retention_days: int | None,
 ) -> int | None:
-    """Resolve a conversation's effective retention window in days (D31/D20).
+    """Resolve a conversation's effective retention window in days.
 
     Precedence is conv > project > global: the per-conversation override wins
-    when set; otherwise the conversation's Project retention (D20) applies; else
+    when set; otherwise the conversation's Project retention applies; else
     the user's global `preferences.retention_days`. `None` from ALL THREE means
     "retain forever" — the conversation never expires.
     """
@@ -796,7 +796,7 @@ def _is_expired(
 ) -> bool:
     """True iff a conversation is past its effective retention window OR expiry.
 
-    Two independent expiry sources (either one triggers a purge, D31 / T13):
+    Two independent expiry sources (either one triggers a purge):
 
     - Absolute `expires_at` (ephemeral chats): purge once `now >= expires_at`,
       regardless of activity or any retention window.
@@ -1010,7 +1010,7 @@ async def delete_older_than_for_user(
 
     Each conversation expires once `now - updated_at` exceeds its effective
     retention window — its own `retention_days` if set, else the caller's global
-    `preferences.retention_days` (D31). When BOTH are NULL the conversation is
+    `preferences.retention_days`. When BOTH are NULL the conversation is
     retained forever. This is the opportunistic per-user purge invoked on read
     paths (bootstrap, history reads, export); the scheduled
     `delete_expired_all_users` sweep enforces the same rule across every user.
@@ -1065,10 +1065,10 @@ async def delete_older_than_for_user(
 
 
 async def delete_expired_all_users(db: AsyncSession) -> int:
-    """Scheduled sweep: purge expired conversations across ALL users (D31).
+    """Scheduled sweep: purge expired conversations across ALL users.
 
     Each conversation expires by its effective retention window — its own
-    `retention_days` override if set, else its Project's `retention_days` (D20),
+    `retention_days` override if set, else its Project's `retention_days`,
     else the owning user's global `preferences.retention_days` (a missing
     preferences row => no global window). Conversations with no finite window
     from any source are retained forever.

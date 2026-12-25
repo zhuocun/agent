@@ -32,7 +32,7 @@ function normalizeKey(key: string): string {
   return key;
 }
 
-// Global keyboard-shortcuts hook (PRD 01 §4.9, §5.5). Capture-phase keydown on
+// Global keyboard-shortcuts hook. Capture-phase keydown on
 // `window` so we can preventDefault before page-level handlers see it.
 // IME-safe: composition keystrokes are skipped so CJK input remains usable.
 export function useKeyboardShortcuts(shortcuts: Shortcut[]): void {

@@ -166,7 +166,7 @@ async def put_preferences(
         raise _stale_preferences(current) from None
     response.headers["X-Preferences-Updated-At"] = preferences_repo.isoformat_utc(saved_at)
     # Opportunistic purge with the newly-saved global window. Honors any
-    # per-conversation `retention_days` override too (D31), so lowering the
+    # per-conversation `retention_days` override too, so lowering the
     # global window (or having only per-conversation windows) takes effect now.
     await conversations_repo.delete_older_than_for_user(
         db,

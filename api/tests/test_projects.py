@@ -1,4 +1,4 @@
-"""Project/Space CRUD tests (D20).
+"""Project/Space CRUD tests.
 
 Covers:
 - CRUD on `/api/projects` (list / create / patch / delete), caller-scoped.

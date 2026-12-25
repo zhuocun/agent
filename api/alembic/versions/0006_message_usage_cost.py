@@ -4,7 +4,7 @@ Revision ID: 0006_message_usage_cost
 Revises: 0005_message_responds_to
 Create Date: 2026-05-29 00:02:00.000000
 
-PRD 04 §5.6/§6 + PRD 05 §4.4/§5.1: persist per-turn cost and accumulate it per
+Persist per-turn cost and accumulate it per
 billing period so a USD budget cap can be enforced. Two new columns:
 
 - `message.cost_usd` (nullable Float): the per-turn cost mirroring

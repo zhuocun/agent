@@ -1,4 +1,4 @@
-"""Memory-fact CRUD — the editable, attributed fact ledger (D19).
+"""Memory-fact CRUD — the editable, attributed fact ledger.
 
 Four caller-scoped endpoints under `/api/account/memory`, all anonymous-allowed
 (guests accrue memory too) and all scoped to the caller — the glass-box

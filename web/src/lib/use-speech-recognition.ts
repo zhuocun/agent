@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // browser captures and transcribes audio locally (Chrome streams to Google's
 // engine, Safari uses the OS engine) — NO provider in this app ever sees the
 // audio. That distinction drives the honest "processed on your device by your
-// browser" label in the composer (D22 transparency spine); we must NOT imply a
+// browser" label in the composer; we must NOT imply a
 // served model or attach a cost to it.
 //
 // The standard TS DOM lib does not ship `SpeechRecognition` types (the spec is

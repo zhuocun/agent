@@ -1,4 +1,4 @@
-"""Model & data-policy directory wire schemas (PRD 05 §4.5 / PRD 07 §5).
+"""Model & data-policy directory wire schemas.
 
 A browsable catalog of every provider route in the registry plus its tiers'
 capabilities and list prices, so a user can compare data policies and pricing
@@ -26,7 +26,7 @@ class ProviderDirectoryTier(CamelModel):
     supports_web_search: bool = False
     supports_attachments: bool = False
     supports_vision: bool = False
-    # Output modalities this tier's model can PRODUCE (D22 precondition).
+    # Output modalities this tier's model can PRODUCE.
     # Defaults to ["text"] — every wired route is text-out today.
     modalities_out: list[str] = Field(default_factory=lambda: ["text"])
 

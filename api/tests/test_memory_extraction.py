@@ -1,4 +1,4 @@
-"""Memory auto-extraction tests (D19, T08b).
+"""Memory auto-extraction tests.
 
 Covers the extraction-reply parser and the fire-and-forget extraction task:
 - `_parse_extracted_facts` tolerates JSON arrays and newline lists, drops

@@ -176,7 +176,7 @@ and assert the result is empty.
 ### UI-COLOR-3 [must] — Body text meets 4.5:1 in both themes
 **Assertion.** Every text and background pair reaches 4.5:1 in light and in dark, or 3:1 for text of at least 24 px, or 18.66 px bold. This includes text on tinted, translucent and filled surfaces, and in hover and focus states. Disabled controls are exempt.
 **Source.** WCAG 2.2 SC 1.4.3 Contrast (Minimum) (AA).
-**Verify.** Run axe `color-contrast` in both themes and resolve every "incomplete" result by hand. For a translucent fill, composite it over its real backdrop first: a `-foreground` token is only proven on its solid partner. Fails today: §15 C53.
+**Verify.** Run axe `color-contrast` in both themes and resolve every "incomplete" result by hand. For a translucent fill, composite it over its real backdrop first: a `-foreground` token is only proven on its solid partner.
 
 ### UI-COLOR-4 [must] — Non-text UI meets 3:1
 **Assertion.** Whatever a user needs to see to find a control or read its state reaches 3:1 against the adjacent color in both themes: the boundary of a control that nothing else identifies, checkbox and switch outlines, meaningful icons, and the focus indicator.
@@ -752,7 +752,6 @@ The clause is right and the code has yet to follow.
 | C41 | UI-CRAFT-3 | Segmented controls in Settings and the spend panel use stock `shadow-sm`. |
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
 | C48 | UI-STATE-8 | The 5 s toast timer ignores hover and focus. |
-| C53 | UI-COLOR-3 | Light: `--destructive` on its 10% tint, and `--destructive-text` on its 20% tint, are 3.9:1. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
 | C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |

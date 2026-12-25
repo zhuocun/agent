@@ -210,8 +210,10 @@
   --destructive-foreground: oklch(0.985 0 0);
   /* Error and success *text* run darker than the fills: the status pills paint
      each label on a 10% tint of its own hue, where the fill tokens measure
-     4.14:1 and 3.11:1. These land at 4.86:1 and 5.09:1 on that tint. */
-  --destructive-text: oklch(0.54 0.22 27.325);
+     4.14:1 and 3.11:1. Destructive text also sits on the 20% hover tint of
+     the quiet destructive button, which needs 4.5:1. This lands at 5.01:1
+     on that 20% tint over the page, and 4.69:1 over `--accent`. */
+  --destructive-text: oklch(0.46 0.22 27.325);
   --success: oklch(0.62 0.126 152);
   --success-foreground: oklch(0.985 0 0);
   --success-text: oklch(0.50 0.12 152);

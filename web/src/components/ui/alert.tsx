@@ -11,7 +11,7 @@ const alertVariants = cva(
         default:
           "grid gap-0.5 rounded-lg border px-2.5 py-2 text-sm bg-card text-card-foreground",
         destructive:
-          "grid gap-0.5 rounded-lg border px-2.5 py-2 text-sm bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          "grid gap-0.5 rounded-lg border px-2.5 py-2 text-sm bg-card text-destructive-text *:data-[slot=alert-description]:text-destructive-text *:[svg]:text-current",
         inline: "ui-body text-destructive-text",
       },
     },

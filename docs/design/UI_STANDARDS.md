@@ -176,13 +176,13 @@ and assert the result is empty.
 ### UI-COLOR-3 [must] — Body text meets 4.5:1 in both themes
 **Assertion.** Every text and background pair reaches 4.5:1 in light and in dark, or 3:1 for text of at least 24 px, or 18.66 px bold. This includes text on tinted, translucent and filled surfaces, and in hover and focus states. Disabled controls are exempt.
 **Source.** WCAG 2.2 SC 1.4.3 Contrast (Minimum) (AA).
-**Verify.** Run axe `color-contrast` in both themes and resolve every "incomplete" result by hand. For a translucent fill, composite it over its real backdrop first: a `-foreground` token is only proven on its solid partner. Fails today: §15 C53.
+**Verify.** Run axe `color-contrast` in both themes and resolve every "incomplete" result by hand. For a translucent fill, composite it over its real backdrop first: a `-foreground` token is only proven on its solid partner.
 
 ### UI-COLOR-4 [must] — Non-text UI meets 3:1
 **Assertion.** Whatever a user needs to see to find a control or read its state reaches 3:1 against the adjacent color in both themes: the boundary of a control that nothing else identifies, checkbox and switch outlines, meaningful icons, and the focus indicator.
 **Scope.** A card edge, table rule or divider owes nothing and stays on the quiet `--border`. So does a control identified by its text or icon, and a graphic whose value is also in text, such as the usage meter. A boundary that is the only sign of a control takes `--control-border`. The follow-up chip is the model case: its label is a sentence under body prose, so the outline is what says "button".
 **Source.** WCAG 2.2 SC 1.4.11 Non-text Contrast (AA).
-**Verify.** Compute the ratio of each such color against the page and against the control's own fill, at rest and on hover, per theme. Fails today: §15 C54.
+**Verify.** Compute the ratio of each such color against the page and against the control's own fill, at rest and on hover, per theme.
 
 ### UI-COLOR-5 [must] — Color is never the sole carrier of state
 **Assertion.** Every state distinction (JSON valid vs invalid, approaching vs exceeded limit, playing vs paused, selected vs unselected) is carried by text or glyph in addition to color.
@@ -266,14 +266,14 @@ and assert the result is empty.
 **Scope.** Controls named by their content pass by construction. Shortcut hints and `aria-hidden` text are not part of the label.
 **Verify.** Playwright at 1280 px on the welcome surface, a thread with its message overflow open, the sidebar with a row menu open, and Settings on every tab. Evaluate:
 `[...document.querySelectorAll('button, a[href], [role="button"], [role="link"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"], [role="switch"], [role="checkbox"]')].filter(el => el.getClientRects().length && (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby"))).filter(el => { const norm = t => (t ?? "").toLowerCase().replace(/\s+/g, " ").trim(); const c = el.cloneNode(true); c.querySelectorAll('kbd, [aria-hidden="true"]').forEach(n => n.remove()); const visible = norm(c.textContent); if (!visible) return false; const name = el.hasAttribute("aria-labelledby") ? el.getAttribute("aria-labelledby").split(/\s+/).map(id => document.getElementById(id)?.textContent).join(" ") : el.getAttribute("aria-label"); return !norm(name).includes(visible); }).map(el => el.outerHTML.slice(0, 100))`
-and assert the result is empty. Fails today: §15 C58.
+and assert the result is empty.
 
 ## 5. Touch targets and pointer — `UI-TOUCH`
 
 ### UI-TOUCH-1 [must] — 44 px floor on touch
 **Assertion.** Where `hover: none` matches, every control's hit region, including any hit-slop, is at least 44×44 CSS px. Targets inside a sentence follow §15 C50 instead.
 **Source.** Apple HIG, which asks for a 44×44 pt hit region on buttons as a general rule and gives it as the default iOS control size. It also matches WCAG 2.2 SC 2.5.5 Target Size (Enhanced), which is **AAA** and has the same inline exception. **Stricter than AA:** SC 2.5.8 asks for 24×24.
-**Verify.** Playwright with `hasTouch: true` at ≤767 px: for every visible `button, a, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"], [role="checkbox"]`, assert the union of `boundingBox()` and any `::before` hit-slop is ≥ 44 in both axes. Run against a production build, or exclude `[data-nextjs-*]`. Fails today: §15 C66.
+**Verify.** Playwright with `hasTouch: true` at ≤767 px: for every visible `button, a, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"], [role="checkbox"]`, assert the union of `boundingBox()` and any `::before` hit-slop is ≥ 44 in both axes. Run against a production build, or exclude `[data-nextjs-*]`.
 
 ### UI-TOUCH-2 [must] — 24 px floor on pointer
 **Assertion.** On a pointer device, every target is at least 24×24 CSS px, or a 24 px circle centred on it touches no other target and no other undersized target's circle. Links inside a sentence and unstyled browser controls are exempt.
@@ -503,7 +503,7 @@ and assert the result is empty. Fails today: §15 C58.
 ### UI-STATE-3 [must] — A wait shows how long, and ends by itself
 **Assertion.** When the server gives a `retryAfterMs`, the surface shows a countdown computed from it, keeps Retry disabled until zero, and then enables it with no reload. Screen readers hear the wait when it starts and when it ends, not every second.
 **Source.** WCAG 2.2 SC 4.1.3 Status Messages (AA) for the announcement; the retry footer in `web/src/components/chat/assistant-message.tsx`.
-**Verify.** Playwright: fulfil a send with a 429 whose `retry_after_ms` is 5000. Assert the visible count drops within 2 s and Retry is enabled at zero. With a `MutationObserver`, assert the live region changes at most twice. Fails today on the last step: §15 C56.
+**Verify.** Playwright: fulfil a send with a 429 whose `retry_after_ms` is 5000. Assert the visible count drops within 2 s and Retry is enabled at zero. With a `MutationObserver`, assert the live region changes at most twice.
 
 ### UI-STATE-4 [must] — Limits warn before they block
 **Assertion.** Below 80% of quota only the meter shows usage. From 80% a notice appears on the working surface, not only in Settings. From 95% it adds a way to continue, such as a cheaper tier or the user's own key. At 100% send is blocked with the reason, and no provider call is made.
@@ -527,7 +527,7 @@ and assert the result is empty. Fails today: §15 C58.
 ### UI-STATE-8 [must] — A self-dismissing toast waits for the user who is reading it
 **Assertion.** A toast's timer pauses while the pointer is over it or focus is inside it. A toast that carries an action, or information shown nowhere else, does not dismiss itself.
 **Source.** WCAG 2.2 SC 2.2.1 Timing Adjustable (A) applies when the toast is the only place to get the information or action. Pausing in every case is this document's stricter ruling. The timer is in `web/src/components/ui/toast.tsx`.
-**Verify.** Playwright at 1280 px on a finished turn: activate "Branch in new chat", hover the resulting `info` toast for 6 s, and assert it is still visible. Move away and assert it closes. Repeat with focus on its "Dismiss notification" button. Code read: a record with `actions` resolves its duration to `null` at every severity. Fails today: §15 C48.
+**Verify.** Playwright at 1280 px on a finished turn: activate "Branch in new chat", hover the resulting `info` toast for 6 s, and assert it is still visible. Move away and assert it closes. Repeat with focus on its "Dismiss notification" button. Code read: a record with `actions` resolves its duration to `null` at every severity.
 
 ### UI-STATE-9 [must] — Deleting stored data can be undone or is confirmed
 **Assertion.** An action that permanently deletes something the user saved (conversation, project, tag, memory, template, key, account, share link) either offers undo or asks first, naming what will be deleted. One stray tap never destroys data.
@@ -751,18 +751,12 @@ The clause is right and the code has yet to follow.
 | C40 | UI-CRAFT-4 | Code-block controls use Streamdown's own glyphs. Its `icons` prop accepts Lucide. |
 | C41 | UI-CRAFT-3 | Segmented controls in Settings and the spend panel use stock `shadow-sm`. |
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
-| C48 | UI-STATE-8 | The 5 s toast timer ignores hover and focus. |
-| C53 | UI-COLOR-3 | Light: `--destructive` on its 10% tint, and `--destructive-text` on its 20% tint, are 3.9:1. |
-| C54 | UI-COLOR-4 | Checkbox and unchecked-switch outlines are about 1.3:1. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
-| C56 | UI-STATE-3 | The retry countdown announces every second. |
-| C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |
 | C60 | UI-PERF-3 | No field vitals are collected. |
 | C61 | UI-LAYOUT-6 | A drawer left open stays over the desktop layout after a resize or rotation. |
 | C64 | UI-FOCUS-11 | Settings jumps from `h2` to `h4` at "Usage & spend". |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
-| C66 | UI-TOUCH-1 | On touch, the code copy button is 24 px. |
 
 ---
 

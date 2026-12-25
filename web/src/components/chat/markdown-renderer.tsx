@@ -17,6 +17,16 @@ import { cn } from "@/lib/utils";
 import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import { CITATION_TAG, createCitationRehypePlugin } from "./citation-rehype";
+import { MarkdownLink, sanitizeMarkdownHref } from "./markdown-link";
+
+// Streamdown's default turns every answer link into a button plus a
+// confirmation modal. Real anchors restore middle-click, open-in-new-tab and
+// copy-link, and the visible host on MarkdownLink keeps the destination honest.
+const LINK_SAFETY = { enabled: false } as const;
+
+function markdownUrlTransform(url: string): string {
+  return sanitizeMarkdownHref(url) ?? "";
+}
 
 // Mirror of Streamdown's internal `MermaidInstance` interface (not exported
 // from the package). Matches `getMermaid`'s return contract in
@@ -311,7 +321,7 @@ export function MarkdownRenderer({
     // each override reads only the props it names, so cast through `unknown`
     // rather than contorting the signature.
     if (!citationsEnabled || !onCitationClick) {
-      return { img: Img } as unknown as Components;
+      return { img: Img, a: MarkdownLink } as unknown as Components;
     }
     const Cite = (props: {
       children?: ReactNode;
@@ -324,7 +334,7 @@ export function MarkdownRenderer({
         {props.children}
       </CitationChip>
     );
-    return { img: Img, [CITATION_TAG]: Cite } as unknown as Components;
+    return { img: Img, a: MarkdownLink, [CITATION_TAG]: Cite } as unknown as Components;
   }, [citationsEnabled, onCitationClick]);
 
   return (
@@ -336,6 +346,8 @@ export function MarkdownRenderer({
         controls={{ code: { download: false } }}
         mermaid={mermaid}
         plugins={plugins}
+        linkSafety={LINK_SAFETY}
+        urlTransform={markdownUrlTransform}
         className={cn("chat-md", className)}
         {...(rehypePlugins ? { rehypePlugins } : {})}
         {...(components ? { components } : {})}

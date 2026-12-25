@@ -10,9 +10,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useSyncExternalStore } from "react";
 
 import type { PromptSuggestion } from "@/lib/types";
-import { AiDisclosure } from "@/components/chat/ai-disclosure";
+import {
+  AiDisclosure,
+  readAiDisclosureShown,
+  subscribeAiDisclosureShown,
+} from "@/components/chat/ai-disclosure";
 import { Button } from "@/components/ui/button";
 
 export interface WelcomeScreenProps {
@@ -72,6 +77,16 @@ export function WelcomeScreen({
   compact = false,
 }: WelcomeScreenProps) {
   const heading = buildGreeting(userName);
+  // Server snapshot treats the note as already shown so a compact welcome does
+  // not flash it for a returning visitor. After hydration, an unseen existing
+  // user still gets the one-time note. A user with no conversations always
+  // sees it, matching the first-run surface.
+  const disclosureShown = useSyncExternalStore(
+    subscribeAiDisclosureShown,
+    readAiDisclosureShown,
+    () => true,
+  );
+  const showDisclosure = !compact || !disclosureShown;
 
   const bootstrapPrompts =
     suggestions.length > 0
@@ -149,7 +164,7 @@ export function WelcomeScreen({
           {heading}
         </h2>
 
-        {!compact ? (
+        {showDisclosure ? (
           <div
             className="animate-welcome-enter"
             style={{ animationDelay: "80ms" }}

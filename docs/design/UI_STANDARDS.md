@@ -464,10 +464,10 @@ and assert the result is empty. Fails today: §15 C58.
 **Verify.** Playwright on a reasoning-bearing turn: assert the collapsed bar's text matches `/Thought for \d+/` and the attribution row's text contains the model label before any expansion.
 
 ### UI-TRUST-9 [must] — The user is told they are talking to an AI
-**Assertion.** Before a user's first message, the welcome surface shows a `role="note"` with a non-empty name, whose text says that the responder is an AI and that answers may be wrong.
+**Assertion.** Before a user's first message, the welcome surface shows a `role="note"` with a non-empty name, whose text says that the responder is an AI and that answers may be wrong. A user who already has a conversation sees that same note once on the welcome surface, then it stays hidden on this device.
 **Source.** Regulation (EU) 2024/1689 (AI Act), Article 50(1) and 50(5): people must be informed clearly, at the latest at the first interaction, unless it is obvious. Applicable from 2 August 2026. This clause is a UI check, not a legal opinion.
-**Scope.** The shipped placement is the welcome surface only (`web/src/components/chat/ai-disclosure.tsx`), and only for a user with no conversations: §15 C31. Do not file its absence from a thread.
-**Verify.** Playwright on a fresh session: assert `getByTestId("ai-interaction-disclosure")` is visible, has role `note` and a non-empty `aria-label`, and passes UI-COLOR-3.
+**Scope.** The placement is the welcome surface only (`web/src/components/chat/ai-disclosure.tsx`). A user with no conversations always sees it there. A user who already has conversations sees it once; `localStorage` key `olune.ai-disclosure.shown` records that this device has shown it, after the note has been on screen and the user leaves the welcome or the page unloads. The note does not follow the user onto another device, and it does not appear in a thread. Do not file its absence from a thread.
+**Verify.** Playwright on a fresh session: assert `getByTestId("ai-interaction-disclosure")` is visible, has role `note` and a non-empty `aria-label`, and passes UI-COLOR-3. Send a message, start a new chat, and assert the note has count 0. Clear `olune.ai-disclosure.shown`, reload, and assert the note is visible on the compact welcome. Send another message, reload, and assert it has count 0.
 
 ### UI-TRUST-10 [must] — A temporary thread says so, always
 **Assertion.** While a conversation is temporary, the thread shows a banner that names the mode, says the chat is not saved, and offers a control to leave it. No other banner may take that information away.
@@ -730,7 +730,6 @@ Until one is decided, the shipped behaviour stands and is not a defect.
 
 | ID | Question |
 | --- | --- |
-| C31 | The AI disclosure is hidden from any user who already has a conversation. |
 | C49 | A link in an answer is a `button` with a confirmation step, so it has no link role, middle-click or "copy link address". A real link with a visible host would keep UI-TRUST-13's guarantee and restore them. |
 | C63 | Code has no syntax highlighting and LaTeX renders as source, because `markdown-renderer.tsx` supplies Streamdown with a Mermaid plugin only. |
 

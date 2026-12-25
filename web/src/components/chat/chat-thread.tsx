@@ -46,6 +46,7 @@ import { MessageList } from "@/components/chat/message-list";
 import { UserMessage } from "@/components/chat/user-message";
 import { AssistantMessage } from "@/components/chat/assistant-message";
 import { WelcomeScreen } from "@/components/chat/welcome-screen";
+import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosure";
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
 import { DegradedStatusBanner } from "@/components/chat/degraded-status-banner";
 import { OfflineBanner } from "@/components/chat/offline-banner";
@@ -1638,6 +1639,7 @@ export function ChatThread() {
       // new plain send: a 409 must not offer a second bubble.
       reuseLocalUser?: boolean;
     }): Promise<void> => {
+      markAiDisclosureShownIfDisplayed();
       const generation = ++turnGenerationRef.current;
       const cut = cutSnapshotRef.current;
       if (cut?.fresh) {
@@ -2686,6 +2688,7 @@ export function ChatThread() {
   };
 
   const handleSelectConversation = (id: string) => {
+    markAiDisclosureShownIfDisplayed();
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;
     // Cancel any in-flight welcome→thread seam. Without this, an exit timer
@@ -4574,7 +4577,10 @@ export function ChatThread() {
                 onPromptSelect={handlePromptSelect}
                 suggestions={suggestions}
                 onConnect={() => openSettings()}
-                compact={conversations.length > 0}
+                compact={
+                  conversations.length > 0 ||
+                  (bootstrap?.conversations.length ?? 0) > 0
+                }
               />
             </div>
           ) : (

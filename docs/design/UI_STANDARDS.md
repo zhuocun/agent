@@ -471,7 +471,7 @@ and assert the result is empty. Fails today: §15 C58.
 
 ### UI-TRUST-10 [must] — A temporary thread says so, always
 **Assertion.** While a conversation is temporary, the thread shows a banner that names the mode, says the chat is not saved, and offers a control to leave it. No other banner may take that information away.
-**Verify.** Playwright: start a temporary chat and assert `getByTestId("temporary-chat-banner")` shows all three. Repeat with `/api/status` mocked as `degraded`, and with `context.setOffline(true)`: the mode and the not-saved statement are still visible. Fails today on both: §15 C45.
+**Verify.** Playwright: start a temporary chat and assert `getByTestId("temporary-chat-banner")` shows all three. Repeat with `/api/status` mocked as `degraded`, and with `context.setOffline(true)`: the mode and the not-saved statement are still visible.
 
 ### UI-TRUST-11 [must] — The composer names the selected route before send
 **Assertion.** The composer shows the currently selected tier before anything is sent, in a control whose accessible name contains that tier's label, and it follows a change of selection. Under Auto the correct label is "Auto"; what was served is UI-TRUST-1's.
@@ -693,12 +693,12 @@ Sections 1–13 decide whether a screen works. This one decides whether it is ma
 
 ### UI-CRAFT-10 [must] — Floating chrome never covers resting content
 **Assertion.** On the welcome surface, and in a thread scrolled to either end, no banner, status strip or floating control covers message text or the centre of a visible control.
-**Verify.** Playwright with `devices["iPhone 13"]` and at 1280 px, with no toast on screen. For each prompt card, follow-up chip and message action, assert `el.contains(document.elementFromPoint(x, y))` at its centre. Then show each banner in turn, scroll to the top, and assert its box does not intersect the first message's. Fails today: §15 C67.
+**Verify.** Playwright with `devices["iPhone 13"]` and at 1280 px, with no toast on screen. For each prompt card, follow-up chip and message action, assert `el.contains(document.elementFromPoint(x, y))` at its centre. Then show each banner in turn, scroll to the top, and assert its box does not intersect the first message's. Repeat with the temporary banner stacked on the offline banner and on the degraded banner.
 
-### UI-CRAFT-11 [must] — Banners share one slot
-**Assertion.** At most one persistent banner shows at a time. When several apply, one takes the slot and carries what UI-TRUST-10 requires of the others.
-**Source.** The prioritized slot in `web/src/components/chat/chat-thread.tsx` (offline, then degraded, then temporary). Toasts are transient and are not banners.
-**Verify.** Playwright: mock `/api/status` as `degraded` and start a temporary chat. Assert that the visible count across `offline-banner`, `degraded-status-banner` and `temporary-chat-banner` is 1. Dismiss it and assert the next one appears. Repeat with `context.setOffline(true)`.
+### UI-CRAFT-11 [must] — Status banners may stack with the temporary notice
+**Assertion.** Offline and degraded never show together. The temporary-chat banner stays visible beside either of them, and the stack does not cover the first message or the composer.
+**Source.** `web/src/components/chat/chat-thread.tsx` hides the degraded pill while offline and keeps the temporary pill mounted for the whole temporary chat. Toasts are transient and are not banners.
+**Verify.** Playwright: mock `/api/status` as `degraded` and start a temporary chat. Assert `temporary-chat-banner` and `degraded-status-banner` are both visible. Repeat with `context.setOffline(true)`: assert `temporary-chat-banner` and `offline-banner` are both visible, and `degraded-status-banner` is not. At 390 px and at 1280 px, send a message, scroll to the top, and assert no visible banner intersects the first message or the composer.
 
 ### UI-CRAFT-12 [should] — No large surface is pure white or pure black
 **Assertion.** In both themes, no element covering at least 10% of the viewport has an opaque pure white or pure black background. Print and the opaque fallbacks (§15 C43) are out of scope.
@@ -756,7 +756,6 @@ The clause is right and the code has yet to follow.
 | C40 | UI-CRAFT-4 | Code-block controls use Streamdown's own glyphs. Its `icons` prop accepts Lucide. |
 | C41 | UI-CRAFT-3 | Segmented controls in Settings and the spend panel use stock `shadow-sm`. |
 | C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
-| C45 | UI-TRUST-10 | The degraded banner replaces the temporary one. The offline banner names the mode, but not that the chat is unsaved or how to leave. |
 | C48 | UI-STATE-8 | The 5 s toast timer ignores hover and focus. |
 | C51 | UI-FOCUS-2 | Under forced colors almost no control shows focus: the ring is a `box-shadow` and the outline is `none`. |
 | C52 | UI-FOCUS-4 | The link confirmation is a `role="button"` overlay. Focus stays behind it, and its scrim covers only the message it sits in. |
@@ -772,7 +771,6 @@ The clause is right and the code has yet to follow.
 | C64 | UI-FOCUS-11 | Settings jumps from `h2` to `h4` at "Usage & spend". |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
 | C66 | UI-TOUCH-1 | On touch, the code copy button is 24 px, and the link confirmation's controls are 24–38 px. |
-| C67 | UI-CRAFT-10 | The offline banner overlaps the first message at the top of a thread. |
 
 ---
 

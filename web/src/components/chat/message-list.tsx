@@ -133,10 +133,12 @@ export function MessageList({
   children,
   isTemporary = false,
   statusBannerActive = false,
+  offline = false,
 }: {
   children: React.ReactNode;
   isTemporary?: boolean;
   statusBannerActive?: boolean;
+  offline?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLOListElement>(null);
@@ -358,10 +360,9 @@ export function MessageList({
           role="list"
           // pt/pb clear the chat-thread chrome strips (header + safe-area-top
           // above; composer + safe-area-bottom below) so message content scrolls
-          // *under* the gradient strips rather than colliding with them. The top
-          // padding bumps +3rem in a temporary chat, where the chrome strip is
-          // taller (it carries the "Temporary chat" banner above the header) —
-          // mirroring the welcome surface's delta so the first message clears it.
+          // *under* the gradient strips rather than colliding with them. Each
+          // visible status pill (offline, degraded, temporary) adds 3rem so the
+          // first message clears the stack.
           className={cn(
             "mx-auto w-full max-w-3xl list-none px-4 pb-[calc(var(--bottom-inset)+12rem)]",
             CHAT_CHROME_PAD_CLASS,
@@ -369,6 +370,7 @@ export function MessageList({
           style={topChromePaddingStyle("thread", {
             isTemporary,
             statusBannerActive,
+            offline,
           })}
         >
           {virtualWindow.paddingTop > 0 ? (

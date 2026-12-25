@@ -6,7 +6,7 @@
 // `install-app-row.tsx` (the iOS-Safari-tab path, reached by spoofing the UA),
 // and `offline-banner.tsx`.
 
-import { expect, test } from "./coverage-fixture";
+import { expect, test, type Page } from "./coverage-fixture";
 
 import { waitForBootstrap } from "./helpers";
 
@@ -140,4 +140,164 @@ test.describe("offline banner", () => {
     await context.setOffline(false);
     await expect(page.getByTestId("offline-banner")).toHaveCount(0);
   });
+});
+
+async function enableTemporaryChat(page: Page) {
+  await page.getByRole("button", { name: "Chat menu" }).first().click();
+  await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+  await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+}
+
+async function sendAndRevealFirstMessage(page: Page, text: string) {
+  await page.getByTestId("composer-textarea").fill(text);
+  await page.getByTestId("composer-send").click();
+  await expect(page.getByTestId("user-message-text").first()).toBeVisible();
+  await expect(page.locator(".chat-scroll")).toBeVisible();
+  await page.locator(".chat-scroll").evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(page.getByTestId("user-message-text").first()).toBeVisible();
+}
+
+async function assertBannerClearOfThread(page: Page, bannerTestId: string) {
+  const banner = page.getByTestId(bannerTestId);
+  const message = page.getByTestId("user-message-text").first();
+  const composer = page.getByTestId("composer-textarea");
+  await expect(banner).toBeVisible();
+  await expect(message).toBeVisible();
+  await expect(composer).toBeVisible();
+  const bannerBox = await banner.boundingBox();
+  const messageBox = await message.boundingBox();
+  const composerBox = await composer.boundingBox();
+  expect(bannerBox).not.toBeNull();
+  expect(messageBox).not.toBeNull();
+  expect(composerBox).not.toBeNull();
+  if (!bannerBox || !messageBox || !composerBox) return;
+  expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(messageBox.y + 1);
+  expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(composerBox.y + 1);
+}
+
+test.describe("temporary chat notice stays with other banners", () => {
+  test("degraded status keeps the temporary banner and its Turn off control", async ({
+    page,
+  }) => {
+    await page.route("**/api/status", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          status: "degraded",
+          windowSeconds: 300,
+          sampleSize: 120,
+          errorCount: 40,
+          updatedAt: new Date().toISOString(),
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await enableTemporaryChat(page);
+
+    const temporary = page.getByTestId("temporary-chat-banner");
+    await expect(temporary).toContainText("won't be saved");
+    await expect(temporary.getByRole("button", { name: "Turn off" })).toBeEnabled();
+    await expect(page.getByTestId("degraded-status-banner")).toBeVisible();
+  });
+
+  test("offline keeps the temporary banner and its Turn off control", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await enableTemporaryChat(page);
+    await context.setOffline(true);
+
+    const temporary = page.getByTestId("temporary-chat-banner");
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+    await expect(temporary).toBeVisible();
+    await expect(temporary).toContainText("won't be saved");
+    await expect(temporary.getByRole("button", { name: "Turn off" })).toBeEnabled();
+    await expect(page.getByTestId("degraded-status-banner")).toHaveCount(0);
+  });
+});
+
+test.describe("stacked banners clear the thread", () => {
+  for (const viewport of [
+    { name: "desktop", width: 1280, height: 800 },
+    { name: "phone", width: 390, height: 844 },
+  ] as const) {
+    test(`temporary plus degraded banners do not cover the first message or composer on ${viewport.name}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({
+        width: viewport.width,
+        height: viewport.height,
+      });
+      await page.route("**/api/status", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            status: "degraded",
+            windowSeconds: 300,
+            sampleSize: 120,
+            errorCount: 40,
+            updatedAt: new Date().toISOString(),
+          }),
+        });
+      });
+
+      await page.goto("/");
+      await waitForBootstrap(page);
+      await enableTemporaryChat(page);
+      await expect(page.getByTestId("degraded-status-banner")).toBeVisible();
+      await sendAndRevealFirstMessage(page, `Stacked degraded ${viewport.name}`);
+      await assertBannerClearOfThread(page, "temporary-chat-banner");
+      await assertBannerClearOfThread(page, "degraded-status-banner");
+    });
+
+    test(`temporary plus offline banners do not cover the first message or composer on ${viewport.name}`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({
+        width: viewport.width,
+        height: viewport.height,
+      });
+      await page.goto("/");
+      await waitForBootstrap(page);
+      await enableTemporaryChat(page);
+      await sendAndRevealFirstMessage(page, `Stacked offline ${viewport.name}`);
+      await context.setOffline(true);
+      await expect(page.getByTestId("offline-banner")).toBeVisible();
+      await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+      await page.locator(".chat-scroll").evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await assertBannerClearOfThread(page, "offline-banner");
+      await assertBannerClearOfThread(page, "temporary-chat-banner");
+    });
+
+    test(`offline banner does not cover the first message on ${viewport.name}`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({
+        width: viewport.width,
+        height: viewport.height,
+      });
+      await page.goto("/");
+      await waitForBootstrap(page);
+      await sendAndRevealFirstMessage(page, `Offline pad ${viewport.name}`);
+      await context.setOffline(true);
+      await expect(page.getByTestId("offline-banner")).toBeVisible();
+      await page.locator(".chat-scroll").evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await expect(page.getByTestId("user-message-text").first()).toBeVisible();
+      await assertBannerClearOfThread(page, "offline-banner");
+    });
+  }
 });

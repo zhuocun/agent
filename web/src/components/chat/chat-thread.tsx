@@ -4464,7 +4464,7 @@ export function ChatThread() {
               kept but much LIGHTER (from-background/70, no opaque stop) purely
               to preserve status-bar-text legibility at the very top edge; the
               blur does the heavy lifting now. */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-background/70 via-background/30 to-background/0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-6 pl-[env(safe-area-inset-left)] md:pb-12">
+          <div data-print-hide className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-background/70 via-background/30 to-background/0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-6 pl-[env(safe-area-inset-left)] md:pb-12">
             {/* Refractive blur layer. Absolutely fills the strip and blurs the
                 messages behind it, then fades the blur OUT toward the bottom
                 with a linear mask so the frost dies exactly where the color
@@ -4738,7 +4738,7 @@ export function ChatThread() {
               frost dies upward into the live thread. The frost uses the same
               `chrome-frost` utility as the top strip, so it shares the
               reduced-transparency / no-backdrop-filter gating. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-background/70 via-background/30 to-background/0 pt-6 pr-[env(safe-area-inset-right)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]">
+          <div data-print-hide className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-background/70 via-background/30 to-background/0 pt-6 pr-[env(safe-area-inset-right)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]">
             <div
               aria-hidden
               className="chrome-frost pointer-events-none absolute inset-0 -z-10"

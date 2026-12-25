@@ -1060,14 +1060,35 @@ input[type="search"]::-webkit-search-decoration {
    the message area flow at full height on a white background. */
 @media print {
   .chrome-frost,
-  [data-slot="toaster"] {
+  header,
+  aside,
+  [data-print-hide],
+  [data-testid="offline-banner"],
+  [data-testid="degraded-status-banner"],
+  [data-testid="temporary-chat-banner"],
+  [data-testid="usage-limit-banner"],
+  [data-testid="composer-textarea"],
+  [data-testid="composer-send"],
+  [aria-label="Jump to latest"],
+  [data-slot="drawer-backdrop"],
+  [data-slot="drawer-content"],
+  /* The live toaster has no data-slot; it is the only z-[70] stack. */
+  .z-\[70\] {
     display: none !important;
   }
   html,
   body {
     background: #fff !important;
     overflow: visible !important;
+    height: auto !important;
   }
+  /* The shell clips to one viewport (`h-dvh overflow-hidden`). Print needs
+     every ancestor unclipped so a long thread can paginate. */
+  body * {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  .h-dvh,
   .chat-scroll {
     overflow: visible !important;
     height: auto !important;

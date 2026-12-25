@@ -206,8 +206,28 @@ export function MessageList({
       })),
     [items],
   );
+  // Print must include every row, including those the virtual window leaves
+  // out of the DOM (UI-PREF-5). `beforeprint` fires before pagination;
+  // `matchMedia("print")` covers Playwright's `page.pdf()`.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const media = window.matchMedia("print");
+    const sync = () => setPrinting(media.matches);
+    const onBeforePrint = () => setPrinting(true);
+    const onAfterPrint = () => setPrinting(false);
+    sync();
+    media.addEventListener("change", sync);
+    window.addEventListener("beforeprint", onBeforePrint);
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => {
+      media.removeEventListener("change", sync);
+      window.removeEventListener("beforeprint", onBeforePrint);
+      window.removeEventListener("afterprint", onAfterPrint);
+    };
+  }, []);
   const virtualWindow = useVirtualMessageWindow({
-    enabled: items.length > VIRTUALIZE_AFTER,
+    enabled: items.length > VIRTUALIZE_AFTER && !printing,
     items: virtualItems,
     scrollRef,
     gapPx: MESSAGE_ROW_GAP_PX,
@@ -362,7 +382,7 @@ export function MessageList({
           // above; composer + safe-area-bottom below) so message content scrolls
           // *under* the gradient strips rather than colliding with them. Each
           // visible status pill (offline, degraded, temporary) adds 3rem so the
-          // first message clears the stack.
+          // first message clears the stack, including the usage-limit notice.
           className={cn(
             "mx-auto w-full max-w-3xl list-none px-4 pb-[calc(var(--bottom-inset)+12rem)]",
             CHAT_CHROME_PAD_CLASS,

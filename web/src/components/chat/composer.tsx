@@ -1176,6 +1176,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       // chrome frost carry the seam against the thread scrolling beneath.
       <div
         ref={composerContainerRef}
+        data-print-hide
         className="group/composer relative mx-auto w-full max-w-3xl min-w-0 px-4 pt-1"
       >
         <SlashCommandsPopover

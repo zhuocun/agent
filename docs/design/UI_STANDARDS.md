@@ -599,7 +599,7 @@ and assert the result is empty.
 ### UI-PREF-5 [must] — Printing gives the whole conversation and nothing else
 **Assertion.** Printing the live page hides the chrome (header, sidebar, composer, banners, toasts) and prints every message, first to last, on white, including the rows a virtual window leaves out of the DOM.
 **Source.** The `@media print` block in `web/src/app/globals.css`.
-**Verify.** Playwright: `page.pdf()` on a thread of more than 80 messages (`VIRTUALIZE_AFTER` in `message-list.tsx`; a shorter one never virtualizes). Assert that the extracted text has the first and last messages and not the composer's placeholder. Fails today: §15 C15.
+**Verify.** Playwright: `page.pdf()` on a thread of more than 80 messages (`VIRTUALIZE_AFTER` in `message-list.tsx`; a shorter one never virtualizes). Assert that the extracted text has the first and last messages and not the composer's placeholder.
 
 ## 13. User-visible performance budgets — `UI-PERF`
 
@@ -741,7 +741,6 @@ The clause is right and the code has yet to follow.
 | C4 | UI-TYPE-6 | The desktop column is 736 px, about 86 `ch` at 15 px. |
 | C13 | UI-MOTION-7 | Several components move on stock Tailwind easings. |
 | C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
-| C15 | UI-PREF-5 | Print clips to one viewport, omits virtualized rows, and keeps the header and composer. Its toast rule targets a `data-slot` that no element has. |
 | C18 | UI-STATE-4 | No limit notice exists outside Settings. The API sends one at 80% and at 100%, and the frontend ignores it. |
 | C21 | UI-STREAM-4 | The first turn waits for the 200 ms welcome exit before its indicator mounts. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |

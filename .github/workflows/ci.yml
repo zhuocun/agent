@@ -323,11 +323,12 @@ jobs:
     # Fly's depot remote builder using the repo working tree as context.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
-      # Serialize deploys so a fast follow-up push doesn't race the in-flight
-      # build. The earlier-queued deploy is cancelled — Fly will roll forward
-      # from the latest commit.
+      # Serialize deploys so two Fly machine updates cannot overlap. A running
+      # deploy always finishes; a later job waits. GitHub keeps at most one
+      # pending job in this group and replaces that pending job with a newer
+      # arrival, so the latest commit that has reached this job deploys next.
       group: deploy-api
-      cancel-in-progress: true
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4

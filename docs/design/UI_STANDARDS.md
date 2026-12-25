@@ -273,7 +273,7 @@ and assert the result is empty.
 ### UI-TOUCH-1 [must] — 44 px floor on touch
 **Assertion.** Where `hover: none` matches, every control's hit region, including any hit-slop, is at least 44×44 CSS px. Targets inside a sentence follow §15 C50 instead.
 **Source.** Apple HIG, which asks for a 44×44 pt hit region on buttons as a general rule and gives it as the default iOS control size. It also matches WCAG 2.2 SC 2.5.5 Target Size (Enhanced), which is **AAA** and has the same inline exception. **Stricter than AA:** SC 2.5.8 asks for 24×24.
-**Verify.** Playwright with `hasTouch: true` at ≤767 px: for every visible `button, a, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"], [role="checkbox"]`, assert the union of `boundingBox()` and any `::before` hit-slop is ≥ 44 in both axes. Run against a production build, or exclude `[data-nextjs-*]`. Fails today: §15 C66.
+**Verify.** Playwright with `hasTouch: true` at ≤767 px: for every visible `button, a, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"], [role="checkbox"]`, assert the union of `boundingBox()` and any `::before` hit-slop is ≥ 44 in both axes. Run against a production build, or exclude `[data-nextjs-*]`.
 
 ### UI-TOUCH-2 [must] — 24 px floor on pointer
 **Assertion.** On a pointer device, every target is at least 24×24 CSS px, or a 24 px circle centred on it touches no other target and no other undersized target's circle. Links inside a sentence and unstyled browser controls are exempt.
@@ -757,7 +757,6 @@ The clause is right and the code has yet to follow.
 | C61 | UI-LAYOUT-6 | A drawer left open stays over the desktop layout after a resize or rotation. |
 | C64 | UI-FOCUS-11 | Settings jumps from `h2` to `h4` at "Usage & spend". |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
-| C66 | UI-TOUCH-1 | On touch, the code copy button is 24 px. |
 
 ---
 

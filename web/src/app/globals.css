@@ -895,6 +895,23 @@
     position: relative;
     top: auto;
   }
+  /* Streamdown's copy control is a 14 px glyph in 4 px padding (~24 px). On
+     touch the hit region grows to 44 px with a centred ::before, so the code
+     block's layout stays put (UI-TOUCH-1, UI-TOUCH-4). */
+  @media (hover: none) {
+    .chat-md [data-streamdown="code-block-copy-button"] {
+      position: relative;
+    }
+    .chat-md [data-streamdown="code-block-copy-button"]::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 2.75rem;
+      height: 2.75rem;
+      transform: translate(-50%, -50%);
+    }
+  }
 
   /* ── Mobile-first type ramp ─────────────────────────────────────
      Bigger on the phone, denser on desktop — mirrors .chat-md (17→15)

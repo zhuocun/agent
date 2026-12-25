@@ -610,7 +610,7 @@ and assert the result is empty. Fails today: §15 C58.
 
 ### UI-PERF-2 [must] — Heavy renderers are lazy
 **Assertion.** Mermaid, and any syntax highlighter or math renderer added later, stays out of the initial load and is fetched only when a message needs it.
-**Verify.** Playwright network log: a plain-text turn requests no renderer chunk, and a `MERMAID:` turn does.
+**Verify.** Playwright network log: a plain-text turn requests no renderer chunk, a `MERMAID:` turn requests Mermaid, and a `RICH_MARKDOWN:` turn requests the syntax highlighter.
 
 ### UI-PERF-3 [must] — Core Web Vitals stay good
 **Assertion.** At the 75th percentile of page loads, on mobile and on desktop separately, LCP ≤ 2.5 s, INP ≤ 200 ms and CLS ≤ 0.1.
@@ -730,7 +730,7 @@ Until one is decided, the shipped behaviour stands and is not a defect.
 
 | ID | Question |
 | --- | --- |
-| C63 | Code has no syntax highlighting and LaTeX renders as source, because `markdown-renderer.tsx` supplies Streamdown with a Mermaid plugin only. |
+| C63 | LaTeX renders as source, because `markdown-renderer.tsx` supplies Streamdown with no math plugin. |
 
 ### Known failures
 

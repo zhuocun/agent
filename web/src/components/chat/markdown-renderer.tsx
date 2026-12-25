@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { MermaidConfig } from "mermaid";
 import {
+  type CodeHighlighterPlugin,
   type Components,
+  type ThemeInput,
   type DiagramPlugin,
   type MermaidErrorComponentProps,
   type PluginConfig,
@@ -13,6 +22,7 @@ import {
 } from "streamdown";
 import { useTheme } from "next-themes";
 
+import { messageNeedsCodeHighlight } from "@/lib/code-highlight-detect";
 import { cn } from "@/lib/utils";
 import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
@@ -256,6 +266,12 @@ export function MarkdownRenderer({
 }) {
   const { resolvedTheme } = useTheme();
   const rootRef = useRef<HTMLDivElement>(null);
+  const [codePlugin, setCodePlugin] = useState<CodeHighlighterPlugin | null>(
+    null,
+  );
+  const [codeThemes, setCodeThemes] = useState<
+    [ThemeInput, ThemeInput] | null
+  >(null);
   useScrollRegions(rootRef);
 
   // Final render-time net: drop any leaked tool-call markup (mirrors the BE
@@ -275,7 +291,35 @@ export function MarkdownRenderer({
     [resolvedTheme],
   );
 
-  const plugins = useMemo<PluginConfig>(() => ({ mermaid: mermaidPlugin }), []);
+  const needsHighlight = messageNeedsCodeHighlight(safeChildren);
+
+  useEffect(() => {
+    if (!needsHighlight || codePlugin) return;
+    let cancelled = false;
+    void import("@/lib/code-highlighter")
+      .then(async (mod) => {
+        const plugin = await mod.loadCodeHighlighter();
+        if (!cancelled) {
+          setCodePlugin(plugin);
+          setCodeThemes(mod.CODE_HIGHLIGHT_THEMES);
+        }
+      })
+      .catch(() => {
+        // Keep the unhighlighted source. A failed chunk must not blank the
+        // block or stall the rest of the message.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsHighlight, codePlugin]);
+
+  const plugins = useMemo<PluginConfig>(
+    () =>
+      codePlugin
+        ? { mermaid: mermaidPlugin, code: codePlugin }
+        : { mermaid: mermaidPlugin },
+    [codePlugin],
+  );
 
   // Citation wiring is opt-in: only active when the caller supplies both a
   // non-empty source list and a click handler. Keyed on the sorted id list so
@@ -346,6 +390,7 @@ export function MarkdownRenderer({
         controls={{ code: { download: false } }}
         mermaid={mermaid}
         plugins={plugins}
+        {...(codeThemes ? { shikiTheme: codeThemes } : {})}
         linkSafety={LINK_SAFETY}
         urlTransform={markdownUrlTransform}
         className={cn("chat-md", className)}

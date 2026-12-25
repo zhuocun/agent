@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type JSX } from "react";
-import { FileText, Pencil, Plus, Trash2, X } from "lucide-react";
+import { FileText, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,6 +28,15 @@ import type { PromptTemplate } from "@/lib/types";
 const TITLE_MAX = 200;
 const BODY_MAX = 10000;
 const DESCRIPTION_MAX = 500;
+const DELETE_NAME_MAX = 80;
+
+// Confirm copy names the template by title. A long title is shortened so the
+// quoted name stays inside the dialog.
+function templateDeleteName(title: string): string {
+  const trimmed = title.trim();
+  if (trimmed.length <= DELETE_NAME_MAX) return trimmed;
+  return `${trimmed.slice(0, DELETE_NAME_MAX - 1)}…`;
+}
 
 // One object so a successful save can clear every field together, and only
 // when this editor is still the row that was saved.
@@ -69,6 +85,36 @@ export function TemplateLibraryBody({
   const busyIdRef = useRef<string | null>(null);
   const editRowRef = useRef<HTMLLIElement>(null);
   const editingId = editor?.id ?? null;
+  // The template waiting on the confirmation dialog. Null when that dialog is closed.
+  const [pendingDelete, setPendingDelete] = useState<PromptTemplate | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
+  const deleteTriggerRef = useRef<HTMLElement | null>(null);
+  const addTitleRef = useRef<HTMLInputElement | null>(null);
+  const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  const focusAfterConfirmClose = (deletedId: string | null): void => {
+    window.requestAnimationFrame(() => {
+      if (deletedId === null) {
+        const trigger = deleteTriggerRef.current;
+        if (trigger && document.contains(trigger)) {
+          trigger.focus();
+          return;
+        }
+      } else {
+        const next = templates.find((template) => template.id !== deletedId);
+        const nextButton = next
+          ? deleteButtonRefs.current.get(next.id)
+          : undefined;
+        if (nextButton && document.contains(nextButton)) {
+          nextButton.focus();
+          return;
+        }
+      }
+      addTitleRef.current?.focus();
+    });
+  };
 
   useEffect(() => {
     if (editingId) {
@@ -167,14 +213,35 @@ export function TemplateLibraryBody({
     }
   };
 
-  const handleDelete = async (id: string): Promise<void> => {
-    if (busyIdRef.current !== null) return;
+  const requestDelete = (
+    template: PromptTemplate,
+    trigger: HTMLElement,
+  ): void => {
+    if (busyIdRef.current !== null || deleting) return;
+    deleteTriggerRef.current = trigger;
+    setError(null);
+    setPendingDelete(template);
+  };
+
+  const closeDeleteConfirm = (): void => {
+    if (deleting) return;
+    setPendingDelete(null);
+    focusAfterConfirmClose(null);
+  };
+
+  const handleDelete = async (): Promise<void> => {
+    const target = pendingDelete;
+    if (target === null || busyIdRef.current !== null) return;
+    const id = target.id;
     busyIdRef.current = id;
     setBusyId(id);
+    setDeleting(true);
     setError(null);
     try {
       await deletePromptTemplate(id);
       setTemplates((prev) => prev.filter((t) => t.id !== id));
+      setPendingDelete(null);
+      focusAfterConfirmClose(id);
     } catch {
       setError("Couldn't delete that template. Please try again.");
     } finally {
@@ -182,6 +249,7 @@ export function TemplateLibraryBody({
         busyIdRef.current = null;
         setBusyId(null);
       }
+      setDeleting(false);
     }
   };
 
@@ -205,6 +273,7 @@ export function TemplateLibraryBody({
           <div className="space-y-2">
             <Label htmlFor="template-add-title">Add a template</Label>
             <Input
+              ref={addTitleRef}
               id="template-add-title"
               value={draftTitle}
               maxLength={TITLE_MAX}
@@ -248,7 +317,7 @@ export function TemplateLibraryBody({
             </div>
           </div>
 
-          {error ? (
+          {error && pendingDelete === null ? (
             <Alert variant="inline">
               {error}
             </Alert>
@@ -375,11 +444,18 @@ export function TemplateLibraryBody({
                               <Pencil aria-hidden className="size-3.5" />
                             </Button>
                             <Button
+                              ref={(node) => {
+                                if (node)
+                                  deleteButtonRefs.current.set(template.id, node);
+                                else deleteButtonRefs.current.delete(template.id);
+                              }}
                               type="button"
                               variant="ghost"
                               size="icon"
-                              aria-label="Delete template"
-                              onClick={() => void handleDelete(template.id)}
+                              aria-label={`Delete template: ${templateDeleteName(template.title)}`}
+                              onClick={(event) =>
+                                requestDelete(template, event.currentTarget)
+                              }
                               disabled={busyId !== null}
                               data-testid="template-delete-button"
                             >
@@ -395,6 +471,60 @@ export function TemplateLibraryBody({
             )}
           </section>
       </div>
+
+      <Dialog
+        open={pendingDelete !== null}
+        onOpenChange={(next) => {
+          if (!next) closeDeleteConfirm();
+        }}
+      >
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Delete template?</DialogTitle>
+            <DialogDescription>
+              {pendingDelete
+                ? `This will delete "${templateDeleteName(pendingDelete.title)}" permanently. This can't be undone.`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          {error && pendingDelete !== null ? (
+            <Alert variant="inline">{error}</Alert>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={closeDeleteConfirm}
+              disabled={deleting}
+              className="h-11 rounded-full px-6"
+              autoFocus
+              data-testid="template-delete-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleDelete()}
+              disabled={deleting}
+              data-testid="template-delete-confirm"
+              className="h-11 rounded-full bg-destructive px-6 text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:text-destructive-foreground dark:hover:bg-destructive/90"
+            >
+              {deleting ? (
+                <>
+                  <Loader2
+                    aria-hidden
+                    className="size-4 motion-safe:animate-spin"
+                  />
+                  <span>Deleting…</span>
+                </>
+              ) : (
+                "Delete"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

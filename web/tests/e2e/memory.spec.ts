@@ -52,8 +52,10 @@ test.describe("transparent long-term memory", () => {
       list.getByText("I prefer metric units.", { exact: true }),
     ).toHaveCount(0);
 
-    // Delete it.
+    // Delete it. The first click only opens the confirmation.
     await dialog.getByTestId("memory-delete-button").first().click();
+    await expect(page.getByRole("dialog", { name: "Delete fact?" })).toBeVisible();
+    await page.getByTestId("memory-delete-confirm").click();
     await expect(dialog.getByTestId("memory-fact")).toHaveCount(0);
 
     await dialog.screenshot({
@@ -156,5 +158,104 @@ test.describe("transparent long-term memory", () => {
     await expect(chip).toBeVisible();
     await chip.click();
     await expect(page.getByTestId("memory-dialog")).toBeVisible();
+  });
+
+  test("asks before deleting a fact and sends no DELETE until confirm", async ({
+    page,
+  }) => {
+    let deletes = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "DELETE" &&
+        /\/api\/account\/memory\//.test(request.url())
+      ) {
+        deletes += 1;
+      }
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openMemory(page);
+    const dialog = page.getByTestId("memory-dialog");
+
+    await dialog.getByTestId("memory-add-input").fill("Keep this fact.");
+    await dialog.getByTestId("memory-add-button").click();
+    await expect(
+      dialog.getByTestId("memory-fact").filter({ hasText: "Keep this fact." }),
+    ).toBeVisible();
+
+    const deleteButton = dialog.getByRole("button", {
+      name: "Delete fact: Keep this fact.",
+    });
+    await deleteButton.click();
+
+    const confirm = page.getByRole("dialog", { name: "Delete fact?" });
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText('This will delete "Keep this fact."');
+    expect(deletes).toBe(0);
+    await expect(
+      dialog.getByText("Keep this fact.", { exact: true }),
+    ).toBeVisible();
+
+    await confirm.getByTestId("memory-delete-cancel").click();
+    await expect(confirm).toHaveCount(0);
+    await expect(deleteButton).toBeFocused();
+    expect(deletes).toBe(0);
+    await expect(
+      dialog.getByText("Keep this fact.", { exact: true }),
+    ).toBeVisible();
+
+    await deleteButton.click();
+    await expect(confirm).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(deleteButton).toBeFocused();
+    expect(deletes).toBe(0);
+
+    await deleteButton.click();
+    await page.getByTestId("memory-delete-confirm").click();
+    await expect(dialog.getByTestId("memory-fact")).toHaveCount(0);
+    expect(deletes).toBe(1);
+  });
+
+  test("keeps the fact when the confirmed delete request fails", async ({
+    page,
+  }) => {
+    await page.route("**/api/account/memory/*", async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "INTERNAL",
+          title: "Server error",
+          body: "Could not delete.",
+          severity: "error",
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openMemory(page);
+    const dialog = page.getByTestId("memory-dialog");
+
+    await dialog.getByTestId("memory-add-input").fill("Still here.");
+    await dialog.getByTestId("memory-add-button").click();
+    await expect(
+      dialog.getByTestId("memory-fact").filter({ hasText: "Still here." }),
+    ).toBeVisible();
+
+    await dialog.getByTestId("memory-delete-button").click();
+    await page.getByTestId("memory-delete-confirm").click();
+
+    const confirm = page.getByRole("dialog", { name: "Delete fact?" });
+    await expect(confirm).toBeVisible();
+    await expect(
+      confirm.getByText("Couldn't delete that fact. Please try again."),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText("Still here.", { exact: true }),
+    ).toBeVisible();
   });
 });

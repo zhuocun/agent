@@ -532,7 +532,7 @@ and assert the result is empty. Fails today: §15 C58.
 ### UI-STATE-9 [must] — Deleting stored data can be undone or is confirmed
 **Assertion.** An action that permanently deletes something the user saved (conversation, project, tag, memory, template, key, account) either offers undo or asks first, naming what will be deleted. One stray tap never destroys data.
 **Source.** WCAG 2.2 SC 3.3.4 Error Prevention (Legal, Financial, Data) (AA).
-**Verify.** Playwright: activate each delete control once. Assert that no `DELETE` request is sent until a second, explicit step, or that an undo control restores the item. Fails today: §15 C57.
+**Verify.** Playwright: activate each delete control once. Assert that no `DELETE` request is sent until a second, explicit step, or that an undo control restores the item.
 
 ## 11. Mobile viewport and safe areas — `UI-MOBILE`
 
@@ -764,7 +764,6 @@ The clause is right and the code has yet to follow.
 | C54 | UI-COLOR-4 | Checkbox and unchecked-switch outlines are about 1.3:1. The composer's focus edge is 2.9:1 in light. |
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
 | C56 | UI-STATE-3 | The retry countdown announces every second. |
-| C57 | UI-STATE-9 | Deleting a memory fact or a template is immediate. |
 | C58 | UI-FOCUS-12 | The account button shows the user's name and plan but is named "Account menu". |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |
 | C60 | UI-PERF-3 | No field vitals are collected. |

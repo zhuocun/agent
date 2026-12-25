@@ -59,8 +59,12 @@ test.describe("prompt library + user-authored templates", () => {
       list.getByText("Blog outline", { exact: true }),
     ).toHaveCount(0);
 
-    // Delete it.
+    // Delete it. The first click only opens the confirmation.
     await dialog.getByTestId("template-delete-button").first().click();
+    await expect(
+      page.getByRole("dialog", { name: "Delete template?" }),
+    ).toBeVisible();
+    await page.getByTestId("template-delete-confirm").click();
     await expect(dialog.getByTestId("template-item")).toHaveCount(0);
 
     await dialog.screenshot({
@@ -199,5 +203,107 @@ test.describe("prompt library + user-authored templates", () => {
     await textarea.press("Escape");
     await expect(page.getByTestId("template-picker")).toHaveCount(0);
     await expect(textarea).toBeFocused();
+  });
+
+  test("asks before deleting a template and sends no DELETE until confirm", async ({
+    page,
+  }) => {
+    let deletes = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "DELETE" &&
+        /\/api\/account\/prompt-templates\//.test(request.url())
+      ) {
+        deletes += 1;
+      }
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openTemplates(page);
+    const dialog = page.getByTestId("template-dialog");
+
+    await dialog.getByTestId("template-add-title").fill("Keep this template");
+    await dialog.getByTestId("template-add-body").fill("Body stays.");
+    await dialog.getByTestId("template-add-button").click();
+    await expect(
+      dialog
+        .getByTestId("template-item")
+        .filter({ hasText: "Keep this template" }),
+    ).toBeVisible();
+
+    const deleteButton = dialog.getByRole("button", {
+      name: "Delete template: Keep this template",
+    });
+    await deleteButton.click();
+
+    const confirm = page.getByRole("dialog", { name: "Delete template?" });
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText(
+      'This will delete "Keep this template"',
+    );
+    expect(deletes).toBe(0);
+    await expect(
+      dialog.getByText("Keep this template", { exact: true }),
+    ).toBeVisible();
+
+    await confirm.getByTestId("template-delete-cancel").click();
+    await expect(confirm).toHaveCount(0);
+    await expect(deleteButton).toBeFocused();
+    expect(deletes).toBe(0);
+
+    await deleteButton.click();
+    await expect(confirm).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(deleteButton).toBeFocused();
+    expect(deletes).toBe(0);
+
+    await deleteButton.click();
+    await page.getByTestId("template-delete-confirm").click();
+    await expect(dialog.getByTestId("template-item")).toHaveCount(0);
+    expect(deletes).toBe(1);
+  });
+
+  test("keeps the template when the confirmed delete request fails", async ({
+    page,
+  }) => {
+    await page.route("**/api/account/prompt-templates/*", async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "INTERNAL",
+          title: "Server error",
+          body: "Could not delete.",
+          severity: "error",
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openTemplates(page);
+    const dialog = page.getByTestId("template-dialog");
+
+    await dialog.getByTestId("template-add-title").fill("Still here");
+    await dialog.getByTestId("template-add-body").fill("Body stays.");
+    await dialog.getByTestId("template-add-button").click();
+    await expect(
+      dialog.getByTestId("template-item").filter({ hasText: "Still here" }),
+    ).toBeVisible();
+
+    await dialog.getByTestId("template-delete-button").click();
+    await page.getByTestId("template-delete-confirm").click();
+
+    const confirm = page.getByRole("dialog", { name: "Delete template?" });
+    await expect(confirm).toBeVisible();
+    await expect(
+      confirm.getByText("Couldn't delete that template. Please try again."),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText("Still here", { exact: true }),
+    ).toBeVisible();
   });
 });

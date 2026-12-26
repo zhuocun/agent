@@ -93,8 +93,6 @@ function pruneChunkMaps(force = false): boolean {
   const maps = window.__oluneChunkMaps;
   if (!maps) return true;
   const caches = maps.filter(isChunkCacheMap);
-  // Empty runtime Maps are not caches yet. Keep every capture until the
-  // Turbopack Maps have entries, then drop the rest so they can be collected.
   if (caches.length === 0 && !force) return false;
   window.__oluneChunkMaps = caches;
   return true;
@@ -405,8 +403,6 @@ function startLoad<T>(loader: Loader<T>): void {
 export function requestOverlays(): void {
   const firstRequest = !overlaysRequested;
   overlaysRequested = true;
-  // Palette and menus are the first surfaces a person opens. Start those
-  // downloads before the heavier Settings and compare chunks.
   startLoad(loadCommandPalette);
   startLoad(loadMenuImpl);
   startLoad(loadDialogImpl);
@@ -465,58 +461,38 @@ export function useLazyModule<T>(
   return mod ?? peekModule(loader);
 }
 
-function scheduleIdle(go: () => void): () => void {
-  if (typeof requestIdleCallback === "function") {
-    const id = requestIdleCallback(go, { timeout: 1500 });
-    return () => cancelIdleCallback(id);
-  }
-  const id = window.setTimeout(go, 1);
-  return () => window.clearTimeout(id);
-}
-
 export function preloadWhenIdle(): () => void {
-  // Overlay chunks first: Settings, the palette and menus are the first
-  // surfaces a person opens. Streamdown waits until those loads finish so a
-  // first palette open is not stuck behind the markdown renderer.
-  requestOverlays();
-  const cancelIdle = scheduleIdle(() => {
-    void Promise.all([
-      loadModule(loadDialogImpl),
-      loadModule(loadDrawerImpl),
-      loadModule(loadMenuImpl),
-      loadModule(loadPopoverImpl),
-      loadModule(loadSettingsDialog),
-      loadModule(loadCommandPalette),
-      loadModule(loadCompareView),
-    ])
-      .catch(() => {
-        // Overlay preload can fail if the page is leaving. Markdown still loads.
-      })
-      .finally(() => {
-        requestMarkdownRenderer();
-      });
+  let cancelIdle = () => {};
+  let cancelled = false;
+  void import("@/lib/lazy-overlay-idle").then((mod) => {
+    if (!cancelled) cancelIdle = mod.armIdlePreload();
   });
-  const onIntent = () => {
-    requestOverlays();
+  const onIntent = (event: Event) => {
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        '[aria-haspopup],[aria-label="Open sidebar"],[role="menuitem"]',
+      )
+    ) {
+      requestOverlays();
+    }
   };
   const onComposerIntent = (event: Event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (!target.closest('[data-testid="composer-textarea"]')) return;
-    // Typing or focusing the composer is the last quiet moment before send.
-    // Load Streamdown then so the first answer does not wait on the renderer.
     requestMarkdownRenderer();
   };
   window.addEventListener("pointerdown", onIntent, { capture: true });
-  window.addEventListener("keydown", onIntent, { capture: true });
-  window.addEventListener("focusin", onIntent, { capture: true });
+  window.addEventListener("touchstart", onIntent, { capture: true });
   window.addEventListener("focusin", onComposerIntent, { capture: true });
   window.addEventListener("input", onComposerIntent, { capture: true });
   return () => {
+    cancelled = true;
     cancelIdle();
     window.removeEventListener("pointerdown", onIntent, { capture: true });
-    window.removeEventListener("keydown", onIntent, { capture: true });
-    window.removeEventListener("focusin", onIntent, { capture: true });
+    window.removeEventListener("touchstart", onIntent, { capture: true });
     window.removeEventListener("focusin", onComposerIntent, { capture: true });
     window.removeEventListener("input", onComposerIntent, { capture: true });
   };

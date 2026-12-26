@@ -18,6 +18,42 @@ function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
 }
 
+function timelineNow(): number | null {
+  const now = document.timeline.currentTime
+  return typeof now === "number" ? now : null
+}
+
+function startPendingEnterAnimations(node: HTMLElement | null): void {
+  if (!node) return
+  const now = timelineNow()
+  if (now == null) return
+  for (const animation of node.getAnimations({ subtree: true })) {
+    if (animation.startTime == null) animation.startTime = now
+  }
+}
+
+function startEnterAnimationsUntilRunning(node: HTMLElement | null): () => void {
+  let frames = 0
+  let frame = 0
+  const tick = () => {
+    startPendingEnterAnimations(node)
+    frames += 1
+    const pending =
+      node?.getAnimations({ subtree: true }).some((animation) => animation.startTime == null) ??
+      false
+    if (pending || frames < 4) frame = requestAnimationFrame(tick)
+  }
+  startPendingEnterAnimations(node)
+  frame = requestAnimationFrame(tick)
+  return () => cancelAnimationFrame(frame)
+}
+
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
+  if (!ref) return
+  if (typeof ref === "function") ref(value)
+  else ref.current = value
+}
+
 function DropdownMenuContent({
   align = "start",
   alignOffset = 0,
@@ -28,12 +64,19 @@ function DropdownMenuContent({
   // clipped against the viewport edge.
   collisionPadding = 5,
   className,
+  ref,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
+  const popupRef = React.useRef<HTMLDivElement | null>(null)
+
+  React.useLayoutEffect(() => {
+    return startEnterAnimationsUntilRunning(popupRef.current)
+  })
+
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
@@ -45,6 +88,11 @@ function DropdownMenuContent({
         collisionPadding={collisionPadding}
       >
         <MenuPrimitive.Popup
+          ref={(node) => {
+            popupRef.current = node
+            assignRef(ref, node)
+            startPendingEnterAnimations(node)
+          }}
           data-slot="dropdown-menu-content"
           className={cn("glass-strong z-[60] max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl p-1 text-popover-foreground duration-200 ease-[var(--ease-ios-spring)] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95", className )}
           {...props}

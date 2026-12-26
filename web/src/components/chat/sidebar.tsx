@@ -489,7 +489,7 @@ function ConversationRow({
             onTogglePin(conversation.id);
             swipe.close();
           }}
-          className="flex w-16 select-none flex-col items-center justify-center gap-1 bg-muted ui-list-row font-medium text-foreground transition-transform duration-100 touch-manipulation active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+          className="flex w-16 select-none flex-col items-center justify-center gap-1 bg-muted ui-list-row font-medium text-foreground transition-transform duration-100 ease-ios-spring touch-manipulation active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           {conversation.pinned ? (
             <PinOff className="size-4" aria-hidden />
@@ -507,7 +507,7 @@ function ConversationRow({
             onRequestDelete(conversation);
             swipe.close();
           }}
-          className="flex w-16 select-none flex-col items-center justify-center gap-1 bg-destructive ui-list-row font-medium text-destructive-foreground transition-transform duration-100 touch-manipulation active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+          className="flex w-16 select-none flex-col items-center justify-center gap-1 bg-destructive ui-list-row font-medium text-destructive-foreground transition-transform duration-100 ease-ios-spring touch-manipulation active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           <Trash2 className="size-4" aria-hidden />
           <span>Delete</span>
@@ -599,7 +599,7 @@ function ConversationRow({
           // the inner tap target (a child of the swipe sliding layer) so its
           // scale composes with — never fights — the layer's translate3d swipe.
           // Reduced motion drops the scale entirely (motion-reduce:scale-100).
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none transition-transform duration-[280ms] ease-ios-spring focus-visible:shadow-[var(--focus-ring)] active:scale-[0.97] active:duration-[70ms] active:ease-out motion-reduce:scale-100 motion-reduce:transition-none"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none transition-transform duration-[280ms] ease-ios-spring focus-visible:shadow-[var(--focus-ring)] active:scale-[0.97] active:duration-[70ms] active:ease-ios-spring motion-reduce:scale-100 motion-reduce:transition-none"
         >
           {conversation.pinned ? (
             <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -2331,7 +2331,7 @@ export function Sidebar({
               <button
                 type="button"
                 aria-label={`${account.name}, ${account.planLabel}, Account menu`}
-                className="flex min-h-11 w-full select-none items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[transform,background-color] duration-100 touch-manipulation hover:bg-muted/60 focus-visible:shadow-[var(--focus-ring)] aria-expanded:bg-muted/60 active:not-aria-[haspopup]:scale-[0.97] motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100"
+                className="flex min-h-11 w-full select-none items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[transform,background-color] duration-100 ease-ios-spring touch-manipulation hover:bg-muted/60 focus-visible:shadow-[var(--focus-ring)] aria-expanded:bg-muted/60 active:not-aria-[haspopup]:scale-[0.97] motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100"
               >
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary ui-caption font-medium text-secondary-foreground">
                   {initials(account.name)}

@@ -146,7 +146,7 @@ and assert the result is empty.
 ### UI-TYPE-6 [should] — Reading measure is capped
 **Assertion.** On a viewport wider than the column, the assistant prose column is no wider than 80 `ch`.
 **Source.** WCAG 2.2 SC 1.4.8 Visual Presentation, which caps lines at 80 characters. It is **AAA**, hence `[should]`. `ch` is the width of "0", wider than an average letter, so 80 `ch` of prose already holds more than 80 characters. Treat it as the ceiling, not the target.
-**Verify.** Playwright at 1920 px: append an absolutely positioned `div` with `width: 80ch` to `.chat-md` and assert `.chat-md`'s `clientWidth` is not greater than the probe's. The shipped cap is in rem (`max-w-3xl`), so measure it. Fails today: §15 C4.
+**Verify.** Playwright at 1920 px: append an absolutely positioned `div` with `width: 80ch` to `.chat-md` and assert `.chat-md`'s `clientWidth` is not greater than the probe's. The shipped cap is `80ch` of the reading face.
 
 ### UI-TYPE-7 [should] — Monospace carries code and figures
 **Assertion.** Code blocks, inline code, token counts and USD figures render in `--font-mono`, and figures that update or stack in a column also use tabular numerals. Prose never uses it.
@@ -258,7 +258,7 @@ and assert the result is empty.
 ### UI-FOCUS-11 [should] — Headings form an outline
 **Assertion.** The page has exactly one `h1`, and no heading is more than one level deeper than the one before it. An open dialog restarts the count at its own title.
 **Source.** Supports WCAG 2.2 SC 1.3.1 (A) and SC 2.4.6 (AA). Neither forbids a skipped level, hence `[should]`.
-**Verify.** Playwright on the welcome surface, a thread and each dialog (Settings on every tab). Collect the exposed `h1`–`h6`. Outside `[role="dialog"]` assert one `h1` and the step rule. Inside each dialog apply the step rule from its title. Fails today: §15 C64.
+**Verify.** Playwright on the welcome surface, a thread and each dialog (Settings on every tab). Collect the exposed `h1`–`h6`. Outside `[role="dialog"]` assert one `h1` and the step rule. Inside each dialog apply the step rule from its title.
 
 ### UI-FOCUS-12 [must] — A control's accessible name contains its visible label
 **Assertion.** A control that shows text and takes its name from `aria-label` or `aria-labelledby` has a name containing that text, ignoring case and whitespace.
@@ -336,7 +336,7 @@ and assert the result is empty.
 ### UI-MOTION-7 [should] — Movement uses the token curves
 **Assertion.** Every entrance and every transition of position, size or scale uses `--ease-ios-smooth`, `--ease-ios-sheet`, `--ease-ios-spring` or `--ease-welcome`. Color and opacity fades may use the framework default, and continuous spinners are linear.
 **Source.** Decision 08; the easing tokens in `web/src/app/globals.css`.
-**Verify.** `rg -n 'cubic-bezier\(|\bease-(out|in|in-out|linear)\b' web/src/components`: no hit is on a movement transition. Deviates today: §15 C13.
+**Verify.** `rg -n 'cubic-bezier\(|\bease-(out|in|in-out|linear)\b' web/src/components`: no hit is on a movement transition.
 
 ### UI-MOTION-8 [should] — One disclosure moves at a time
 **Assertion.** No two disclosure surfaces (drawer, sheet, dialog, popover) are in motion simultaneously; one completes before the next begins.
@@ -584,7 +584,7 @@ and assert the result is empty.
 ### UI-PREF-2 [must] — Reduced transparency collapses glass to a solid surface
 **Assertion.** Under `prefers-reduced-transparency: reduce`, no element has a `backdrop-filter`, and every former glass surface is opaque with a visible hairline.
 **Source.** The `prefers-reduced-transparency` block in `web/src/app/globals.css`.
-**Verify.** Playwright's `emulateMedia` has no option for this preference and ignores an unknown one, so a probe written that way passes while testing nothing. Use CDP: `(await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })`. With a dialog open, sweep every element and assert `backdropFilter === "none"`, then assert an opaque background on each `.glass-*` element. Fails today on modal scrims: §15 C55.
+**Verify.** Playwright's `emulateMedia` has no option for this preference and ignores an unknown one, so a probe written that way passes while testing nothing. Use CDP: `(await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })`. With a dialog open, sweep every element and assert `backdropFilter === "none"`, then assert an opaque background on each `.glass-*` element.
 
 ### UI-PREF-3 [must] — Increased contrast zeroes decorative atmosphere
 **Assertion.** Under `prefers-contrast: more`, `--welcome-ambient` and `--hero-gradient` resolve to `none` and the hero glow tokens resolve to a no-op shadow, so no atmospheric wash erodes text contrast; glass fills densify rather than thinning.
@@ -648,24 +648,24 @@ Sections 1–13 decide whether a screen works. This one decides whether it is ma
 
 ### UI-CRAFT-1 [should] — Spacing sits on the 4 px grid
 **Assertion.** Margins, padding and gaps between components resolve at the default root size to 0, 1 px or a multiple of 4 px. Inside a control or inline chip, multiples of 2 px up to 14 px are also allowed (§15 C38).
-**Verify.** (1) `rg -nP '(?<![\w-])-?(p[xytrblse]?|m[xytrblse]?|gap(-[xy])?|space-[xy])-\[' web/src/components web/src/app/globals.css`: every hit is a composition with `safe-area-inset` or `--bottom-inset`. (2) The spacing probe in `web/tests/audit/probes.ts`, which `pnpm audit:ui` runs on every surface. Discard `auto` margins: their computed value is leftover space, not a chosen one. Deviates today: §15 C59.
+**Verify.** (1) `rg -nP '(?<![\w-])-?(p[xytrblse]?|m[xytrblse]?|gap(-[xy])?|space-[xy])-\[' web/src/components web/src/app/globals.css`: every hit is a composition with `safe-area-inset` or `--bottom-inset`. (2) The spacing probe in `web/tests/audit/probes.ts`, which `pnpm audit:ui` runs on every surface. Discard `auto` margins: their computed value is leftover space, not a chosen one.
 
 ### UI-CRAFT-2 [should] — Radius comes from the token ladder
 **Assertion.** Every rounded corner is a ladder step from `rounded-sm` to `rounded-3xl`, or its per-corner form, or `rounded-full`, `rounded-none` or `rounded-[inherit]`.
 **Source.** The `--radius-*` steps in `web/src/app/globals.css`. Bare `rounded`, `rounded-xs`, `rounded-4xl` and arbitrary values compile to fixed lengths that ignore `--radius`.
-**Verify.** (1) `rg -nP '(?<![\w-])rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?(?=["'"'"'\x60\s;])' web/src/components web/src/app/globals.css`: discard comments. (2) `rg -nP '(?<![\w-])rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?-(xs|4xl|\[(?!inherit\]))' web/src/components web/src/app/globals.css`. Both should be empty. Deviates today: §15 C39.
+**Verify.** (1) `rg -nP '(?<![\w-])rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?(?=["'"'"'\x60\s;])' web/src/components web/src/app/globals.css`: discard comments. (2) `rg -nP '(?<![\w-])rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?-(xs|4xl|\[(?!inherit\]))' web/src/components web/src/app/globals.css`. Both should be empty.
 
 ### UI-CRAFT-3 [should] — Elevation is composed from shadow tokens
 **Assertion.** Every `box-shadow` a component writes is a shadow token — `shadow-glass-*`, `shadow-float`, `shadow-pill`, `shadow-focus-*`, `shadow-hero-*`, `var(--focus-ring)` or a `glass-*` utility — or an arbitrary stack whose colors all come from a token `var()`, and never a stock Tailwind elevation utility (bare `shadow`, `shadow-xs` through `shadow-2xl`).
 **Source.** `web/src/app/globals.css`, the shadow tokens in `@theme inline` (the glass stack, and `--shadow-float` / `--shadow-pill` as the "iOS-style elevation tokens")
 **Scope.** UI-LAYOUT-4 decides *where* elevation may appear on the thread. This clause decides what elevation is made of, on every surface, dialogs included, where UI-LAYOUT-4 does not reach.
-**Verify.** `rg -nP '(?<![\w-])shadow(-(xs|sm|md|lg|xl|2xl))?(?=["'"'"'\x60\s])' web/src/components` — a hit in a class string fails and a hit in a comment is discarded. `rg -n 'shadow-\[[^]]*(rgba?\(|#[0-9a-fA-F]{3})' web/src/components` returns nothing. Deviates today — §15 C41.
+**Verify.** `rg -nP '(?<![\w-])shadow(-(xs|sm|md|lg|xl|2xl))?(?=["'"'"'\x60\s])' web/src/components` — a hit in a class string fails and a hit in a comment is discarded. `rg -n 'shadow-\[[^]]*(rgba?\(|#[0-9a-fA-F]{3})' web/src/components` returns nothing.
 
 ### UI-CRAFT-4 [should] — One icon family, drawn in the text's color
 **Assertion.** Every icon inside a control is a Lucide glyph whose stroke or fill is the control's text color.
 **Source.** Decision 05.
 **Scope.** Vendored chrome counts when the vendor accepts an icon override. Diagrams and the brand mark do not.
-**Verify.** (1) `rg -n '<svg' web/src/components` returns nothing, and `web/package.json` names no icon package besides `lucide-react`. (2) Playwright on a finished `RICH_MARKDOWN:` turn: every `button svg, a svg, [role="menuitem"] svg` has class `lucide`, and its computed `stroke` or `fill` equals the control's `color`. Deviates today: §15 C40.
+**Verify.** (1) `rg -n '<svg' web/src/components` returns nothing, and `web/package.json` names no icon package besides `lucide-react`. (2) Playwright on a finished `RICH_MARKDOWN:` turn: every `button svg, a svg, [role="menuitem"] svg` has class `lucide`, and its computed `stroke` or `fill` equals the control's `color`.
 
 ### UI-CRAFT-5 [should] — Icons in one cluster share size and weight
 **Assertion.** Within one control cluster — the app header, a message's action toolbar, the composer's control row, an open menu — every icon renders at the same box size and the same `stroke-width`, and that stroke width is between 2 and 2.25.
@@ -689,7 +689,7 @@ Sections 1–13 decide whether a screen works. This one decides whether it is ma
 ### UI-CRAFT-9 [must] — Overlays stack by the layer scale and stay on screen
 **Assertion.** Every open overlay paints above the surface that opened it and lies inside the viewport at 320 px wide. Every z-index in component code comes from the documented layer scale.
 **Source.** The z-index scale at the head of `web/src/app/globals.css`; WCAG 2.2 SC 1.4.10 Reflow (AA).
-**Verify.** (1) `rg -noP '(?<![\w-])z-(\[[^\]]+\]|[0-9]+)' web/src/components`: every value is one of `z-0`, `z-10`, `z-20`, `z-30`, `z-50`, `z-[60]`, `z-[70]`, `z-[100]`. Fails today: §15 C42. (2) Playwright at 320×568 with touch and at 1280×800: open in turn the message overflow, the composer's more-actions, the model picker, a conversation row's menu, and the theme menu inside Settings. Assert each open `[role="menu"]`, `[role="listbox"]` or `[role="dialog"]` is within the viewport ±1 px, and that `document.elementFromPoint` at its centre is inside it.
+**Verify.** (1) `rg -noP '(?<![\w-])z-(\[[^\]]+\]|[0-9]+)' web/src/components`: every value is one of `z-0`, `z-10`, `z-20`, `z-30`, `z-50`, `z-[60]`, `z-[70]`, `z-[100]`. (2) Playwright at 320×568 with touch and at 1280×800: open in turn the message overflow, the composer's more-actions, the model picker, a conversation row's menu, and the theme menu inside Settings. Assert each open `[role="menu"]`, `[role="listbox"]` or `[role="dialog"]` is within the viewport ±1 px, and that `document.elementFromPoint` at its centre is inside it.
 
 ### UI-CRAFT-10 [must] — Floating chrome never covers resting content
 **Assertion.** On the welcome surface, and in a thread scrolled to either end, no banner, status strip or floating control covers message text or the centre of a visible control.
@@ -738,19 +738,10 @@ The clause is right and the code has yet to follow.
 
 | ID | Clause | What fails |
 | --- | --- | --- |
-| C4 | UI-TYPE-6 | The desktop column is 736 px, about 86 `ch` at 15 px. |
-| C13 | UI-MOTION-7 | Several components move on stock Tailwind easings. |
 | C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |
 | C34 | UI-STREAM-9 | Not asserted: a failed turn is not persisted, so its partial text is gone after a reload. |
-| C39 | UI-CRAFT-2 | Bare and arbitrary radii in `ui/button`, `ui/toggle`, `ui/toggle-group`, `ui/checkbox`, the citation marker, inline code, the sources panel and the spend chart. |
-| C40 | UI-CRAFT-4 | Code-block controls use Streamdown's own glyphs. Its `icons` prop accepts Lucide. |
-| C41 | UI-CRAFT-3 | Segmented controls in Settings and the spend panel use stock `shadow-sm`. |
-| C42 | UI-CRAFT-9 | The status and public-share headers use `z-40`. |
-| C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
-| C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |
 | C60 | UI-PERF-3 | No field vitals are collected. |
-| C64 | UI-FOCUS-11 | Settings jumps from `h2` to `h4` at "Usage & spend". |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
 
 ---

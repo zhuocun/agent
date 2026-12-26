@@ -188,7 +188,7 @@ export function WelcomeScreen({
         {bootstrapPrompts || fallbackPrompts ? (
         <ul
           aria-label="Suggested prompts"
-          className="mt-6 flex w-full flex-wrap items-center justify-center gap-2 min-[400px]:mt-8 min-[400px]:gap-2.5 md:mt-12"
+          className="mt-6 flex w-full flex-wrap items-center justify-center gap-2 min-[400px]:mt-8 min-[400px]:gap-3 md:mt-12"
         >
           {bootstrapPrompts
             ? bootstrapPrompts.map((s, index) => {

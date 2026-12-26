@@ -5,8 +5,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject,
+  type SVGProps,
 } from "react";
 import type { MermaidConfig } from "mermaid";
 import {
@@ -21,6 +23,19 @@ import {
   defaultRehypePlugins,
 } from "streamdown";
 import { useTheme } from "next-themes";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Loader2,
+  Maximize2,
+  RotateCcw,
+  X,
+  ZoomIn,
+  ZoomOut,
+  type LucideIcon,
+} from "lucide-react";
 
 import { messageNeedsCodeHighlight } from "@/lib/code-highlight-detect";
 import { cn } from "@/lib/utils";
@@ -28,6 +43,38 @@ import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import { CITATION_TAG, createCitationRehypePlugin } from "./citation-rehype";
 import { MarkdownLink, sanitizeMarkdownHref } from "./markdown-link";
+
+// Streamdown's default glyphs ignore the `size={14}` it passes and stay 16 px,
+// which with `p-1` keeps the copy control at the 24 px pointer floor. Lucide
+// honours `size`, so pin 16 px here or the visible box shrinks to 22 px.
+const STREAMDOWN_ICON_SIZE = 16;
+
+function streamdownLucideIcon(Icon: LucideIcon) {
+  return function StreamdownLucideIcon(
+    props: SVGProps<SVGSVGElement> & { size?: number | string },
+  ) {
+    const iconProps = { ...props };
+    delete iconProps.size;
+    delete iconProps.width;
+    delete iconProps.height;
+    return <Icon size={STREAMDOWN_ICON_SIZE} {...iconProps} />;
+  };
+}
+
+const STREAMDOWN_ICONS: NonNullable<
+  ComponentProps<typeof Streamdown>["icons"]
+> = {
+  CheckIcon: streamdownLucideIcon(Check),
+  CopyIcon: streamdownLucideIcon(Copy),
+  DownloadIcon: streamdownLucideIcon(Download),
+  ExternalLinkIcon: streamdownLucideIcon(ExternalLink),
+  Loader2Icon: streamdownLucideIcon(Loader2),
+  Maximize2Icon: streamdownLucideIcon(Maximize2),
+  RotateCcwIcon: streamdownLucideIcon(RotateCcw),
+  XIcon: streamdownLucideIcon(X),
+  ZoomInIcon: streamdownLucideIcon(ZoomIn),
+  ZoomOutIcon: streamdownLucideIcon(ZoomOut),
+};
 
 // Streamdown's default turns every answer link into a button plus a
 // confirmation modal. Real anchors restore middle-click, open-in-new-tab and
@@ -144,7 +191,7 @@ function CitationChip({
       }}
       aria-label={`Jump to source ${id}`}
       className={cn(
-        "inline-flex items-baseline align-baseline rounded px-0.5 text-[0.85em] font-medium leading-none",
+        "inline-flex items-baseline align-baseline rounded-sm px-0.5 text-[0.85em] font-medium leading-none",
         // Hit-slop: the painted chip is ~22x13 px. An invisible ::before grows
         // the clickable region to the 24 px pointer floor (UI-TOUCH-2) and, on
         // touch, to 44 px wide without changing the type size or the line box.
@@ -159,7 +206,7 @@ function CitationChip({
         // `[1][2]`, so a tap on the right of [1] opened source 2
         // (UI-TOUCH-3). On touch, a marker that follows another is pushed
         // clear of its neighbour's slop.
-        adjacent && "[@media(hover:none)]:ml-[22px]",
+        adjacent && "[@media(hover:none)]:ml-6",
         "text-primary bg-primary/[0.08] hover:bg-primary/15",
         "cursor-pointer transition-colors",
         "outline-none focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
@@ -388,6 +435,7 @@ export function MarkdownRenderer({
       <Streamdown
         parseIncompleteMarkdown
         controls={{ code: { download: false } }}
+        icons={STREAMDOWN_ICONS}
         mermaid={mermaid}
         plugins={plugins}
         {...(codeThemes ? { shikiTheme: codeThemes } : {})}

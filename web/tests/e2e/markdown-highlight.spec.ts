@@ -125,6 +125,12 @@ test.describe("code highlighting", () => {
     await expect(body).toBeVisible({ timeout: 15_000 });
     await expect(body).toContainText(PYTHON_SNIPPET);
 
+    // The highlighter replaces the unhighlighted block. `boundingBox()` is
+    // null while that swap is in flight, so wait until a box exists, then
+    // keep the same size checks against the highlighted block.
+    await expect
+      .poll(async () => (await body.boundingBox()) !== null, { timeout: 15_000 })
+      .toBe(true);
     const before = await body.boundingBox();
     expect(before).not.toBeNull();
 
@@ -132,6 +138,10 @@ test.describe("code highlighting", () => {
       .poll(() => highlightedTokenCount(page), { timeout: 15_000 })
       .toBeGreaterThan(0);
 
+    await expect(body).toBeVisible();
+    await expect
+      .poll(async () => (await body.boundingBox()) !== null, { timeout: 15_000 })
+      .toBe(true);
     const after = await body.boundingBox();
     expect(after).not.toBeNull();
     expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);

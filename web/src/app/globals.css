@@ -824,6 +824,19 @@
     contain-intrinsic-size: auto 12rem;
   }
 
+  /* UI-TYPE-6: 80ch of the reading face (17px mobile, 15px desktop). The
+     column used to be max-w-3xl, about 86ch at 15px. Children keep their
+     own type sizes; `ch` on this wrapper follows the reading face. */
+  .chat-column {
+    max-width: 80ch;
+    font-size: 1.0625rem;
+  }
+  @media (min-width: 768px) {
+    .chat-column {
+      font-size: 0.9375rem;
+    }
+  }
+
   .chat-md {
     @apply min-w-0 text-[1.0625rem] leading-7 text-foreground md:text-[0.9375rem];
     overflow-wrap: anywhere;
@@ -865,7 +878,7 @@
   }
   .chat-md :where(strong) { @apply font-semibold text-foreground; }
   .chat-md :where(code):not(:where(pre *)) {
-    @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.875em];
+    @apply rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[0.875em];
   }
   /* Overflowing code/table scrollers are made focusable by MarkdownRenderer
      (data-scroll-region). The ring is inset because the code body wrapper
@@ -972,6 +985,12 @@
   /* Drop the chrome frost too — the strip's color gradient is the fallback
      separation, so the chrome stays legible without any backdrop blur. */
   .chrome-frost {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* Modal scrims keep a dim fill; drop the blur the same way glass does. */
+  [data-slot="dialog-backdrop"],
+  [data-slot="drawer-backdrop"] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

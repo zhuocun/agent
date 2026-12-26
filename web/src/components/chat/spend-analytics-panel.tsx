@@ -112,12 +112,12 @@ export function SpendAnalyticsPanel({
       aria-labelledby="spend-analytics-heading"
     >
       <div className="space-y-1">
-        <h4
+        <h3
           id="spend-analytics-heading"
           className="ui-list-row font-medium text-foreground"
         >
           Usage &amp; spend
-        </h4>
+        </h3>
         <p className="ui-caption leading-snug text-muted-foreground">
           Longitudinal model spend over the selected window.
         </p>
@@ -145,7 +145,7 @@ export function SpendAnalyticsPanel({
               className={cn(
                 "min-w-0 h-auto min-h-0 rounded-full px-3 py-1.5 text-base md:text-sm ui-list-row font-medium transition-colors [@media(hover:none)]:min-h-11",
                 selected
-                  ? "bg-background text-foreground shadow-sm aria-pressed:bg-background"
+                  ? "bg-background text-foreground shadow-glass-ambient aria-pressed:bg-background"
                   : "bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground",
               )}
             >
@@ -194,9 +194,9 @@ export function SpendAnalyticsPanel({
       </p>
 
       <section className="space-y-2">
-        <h5 className="ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
+        <h4 className="ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
           Daily spend
-        </h5>
+        </h4>
         {/* Table first, chart second: the bars are aria-hidden and carry their
             values only in a title tooltip, so the series needs a real text
             equivalent — the shape the By model list below already has. */}
@@ -237,7 +237,7 @@ export function SpendAnalyticsPanel({
                   title={`${formatDayLabel(day.date)}: ${formatUsdCurrency(day.costUsd)} (${day.messageCount} msg)`}
                 >
                   <div
-                    className="w-full rounded-t border border-transparent bg-brand/70 transition-colors group-hover:bg-brand forced-colors:border-[CanvasText] forced-colors:bg-[Highlight]"
+                    className="w-full rounded-t-sm border border-transparent bg-brand/70 transition-colors group-hover:bg-brand forced-colors:border-[CanvasText] forced-colors:bg-[Highlight]"
                     style={{
                       height: `${Math.max(heightPct, day.costUsd > 0 ? 4 : 0)}%`,
                     }}
@@ -265,9 +265,9 @@ export function SpendAnalyticsPanel({
 
       {displayed && displayed.byModel.length > 0 ? (
         <section className="space-y-1.5">
-          <h5 className="ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
+          <h4 className="ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
             By model
-          </h5>
+          </h4>
           <ul className="space-y-1" data-testid="spend-by-model">
             {displayed.byModel.map((model) => (
               <li
@@ -291,9 +291,9 @@ export function SpendAnalyticsPanel({
 
       {displayed && displayed.byConversation.length > 0 ? (
         <section className="space-y-1.5">
-          <h5 className="ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
+          <h4 className="ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase">
             Top conversations
-          </h5>
+          </h4>
           <ul className="space-y-1" data-testid="spend-by-conversation">
             {displayed.byConversation.map((convo) => (
               <li

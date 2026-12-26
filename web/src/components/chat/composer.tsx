@@ -1177,7 +1177,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       <div
         ref={composerContainerRef}
         data-print-hide
-        className="group/composer relative mx-auto w-full max-w-3xl min-w-0 px-4 pt-1"
+        className="chat-column group/composer relative mx-auto w-full min-w-0 px-4 pt-1"
       >
         {sendBlockedReason ? (
           <p
@@ -1306,7 +1306,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // clearance from the glass edge. The focus glow rides the chrome
             // ease-out and collapses to
             // an instant state change under reduced motion (Decision 13).
-            "group relative flex min-w-0 flex-col px-2 pt-1.5 pb-1.5 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
+            "group relative flex min-w-0 flex-col px-2 pt-2 pb-2 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
             heroGlow ? "glass-strong" : "glass-capsule",
           )}
         >
@@ -1562,7 +1562,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // always show it since they have no persistent focus-within signal.
             className={cn(
               "mt-1 max-h-0 overflow-hidden px-2 text-right ui-eyebrow leading-snug font-mono tabular-nums text-muted-foreground",
-              "opacity-0 transition-[max-height,opacity] duration-300 ease-out motion-reduce:transition-none",
+              "opacity-0 transition-[max-height,opacity] duration-300 ease-ios-smooth motion-reduce:transition-none",
               "group-focus-within/composer:max-h-8 group-focus-within/composer:opacity-100",
               "[@media(hover:none)]:max-h-8 [@media(hover:none)]:opacity-100",
             )}

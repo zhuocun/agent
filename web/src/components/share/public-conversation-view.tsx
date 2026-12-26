@@ -87,7 +87,7 @@ export function PublicConversationView({ token }: { token: string }) {
   return (
     <div className="relative flex min-h-dvh flex-col bg-background text-foreground">
       <PublicHeader />
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-[calc(env(safe-area-inset-top)+4rem)] pb-16 md:pt-[calc(env(safe-area-inset-top)+5.5rem)]">
+      <main className="chat-column mx-auto flex w-full flex-1 flex-col px-4 pt-[calc(env(safe-area-inset-top)+4rem)] pb-16 md:pt-[calc(env(safe-area-inset-top)+5.5rem)]">
         {state.kind === "loading" ? <LoadingState /> : null}
         {state.kind === "unavailable" ? <UnavailableState /> : null}
         {state.kind === "error" ? (
@@ -110,7 +110,7 @@ function PublicHeader() {
     // under prefers-reduced-transparency / no-backdrop-filter (see globals.css),
     // leaving the opaque-enough gradient so the title + buttons never render
     // over bare scrolling text.
-    <header className="fixed inset-x-0 top-0 z-40 flex h-[46px] items-center gap-2 bg-gradient-to-b from-background/70 via-background/30 to-background/0 px-[max(env(safe-area-inset-left),1.25rem)] pr-[max(env(safe-area-inset-right),1.25rem)] pt-[env(safe-area-inset-top)] md:h-16">
+    <header className="fixed inset-x-0 top-0 z-30 flex h-[46px] items-center gap-2 bg-gradient-to-b from-background/70 via-background/30 to-background/0 px-[max(env(safe-area-inset-left),1.25rem)] pr-[max(env(safe-area-inset-right),1.25rem)] pt-[env(safe-area-inset-top)] md:h-16">
       <div
         aria-hidden
         className="chrome-frost pointer-events-none absolute inset-0 -z-10"

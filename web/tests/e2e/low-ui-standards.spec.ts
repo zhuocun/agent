@@ -90,6 +90,9 @@ test.describe("low-severity UI standards", () => {
     const copy = page.locator('[data-streamdown="code-block-copy-button"]');
     await expect(copy).toBeVisible();
     await expect(copy.locator("svg")).toHaveClass(/lucide/);
+    const box = await copy.boundingBox();
+    expect(box?.width).toBe(24);
+    expect(box?.height).toBe(24);
   });
 
   test("status header uses the documented layer", async ({ page }) => {

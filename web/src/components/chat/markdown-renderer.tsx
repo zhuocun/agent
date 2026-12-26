@@ -8,6 +8,7 @@ import {
   type ComponentProps,
   type ReactNode,
   type RefObject,
+  type SVGProps,
 } from "react";
 import type { MermaidConfig } from "mermaid";
 import {
@@ -33,6 +34,7 @@ import {
   X,
   ZoomIn,
   ZoomOut,
+  type LucideIcon,
 } from "lucide-react";
 
 import { messageNeedsCodeHighlight } from "@/lib/code-highlight-detect";
@@ -42,19 +44,36 @@ import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import { CITATION_TAG, createCitationRehypePlugin } from "./citation-rehype";
 import { MarkdownLink, sanitizeMarkdownHref } from "./markdown-link";
 
+// Streamdown's default glyphs ignore the `size={14}` it passes and stay 16 px,
+// which with `p-1` keeps the copy control at the 24 px pointer floor. Lucide
+// honours `size`, so pin 16 px here or the visible box shrinks to 22 px.
+const STREAMDOWN_ICON_SIZE = 16;
+
+function streamdownLucideIcon(Icon: LucideIcon) {
+  return function StreamdownLucideIcon(
+    props: SVGProps<SVGSVGElement> & { size?: number | string },
+  ) {
+    const iconProps = { ...props };
+    delete iconProps.size;
+    delete iconProps.width;
+    delete iconProps.height;
+    return <Icon size={STREAMDOWN_ICON_SIZE} {...iconProps} />;
+  };
+}
+
 const STREAMDOWN_ICONS: NonNullable<
   ComponentProps<typeof Streamdown>["icons"]
 > = {
-  CheckIcon: Check,
-  CopyIcon: Copy,
-  DownloadIcon: Download,
-  ExternalLinkIcon: ExternalLink,
-  Loader2Icon: Loader2,
-  Maximize2Icon: Maximize2,
-  RotateCcwIcon: RotateCcw,
-  XIcon: X,
-  ZoomInIcon: ZoomIn,
-  ZoomOutIcon: ZoomOut,
+  CheckIcon: streamdownLucideIcon(Check),
+  CopyIcon: streamdownLucideIcon(Copy),
+  DownloadIcon: streamdownLucideIcon(Download),
+  ExternalLinkIcon: streamdownLucideIcon(ExternalLink),
+  Loader2Icon: streamdownLucideIcon(Loader2),
+  Maximize2Icon: streamdownLucideIcon(Maximize2),
+  RotateCcwIcon: streamdownLucideIcon(RotateCcw),
+  XIcon: streamdownLucideIcon(X),
+  ZoomInIcon: streamdownLucideIcon(ZoomIn),
+  ZoomOutIcon: streamdownLucideIcon(ZoomOut),
 };
 
 // Streamdown's default turns every answer link into a button plus a

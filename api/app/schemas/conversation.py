@@ -243,6 +243,10 @@ class SendMessageRequest(CamelModel):
     # partial like `regenerate` does. Wire alias `continueTurn`. Mutually
     # exclusive with `regenerate` / `edit_message_id` (enforced in the route).
     continue_turn: bool = False
+    # Grow the stopped assistant row in place instead of inserting a second
+    # assistant message. Wire alias `continueInPlace`. Absent or false keeps
+    # the two-message Continue that older web clients still send.
+    continue_in_place: bool = False
     # Opt this turn into web search. Wire alias `webSearch`. The route degrades
     # it to False (silently, no error) when the served binding doesn't support
     # search or no search backend is configured.

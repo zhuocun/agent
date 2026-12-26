@@ -54,8 +54,8 @@ interface MessageActionsProps {
   canBranch?: boolean;
   isBranching?: boolean;
   canRegenerate?: boolean;
-  // Shown only for a Stopped turn: keeps the persisted partial and streams a
-  // continuation as a new assistant bubble (see chat-thread `handleContinue`).
+  // Shown only for a Stopped turn: Continue grows that same answer in place
+  // (see chat-thread `handleContinue`).
   canContinue?: boolean;
   onBranch?: () => void;
   onRegenerate?: () => void;

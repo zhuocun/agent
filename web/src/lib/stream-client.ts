@@ -196,11 +196,13 @@ export interface StartArgs {
   text: string;
   isTemporary?: boolean;
   regenerate?: boolean;
-  // Continue a previously-Stopped turn: keeps the persisted partial and streams
-  // a NEW assistant message linked to the same user message. Sent only when
-  // true (the BE treats absence as false). Mutually exclusive with
-  // `regenerate` / `editMessageId`.
+  // Continue a previously-Stopped turn. Sent only when true (the BE treats
+  // absence as false). Mutually exclusive with `regenerate` / `editMessageId`.
+  // With `continueInPlace`, the API grows that same assistant row.
   continueTurn?: boolean;
+  // Ask the API to grow the stopped answer in place. Older backends ignore
+  // the field and still insert a second assistant message.
+  continueInPlace?: boolean;
   editMessageId?: string;
   // HITL resume: the user's approve/deny decision for a tool call the turn
   // paused on. Sent only when set; mutually exclusive with
@@ -1441,6 +1443,7 @@ export function useApiStream(
       // Send `continueTurn` only when true (BE treats absence as false), so the
       // non-continue path is byte-identical to today's wire shape.
       if (args.continueTurn) body.continueTurn = true;
+      if (args.continueInPlace) body.continueInPlace = true;
       if (args.editMessageId !== undefined)
         body.editMessageId = args.editMessageId;
       // HITL resume: send the approve/deny decision only when set (mirrors how

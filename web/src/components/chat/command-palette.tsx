@@ -570,7 +570,7 @@ export function CommandPalette({
                 aria-label="Back to commands"
                 className="-ml-1.5 mr-1 flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:shadow-[var(--focus-ring)] [@media(hover:none)]:size-11"
               >
-                <ChevronLeft aria-hidden className="size-4" />
+                <ChevronLeft aria-hidden className="rtl-flip size-4" />
               </button>
             ) : (
               <Search
@@ -904,7 +904,11 @@ export function CommandPalette({
                             {Icon ? (
                               <Icon
                                 aria-hidden
-                                className="size-4 shrink-0 text-muted-foreground"
+                                className={cn(
+                                  "size-4 shrink-0 text-muted-foreground",
+                                  item.action.id === "toggle-sidebar" &&
+                                    "rtl-flip",
+                                )}
                               />
                             ) : (
                               <span aria-hidden className="size-4 shrink-0" />

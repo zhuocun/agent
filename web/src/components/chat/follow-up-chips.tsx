@@ -86,7 +86,7 @@ export function FollowUpChips({
             "transition-colors hover:bg-muted/70 hover:text-foreground",
           )}
         >
-          <CornerDownRight aria-hidden className="size-3 shrink-0" />
+          <CornerDownRight aria-hidden className="rtl-flip size-3 shrink-0" />
           <span className="min-w-0 truncate">{suggestion}</span>
         </Button>
       ))}

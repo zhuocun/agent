@@ -176,6 +176,7 @@ export function ConversationArea({
                 ((m.status ?? "done") === "done" || m.status === "stopped")
               }
               canContinue={
+                !isTemporary &&
                 !isStreaming &&
                 m.id === lastAssistantId &&
                 m.status === "stopped"
@@ -197,7 +198,9 @@ export function ConversationArea({
               onErrorRetry={
                 isTemporary && !precedingUserIsLocal
                   ? null
-                  : () => onErrorRetry(m.id)
+                  : m.status === "stopped"
+                    ? () => onContinue()
+                    : () => onErrorRetry(m.id)
               }
               onRegenerateWith={isTemporary ? undefined : onRegenerateWith}
               regenerateOptions={{

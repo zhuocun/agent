@@ -1446,8 +1446,9 @@ export function ChatThread() {
           !continueTargetId.startsWith("local-") &&
           serverId !== continueTargetId;
         if (base && !oldBackendInsertedNewRow) {
+          const continueFailed = result.status === "error";
           const mergedStatus =
-            result.status === "error" || !continuationAddedMainText(parts)
+            continueFailed || !continuationAddedMainText(parts)
               ? "stopped"
               : result.status;
           return next.map((message) =>
@@ -1464,7 +1465,7 @@ export function ChatThread() {
                   parts: continuationAddedMainText(parts)
                     ? mergeContinueParts(base.parts, parts)
                     : base.parts,
-                  error: undefined,
+                  error: continueFailed ? result.error : undefined,
                 }
               : message,
           );
@@ -1472,7 +1473,12 @@ export function ChatThread() {
       }
       return [...next, finalized];
     });
-    if (continueTargetId && !isTemporary && activeConversationId) {
+    if (
+      continueTargetId &&
+      !isTemporary &&
+      activeConversationId &&
+      result.status !== "error"
+    ) {
       const conversationId = activeConversationId;
       const generation = turnGenerationRef.current;
       void fetchConversation(conversationId)
@@ -2461,7 +2467,7 @@ export function ChatThread() {
   };
 
   const handleContinue = () => {
-    if (isStreaming) return;
+    if (isStreaming || isTemporary) return;
     // Continue grows the stopped answer in place. The live stream still
     // carries only the new tokens; the client joins them onto that bubble.
     //

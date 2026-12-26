@@ -5,6 +5,7 @@ import { MonitorDown, Share, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
+import { installTitleFor, GLASSBELL_RELEASED } from "@/lib/brand";
 import { promptPwaInstall, usePwaInstallMode } from "@/lib/use-pwa-install";
 
 const DISMISS_KEY = "olune.install-hint.dismissed";
@@ -41,7 +42,7 @@ export function InstallAppRow(): React.JSX.Element | null {
     }
     showToast({
       severity: "info",
-      title: "Install Olune",
+      title: installTitleFor(GLASSBELL_RELEASED),
       body: "In Safari, tap Share, then Add to Home Screen.",
       durationMs: 10_000,
     });

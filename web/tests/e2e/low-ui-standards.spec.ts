@@ -152,15 +152,24 @@ async function expectNotMirrored(icon: Locator): Promise<void> {
 async function selectTier(page: Page, label: string): Promise<void> {
   await modelModeTrigger(page).click();
   const sheet = page.getByRole("dialog", { name: "Model and reasoning" });
+  const menuItem = page
+    .locator('[data-slot="dropdown-menu-item"]:visible', { hasText: label })
+    .first();
+  // The phone sheet and the desktop menu both load on demand, so the surface
+  // is not always present in the same tick as the trigger click.
+  await expect
+    .poll(async () => {
+      if (await sheet.isVisible()) return "sheet";
+      if (await menuItem.isVisible()) return "menu";
+      return "pending";
+    })
+    .not.toBe("pending");
   if (await sheet.isVisible()) {
     await sheet.getByRole("button", { name: label, exact: true }).click();
     await expect(sheet).toHaveCount(0);
     return;
   }
-  await page
-    .locator('[data-slot="dropdown-menu-item"]:visible', { hasText: label })
-    .first()
-    .click();
+  await menuItem.click();
   await expect(
     page.locator('[data-slot="dropdown-menu-item"]:visible'),
   ).toHaveCount(0);

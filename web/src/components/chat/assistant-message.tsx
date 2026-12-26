@@ -23,7 +23,7 @@ import {
   SubagentPanel,
   type SubagentSection,
 } from "@/components/chat/subagent-panel";
-import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
+import { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
 import { UngroundedMarker } from "@/components/chat/ungrounded-marker";
 import { AttributionRow } from "@/components/chat/attribution-row";
 import { MessageActions } from "@/components/chat/message-actions";

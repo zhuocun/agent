@@ -1,0 +1,230 @@
+// On-demand scripts can 404 after a deploy or drop on a bad connection.
+// These tests fail the deferred chunks and assert the shared recovery path:
+// one automatic retry, then Retry or Reload, with markdown still readable.
+
+import { expect, test, type Page, type Route } from "./coverage-fixture";
+
+import { waitForBootstrap } from "./helpers";
+
+const FE_ORIGIN = "http://localhost:3000";
+
+const DEV_DEFERRED =
+  /settings-dialog|command-palette|compare-view|dropdown-menu-impl|dialog-impl|drawer-impl|popover-impl|markdown-renderer|streamdown/;
+
+const PROD_MARKERS = [
+  "settings-back-button",
+  "Search actions & chats",
+  "compare-view",
+  "dropdown-menu-content",
+  "dialog-backdrop",
+  "drawer-content",
+  "popover-content",
+  "streamdown",
+];
+
+type FailMode = "404" | "abort";
+
+function scriptPath(url: string): string {
+  return new URL(url).pathname;
+}
+
+function isDevDeferredUrl(url: string): boolean {
+  return DEV_DEFERRED.test(url);
+}
+
+function isProdHashedChunk(url: string): boolean {
+  const path = scriptPath(url);
+  if (!path.includes("/_next/static/chunks/")) return false;
+  const file = path.split("/").pop() ?? "";
+  if (
+    file.startsWith("turbopack") ||
+    file.includes("src_") ||
+    file.includes("node_modules") ||
+    file.includes("_app") ||
+    file.includes("webpack")
+  ) {
+    return false;
+  }
+  return /^[0-9a-zA-Z~._-]+\.js$/.test(file);
+}
+
+async function initialScriptPaths(): Promise<Set<string>> {
+  const html = await fetch(FE_ORIGIN + "/").then((response) => response.text());
+  return new Set(
+    [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((match) =>
+      scriptPath(new URL(match[1], FE_ORIGIN).href),
+    ),
+  );
+}
+
+async function isDeferredScript(
+  route: Route,
+  initial: Set<string>,
+): Promise<boolean> {
+  const url = route.request().url();
+  if (initial.has(scriptPath(url))) return false;
+  if (isDevDeferredUrl(url)) return true;
+  if (!isProdHashedChunk(url)) return false;
+  const response = await route.fetch();
+  const body = await response.text();
+  return PROD_MARKERS.some((marker) => body.includes(marker));
+}
+
+async function failDeferredScripts(
+  page: Page,
+  mode: FailMode,
+): Promise<{ failed: string[] }> {
+  const initial = await initialScriptPaths();
+  const failed: string[] = [];
+  const deferredUrls = new Set<string>();
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = request.url();
+    let deferred = deferredUrls.has(url);
+    if (!deferred && request.resourceType() === "script") {
+      try {
+        deferred = await isDeferredScript(route, initial);
+      } catch {
+        deferred = false;
+      }
+    } else if (
+      !deferred &&
+      !initial.has(scriptPath(url)) &&
+      (isDevDeferredUrl(url) || isProdHashedChunk(url))
+    ) {
+      deferred = true;
+    }
+    if (!deferred) {
+      await route.continue();
+      return;
+    }
+    deferredUrls.add(url);
+    failed.push(url);
+    if (mode === "404") {
+      await route.fulfill({ status: 404, body: "missing" });
+      return;
+    }
+    await route.abort("failed");
+  });
+  return { failed };
+}
+
+async function holdDeferredScripts(page: Page): Promise<() => void> {
+  const initial = await initialScriptPaths();
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.resourceType() !== "script") {
+      await route.continue();
+      return;
+    }
+    let deferred = false;
+    try {
+      deferred = await isDeferredScript(route, initial);
+    } catch {
+      deferred = false;
+    }
+    if (deferred) await held;
+    await route.continue();
+  });
+  return () => {
+    release?.();
+  };
+}
+
+test.describe("on-demand script recovery", () => {
+  test.describe.configure({ timeout: 60_000 });
+
+  test("chat menu exposes popup semantics before the menu script loads", async ({
+    page,
+  }) => {
+    const release = await holdDeferredScripts(page);
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const trigger = page.getByRole("button", { name: "Chat menu" });
+    await expect(trigger).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    release();
+    await expect(page.getByRole("menu")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("a 404 of on-demand scripts shows Reload and keeps the answer readable", async ({
+    page,
+  }) => {
+    await failDeferredScripts(page, "404");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const draft = "unsent draft stays put";
+    await page.getByTestId("composer-textarea").fill(draft);
+    const urlBefore = page.url();
+
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.getByPlaceholder("Search actions & chats…")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reload" }).first()).toBeVisible();
+
+    await page.goto("/?action=settings");
+    await waitForBootstrap(page);
+    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reload" }).first()).toBeVisible();
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("RICH_MARKDOWN: missing chunk");
+    await page.getByTestId("composer-send").click();
+    const assistant = page.getByTestId("assistant-message").last();
+    await expect(assistant).toHaveAttribute("data-status", "done", {
+      timeout: 20_000,
+    });
+    await expect(assistant).toContainText("Here is a snippet");
+    await expect(assistant.locator("[data-markdown-pending]")).toHaveCount(0);
+
+    await page.getByTestId("composer-textarea").fill(draft);
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(urlBefore);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(draft);
+  });
+
+  test("an aborted on-demand script retries once, then offers Retry", async ({
+    page,
+  }) => {
+    await failDeferredScripts(page, "abort");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
+  });
+
+  test("Retry after a dropped script opens the chat menu without reloading", async ({
+    page,
+  }) => {
+    const state = await failDeferredScripts(page, "abort");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const draft = "keep this draft";
+    await page.getByTestId("composer-textarea").fill(draft);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+
+    await page.unroute("**/*");
+    const urlBefore = page.url();
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("menu")).toBeVisible({ timeout: 15_000 });
+    expect(page.url()).toBe(urlBefore);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(draft);
+    expect(state.failed.length).toBeGreaterThan(0);
+  });
+});

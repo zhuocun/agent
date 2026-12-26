@@ -13,7 +13,9 @@
    install coachmark — sit at z-30), modals + their backdrops 50 (dialog,
    drawer, command palette), contextual popovers 60 (dropdown menus, tooltips —
    so a menu/tooltip opened from inside a modal stacks above it), toasts 70
-   (always above modals), status-bar strip 100. */
+   (always above modals), chunk recovery 80 (Retry stays clickable above an
+   open menu, and the banner stays in flow so it does not cover the header),
+   status-bar strip 100. */
 
 @theme inline {
   --color-background: var(--background);

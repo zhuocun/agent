@@ -604,8 +604,8 @@ and assert the result is empty.
 ## 13. User-visible performance budgets — `UI-PERF`
 
 ### UI-PERF-1 [must] — Initial JS stays within budget
-**Assertion.** The JavaScript shared by every route's first load is at most 200 KB gzip and 700 KB raw.
-**Source.** `web/scripts/check-bundle-size.mjs`. Under Turbopack it measures the shared app shell, not each route's own chunks, so a route that grows its own bundle needs a look at the network log too.
+**Assertion.** The JavaScript in the built HTML of `/` is at most 430 KB gzip and 365 KB brotli. First-load CSS is at most 26.2 KB gzip. Streamdown is absent from those first-load scripts.
+**Source.** `web/scripts/check-bundle-size.mjs`. The gate sums every script and stylesheet in the built HTML of `/`. The older Turbopack shell total is still printed and is not the first-load budget.
 **Verify.** `cd web && pnpm build && pnpm check:bundle`. A PR that raises a budget says why.
 
 ### UI-PERF-2 [must] — Heavy renderers are lazy

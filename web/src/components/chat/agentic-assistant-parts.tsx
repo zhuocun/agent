@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, type RefObject } from "react";
 
-import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
+import { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
 import { ReasoningPanel } from "@/components/chat/reasoning-panel";
 import {
   SourcesPanel,

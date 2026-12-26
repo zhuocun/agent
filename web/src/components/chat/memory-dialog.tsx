@@ -58,6 +58,7 @@ export interface MemoryBodyProps {
   active: boolean;
   memoryEnabled: boolean;
   onMemoryEnabledChange: (next: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 // The editable, attributed fact ledger — the glass-box differentiator
@@ -72,6 +73,7 @@ export function MemoryBody({
   active,
   memoryEnabled,
   onMemoryEnabledChange,
+  onDirtyChange,
 }: MemoryBodyProps): JSX.Element {
   const open = active;
   const toggleId = useId();
@@ -96,6 +98,16 @@ export function MemoryBody({
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const addInputRef = useRef<HTMLTextAreaElement | null>(null);
   const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    const editingFact = editor
+      ? facts.find((fact) => fact.id === editor.id)
+      : undefined;
+    const dirty =
+      draft.trim().length > 0 ||
+      (editor !== null && editor.text !== (editingFact?.content ?? ""));
+    onDirtyChange?.(dirty);
+  }, [draft, editor, facts, onDirtyChange]);
 
   const focusAfterConfirmClose = (deletedId: string | null): void => {
     window.requestAnimationFrame(() => {

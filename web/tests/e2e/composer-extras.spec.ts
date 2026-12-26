@@ -114,12 +114,37 @@ test.describe("composer draft persistence", () => {
                   const db = req.result;
                   try {
                     const tx = db.transaction("drafts", "readonly");
-                    const get = tx.objectStore("drafts").get("__new_chat__");
-                    get.onsuccess = () =>
-                      resolve(
-                        typeof get.result === "string" ? get.result : null,
-                      );
-                    get.onerror = () => resolve(null);
+                    const get = tx.objectStore("drafts").getAll();
+                    const keys = tx.objectStore("drafts").getAllKeys();
+                    tx.oncomplete = () => {
+                      const values = get.result as unknown[];
+                      const idbKeys = keys.result as unknown[];
+                      for (let i = 0; i < idbKeys.length; i += 1) {
+                        const key = idbKeys[i];
+                        if (
+                          typeof key !== "string" ||
+                          !key.endsWith("__new_chat__")
+                        ) {
+                          continue;
+                        }
+                        const value = values[i];
+                        if (typeof value === "string") {
+                          resolve(value);
+                          return;
+                        }
+                        if (
+                          typeof value === "object" &&
+                          value !== null &&
+                          "text" in value &&
+                          typeof (value as { text: unknown }).text === "string"
+                        ) {
+                          resolve((value as { text: string }).text);
+                          return;
+                        }
+                      }
+                      resolve(null);
+                    };
+                    tx.onerror = () => resolve(null);
                   } catch {
                     resolve(null);
                   }

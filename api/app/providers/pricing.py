@@ -16,6 +16,7 @@ import math
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.providers.deepseek_schedule import deepseek_rate_multiplier
 from app.providers.protocol import UsageUpdate
 from app.providers.tiers import (
     PricingBand,
@@ -37,6 +38,23 @@ from app.schemas.message import (
 _USD_QUANTUM = Decimal("0.000001")
 _MILLION = Decimal(1_000_000)
 _CACHE_FALLBACK_FRACTION = Decimal("0.1")
+
+# Tests freeze this so DeepSeek peak/off-peak billing does not depend on the
+# wall clock of the machine running pytest. Production leaves it unset.
+_pricing_clock: datetime | None = None
+
+
+def set_pricing_clock(now: datetime | None) -> None:
+    """Override the default billing instant. Pass None to restore wall clock."""
+    global _pricing_clock
+    _pricing_clock = now
+
+
+def pricing_now() -> datetime:
+    """Current billing instant: the frozen test clock, else UTC now."""
+    if _pricing_clock is not None:
+        return _pricing_clock
+    return datetime.now(UTC)
 
 
 def _decimal_rate(rate: float) -> Decimal:
@@ -63,7 +81,10 @@ def _usd_float(amount: Decimal) -> float:
 
 
 def _base_rates(
-    binding: TierBinding, now: datetime
+    binding: TierBinding,
+    now: datetime,
+    *,
+    reserve_at_peak: bool = False,
 ) -> tuple[float, float, Decimal, Decimal, Decimal, bool]:
     """Resolve list rates, decimal billing rates, and the promo flag.
 
@@ -72,6 +93,11 @@ def _base_rates(
     binding/promo leaves it unset (the Anthropic cache-read convention).
     The two floats are the published list rates callers already expose. Token
     math uses the decimals so a rate such as 0.14 stays exact.
+
+    DeepSeek list rates are the off-peak card. Peak hours double every token
+    rate, including cache hits. `now` is the provider-call start. Reservations
+    pass `reserve_at_peak=True` so a call that later crosses into peak cannot
+    under-reserve.
     """
     promo = binding.promo
     if promo_active(promo, now) and promo is not None:
@@ -88,6 +114,12 @@ def _base_rates(
         out_per_m = binding.list_price_out_per_m
         cache_source = binding.cache_read_per_m
         promo_applied = False
+    if binding.provider_id == "deepseek":
+        multiplier = deepseek_rate_multiplier(now, reserve_at_peak=reserve_at_peak)
+        in_per_m *= multiplier
+        out_per_m *= multiplier
+        if cache_source is not None:
+            cache_source = cache_source * multiplier
     in_dec = _decimal_rate(in_per_m)
     out_dec = _decimal_rate(out_per_m)
     cache_dec = (
@@ -134,6 +166,7 @@ def compute_cost_breakdown(
     binding: TierBinding,
     now: datetime | None = None,
     image_count: int = 0,
+    reserve_at_peak: bool = False,
 ) -> CostBreakdown:
     """Compute a CostBreakdown from accumulated usage + tier pricing.
 
@@ -156,12 +189,15 @@ def compute_cost_breakdown(
     long-context layer added), never an addend. Charging
     `subtotal_usd + session_surcharge_usd` double-counts the surcharge.
 
-    `now` defaults to the current UTC instant (drives the promo window) and is
-    injectable so the promo-expiry boundary is unit-testable.
+    `now` defaults to the current UTC instant (drives the promo window and the
+    DeepSeek peak/off-peak card) and is injectable so those boundaries are
+    unit-testable. DeepSeek bills at the provider-call start; callers that know
+    that instant must pass it. `reserve_at_peak` forces the DeepSeek peak card
+    for pre-call reservations.
     """
-    now = now if now is not None else datetime.now(UTC)
+    now = now if now is not None else pricing_now()
     in_per_m, out_per_m, in_dec, out_dec, cache_dec, promo_applied = _base_rates(
-        binding, now
+        binding, now, reserve_at_peak=reserve_at_peak
     )
 
     # T19: image attachments add estimated input tokens on multimodal bindings.
@@ -295,7 +331,7 @@ def build_attribution(
     short canonical reason text. `substituted_display_label`, when provided,
     becomes `served_model_label` so the wire reflects the model actually
     served on a fallback (the whole point of the substitution feature);
-    otherwise the served binding's `model_label` (e.g. "DeepSeek V4 Flash")
+    otherwise the served binding's `model_label` (e.g. "DeepSeek V4.1 Flash")
     is used, falling back to the tier label only when the binding carries no
     model label (the unrouted `auto` safety-net path).
     `substituted_provider`, when present, becomes the served provider identity
@@ -316,7 +352,7 @@ def build_attribution(
     # `resolve_served_tier`) — the FE attribution row asserts a concrete tier.
     served_tier_id, served_tier_label = resolve_served_tier(binding)
     # On a provider fallback, show the substituted model's label; otherwise the
-    # served binding's model label (e.g. "DeepSeek V4 Flash"). Fall back to the
+    # served binding's model label (e.g. "DeepSeek V4.1 Flash"). Fall back to the
     # tier label only when the binding carries no model label (the unrouted
     # `auto` safety-net path), so the field is never empty.
     served_model_label = (

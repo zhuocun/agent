@@ -163,11 +163,18 @@ def tag_event(event: ProviderEvent, subagent_id: str) -> ProviderEvent:
 
 def sum_usages(usages: Sequence[UsageUpdate]) -> UsageUpdate:
     """Field-wise sum of usages → the run total (untagged final `Complete`)."""
+    priced_values = [u.priced_cost_usd for u in usages]
+    priced = (
+        None
+        if all(value is None for value in priced_values)
+        else float(sum(value or 0.0 for value in priced_values))
+    )
     return UsageUpdate(
         input_tokens=sum(u.input_tokens for u in usages),
         output_tokens=sum(u.output_tokens for u in usages),
         reasoning_tokens=sum(u.reasoning_tokens for u in usages),
         cached_input_tokens=sum(u.cached_input_tokens for u in usages),
+        priced_cost_usd=priced,
     )
 
 

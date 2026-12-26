@@ -124,8 +124,8 @@ async def test_bootstrap_first_hit_creates_anonymous_user_and_session(
     # The picker discloses each tier's model (friendly label, never a raw id);
     # `auto` is blank because its served model varies per message.
     by_id = {t["id"]: t for t in tiers}
-    assert by_id["fast"]["modelLabel"] == "DeepSeek V4 Flash"
-    assert by_id["pro"]["modelLabel"] == "DeepSeek V4 Pro"
+    assert by_id["fast"]["modelLabel"] == "DeepSeek V4.1 Flash"
+    assert by_id["pro"]["modelLabel"] == "DeepSeek V4.1 Flash"
     assert by_id["auto"]["modelLabel"] == ""
     assert by_id["fast"]["providerId"] == "fake"
     assert by_id["fast"]["providerLabel"] == "Fake"
@@ -136,7 +136,7 @@ async def test_bootstrap_first_hit_creates_anonymous_user_and_session(
     assert set(options) == {"deepseek", "anthropic", "openai", "gemini", "xai", "fake"}
     assert options["deepseek"]["label"] == "DeepSeek"
     assert options["deepseek"]["status"] == "unavailable"
-    assert options["deepseek"]["modelLabel"] == "DeepSeek V4 Flash"
+    assert options["deepseek"]["modelLabel"] == "DeepSeek V4.1 Flash"
     assert options["anthropic"]["status"] == "unavailable"
     assert options["anthropic"]["modelLabel"] == "Claude Haiku 4.5"
     assert options["openai"]["status"] == "unavailable"

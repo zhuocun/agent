@@ -84,8 +84,8 @@ class Settings(BaseSettings):
     # `deepseek` backend drives the same `OpenAIProvider` adapter against the
     # built-in default `base_url` below. Running `PROVIDER_BACKEND=deepseek`
     # needs only an API key — no base_url/model env gymnastics. The per-tier
-    # model ids (`deepseek-v4-flash` for fast/smart/auto, `deepseek-v4-pro` for
-    # pro) and their thinking/effort intent live in the canonical `TIER_BINDINGS`
+    # model id (`deepseek-flash` for every tier) and thinking/effort intent
+    # live in the canonical `TIER_BINDINGS`
     # registry (providers/tiers.py), the single source of truth — same pattern
     # as the Anthropic table.
     # `DEEPSEEK_API_KEY` falls back to `OPENAI_API_KEY` when unset (see
@@ -490,7 +490,7 @@ class Settings(BaseSettings):
     agentic_max_depth: int = Field(default=1, alias="AGENTIC_MAX_DEPTH")
     # Per-run cost budget (USD) surfaced on the `run_cost` wire event as the cap.
     # Enforced via pre-spawn admission + mid-flight kill (`agentic/budget.py`).
-    agentic_run_budget_usd: float = Field(default=1.0, alias="AGENTIC_RUN_BUDGET_USD")
+    agentic_run_budget_usd: float = Field(default=2.0, alias="AGENTIC_RUN_BUDGET_USD")
     # Cost-estimate multipliers (reasoning burn x fan-out burn). Defaults
     # match the historical hardcoded heuristics; tune per environment.
     agentic_reasoning_token_multiplier: float = Field(

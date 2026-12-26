@@ -428,21 +428,16 @@ def _tier(
 # bootstrap all reflect this table. Anthropic and OpenAI are alternate paths
 # selected by `PROVIDER_BACKEND` (see `_anthropic_binding` / `_openai_binding`).
 #
-# DeepSeek V4 pricing (shipped 2026-04-24), per api-docs.deepseek.com/
-# quick_start/pricing. Two models, both 1M context, both dual-mode (thinking
-# default + non-thinking):
-#   - deepseek-v4-flash: cheap, standing price — input(cache-miss) $0.14,
-#     output $0.28, input(cache-hit) $0.0028 per 1M tokens.
-#   - deepseek-v4-pro: frontier — quarter-rate adjusted price after the
-#     2026-05-31 promo cutover: input(cache-miss) $0.435, output $0.87,
-#     input(cache-hit) $0.003625 per 1M.
-# These models REPLACE the legacy `deepseek-chat` / `deepseek-reasoner` aliases,
-# which retire 2026-07-24. Thinking mode is a per-request param (the provider
-# call path applies it); the per-tier default intent lives here on `thinking` /
-# `reasoning_effort`. DeepSeek is flat-rate (no context-length pricing tiers for
-# V4), so `long_context_flat=True` for all. `cache_read_per_m` values are the
-# REAL documented DeepSeek cache-hit rates (flash 0.0028, pro 0.003625) — no
-# longer placeholders.
+# DeepSeek V4.1 Flash pricing, per api-docs.deepseek.com/quick_start/pricing.
+# Every DeepSeek tier calls `deepseek-flash` (served by DeepSeek-V4.1-Flash-1214).
+# List rates stored here are the OFF-PEAK card, per 1M tokens:
+#   input (cache miss) $0.15, output $0.60, input (cache hit) $0.003.
+# Peak hours bill exactly double. Peak is 01:00-04:00 and 06:00-10:00 UTC,
+# Monday-Friday, excluding Chinese public holidays. `compute_cost_breakdown`
+# applies the peak multiplier from the provider-call start instant.
+# Thinking mode is a per-request param. Auto effort uses the binding defaults:
+# Fast thinking off; Smart `high`; Pro `max`. DeepSeek is flat-rate, so
+# `long_context_flat=True` for all.
 TIER_BINDINGS: tuple[TierBinding, ...] = (
     TierBinding(
         tier=_tier(
@@ -454,70 +449,72 @@ TIER_BINDINGS: tuple[TierBinding, ...] = (
             "Adaptive",
         ),
         provider_id="deepseek",
-        model_id="deepseek-v4-flash",
-        list_price_in_per_m=0.14,
-        list_price_out_per_m=0.28,
+        model_id="deepseek-flash",
+        list_price_in_per_m=0.15,
+        list_price_out_per_m=0.60,
         long_context_flat=True,
-        cache_read_per_m=0.0028,
+        cache_read_per_m=0.003,
         thinking=True,
+        reasoning_effort="high",
         supports_web_search=True,
     ),
     TierBinding(
         tier=_tier(
             "fast",
             "Fast",
-            "Quick, low-cost answers for everyday questions.",
+            "Quick answers with thinking off, unless you raise effort.",
             "fastest",
             "lowest",
             "1M",
         ),
         provider_id="deepseek",
-        model_id="deepseek-v4-flash",
-        list_price_in_per_m=0.14,
-        list_price_out_per_m=0.28,
+        model_id="deepseek-flash",
+        list_price_in_per_m=0.15,
+        list_price_out_per_m=0.60,
         long_context_flat=True,
-        cache_read_per_m=0.0028,
+        cache_read_per_m=0.003,
         thinking=False,
-        model_label="DeepSeek V4 Flash",
+        model_label="DeepSeek V4.1 Flash",
         supports_web_search=True,
     ),
     TierBinding(
         tier=_tier(
             "smart",
             "Smart",
-            "Balanced reasoning and speed for most work.",
+            "Balanced answers with high thinking effort.",
             "balanced",
             "medium",
             "1M",
         ),
         provider_id="deepseek",
-        model_id="deepseek-v4-flash",
-        list_price_in_per_m=0.14,
-        list_price_out_per_m=0.28,
+        model_id="deepseek-flash",
+        list_price_in_per_m=0.15,
+        list_price_out_per_m=0.60,
         long_context_flat=True,
-        cache_read_per_m=0.0028,
+        cache_read_per_m=0.003,
         thinking=True,
-        model_label="DeepSeek V4 Flash",
+        reasoning_effort="high",
+        model_label="DeepSeek V4.1 Flash",
         supports_web_search=True,
     ),
     TierBinding(
         tier=_tier(
             "pro",
             "Pro",
-            "Maximum capability for hard, high-stakes tasks.",
+            "Same Flash model as Smart, with maximum thinking effort.",
             "slow",
             "high",
             "1M",
         ),
         provider_id="deepseek",
-        model_id="deepseek-v4-pro",
-        list_price_in_per_m=0.435,
-        list_price_out_per_m=0.87,
+        model_id="deepseek-flash",
+        list_price_in_per_m=0.15,
+        list_price_out_per_m=0.60,
         long_context_flat=True,
-        cache_read_per_m=0.003625,
+        cache_read_per_m=0.003,
         thinking=True,
-        reasoning_effort="high",
-        model_label="DeepSeek V4 Pro",
+        reasoning_effort="max",
+        model_label="DeepSeek V4.1 Flash",
         supports_web_search=True,
     ),
 )
@@ -972,7 +969,7 @@ def is_known_tier(tier_id: str) -> bool:
 # `resolve_served_tier` never sees an `auto` binding. This constant is the
 # safety net for the unrouted path — `AUTO_ROUTING_ENABLED=false`, or any future
 # call site that bills the raw `auto` binding — and matches the current
-# auto->smart mapping (deepseek-v4-flash on DeepSeek, claude-sonnet on
+# auto->smart mapping (deepseek-flash on DeepSeek, claude-sonnet on
 # Anthropic, gpt-4o on OpenAI). The FE attribution row requires a concrete
 # served tier (see `web/src/components/chat/attribution-row.tsx::assertServedTier`).
 _AUTO_RESOLVES_TO: ModelTierId = "smart"

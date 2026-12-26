@@ -192,7 +192,7 @@ test.describe("agentic mode (deep research)", () => {
     await expect(panel.getByTestId("run-cost-meter")).toBeVisible();
     // The subtotal and the "/ cap" are separated on screen, not only in the
     // DOM: a text space leading a flex item collapses, which once painted
-    // "$0.0001/ $1.00". Measure the painted gap before the slash.
+    // "$0.0001/ $2.00". Measure the painted gap before the slash.
     const slashGap = await panel.getByTestId("run-cost-meter").evaluate((el) => {
       const cap = el.lastElementChild;
       if (!cap) return null;
@@ -672,7 +672,7 @@ test.describe("agentic mode (deep research)", () => {
     await expect(meter).toHaveAttribute("data-confidence", "estimate");
     await expect(meter).toHaveAttribute("data-phase", "plan");
     await expect(meter).toContainText("Est. ");
-    await expect(meter).toContainText("/ $1.00");
+    await expect(meter).toContainText("/ $2.00");
     expect(await meter.getAttribute("aria-label")).toContain("estimated");
     // ...and it no longer contradicts the plan card in the same bubble.
     await expect(reloaded.getByTestId("plan-approval-cost")).toContainText(

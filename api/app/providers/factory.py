@@ -79,6 +79,11 @@ def build_provider(
         return OpenAIProvider(
             api_key=key,
             base_url=s.deepseek_base_url,
+            # Thinking `max` can spend many more completion tokens than a
+            # non-thinking reply. 16000 can cut a Pro answer off mid-thought;
+            # 65536 leaves room for a long chain of thought plus the answer
+            # without opening the model's 384K ceiling.
+            max_tokens=65536,
             search_provider=search_provider,
         )
     if s.provider_backend == "anthropic":

@@ -199,11 +199,17 @@ def _was_truncated(text: str, limit: int) -> bool:
 
 
 def _sum_usage(left: UsageUpdate, right: UsageUpdate) -> UsageUpdate:
+    priced: float | None
+    if left.priced_cost_usd is None and right.priced_cost_usd is None:
+        priced = None
+    else:
+        priced = float(left.priced_cost_usd or 0.0) + float(right.priced_cost_usd or 0.0)
     return UsageUpdate(
         input_tokens=left.input_tokens + right.input_tokens,
         output_tokens=left.output_tokens + right.output_tokens,
         reasoning_tokens=left.reasoning_tokens + right.reasoning_tokens,
         cached_input_tokens=left.cached_input_tokens + right.cached_input_tokens,
+        priced_cost_usd=priced,
     )
 
 

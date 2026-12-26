@@ -1462,11 +1462,12 @@ async def test_stream_web_search_round_cap_forces_terminal_answer() -> None:
     final_body = json.loads(route.calls[-1].request.content)
     assert "tools" not in final_body
     assert "".join(answer_parts).strip() == EMPTY_REPLY_FALLBACK
-    assert len(usage_updates) == 1
+    assert usage_updates
     assert len(completes) == 1
-    assert usage_updates[0].input_tokens == 2 * _MAX_SEARCH_ROUNDS
-    assert usage_updates[0].output_tokens == 3 * _MAX_SEARCH_ROUNDS
-    assert completes[0].usage == usage_updates[0]
+    # Each search round emits a running total; the last one is the full sum.
+    assert usage_updates[-1].input_tokens == 2 * _MAX_SEARCH_ROUNDS
+    assert usage_updates[-1].output_tokens == 3 * _MAX_SEARCH_ROUNDS
+    assert completes[0].usage == usage_updates[-1]
 
 
 # Structured output (JSON mode) ------------------------------------------------

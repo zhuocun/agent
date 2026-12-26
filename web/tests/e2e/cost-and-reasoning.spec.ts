@@ -187,10 +187,10 @@ function defaultAttribution(
   };
 }
 
-// --- Model-mode picker: no monetary tier prices (main UI) -------------------
+// --- Model-mode picker: off-peak and peak DeepSeek rates --------------------
 
-test.describe("model-mode picker — no monetary prices", () => {
-  test("desktop tier rows show no dollar figures before Advanced", async ({
+test.describe("model-mode picker — DeepSeek rates", () => {
+  test("desktop tier rows show off-peak and peak dollar figures", async ({
     page,
   }) => {
     await mockBootstrap(page);
@@ -201,11 +201,14 @@ test.describe("model-mode picker — no monetary prices", () => {
     await modelModeTrigger(page).click();
     const menu = pickerMenu(page);
     await expect(menu).toBeVisible();
-    expect((await menu.innerText()) ?? "").not.toMatch(/\$\s?\d/);
+    await expect(menu.getByText(/Off-peak \$0\.14 in \/ \$0\.28 out/).first()).toBeVisible();
+    await expect(menu.getByText(/Peak \$0\.28 \/ \$0\.56 per 1M/).first()).toBeVisible();
     await page.keyboard.press("Escape");
   });
 
-  test("mobile tier rows show no dollar figures", async ({ page }) => {
+  test("mobile tier rows show off-peak and peak dollar figures", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockBootstrap(page);
 
@@ -215,7 +218,8 @@ test.describe("model-mode picker — no monetary prices", () => {
     await modelModeTrigger(page).click();
     const sheet = page.getByRole("dialog", { name: "Model and reasoning" });
     await expect(sheet).toBeVisible();
-    expect((await sheet.innerText()) ?? "").not.toMatch(/\$\s?\d/);
+    await expect(sheet.getByText(/Off-peak \$0\.14 in \/ \$0\.28 out/).first()).toBeVisible();
+    await expect(sheet.getByText(/Peak \$0\.28 \/ \$0\.56 per 1M/).first()).toBeVisible();
   });
 });
 
@@ -252,7 +256,10 @@ test.describe("reasoning effort", () => {
     await expect(
       menu.getByText("Cost high · Latency slow", { exact: true }),
     ).toBeVisible();
-    expect((await menu.innerText()) ?? "").not.toMatch(/\$\s?\d/);
+    await expect(menu.getByText(/Off-peak \$0\.14 in \/ \$0\.28 out/).first()).toBeVisible();
+    await expect(
+      menu.getByText("Follows the selected tier: Fast thinking off, Smart high, Pro max."),
+    ).toBeVisible();
     // Pick Extended (clicking the row's label span; mirrors how the existing
     // provider-selection specs select a row). Scoped to the open menu so the
     // match is unambiguous.

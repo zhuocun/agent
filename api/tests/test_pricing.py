@@ -107,15 +107,15 @@ def test_long_context_flat_forbids_applied_tier_and_session_multiplier() -> None
 
 
 def test_fast_tier_125_input_tokens_round_half_up_at_six_places() -> None:
-    """125 fast-tier input tokens at $0.14 / 1M is exactly $0.0000175.
+    """125 fast-tier input tokens at $0.15 / 1M is exactly $0.00001875.
 
-    Six-place half-up is $0.000018. Binary float division stores a value
-    that `round(..., 6)` turns into $0.000017, so this assertion fails if
+    Six-place half-up is $0.000019. Binary float division can store a value
+    that `round(..., 6)` turns into a neighbour, so this assertion fails if
     the subtotal is still computed in binary floats.
     """
     binding = get_binding("fast")
     assert binding is not None
-    assert binding.list_price_in_per_m == 0.14
+    assert binding.list_price_in_per_m == 0.15
 
     bd = compute_cost_breakdown(
         usage=UsageUpdate(
@@ -127,9 +127,9 @@ def test_fast_tier_125_input_tokens_round_half_up_at_six_places() -> None:
         binding=binding,
     )
 
-    assert bd.subtotal_usd == 0.000018
-    assert round(bd.subtotal_usd, 6) == 0.000018
-    assert _round_usd(bd.subtotal_usd) == 0.000018
+    assert bd.subtotal_usd == 0.000019
+    assert round(bd.subtotal_usd, 6) == 0.000019
+    assert _round_usd(bd.subtotal_usd) == 0.000019
     assert bd.session_surcharge_usd == 0.0
 
 
@@ -490,8 +490,8 @@ def test_tiered_pricing_fields_default_to_flat_billing() -> None:
 @pytest.mark.parametrize(
     ("shape", "expected_charge"),
     [
-        ("session_reprice", 0.084420),
-        ("overage_band", 0.056280),
+        ("session_reprice", 0.090900),
+        ("overage_band", 0.058600),
     ],
 )
 def test_subtotal_usd_is_the_total_for_both_surcharge_shapes(
@@ -511,10 +511,10 @@ def test_subtotal_usd_is_the_total_for_both_surcharge_shapes(
 
     smart = get_binding("smart")
     assert smart is not None
-    assert (smart.list_price_in_per_m, smart.list_price_out_per_m) == (0.14, 0.28)
+    assert (smart.list_price_in_per_m, smart.list_price_out_per_m) == (0.15, 0.60)
     usage = UsageUpdate(input_tokens=300_000, output_tokens=1_000)
-    baseline = (300_000 * 0.14 + 1_000 * 0.28) / 1_000_000
-    assert baseline == pytest.approx(0.042280, rel=1e-9)
+    baseline = (300_000 * 0.15 + 1_000 * 0.60) / 1_000_000
+    assert baseline == pytest.approx(0.045600, rel=1e-9)
 
     if shape == "session_reprice":
         binding = replace(

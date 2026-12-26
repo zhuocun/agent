@@ -50,18 +50,18 @@ async def test_directory_lists_all_registry_providers_with_policies_and_prices(
     tiers_by_id = {t["tierId"]: t for t in deepseek["tiers"]}
     assert "fast" in tiers_by_id
     fast = tiers_by_id["fast"]
-    assert fast["modelLabel"] == "DeepSeek V4 Flash"
-    assert fast["listPriceInPerM"] == 0.14
-    assert fast["listPriceOutPerM"] == 0.28
+    assert fast["modelLabel"] == "DeepSeek V4.1 Flash"
+    assert fast["listPriceInPerM"] == 0.15
+    assert fast["listPriceOutPerM"] == 0.60
     assert fast["supportsWebSearch"] is True
     # `modalitiesOut` is surfaced per directory tier. Every
     # wired route is text-out today, so every tier reports exactly ["text"].
     for tier in deepseek["tiers"]:
         assert tier["modalitiesOut"] == ["text"]
 
-    # Pro tier carries the frontier price.
-    assert tiers_by_id["pro"]["listPriceInPerM"] == 0.435
-    assert tiers_by_id["pro"]["modelLabel"] == "DeepSeek V4 Pro"
+    # Pro uses the same Flash card as the other DeepSeek tiers.
+    assert tiers_by_id["pro"]["listPriceInPerM"] == 0.15
+    assert tiers_by_id["pro"]["modelLabel"] == "DeepSeek V4.1 Flash"
 
 
 async def test_directory_pending_route_has_null_policy_and_no_tiers(

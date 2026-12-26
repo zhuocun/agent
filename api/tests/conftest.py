@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,17 @@ from app.config import get_settings
 from app.db import models as _models  # noqa: F401
 from app.db.base import Base
 from app.db.session import get_db
+from app.providers.pricing import set_pricing_clock
+
+
+@pytest.fixture(autouse=True)
+def _freeze_off_peak_pricing_clock() -> Iterator[None]:
+    """Keep DeepSeek billing on a known off-peak Saturday unless a test overrides it."""
+    set_pricing_clock(datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    try:
+        yield
+    finally:
+        set_pricing_clock(None)
 
 
 @pytest.fixture

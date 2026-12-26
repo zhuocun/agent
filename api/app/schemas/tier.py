@@ -55,7 +55,7 @@ class ModelTier(CamelModel):
     cost_hint: CostHint
     context_hint: str
     # Curated display name of the model the tier actually serves (e.g.
-    # "DeepSeek V4 Flash") — a friendly label, never a raw model id.
+    # "DeepSeek V4.1 Flash") — a friendly label, never a raw model id.
     # Populated by bootstrap from the ACTIVE backend's binding, so it
     # reflects what really answers. Empty for `auto` (the router picks per
     # message, so there is no single model) and as the backend-independent

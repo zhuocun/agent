@@ -4,9 +4,9 @@ The route reserves a residual (or one primary phase). Admission and receipt-less
 stop billing were still using the full-run estimate and the already-billed floor.
 These tests use ``Settings(_env_file=None)`` and the fast binding as the oracle:
 
-- full estimate for one sub-question is 0.2016 (three phases)
-- residual hold, one remaining worker, planner excluded, is 0.1344
-- one primary phase is 0.0672
+- full estimate for one sub-question is 0.648 (three phases, peak reservation)
+- residual hold, one remaining worker, planner excluded, is 0.432
+- one primary phase is 0.216
 
 Single-mode resume prices new session spend against that one-phase hold.
 Pause spend already billed counts toward the run cap and does not consume
@@ -53,17 +53,17 @@ from app.runtime.run_receipt import PhaseReceipt, RunReceipt
 from app.streaming.turn_money import TurnMoney
 from app.streaming.turn_reducer import TurnState
 
-_FULL_N1 = 0.2016
-_RESIDUAL_ONE_WORKER = 0.1344
-_ONE_PHASE = 0.0672
-_LEDGER_UNDER_CAP = 0.20
+_FULL_N1 = 0.648
+_RESIDUAL_ONE_WORKER = 0.432
+_ONE_PHASE = 0.216
+_LEDGER_UNDER_CAP = 0.50
 _NEW_LEG = 0.04
 _PRIOR_FLOOR = 0.50
-_PAUSE_USD = 0.05
+_PAUSE_USD = 0.20
 _SESSION_UNDER_HOLD = 0.02
-_SESSION_OVER_HOLD = 0.08
-_RUN_CAP_BETWEEN = 0.08
-_RESTORED_OVER_CAP = 0.10
+_SESSION_OVER_HOLD = 0.25
+_RUN_CAP_BETWEEN = 0.25
+_RESTORED_OVER_CAP = 0.30
 
 
 def _oracle_settings(**overrides: object) -> Settings:
@@ -89,7 +89,9 @@ def _fast_binding(settings: Settings):
 
 
 def _price(binding, usage: UsageUpdate) -> float:
-    return compute_cost_breakdown(usage=usage, binding=binding, image_count=0).subtotal_usd
+    return compute_cost_breakdown(
+        usage=usage, binding=binding, image_count=0, reserve_at_peak=True
+    ).subtotal_usd
 
 
 def _assert_oracle(settings: Settings) -> None:
@@ -264,11 +266,18 @@ def _billable_for_stop(
     return billable
 
 
+def _billed_price(binding, usage: UsageUpdate) -> float:
+    """Off-peak billed cost. Reservations use ``_price`` at the peak card."""
+    return compute_cost_breakdown(
+        usage=usage, binding=binding, image_count=0
+    ).subtotal_usd
+
+
 def _usage_priced_at(binding, usd: float) -> UsageUpdate:
     """Input tokens that price to ``usd`` on a $1 / million binding."""
     tokens = round(usd * 1_000_000)
     usage = UsageUpdate(input_tokens=tokens)
-    assert _price(binding, usage) == pytest.approx(usd)
+    assert _billed_price(binding, usage) == pytest.approx(usd)
     return usage
 
 
@@ -291,7 +300,7 @@ def test_fast_binding_oracle_matches_the_confirmed_figures() -> None:
 
 @pytest.mark.asyncio
 async def test_plan_resume_admits_residual_hold_when_full_estimate_fits_the_cap() -> None:
-    """Full 0.2016 against hold 0.1344 admits when the run cap covers 0.2016.
+    """Full 0.648 against hold 0.432 admits when the run cap covers 0.648.
 
     The route already reserved the residual. Remaining platform balance above
     the full estimate is what let that reservation succeed. Admission must use
@@ -342,7 +351,7 @@ async def test_plan_resume_refuses_when_residual_exceeds_the_hold() -> None:
 
 @pytest.mark.asyncio
 async def test_plan_resume_refuses_when_ledger_exceeds_the_run_cap() -> None:
-    cap = 0.15
+    cap = 0.45
     assert _RESIDUAL_ONE_WORKER <= cap < _LEDGER_UNDER_CAP
     settings = _oracle_settings(AGENTIC_RUN_BUDGET_USD=cap)
     prompts, events = await _plan_resume_events(
@@ -399,7 +408,7 @@ async def test_plan_resume_admits_the_same_clarify_uplift_the_hold_includes() ->
 
 @pytest.mark.asyncio
 async def test_worker_resume_does_not_halt_before_the_provider_call() -> None:
-    """Ledger 0.20 against hold 0.1344 must still open the continuation."""
+    """Ledger 0.50 against hold 0.432 must still open the continuation."""
     settings = _oracle_settings()
     _assert_oracle(settings)
     prompts, events = await _worker_resume_events(
@@ -413,7 +422,7 @@ async def test_worker_resume_does_not_halt_before_the_provider_call() -> None:
 
 @pytest.mark.asyncio
 async def test_worker_resume_halts_when_ledger_exceeds_the_run_cap() -> None:
-    cap = 0.15
+    cap = 0.45
     assert _RESIDUAL_ONE_WORKER <= cap < _LEDGER_UNDER_CAP
     settings = _oracle_settings(AGENTIC_RUN_BUDGET_USD=cap)
     prompts, events = await _worker_resume_events(
@@ -520,9 +529,9 @@ def _final_budget_halted(events: list[ProviderEvent]) -> bool:
 
 @pytest.mark.asyncio
 async def test_single_resume_does_not_halt_when_new_spend_fits_the_hold() -> None:
-    """Pause 0.05 and new spend 0.02 sum to 0.07, which is over the 0.0672 hold.
+    """Pause 0.20 and new spend 0.02 sum to 0.22, which is over the 0.216 hold.
 
-    The hold covers new spend only. 0.02 does not exceed 0.0672, so the
+    The hold covers new spend only. 0.02 does not exceed 0.216, so the
     continuation must finish without a budget halt.
     """
     assert _PAUSE_USD + _SESSION_UNDER_HOLD > _ONE_PHASE
@@ -542,7 +551,7 @@ async def test_single_resume_does_not_halt_when_new_spend_fits_the_hold() -> Non
 
 @pytest.mark.asyncio
 async def test_single_resume_halts_when_new_spend_exceeds_the_hold() -> None:
-    """New session spend 0.08 exceeds the one-phase hold 0.0672."""
+    """New session spend 0.25 exceeds the one-phase hold 0.216."""
     assert _SESSION_OVER_HOLD > _ONE_PHASE
     calls, events = await _run_single_events(
         settings=_oracle_settings(),
@@ -559,16 +568,16 @@ async def test_single_resume_halts_when_new_spend_exceeds_the_hold() -> None:
 async def test_single_midflight_equal_hold_ignores_sum_float() -> None:
     """Session spend equal to the hold stays inside it.
 
-    Restored ``0.0006426000000000001`` plus session ``0.0672`` makes
-    ``(total - already_billed)`` equal ``0.06720000000000001``. The summed
+    Restored ``0.000642599999999896`` plus session ``0.216`` makes
+    ``(total - already_billed)`` equal ``0.21600000000000003``. The summed
     call is therefore over the hold. The mid-flight call passes the session
     as ``pending_usd`` and leaves ``total_usd`` at the restored amount. The
     smallest positive six-place output bill past the hold still trips. The
     cap still sees both amounts.
     """
-    restored = 0.0006426000000000001
-    session = 0.0672
-    hold = 0.0672
+    restored = 0.000642599999999896
+    session = 0.216
+    hold = 0.216
     cap = 1.0
     settings = _oracle_settings(AGENTIC_RUN_BUDGET_USD=cap)
     # One fast output token is below half a microdollar, so it bills as zero.
@@ -924,8 +933,8 @@ async def test_single_mode_remaining_0_10_reserves_and_admits(
     session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Remaining 0.10 fits one phase (0.0672) and does not fit three (0.2016)."""
-    monkeypatch.setenv("USAGE_BUDGET_USD", "0.10")
+    """Remaining 0.30 fits one phase (0.216) and does not fit three (0.648)."""
+    monkeypatch.setenv("USAGE_BUDGET_USD", "0.30")
     get_settings.cache_clear()
     settings = get_settings()
     binding = _fast_binding(settings)
@@ -933,7 +942,7 @@ async def test_single_mode_remaining_0_10_reserves_and_admits(
     phase = full / budget._subagent_count(1, settings)
     assert full == pytest.approx(_FULL_N1)
     assert phase == pytest.approx(_ONE_PHASE)
-    assert phase <= 0.10 < full
+    assert phase <= 0.30 < full
 
     await single_mode_client.get("/api/bootstrap")
     conv_id = await _seed_fast_conversation(session_factory)
@@ -958,7 +967,7 @@ async def test_single_mode_remaining_0_05_raises_budget_error(
     session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """One phase is 0.0672, so remaining 0.05 still refuses before the provider."""
+    """One phase is 0.216, so remaining 0.05 still refuses before the provider."""
     monkeypatch.setenv("USAGE_BUDGET_USD", "0.05")
     get_settings.cache_clear()
     await single_mode_client.get("/api/bootstrap")
@@ -989,7 +998,7 @@ async def test_regenerate_hold_refusal_keeps_previous_assistant(
     session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Remaining 0.05 is below the 0.0672 single-mode hold, so regenerate rolls back."""
+    """Remaining 0.05 is below the 0.216 single-mode hold, so regenerate rolls back."""
     monkeypatch.setenv("USAGE_BUDGET_USD", "0.05")
     get_settings.cache_clear()
     await single_mode_client.get("/api/bootstrap")

@@ -145,7 +145,7 @@ export function WelcomeScreen({
             style={{ animationDelay: "0ms" }}
           >
             Connect your API key
-            <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+            <ArrowRight className="rtl-flip size-3.5 shrink-0" aria-hidden="true" />
           </Button>
         )}
 

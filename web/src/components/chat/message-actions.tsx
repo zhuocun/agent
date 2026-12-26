@@ -457,7 +457,7 @@ function OverflowMenu({
               data-testid="continue-turn"
               className="py-2"
             >
-              <ArrowRight className="size-4" />
+              <ArrowRight className="rtl-flip size-4" />
               <span className="truncate font-medium">Continue</span>
             </DropdownMenuItem>
           ) : null}

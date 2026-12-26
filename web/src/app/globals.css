@@ -640,9 +640,10 @@
   text-align: left;
 }
 
-/* Mirror directional affordance glyphs (send arrow, chevrons, back arrows) so
-   "forward/next" still points toward the reading direction under RTL. Opt-out
-   with `[data-no-flip]` for glyphs whose meaning is absolute (e.g. a logo). */
+/* Mirror directional affordance glyphs (chevrons, back arrows, panel icons) so
+   "forward/next" still points toward the reading direction under RTL. Do not
+   apply this class to vertical arrows such as Send. Opt-out with
+   `[data-no-flip]` for glyphs whose meaning is absolute (e.g. a logo). */
 [dir="rtl"] .rtl-flip,
 [dir="rtl"] [data-rtl-flip]:not([data-no-flip]) {
   transform: scaleX(-1);

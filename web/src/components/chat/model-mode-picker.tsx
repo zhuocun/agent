@@ -169,7 +169,7 @@ export function ModelModePicker({
           {effort.label}
         </span>
       ) : null}
-      <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <ChevronDown aria-hidden className="rtl-flip size-4 shrink-0 text-muted-foreground" />
     </>
   );
 
@@ -300,10 +300,12 @@ export function ModelModePicker({
                 />
               }
             >
+              <span className="rtl-flip inline-flex shrink-0">
               <ChevronRight
                 aria-hidden
                 className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
               />
+              </span>
               Advanced
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -451,10 +453,12 @@ export function ModelModePicker({
                 data-testid="picker-advanced"
                 className="flex min-h-11 w-full items-center gap-2 rounded-xl px-4 py-2.5 text-left ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:bg-foreground/[0.04]"
               >
+                <span className="rtl-flip inline-flex shrink-0">
                 <ChevronRight
                   aria-hidden
                   className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                 />
+                </span>
                 Advanced
               </CollapsibleTrigger>
               <CollapsibleContent>

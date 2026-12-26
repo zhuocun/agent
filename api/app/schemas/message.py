@@ -245,6 +245,10 @@ class ModelAttribution(CamelModel):
     # used here" chip back to the exact ledger rows. Omitted (None) for
     # memory-off turns so the wire shape is unchanged.
     memory_fact_ids: list[str] | None = None
+    # Present after Continue when the message total covers more than one
+    # provider call. Each entry is that call's own receipt. Omitted on a
+    # single-call turn so the wire shape stays unchanged.
+    call_breakdowns: list[CostBreakdown] | None = None
 
 
 class SubagentPart(CamelModel):

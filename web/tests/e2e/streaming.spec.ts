@@ -446,12 +446,12 @@ test.describe("streaming", () => {
   // Continue-a-stopped-turn path. Exercises the FE half end-to-end:
   //   (a) Stop mid-stream produces a `stopped` assistant bubble (partial kept)
   //   (b) the Continue affordance shows ONLY on the stopped turn
-  //   (c) clicking Continue keeps the stopped partial AND appends a NEW
-  //       assistant bubble carrying the fake's deterministic continuation
+  //   (c) clicking Continue grows that same bubble with the fake's
+  //       deterministic continuation
   //   (d) NO duplicate user bubble is created (continue reuses the user turn)
   // The fake provider answers the continuation instruction with a distinctive
   // "…continued: " prefix (see api/app/providers/fake.py).
-  test("continue a stopped turn: keeps the partial, appends a new bubble, no duplicate user turn", async ({
+  test("continue a stopped turn: grows the same answer, no duplicate user turn", async ({
     page,
   }) => {
     // Up to 8 produce-stop-confirm attempts × (10s stream + 10s stop + 10s BE
@@ -558,8 +558,8 @@ test.describe("streaming", () => {
     await expect(continueBtn).toBeVisible();
     await continueBtn.click();
 
-    // A NEW assistant bubble streams the deterministic continuation. We assert
-    // on the LAST assistant message carrying the "…continued: " marker.
+    // Continue grows the same answer: the earlier partial stays, and the
+    // deterministic continuation is appended onto that one bubble.
     await expect
       .poll(
         async () => {
@@ -573,22 +573,35 @@ test.describe("streaming", () => {
       )
       .toBe(true);
 
-    // Two assistant bubbles now: the stopped partial + the continuation. The
-    // stopped one is NOT removed (continue, unlike regenerate, keeps it).
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-    const stoppedAfter = page
-      .getByTestId("assistant-message")
-      .filter({ has: page.getByTestId("stopped-chip") });
-    await expect(stoppedAfter).toHaveCount(1);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    const grown = page.getByTestId("assistant-message").last();
     if (partialBefore) {
-      await expect(stoppedAfter.getByTestId("assistant-answer").first()).toHaveText(
+      await expect(grown.getByTestId("assistant-answer").first()).toContainText(
         partialBefore,
       );
     }
+    await expect(grown.getByTestId("assistant-answer").first()).toContainText(
+      "…continued: ",
+    );
+    await expect(grown.getByTestId("stopped-chip")).toHaveCount(0);
 
     // CRITICAL: still exactly ONE user bubble — continue reuses the user turn
     // and must not mint a duplicate.
     await expect(page.getByTestId("user-message-text")).toHaveCount(1);
+
+    await reloadIntoConversation(page, capturedConvId!);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(
+      page.getByTestId("assistant-message").getByTestId("assistant-answer").first(),
+    ).toContainText("…continued: ");
+    if (partialBefore) {
+      await expect(
+        page
+          .getByTestId("assistant-message")
+          .getByTestId("assistant-answer")
+          .first(),
+      ).toContainText(partialBefore);
+    }
   });
 
   test("malformed answer_delta frames with no synthesis surface a stream error", async ({

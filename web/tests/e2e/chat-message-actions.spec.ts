@@ -16,7 +16,7 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { waitForBootstrap } from "./helpers";
+import { reloadIntoConversation, waitForBootstrap } from "./helpers";
 
 // Send one turn through the composer and wait for the assistant turn to settle.
 // After terminal the user + assistant ids are server uuids, so canEdit /
@@ -223,6 +223,38 @@ test.describe("assistant message actions", () => {
     await expect(notHelpful).toHaveAttribute("aria-checked", "true");
     await expect(helpful).toHaveAttribute("aria-checked", "false");
     await expect.poll(() => feedbackBodies.at(-1)?.feedback).toBe("down");
+  });
+
+  test("a thumb survives a normal reload", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    let capturedConvId: string | null = null;
+    page.on("request", (req) => {
+      const match = req
+        .url()
+        .match(/\/api\/conversations\/([0-9a-fA-F-]{36})\/messages/);
+      if (match && !capturedConvId) capturedConvId = match[1]!;
+    });
+
+    await sendAndSettle(page, "Rate this answer and reload");
+    const assistant = page.getByTestId("assistant-message").last();
+    await assistant.getByTestId("message-actions-overflow").click();
+    const helpful = page.getByRole("menuitemcheckbox", {
+      name: "Helpful",
+      exact: true,
+    });
+    await helpful.click();
+    await expect(helpful).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+
+    await expect.poll(() => capturedConvId).not.toBeNull();
+    await reloadIntoConversation(page, capturedConvId!);
+    const reloaded = page.getByTestId("assistant-message").last();
+    await reloaded.getByTestId("message-actions-overflow").click();
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "Helpful", exact: true }),
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   test("plain Regenerate drops the trailing turn and re-streams a new one", async ({

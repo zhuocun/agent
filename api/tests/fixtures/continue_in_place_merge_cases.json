@@ -1,0 +1,455 @@
+{
+  "cases": [
+    {
+      "name": "worker text stays out of the main answer",
+      "base": [
+        { "type": "text", "text": "Main A" },
+        { "type": "text", "text": "Worker A", "subagentId": "worker-1" }
+      ],
+      "addition": [
+        { "type": "text", "text": "Main B" },
+        { "type": "text", "text": "Worker B", "subagentId": "worker-1" }
+      ],
+      "mainText": "Main AMain B",
+      "taggedTexts": ["Worker A", "Worker B"]
+    },
+    {
+      "name": "new sources get unique ids and continuation markers follow them",
+      "base": [
+        { "type": "text", "text": "See [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "One", "url": "https://example.com/1" },
+            { "id": 2, "title": "Two", "url": "https://example.com/2" },
+            { "id": 3, "title": "Three", "url": "https://example.com/3" }
+          ]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "See continuation [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "Four", "url": "https://example.com/4" }
+          ]
+        }
+      ],
+      "mainText": "See [1].See continuation [4].",
+      "sourceIds": [1, 2, 3, 4],
+      "sourceUrls": [
+        "https://example.com/1",
+        "https://example.com/2",
+        "https://example.com/3",
+        "https://example.com/4"
+      ]
+    },
+    {
+      "name": "an unfinished marker stays literal until the next chunk closes it",
+      "base": [
+        { "type": "text", "text": "Hello " },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "One", "url": "https://example.com/1" }]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "See [" },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "Two", "url": "https://example.com/2" }]
+        }
+      ],
+      "mainText": "Hello See ["
+    },
+    {
+      "name": "markers inside code and links stay unchanged",
+      "base": [
+        { "type": "text", "text": "Start " },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "One", "url": "https://example.com/1" }]
+        }
+      ],
+      "addition": [
+        {
+          "type": "text",
+          "text": "code `[1]` and [1](https://example.com) and [1][ref] and cite [1]."
+        },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "Two", "url": "https://example.com/2" }]
+        }
+      ],
+      "mainText": "Start code `[1]` and [1](https://example.com) and [1][ref] and cite [2]."
+    },
+    {
+      "name": "original markers stay on the original ids",
+      "base": [
+        { "type": "text", "text": "Keep [1] here." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "One", "url": "https://example.com/1" }]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": " Next [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "Two", "url": "https://example.com/2" }]
+        }
+      ],
+      "mainText": "Keep [1] here. Next [2]."
+    },
+    {
+      "name": "run summaries collapse to one summed cost",
+      "base": [
+        { "type": "text", "text": "Main A" },
+        {
+          "type": "agentic_run_summary",
+          "outcome": "complete",
+          "subtotalUsd": 0.000074,
+          "capUsd": 1,
+          "costConfidence": "exact",
+          "costPhase": "final"
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "Main B" },
+        {
+          "type": "agentic_run_summary",
+          "outcome": "complete",
+          "subtotalUsd": 0.000074,
+          "capUsd": 1,
+          "costConfidence": "exact",
+          "costPhase": "final"
+        }
+      ],
+      "mainText": "Main AMain B",
+      "runSummaryCount": 1,
+      "runSummarySubtotalUsd": 0.000148
+    },
+    {
+      "name": "adjacent continuation citations rewrite every marker",
+      "base": [
+        { "type": "text", "text": "See [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "One", "url": "https://example.com/1" },
+            { "id": 2, "title": "Two", "url": "https://example.com/2" },
+            { "id": 3, "title": "Three", "url": "https://example.com/3" }
+          ]
+        }
+      ],
+      "addition": [
+        {
+          "type": "text",
+          "text": "Based on the sources [1][2], See continuation [1]."
+        },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "Four", "url": "https://example.com/4" },
+            { "id": 2, "title": "Five", "url": "https://example.com/5" },
+            { "id": 3, "title": "Six", "url": "https://example.com/6" }
+          ]
+        }
+      ],
+      "mainText": "See [1].Based on the sources [4][5], See continuation [4].",
+      "sourceIds": [1, 2, 3, 4, 5, 6],
+      "sourceUrls": [
+        "https://example.com/1",
+        "https://example.com/2",
+        "https://example.com/3",
+        "https://example.com/4",
+        "https://example.com/5",
+        "https://example.com/6"
+      ]
+    },
+    {
+      "name": "three adjacent continuation citations rewrite every marker",
+      "base": [
+        { "type": "text", "text": "See [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "One", "url": "https://example.com/1" },
+            { "id": 2, "title": "Two", "url": "https://example.com/2" },
+            { "id": 3, "title": "Three", "url": "https://example.com/3" }
+          ]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "[1][2][3]" },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "Four", "url": "https://example.com/4" },
+            { "id": 2, "title": "Five", "url": "https://example.com/5" },
+            { "id": 3, "title": "Six", "url": "https://example.com/6" }
+          ]
+        }
+      ],
+      "mainText": "See [1].[4][5][6]",
+      "sourceIds": [1, 2, 3, 4, 5, 6],
+      "sourceUrls": [
+        "https://example.com/1",
+        "https://example.com/2",
+        "https://example.com/3",
+        "https://example.com/4",
+        "https://example.com/5",
+        "https://example.com/6"
+      ]
+    },
+    {
+      "name": "a repeated continue remaps only the newest addition",
+      "base": [
+        {
+          "type": "text",
+          "text": "See [1].Based on the sources [4][5], See continuation [4]."
+        },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "One", "url": "https://example.com/1" },
+            { "id": 2, "title": "Two", "url": "https://example.com/2" },
+            { "id": 3, "title": "Three", "url": "https://example.com/3" },
+            { "id": 4, "title": "Four", "url": "https://example.com/4" },
+            { "id": 5, "title": "Five", "url": "https://example.com/5" },
+            { "id": 6, "title": "Six", "url": "https://example.com/6" }
+          ]
+        }
+      ],
+      "addition": [
+        {
+          "type": "text",
+          "text": "Based on the sources [1][2], See continuation [1]."
+        },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "Seven", "url": "https://example.com/7" },
+            { "id": 2, "title": "Eight", "url": "https://example.com/8" },
+            { "id": 3, "title": "Nine", "url": "https://example.com/9" }
+          ]
+        }
+      ],
+      "mainText": "See [1].Based on the sources [4][5], See continuation [4].Based on the sources [7][8], See continuation [7].",
+      "sourceIds": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      "sourceUrls": [
+        "https://example.com/1",
+        "https://example.com/2",
+        "https://example.com/3",
+        "https://example.com/4",
+        "https://example.com/5",
+        "https://example.com/6",
+        "https://example.com/7",
+        "https://example.com/8",
+        "https://example.com/9"
+      ]
+    },
+    {
+      "name": "two-digit continuation ids rewrite adjacent markers",
+      "base": [
+        { "type": "text", "text": "Keep [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "One", "url": "https://example.com/1" },
+            { "id": 2, "title": "Two", "url": "https://example.com/2" },
+            { "id": 3, "title": "Three", "url": "https://example.com/3" },
+            { "id": 4, "title": "Four", "url": "https://example.com/4" },
+            { "id": 5, "title": "Five", "url": "https://example.com/5" },
+            { "id": 6, "title": "Six", "url": "https://example.com/6" },
+            { "id": 7, "title": "Seven", "url": "https://example.com/7" },
+            { "id": 8, "title": "Eight", "url": "https://example.com/8" },
+            { "id": 9, "title": "Nine", "url": "https://example.com/9" }
+          ]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "[1][2] and [10]" },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "Ten", "url": "https://example.com/10" },
+            { "id": 2, "title": "Eleven", "url": "https://example.com/11" }
+          ]
+        }
+      ],
+      "mainText": "Keep [1].[10][11] and [10]",
+      "sourceIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      "sourceUrls": [
+        "https://example.com/1",
+        "https://example.com/2",
+        "https://example.com/3",
+        "https://example.com/4",
+        "https://example.com/5",
+        "https://example.com/6",
+        "https://example.com/7",
+        "https://example.com/8",
+        "https://example.com/9",
+        "https://example.com/10",
+        "https://example.com/11"
+      ]
+    },
+    {
+      "name": "array indexing, unmapped ids, and reference definitions stay unchanged",
+      "base": [
+        { "type": "text", "text": "Start " },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "One", "url": "https://example.com/1" }]
+        }
+      ],
+      "addition": [
+        {
+          "type": "text",
+          "text": "a[1] and cite [9] and [1]: https://example.com\n```\n[1][2]\n```\nand [1][2]."
+        },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "Two", "url": "https://example.com/2" },
+            { "id": 2, "title": "Three", "url": "https://example.com/3" }
+          ]
+        }
+      ],
+      "mainText": "Start a[1] and cite [9] and [1]: https://example.com\n```\n[1][2]\n```\nand [2][3]."
+    }
+  ],
+  "rewriteCases": [
+    {
+      "name": "adjacent pair rewrites both markers",
+      "text": "[1][2]",
+      "idMap": { "1": 4, "2": 5, "3": 6 },
+      "expected": "[4][5]"
+    },
+    {
+      "name": "adjacent triple rewrites every marker",
+      "text": "[1][2][3]",
+      "idMap": { "1": 4, "2": 5, "3": 6 },
+      "expected": "[4][5][6]"
+    },
+    {
+      "name": "citations at the start and end of text rewrite",
+      "text": "[1][2] middle [1][2]",
+      "idMap": { "1": 4, "2": 5 },
+      "expected": "[4][5] middle [4][5]"
+    },
+    {
+      "name": "a citation at the start of text rewrites",
+      "text": "[1] then more",
+      "idMap": { "1": 4 },
+      "expected": "[4] then more"
+    },
+    {
+      "name": "a citation at the end of text rewrites",
+      "text": "more then [2]",
+      "idMap": { "2": 5 },
+      "expected": "more then [5]"
+    },
+    {
+      "name": "two-digit ids rewrite once",
+      "text": "[10][11]",
+      "idMap": { "10": 12, "11": 13 },
+      "expected": "[12][13]"
+    },
+    {
+      "name": "a remapped id is not remapped again",
+      "text": "[1]",
+      "idMap": { "1": 4, "4": 7 },
+      "expected": "[4]"
+    },
+    {
+      "name": "search continue prefix rewrites every citation",
+      "text": "Based on the sources [1][2], See continuation [1].",
+      "idMap": { "1": 4, "2": 5, "3": 6 },
+      "expected": "Based on the sources [4][5], See continuation [4]."
+    },
+    {
+      "name": "markdown links stay unchanged",
+      "text": "[1](https://example.com)",
+      "idMap": { "1": 4 },
+      "expected": "[1](https://example.com)"
+    },
+    {
+      "name": "reference links stay unchanged",
+      "text": "[1][ref]",
+      "idMap": { "1": 4 },
+      "expected": "[1][ref]"
+    },
+    {
+      "name": "reference definitions stay unchanged",
+      "text": "[1]: https://example.com",
+      "idMap": { "1": 4 },
+      "expected": "[1]: https://example.com"
+    },
+    {
+      "name": "inline code stays unchanged",
+      "text": "code `[1][2]` then [1]",
+      "idMap": { "1": 4, "2": 5 },
+      "expected": "code `[1][2]` then [4]"
+    },
+    {
+      "name": "fenced code stays unchanged",
+      "text": "```\n[1][2]\n```\n[1]",
+      "idMap": { "1": 4, "2": 5 },
+      "expected": "```\n[1][2]\n```\n[4]"
+    },
+    {
+      "name": "array indexing stays unchanged",
+      "text": "a[1] and arr[2]",
+      "idMap": { "1": 4, "2": 5 },
+      "expected": "a[1] and arr[2]"
+    },
+    {
+      "name": "ids with no matching source stay unchanged",
+      "text": "cite [1] and [9]",
+      "idMap": { "1": 4 },
+      "expected": "cite [4] and [9]"
+    }
+  ],
+  "chunkCases": [
+    {
+      "name": "an unfinished marker stays literal until the closing bracket",
+      "idMap": { "1": 4 },
+      "chunks": ["See [", "1", "]."],
+      "expectedAfterEach": ["See [", "See [1", "See [4]."]
+    },
+    {
+      "name": "adjacent markers split across chunks rewrite after the pair closes",
+      "idMap": { "1": 4, "2": 5 },
+      "chunks": ["Based on the sources [1][", "2], "],
+      "expectedAfterEach": [
+        "Based on the sources [1][",
+        "Based on the sources [4][5], "
+      ]
+    },
+    {
+      "name": "a split reference link stays unchanged after it closes",
+      "idMap": { "1": 4 },
+      "chunks": ["See [1][", "ref]"],
+      "expectedAfterEach": ["See [1][", "See [1][ref]"]
+    }
+  ]
+}

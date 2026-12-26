@@ -586,6 +586,21 @@ async def get_for_user(
     )
     message_rows = (await db.execute(messages_stmt)).scalars().all()
 
+    vote_rows = (
+        (
+            await db.execute(
+                select(Vote).where(
+                    Vote.message_id.in_([message.id for message in message_rows])
+                )
+            )
+        )
+        .scalars()
+        .all()
+        if message_rows
+        else []
+    )
+    votes = {row.message_id: row.feedback for row in vote_rows}
+
     messages: list[ChatMessage] = []
     for m in message_rows:
         # parts and attribution come back as JSON dicts; let Pydantic validate.
@@ -599,6 +614,7 @@ async def get_for_user(
             "created_at": _iso(m.created_at),
             "status": m.status,
             "attribution": m.attribution,
+            "feedback": votes.get(m.id),
         }
         if m.status == "error":
             envelope = get_error_envelope_from_server_state(m.server_state)

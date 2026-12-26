@@ -73,6 +73,15 @@ from app.db.repositories import messages as messages_repo
 from app.db.repositories import streams as streams_repo
 from app.db.repositories import usage as usage_repo
 from app.errors import AppError, ErrorEnvelope
+from app.messages.continue_in_place import (
+    added_cost_usd,
+    call_was_billed,
+    clear_in_flight_continue,
+    continue_base,
+    finish_continue_attempt,
+    merge_continue_attribution,
+    merge_continue_parts,
+)
 from app.prompt_assembly import build_system_prefix, build_user_turn
 from app.providers.factory import build_provider
 from app.providers.pricing import build_attribution, compute_cost_breakdown
@@ -231,6 +240,40 @@ async def _uncommitted_analytics_payloads(
             }
         )
     return payloads
+
+
+async def _restore_unfinished_continue_target(
+    session_factory: async_sessionmaker[AsyncSession],
+    message_id: UUID,
+    client_message_id: UUID,
+) -> None:
+    """Put the stopped answer back if Continue never finished writing it."""
+    async with session_factory() as session:
+        row = await messages_repo.get_by_id(session, message_id)
+        if row is None:
+            return
+        base = continue_base(row.server_state)
+        if base is None:
+            return
+        if isinstance(base.get("parts"), list):
+            row.parts = list(base["parts"])
+        if isinstance(base.get("status"), str):
+            row.status = str(base["status"])
+        row.attribution = (
+            dict(base["attribution"])
+            if isinstance(base.get("attribution"), dict)
+            else None
+        )
+        row.cost_usd = (
+            float(base["costUsd"])
+            if isinstance(base.get("costUsd"), (int, float))
+            else None
+        )
+        row.server_state = clear_in_flight_continue(
+            row.server_state if isinstance(row.server_state, dict) else None,
+            client_message_id,
+        )
+        await session.commit()
 
 
 async def discard_unfilled_assistant_attempt(
@@ -840,6 +883,9 @@ async def stream_and_persist(
     requested_agentic_mode: Literal["single", "deep_research"] | None = None,
     agentic_coercion_reason: Literal["entitlement"] | None = None,
     precreated_assistant_id: UUID | None = None,
+    continue_target_id: UUID | None = None,
+    continue_client_message_id: UUID | None = None,
+    continue_fingerprint: dict[str, Any] | None = None,
 ) -> AsyncGenerator[ServerSentEvent, None]:
     """Drive the provider, persist, yield wire SSE events.
 
@@ -928,6 +974,12 @@ async def stream_and_persist(
             request_session=db,
             preserve_telemetry=preserve_telemetry,
         )
+        if continue_target_id is not None and continue_client_message_id is not None:
+            await _restore_unfinished_continue_target(
+                turn_runtime.session_factory,
+                continue_target_id,
+                continue_client_message_id,
+            )
 
     # Filled once persist helpers exist. Early `submitted` delivery can fail
     # before those helpers are defined, so the interrupt path looks this up
@@ -963,7 +1015,13 @@ async def stream_and_persist(
         assistant_id: UUID | None = None
         async with turn_runtime.session_factory() as fresh_db:
             existing = None
-            if precreated_assistant_id is not None:
+            if continue_target_id is not None:
+                claimed = await messages_repo.get_by_id(
+                    fresh_db, continue_target_id
+                )
+                if claimed is not None and continue_base(claimed.server_state) is None:
+                    existing = claimed
+            elif precreated_assistant_id is not None:
                 claimed = await messages_repo.get_by_id(
                     fresh_db, precreated_assistant_id
                 )
@@ -991,26 +1049,69 @@ async def stream_and_persist(
                     by_alias=True, exclude_none=True
                 )
                 row: Message | None = None
-                if precreated_assistant_id is not None:
+                persist_status = status
+                persist_parts: list[dict[str, Any]] = []
+                persist_cost = breakdown.subtotal_usd
+                persist_attribution = attribution_payload
+                persist_server_state = server_state
+                write_id = precreated_assistant_id
+                if continue_target_id is not None:
+                    target = await messages_repo.get_by_id(
+                        fresh_db, continue_target_id
+                    )
+                    base = (
+                        continue_base(target.server_state)
+                        if target is not None
+                        else None
+                    )
+                    if target is not None and base is not None:
+                        persist_parts = merge_continue_parts(base.get("parts"), [])
+                        billed = call_was_billed(
+                            attribution_payload, breakdown.subtotal_usd
+                        )
+                        persist_cost = added_cost_usd(
+                            base.get("costUsd"),
+                            breakdown.subtotal_usd if billed else 0.0,
+                        )
+                        persist_attribution = merge_continue_attribution(
+                            base.get("attribution"),
+                            attribution_payload,
+                            total_cost=persist_cost,
+                            call_cost=breakdown.subtotal_usd,
+                        )
+                        persist_status = "stopped"
+                        persist_server_state = finish_continue_attempt(
+                            dict(target.server_state)
+                            if isinstance(target.server_state, dict)
+                            else None,
+                            client_message_id=continue_client_message_id
+                            or target.id,
+                            fingerprint=continue_fingerprint,
+                            status="stopped",
+                            replay_parts=[],
+                            replay_attribution=attribution_payload,
+                        )
+                        write_id = continue_target_id
+                if write_id is not None:
                     row = await messages_repo.update_assistant_message(
                         fresh_db,
-                        message_id=precreated_assistant_id,
-                        parts=[],
-                        status=status,
-                        attribution=attribution_payload,
-                        cost_usd=breakdown.subtotal_usd,
-                        server_state=server_state,
+                        message_id=write_id,
+                        parts=persist_parts,
+                        status=persist_status,
+                        attribution=persist_attribution,
+                        cost_usd=persist_cost,
+                        server_state=persist_server_state,
                     )
                 if row is None:
                     row = await messages_repo.create_assistant_message(
                         db=fresh_db,
                         conversation_id=conversation_id,
-                        parts=[],
-                        status=status,
-                        attribution=attribution_payload,
+                        parts=persist_parts,
+                        status=persist_status,
+                        attribution=persist_attribution,
                         responds_to_message_id=user_message_id,
-                        cost_usd=breakdown.subtotal_usd,
-                        server_state=server_state,
+                        cost_usd=persist_cost,
+                        server_state=persist_server_state,
                     )
                 assistant_id = row.id
                 if user_id is not None:
@@ -2424,30 +2525,75 @@ async def stream_and_persist(
                 server_state, error_envelope
             )
         attribution_payload = attribution.model_dump(by_alias=True, exclude_none=True)
+        persist_status = status
+        persist_parts = parts
+        persist_cost = cost_usd
+        persist_server_state = server_state
+        if continue_target_id is not None:
+            target = await messages_repo.get_by_id(target_session, continue_target_id)
+            base = continue_base(target.server_state) if target is not None else None
+            if target is not None and base is not None:
+                persist_parts = merge_continue_parts(base.get("parts"), parts)
+                billed = call_was_billed(attribution_payload, cost_usd)
+                persist_cost = added_cost_usd(
+                    base.get("costUsd"), cost_usd if billed else 0.0
+                )
+                attribution_payload = merge_continue_attribution(
+                    base.get("attribution"),
+                    attribution_payload,
+                    total_cost=persist_cost,
+                    call_cost=cost_usd,
+                )
+                if persist_status == "error":
+                    persist_status = "stopped"
+                    persist_server_state = (
+                        dict(base["serverState"])
+                        if isinstance(base.get("serverState"), dict)
+                        else None
+                    )
+                persist_server_state = finish_continue_attempt(
+                    persist_server_state
+                    if persist_server_state is not None
+                    else (
+                        dict(target.server_state)
+                        if isinstance(target.server_state, dict)
+                        else None
+                    ),
+                    client_message_id=continue_client_message_id or target.id,
+                    fingerprint=continue_fingerprint,
+                    status=persist_status
+                    if persist_status in {"done", "stopped", "awaiting_approval"}
+                    else "stopped",
+                    replay_parts=parts,
+                    replay_attribution=attribution.model_dump(
+                        by_alias=True, exclude_none=True
+                    ),
+                )
         row: Message | None = None
-        if precreated_assistant_id is not None:
+        write_id = continue_target_id or precreated_assistant_id
+        if write_id is not None:
             # Regenerate / continue claimed this row, and its client message id,
             # before the provider call. Update it in place so the attempt id
             # stays on the one assistant the ledger charges.
             row = await messages_repo.update_assistant_message(
                 target_session,
-                message_id=precreated_assistant_id,
-                parts=parts,
-                status=status,
+                message_id=write_id,
+                parts=persist_parts,
+                status=persist_status,
                 attribution=attribution_payload,
-                cost_usd=cost_usd,
-                server_state=server_state,
+                cost_usd=persist_cost,
+                server_state=persist_server_state,
             )
         if row is None:
             row = await messages_repo.create_assistant_message(
                 db=target_session,
                 conversation_id=conversation_id,
-                parts=parts,
-                status=status,
+                parts=persist_parts,
+                status=persist_status,
                 attribution=attribution_payload,
                 responds_to_message_id=user_message_id,
-                cost_usd=cost_usd,
-                server_state=server_state,
+                cost_usd=persist_cost,
+                server_state=persist_server_state,
             )
         # When the caller owns the session (stop/fresh-session case, commit=False)
         # we only flush here and let the caller commit AFTER bumping usage, so the
@@ -2469,6 +2615,13 @@ async def stream_and_persist(
         A prior paused row for the same user message is a different turn and
         must not suppress this one.
         """
+        if continue_target_id is not None:
+            row = await messages_repo.get_by_id(session, continue_target_id)
+            if row is not None and continue_base(row.server_state) is None:
+                attempt_status = row.status
+                if attempt_status in terminal_assistant_statuses:
+                    return row
+            return None
         if precreated_assistant_id is not None:
             row = await messages_repo.get_by_id(session, precreated_assistant_id)
             if (
@@ -3391,7 +3544,12 @@ async def stream_and_persist(
             memory_applied=memory_applied_count,
             memory_fact_ids=memory_fact_ids_applied,
         )
-        fallback_injected, fallback_subagent_id = _inject_empty_reply_fallback_if_needed()
+        if continue_target_id is not None:
+            fallback_injected, fallback_subagent_id = False, None
+        else:
+            fallback_injected, fallback_subagent_id = (
+                _inject_empty_reply_fallback_if_needed()
+            )
         if fallback_injected:
             if not agentic_active and state.reasoning and not emitted_reasoning_done:
                 yield encode_reasoning_done(ReasoningDoneEvent())
@@ -3431,25 +3589,64 @@ async def stream_and_persist(
             )
             parts = _build_parts()
             attribution_payload = attribution.model_dump(by_alias=True, exclude_none=True)
+            persist_parts = parts
+            persist_cost = billable_cost
+            persist_server_state = None
+            persist_attribution = attribution_payload
+            persist_status = "done"
+            if continue_target_id is not None:
+                target = await messages_repo.get_by_id(db, continue_target_id)
+                base = continue_base(target.server_state) if target is not None else None
+                if target is not None and base is not None:
+                    empty_continue = not _resolved_main_answer_text()
+                    persist_parts = (
+                        merge_continue_parts(base.get("parts"), [])
+                        if empty_continue
+                        else merge_continue_parts(base.get("parts"), parts)
+                    )
+                    billed = call_was_billed(attribution_payload, billable_cost)
+                    persist_cost = added_cost_usd(
+                        base.get("costUsd"), billable_cost if billed else 0.0
+                    )
+                    persist_attribution = merge_continue_attribution(
+                        base.get("attribution"),
+                        attribution_payload,
+                        total_cost=persist_cost,
+                        call_cost=billable_cost,
+                    )
+                    persist_status = "stopped" if empty_continue else "done"
+                    persist_server_state = finish_continue_attempt(
+                        dict(target.server_state)
+                        if isinstance(target.server_state, dict)
+                        else None,
+                        client_message_id=continue_client_message_id or target.id,
+                        fingerprint=continue_fingerprint,
+                        status=persist_status,
+                        replay_parts=parts,
+                        replay_attribution=attribution_payload,
+                    )
             row: Message | None = None
-            if precreated_assistant_id is not None:
+            write_id = continue_target_id or precreated_assistant_id
+            if write_id is not None:
                 row = await messages_repo.update_assistant_message(
                     db,
-                    message_id=precreated_assistant_id,
-                    parts=parts,
-                    status="done",
-                    attribution=attribution_payload,
-                    cost_usd=billable_cost,
+                    message_id=write_id,
+                    parts=persist_parts,
+                    status=persist_status,
+                    attribution=persist_attribution,
+                    cost_usd=persist_cost,
+                    server_state=persist_server_state,
                 )
             if row is None:
                 row = await messages_repo.create_assistant_message(
                     db=db,
                     conversation_id=conversation_id,
-                    parts=parts,
+                    parts=persist_parts,
                     status="done",
-                    attribution=attribution_payload,
+                    attribution=persist_attribution,
                     responds_to_message_id=user_message_id,
-                    cost_usd=billable_cost,
+                    cost_usd=persist_cost,
+                    server_state=persist_server_state,
                 )
             # Bump usage_rollup before the commit so both writes land
             # atomically. `user_id` is set on every non-temporary path (the
@@ -3554,6 +3751,11 @@ async def stream_and_persist(
                 )
                 _BG_TASKS.add(extract_task)
                 extract_task.add_done_callback(_BG_TASKS.discard)
+
+        if continue_target_id is not None and assistant_id is not None:
+            stored = await messages_repo.get_by_id(db, assistant_id)
+            if stored is not None and isinstance(stored.attribution, dict):
+                attribution = ModelAttribution.model_validate(stored.attribution)
 
         # AC-11: the turn is durably done (or, on a temporary chat, deliberately
         # not persisted) before the terminal frame is delivered. A sink failure
@@ -3698,6 +3900,9 @@ async def run_detached_producer(
     requested_agentic_mode: Literal["single", "deep_research"] | None = None,
     agentic_coercion_reason: Literal["entitlement"] | None = None,
     precreated_assistant_id: UUID | None = None,
+    continue_target_id: UUID | None = None,
+    continue_client_message_id: UUID | None = None,
+    continue_fingerprint: dict[str, Any] | None = None,
 ) -> None:
     """Drive `stream_and_persist` DETACHED from any HTTP connection (flag ON).
 
@@ -3783,6 +3988,9 @@ async def run_detached_producer(
                 requested_agentic_mode=requested_agentic_mode,
                 agentic_coercion_reason=agentic_coercion_reason,
                 precreated_assistant_id=precreated_assistant_id,
+                continue_target_id=continue_target_id,
+                continue_client_message_id=continue_client_message_id,
+                continue_fingerprint=continue_fingerprint,
             )
             try:
                 async for event in producer:
@@ -3829,6 +4037,12 @@ async def run_detached_producer(
             session_factory,
             precreated_assistant_id,
         )
+        if continue_target_id is not None and continue_client_message_id is not None:
+            await _restore_unfinished_continue_target(
+                session_factory,
+                continue_target_id,
+                continue_client_message_id,
+            )
         terminal_kind = "stopped"
         with contextlib.suppress(Exception):
             await buffer.mark_done(terminal_kind=terminal_kind)

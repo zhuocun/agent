@@ -127,6 +127,10 @@ import {
 } from "@/lib/stream-client";
 import { isMainAnswerSubagent } from "@/lib/agentic-layout";
 import {
+  continuationAddedMainText,
+  mergeContinueParts,
+} from "@/lib/continue-in-place";
+import {
   ApiError,
   ApiNetworkError,
   branchConversation,
@@ -684,6 +688,9 @@ export function ChatThread() {
   // message list and feedback POSTs always reference server-issued ids.
   const pendingUserIdRef = useRef<string | null>(null);
   const assistantIdRef = useRef<string | null>(null);
+  // When Continue grows the stopped answer, this is that answer's id. The live
+  // stream paints onto the same bubble instead of opening a second one.
+  const continueTargetIdRef = useRef<string | null>(null);
   // Set true when Stop is pressed during the pre-stream window (welcome-exit
   // timer or the createConversation round-trip, before `start()` has armed a
   // real AbortController). `beginTurn` checks this after the await resolves and
@@ -1206,6 +1213,7 @@ export function ChatThread() {
       pendingUserIsNewRef.current = false;
       setPendingId(null);
       assistantIdRef.current = null;
+      continueTargetIdRef.current = null;
       pendingUserIdRef.current = null;
       const errorTitle = result.error?.title ?? "Message couldn't finish";
       const errorBody = result.error?.body;
@@ -1329,6 +1337,7 @@ export function ChatThread() {
       setLiveMessage("Generation stopped");
       setPendingId(null);
       assistantIdRef.current = null;
+      continueTargetIdRef.current = null;
       pendingUserIdRef.current = null;
       pendingUserIsNewRef.current = false;
       return;
@@ -1415,6 +1424,8 @@ export function ChatThread() {
       });
     }
 
+    const continueTargetId = continueTargetIdRef.current;
+    continueTargetIdRef.current = null;
     const serverAssistantId = result.serverAssistantMessageId ?? assistantId;
     const serverUserId = result.serverUserMessageId;
 
@@ -1440,8 +1451,82 @@ export function ChatThread() {
             m.id === optimisticUserId ? withServerUserId(m, serverUserId) : m,
           )
         : prev;
+      if (continueTargetId) {
+        const base =
+          next.find((message) => message.id === continueTargetId) ??
+          [...next]
+            .reverse()
+            .find(
+              (message) =>
+                message.role === "assistant" && message.status === "stopped",
+            );
+        const serverId = result.serverAssistantMessageId;
+        // Stop keeps a local assistant id, so the grown server id will not
+        // match it. An older backend ignores continueInPlace and returns a
+        // different persisted id; that case still appends.
+        const oldBackendInsertedNewRow =
+          !!serverId &&
+          !continueTargetId.startsWith("local-") &&
+          serverId !== continueTargetId;
+        if (base && !oldBackendInsertedNewRow) {
+          const mergedStatus =
+            result.status === "error" || !continuationAddedMainText(parts)
+              ? "stopped"
+              : result.status;
+          return next.map((message) =>
+            message.id === base.id
+              ? {
+                  ...base,
+                  id: serverId ?? base.id,
+                  status: mergedStatus,
+                  feedback: base.feedback,
+                  attribution:
+                    result.status === "done" && continuationAddedMainText(parts)
+                      ? result.attribution
+                      : base.attribution,
+                  parts: continuationAddedMainText(parts)
+                    ? mergeContinueParts(base.parts, parts)
+                    : base.parts,
+                  error: undefined,
+                }
+              : message,
+          );
+        }
+      }
       return [...next, finalized];
     });
+    if (continueTargetId && !isTemporary && activeConversationId) {
+      const conversationId = activeConversationId;
+      const generation = turnGenerationRef.current;
+      void fetchConversation(conversationId)
+        .then((conversation) => {
+          if (turnGenerationRef.current !== generation) return;
+          if (activeConversationIdRef.current !== conversationId) return;
+          const hydrated = hydrateConversationMessages(conversation.messages);
+          setMessages((prev) => {
+            const local = [...prev]
+              .reverse()
+              .find((message) => message.role === "assistant");
+            const fetched = [...hydrated]
+              .reverse()
+              .find((message) => message.role === "assistant");
+            // Stop can deliver the terminal frame before persist finishes.
+            // A GET in that window still returns the pre-Continue answer, and
+            // applying it would drop the grown text and the new source ids.
+            if (
+              local &&
+              fetched &&
+              firstTextPart(local.parts).length > firstTextPart(fetched.parts).length
+            ) {
+              return prev;
+            }
+            return hydrated;
+          });
+        })
+        .catch(() => {
+          // The merged answer stays on screen if reload fails.
+        });
+    }
 
     if (result.status === "done") {
       setLiveMessage("Response ready");
@@ -1887,6 +1972,7 @@ export function ChatThread() {
         isTemporary: isTemporary || undefined,
         regenerate: args.regenerate,
         continueTurn: args.continueTurn,
+        continueInPlace: args.continueTurn ? true : undefined,
         editMessageId: args.editMessageId,
         // HITL resume decision; stream-client sends it on the wire only when set.
         toolApproval: args.toolApproval,
@@ -2203,6 +2289,24 @@ export function ChatThread() {
         });
       }
     }
+    const continueTargetId = continueTargetIdRef.current;
+    if (continueTargetId && pendingId === continueTargetId) {
+      const base =
+        messages.find((message) => message.id === continueTargetId) ??
+        [...messages]
+          .reverse()
+          .find(
+            (message) =>
+              message.role === "assistant" && message.status === "stopped",
+          );
+      if (base) {
+        return {
+          ...base,
+          status: state.status,
+          parts: mergeContinueParts(base.parts, parts),
+        };
+      }
+    }
     return {
       id: pendingId,
       role: "assistant",
@@ -2210,7 +2314,7 @@ export function ChatThread() {
       status: state.status,
       parts,
     };
-  }, [pendingId, state]);
+  }, [messages, pendingId, state]);
 
   const lastAssistantId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -2381,9 +2485,8 @@ export function ChatThread() {
 
   const handleContinue = () => {
     if (isStreaming) return;
-    // CRITICAL: unlike regenerate, continue MUST NOT pop the trailing stopped
-    // assistant bubble — the user paid for that partial and we keep it. The
-    // continuation streams in as a NEW assistant bubble right after it.
+    // Continue grows the stopped answer in place. The live stream still
+    // carries only the new tokens; the client joins them onto that bubble.
     //
     // Find the trailing user text so the wire schema's required `text` is
     // satisfied; the BE ignores it on continue (it replays the persisted
@@ -2396,7 +2499,11 @@ export function ChatThread() {
       }
       return "";
     })();
-    const continueId = localId();
+    const stopped = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant" && message.status === "stopped");
+    const continueId = stopped?.id ?? localId();
+    continueTargetIdRef.current = stopped?.id ?? null;
     assistantIdRef.current = continueId;
     pendingUserIdRef.current = null;
     tierAtSendRef.current = selectedTierId;
@@ -4861,6 +4968,16 @@ export function ChatThread() {
                     !isTemporary &&
                     !isStreaming &&
                     !m.id.startsWith("local-");
+                  if (
+                    pendingMessage &&
+                    continueTargetIdRef.current &&
+                    (m.id === continueTargetIdRef.current ||
+                      (m.role === "assistant" &&
+                        m.status === "stopped" &&
+                        m.id === lastAssistantId))
+                  ) {
+                    return null;
+                  }
                   return m.role === "user" ? (
                     <UserMessage
                       key={m.id}

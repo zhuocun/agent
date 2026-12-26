@@ -83,8 +83,12 @@ test.describe("glass shared UI", () => {
     await expect(page.locator("html")).toHaveClass(/ic/);
     const field = page.getByRole("textbox", { name: "Email" });
     await field.focus();
-    const outline = await field.evaluate((el) => getComputedStyle(el).outline);
-    expect(outline).toContain("3px");
+    const outline = await field.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { outline: style.outline, style: style.outlineStyle };
+    });
+    expect(outline.style).toBe("solid");
+    expect(outline.outline).toContain("3px");
   });
 
   test("dialog traps Tab and returns focus on Escape", async ({ page }) => {
@@ -231,6 +235,17 @@ test.describe("glass shared UI", () => {
     expect(mouse.buttonMin).toBe("38px");
     expect(mouse.icon).toBe("36px 36px");
     expect(mouse.rowType).toBe("15px/22px");
+
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const item = page.getByRole("menuitem", { name: "Rename" });
+    await expect(item).toBeVisible();
+    const menuRow = await item.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { minHeight: style.minHeight, padding: style.padding };
+    });
+    expect(menuRow.minHeight).toBe("32px");
+    expect(menuRow.padding).toBe("5px 11px");
+    await page.keyboard.press("Escape");
   });
 
   test("phone sheet sits 8 px in with thick glass", async ({ page }) => {

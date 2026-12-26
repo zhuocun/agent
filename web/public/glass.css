@@ -452,7 +452,9 @@ html[data-glass] .g-field {
   caret-color: currentColor;
 }
 html[data-glass] .g-field:focus-visible { outline: none; }
-html[data-glass].ic .g-field:focus-visible {
+html[data-glass].ic .g-field:focus-visible,
+html[data-glass].ic input.g-field:not([type="checkbox"]):not([type="radio"]):not([type="date"]):not(.g-fld-input):focus-visible,
+html[data-glass].ic textarea.g-field:focus-visible {
   outline: 3px solid var(--tint);
   outline-offset: 2px;
 }
@@ -638,7 +640,8 @@ html[data-glass].rm .g-sw::after {
   html[data-glass] .g-row { min-height: 42px; padding: 8px 14px; }
   html[data-glass] .g-card { border-radius: 16px; }
   html[data-glass] .g-menu-wide { min-width: 200px; }
-  html[data-glass] .g-mi { min-height: 32px; padding: 5px 11px; font-size: var(--co); }
+  html[data-glass] .g-mi,
+  html[data-glass] .g-menu-wide .g-mi { min-height: 32px; padding: 5px 11px; font-size: var(--co); }
   html[data-glass] .g-menu-wide .g-mi[data-highlighted],
   html[data-glass] .g-menu-wide .g-mi:focus {
     background: var(--lg-fill2); outline: none;

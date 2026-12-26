@@ -29,7 +29,7 @@ export function ChunkRecoveryBanner({
 
   const gone = failure === "gone";
   return (
-    <div className={cn("flex justify-center px-3 pt-1", className)}>
+    <div className={cn("relative z-[80] flex justify-center px-3 pt-1", className)}>
       <div
         role="alert"
         data-testid="chunk-recovery-banner"

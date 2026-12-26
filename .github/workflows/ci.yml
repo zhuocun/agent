@@ -10,11 +10,12 @@ on:
 
 jobs:
   # Decides whether a pull request touches only docs, so the heavy jobs can
-  # skip it with `if:`. A job skipped by `if:` reports success and satisfies a
-  # required check; a workflow skipped by `paths:` stays Pending and blocks the
-  # merge, which is why this is a job and not a path filter. Anything short of
-  # proof (push, no merge commit, git failure, empty diff, a file outside the
-  # list, this job failing) runs the heavy jobs.
+  # skip it with `if:`. Shard jobs skipped by `if:` report success. The
+  # aggregator jobs named `web-e2e` and `web-coverage` still run and report
+  # success for a docs-only pull request. A workflow skipped by `paths:` stays
+  # Pending and blocks the merge, which is why this is a job and not a path
+  # filter. Anything short of proof (push, no merge commit, git failure, empty
+  # diff, a file outside the list, this job failing) runs the heavy jobs.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -82,22 +83,25 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
-  web-e2e:
-    name: web-e2e
+  # Four Playwright shards. The unsharded suite grew past the step limits:
+  # web-e2e finished in 18.8m against a 20m cap on 42d69472, and web-coverage
+  # hit its 35m cap at test 415 of 444. Each shard boots its own BE+FE pair.
+  # The aggregator jobs keep the required check names `web-e2e` and
+  # `web-coverage`. A failed, cancelled, or timed-out shard fails that check.
+  web-e2e-shard:
+    name: web-e2e-shard (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true') }}
     runs-on: ubuntu-latest
-    # Parallel with the `api` job: this job re-installs BE deps anyway since
-    # Playwright's `webServer` boots uvicorn locally, so chaining via `needs:`
-    # wouldn't save setup time.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
-      # Match playwright.config.ts so a misconfigured matrix can't drift.
       ENV: test
       PROVIDER_BACKEND: fake
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       SESSION_SECRET: playwright-e2e-session-secret-fixed-and-long-enough
-      # All-zeros dev KEK; assert_prod_safe() refuses it when ENV=production,
-      # accepts it for ENV=test. See api/app/config.py.
       BYOK_ENCRYPTION_KEK: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       COOKIE_SECURE: "false"
       COOKIE_SAMESITE: lax
@@ -146,17 +150,11 @@ jobs:
 
       - name: Web bundle-size gate
         working-directory: web
-        # Fails the job if a route's initial JS exceeds the budget (see
-        # scripts/check-bundle-size.mjs). Runs right after the build so it reads
-        # the fresh `.next/` output.
         run: pnpm check:bundle
 
       - name: Resolve Playwright version
         id: pw-version
         working-directory: web
-        # Read the @playwright/test version straight from package.json so the
-        # browser cache key is pinned to whatever the lockfile actually
-        # installs (avoids cache hits across SDK bumps).
         run: |
           version=$(node -p "require('./package.json').devDependencies['@playwright/test']")
           echo "version=${version}" >> "$GITHUB_OUTPUT"
@@ -178,22 +176,16 @@ jobs:
         working-directory: web
         run: pnpm exec playwright install-deps chromium
 
-      - name: Run Playwright tests
+      - name: Run Playwright shard
         working-directory: web
-        # Headroom note (same rationale as the web-coverage job below): the
-        # suite has grown past ~169 specs and runs close to 10m clean, so a 10m
-        # budget left no room for Playwright's `--retries=1` to re-run a flaky
-        # spec — one retry tipped the step into a false timeout even though
-        # Playwright itself reported all tests passed. 20m absorbs a flaky
-        # retry without masking a genuine hang.
-        run: pnpm test:e2e
+        run: pnpm exec playwright test --shard=${{ matrix.shard }}/4
         timeout-minutes: 20
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: web/playwright-report
           retention-days: 14
 
@@ -201,20 +193,44 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: web/test-results
           retention-days: 14
 
-  web-coverage:
-    name: web-coverage
+  web-e2e:
+    name: web-e2e
+    needs: [changes, web-e2e-shard]
+    # always() so a failed shard fails this required check instead of skipping
+    # it. Docs-only pull requests skip the shards; this job then reports success.
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every Playwright shard
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          SHARD_RESULT: ${{ needs.web-e2e-shard.result }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CHANGES_RESULT" = "success" ] && [ "$DOCS_ONLY" = "true" ]; then
+            echo "Docs-only pull request: web-e2e shards were skipped."
+            exit 0
+          fi
+          if [ "$SHARD_RESULT" != "success" ]; then
+            echo "web-e2e shards finished with result: $SHARD_RESULT"
+            exit 1
+          fi
+          echo "All web-e2e shards passed."
+
+  web-coverage-shard:
+    name: web-coverage-shard (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true') }}
     runs-on: ubuntu-latest
-    # Runs in parallel with `web-e2e`. This job boots its own instrumented
-    # (istanbul via `next dev --webpack`) BE+FE pair through Playwright's
-    # webServer and gates the FE coverage floor (see web/.nycrc.json). Kept
-    # separate from `web-e2e` so the Turbopack integration run and the slower
-    # webpack-instrumented coverage run don't serialize on one runner.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       ENV: test
       PROVIDER_BACKEND: fake
@@ -282,30 +298,88 @@ jobs:
         working-directory: web
         run: pnpm exec playwright install-deps chromium
 
-      - name: Run E2E with coverage
+      - name: Run coverage shard
         working-directory: web
-        # Boots the instrumented webpack build, runs every spec, and writes the
-        # merged report under web/coverage. This step does not fail on a low
-        # floor (see test:e2e:coverage) — the gate is the next step.
-        #
-        # Headroom note: the instrumented (webpack + istanbul) suite already
-        # runs ~24m on a single worker (268 tests on main run 51834864975),
-        # so a 25m budget left no room for Playwright's `--retries=1` or the
-        # trailing coverage:report that this same step still runs. The 25m
-        # limit killed that run after every test had passed, while the report
-        # was still generating. 35m absorbs a flaky retry plus the report
-        # without masking a genuine hang.
-        run: pnpm test:e2e:coverage
+        # Collect istanbul JSON only. The aggregator merges every shard and
+        # then runs the floor check, so a partial shard cannot pass coverage.
+        run: |
+          rm -rf coverage
+          COVERAGE=1 pnpm exec playwright test --retries=1 --shard=${{ matrix.shard }}/4
         timeout-minutes: 35
 
-      - name: Enforce coverage floor
+      - name: Upload shard coverage
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nyc-output-${{ matrix.shard }}
+          path: web/coverage/.nyc_output
+          if-no-files-found: error
+          retention-days: 1
+
+  web-coverage:
+    name: web-coverage
+    needs: [changes, web-coverage-shard]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every coverage shard
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          SHARD_RESULT: ${{ needs.web-coverage-shard.result }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CHANGES_RESULT" = "success" ] && [ "$DOCS_ONLY" = "true" ]; then
+            echo "Docs-only pull request: web-coverage shards were skipped."
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          if [ "$SHARD_RESULT" != "success" ]; then
+            echo "web-coverage shards finished with result: $SHARD_RESULT"
+            exit 1
+          fi
+          echo "All web-coverage shards passed."
+
+      - name: Checkout
+        if: steps.gate.outputs.docs_only != 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        if: steps.gate.outputs.docs_only != 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node 20
+        if: steps.gate.outputs.docs_only != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        if: steps.gate.outputs.docs_only != 'true'
         working-directory: web
-        # Re-runs `nyc report && nyc check-coverage` against the merged output;
-        # exits non-zero if any metric is under the web/.nycrc.json threshold.
+        run: pnpm install --frozen-lockfile
+
+      - name: Download shard coverage
+        if: steps.gate.outputs.docs_only != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nyc-output-*
+          merge-multiple: true
+          path: web/coverage/.nyc_output
+
+      - name: Enforce coverage floor
+        if: steps.gate.outputs.docs_only != 'true'
+        working-directory: web
         run: pnpm coverage:report
 
       - name: Upload coverage report
-        if: always()
+        if: ${{ always() && steps.gate.outputs.docs_only != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: web-coverage-lcov

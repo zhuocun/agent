@@ -1,6 +1,15 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
 import { expect, test, type Page, type Route } from "./coverage-fixture";
 
-import { BE_URL, waitForBootstrap } from "./helpers";
+import { BE_URL, reloadIntoConversation, waitForBootstrap } from "./helpers";
+import { DB_PATH } from "./shared-config";
+
+const execFileAsync = promisify(execFile);
+const CONTINUE_PREFIX = "…continued:";
+const CONTINUE_REST = "and here is the rest of the answer.";
+const CONTINUE_RETRY_PARTIAL = "still going.";
 
 async function produceStoppedTurn(
   page: Page,
@@ -61,6 +70,66 @@ async function interceptContinue(
     }
     await handler(route);
   });
+}
+
+async function rewriteLastUserText(
+  conversationId: string,
+  text: string,
+): Promise<void> {
+  await execFileAsync("python3", [
+    "-c",
+    [
+      "import json, sqlite3, sys",
+      "con = sqlite3.connect(sys.argv[1])",
+      "row = con.execute(",
+      "    \"select id, parts from message where conversation_id = ? and role = 'user' order by rowid desc limit 1\",",
+      "    (sys.argv[2],),",
+      ").fetchone()",
+      "if row is None:",
+      "    raise SystemExit('missing user row')",
+      "parts = json.loads(row[1])",
+      "changed = False",
+      "for part in parts:",
+      "    if part.get('type') == 'text':",
+      "        part['text'] = sys.argv[3]",
+      "        changed = True",
+      "        break",
+      "if not changed:",
+      "    raise SystemExit('missing user text')",
+      "con.execute('update message set parts = ? where id = ?', (json.dumps(parts), row[0]))",
+      "con.commit()",
+    ].join("\n"),
+    DB_PATH,
+    conversationId,
+    text,
+  ]);
+}
+
+async function savedAssistantText(
+  page: Page,
+  conversationId: string,
+): Promise<string> {
+  const response = await page.request.get(
+    `${BE_URL}/api/conversations/${conversationId}`,
+  );
+  expect(response.ok()).toBeTruthy();
+  const body = (await response.json()) as {
+    messages: Array<{
+      role: string;
+      parts?: Array<{ type: string; text?: string }>;
+    }>;
+  };
+  const assistant = [...body.messages]
+    .reverse()
+    .find((message) => message.role === "assistant");
+  return (assistant?.parts ?? [])
+    .filter((part) => part.type === "text")
+    .map((part) => part.text ?? "")
+    .join("");
+}
+
+function prefixCount(text: string): number {
+  return text.split(CONTINUE_PREFIX).length - 1;
 }
 
 async function expectContinueFailureVisible(
@@ -271,5 +340,179 @@ test.describe("Continue failures", () => {
     await expect(
       page.getByTestId("assistant-message").last().getByTestId("assistant-answer"),
     ).toContainText(partial.trim());
+  });
+
+  test("Retry after a Continue that saved text keeps one continuation", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    let capturedConvId: string | null = null;
+    page.on("request", (req) => {
+      const match = req
+        .url()
+        .match(/\/api\/conversations\/([0-9a-fA-F-]{36})\/messages/);
+      if (match && !capturedConvId) capturedConvId = match[1]!;
+    });
+
+    const prompt = "SLOW: tell me a long story so I can stop it";
+    const partial = await produceStoppedTurn(page, prompt);
+    await expect.poll(() => capturedConvId).not.toBeNull();
+    const conversationId = capturedConvId!;
+    await rewriteLastUserText(conversationId, "FORCE_ERROR: continue then fail");
+
+    await openStoppedMenu(page);
+    await page.getByTestId("continue-turn").click();
+    await expect(page.getByTestId("assistant-error")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("assistant-error-retry")).toBeVisible();
+    const failedLive =
+      (await page
+        .getByTestId("assistant-message")
+        .last()
+        .getByTestId("assistant-answer")
+        .textContent()) ?? "";
+    expect(failedLive).toContain(partial.trim());
+    expect(prefixCount(failedLive)).toBe(1);
+    await expect
+      .poll(async () => prefixCount(await savedAssistantText(page, conversationId)))
+      .toBe(1);
+
+    await rewriteLastUserText(conversationId, prompt);
+    await page.getByTestId("assistant-error-retry").click();
+    await expect
+      .poll(
+        async () => {
+          const text =
+            (await page
+              .getByTestId("assistant-message")
+              .last()
+              .getByTestId("assistant-answer")
+              .textContent()) ?? "";
+          return text.includes(CONTINUE_REST);
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    const retriedLive =
+      (await page
+        .getByTestId("assistant-message")
+        .last()
+        .getByTestId("assistant-answer")
+        .textContent()) ?? "";
+    expect(retriedLive).toContain(partial.trim());
+    expect(prefixCount(retriedLive)).toBe(1);
+    expect(retriedLive).toContain(CONTINUE_REST);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+
+    const saved = await savedAssistantText(page, conversationId);
+    expect(prefixCount(saved)).toBe(1);
+    expect(saved).toContain(CONTINUE_REST);
+
+    await reloadIntoConversation(page, conversationId);
+    const reloaded =
+      (await page
+        .getByTestId("assistant-message")
+        .last()
+        .getByTestId("assistant-answer")
+        .textContent()) ?? "";
+    expect(prefixCount(reloaded)).toBe(1);
+    expect(reloaded).toContain(CONTINUE_REST);
+    expect(reloaded).toContain(partial.trim());
+  });
+
+  test("two Continue failures in a row keep one continuation after Retry", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    let capturedConvId: string | null = null;
+    page.on("request", (req) => {
+      const match = req
+        .url()
+        .match(/\/api\/conversations\/([0-9a-fA-F-]{36})\/messages/);
+      if (match && !capturedConvId) capturedConvId = match[1]!;
+    });
+
+    const prompt = "SLOW: tell me a long story so I can stop it";
+    const partial = await produceStoppedTurn(page, prompt);
+    await expect.poll(() => capturedConvId).not.toBeNull();
+    const conversationId = capturedConvId!;
+    await rewriteLastUserText(conversationId, "FORCE_ERROR: continue then fail");
+
+    await openStoppedMenu(page);
+    await page.getByTestId("continue-turn").click();
+    await expect(page.getByTestId("assistant-error")).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(
+      prefixCount(
+        (await page
+          .getByTestId("assistant-message")
+          .last()
+          .getByTestId("assistant-answer")
+          .textContent()) ?? "",
+      ),
+    ).toBe(1);
+
+    await page.getByTestId("assistant-error-retry").click();
+    await expect(page.getByTestId("assistant-error")).toBeVisible({
+      timeout: 15_000,
+    });
+    const secondLive =
+      (await page
+        .getByTestId("assistant-message")
+        .last()
+        .getByTestId("assistant-answer")
+        .textContent()) ?? "";
+    expect(secondLive).toContain(partial.trim());
+    expect(prefixCount(secondLive)).toBe(1);
+    expect(secondLive).toContain(CONTINUE_RETRY_PARTIAL);
+    await expect
+      .poll(async () => savedAssistantText(page, conversationId))
+      .toContain(CONTINUE_RETRY_PARTIAL);
+    expect(prefixCount(await savedAssistantText(page, conversationId))).toBe(1);
+
+    await rewriteLastUserText(conversationId, prompt);
+    await page.getByTestId("assistant-error-retry").click();
+    await expect
+      .poll(
+        async () => {
+          const text =
+            (await page
+              .getByTestId("assistant-message")
+              .last()
+              .getByTestId("assistant-answer")
+              .textContent()) ?? "";
+          return text.includes(CONTINUE_REST);
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    const retriedLive =
+      (await page
+        .getByTestId("assistant-message")
+        .last()
+        .getByTestId("assistant-answer")
+        .textContent()) ?? "";
+    expect(prefixCount(retriedLive)).toBe(1);
+    expect(retriedLive).toContain(CONTINUE_RETRY_PARTIAL);
+    expect(retriedLive).toContain(CONTINUE_REST);
+
+    await reloadIntoConversation(page, conversationId);
+    const reloaded =
+      (await page
+        .getByTestId("assistant-message")
+        .last()
+        .getByTestId("assistant-answer")
+        .textContent()) ?? "";
+    expect(prefixCount(reloaded)).toBe(1);
+    expect(reloaded).toContain(CONTINUE_RETRY_PARTIAL);
+    expect(reloaded).toContain(CONTINUE_REST);
   });
 });

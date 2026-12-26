@@ -1,7 +1,7 @@
 // Review findings for per-chat drafts. Each case is written so it fails on
 // 30cc388 and passes after the accepted fixes.
 
-import { expect, test, type Page } from "./coverage-fixture";
+import { expect, test, type BrowserContext, type Page } from "./coverage-fixture";
 
 import { BE_URL, modelModeTrigger, waitForBootstrap } from "./helpers";
 
@@ -163,6 +163,50 @@ async function signIn(page: Page, email: string, password: string): Promise<void
     page.getByRole("button", { name: "Sign in", exact: true }).click(),
   ]);
   await waitForSignedIn(page);
+}
+
+async function openSecondTab(
+  context: BrowserContext,
+  notice: "arrives" | "missed",
+): Promise<Page> {
+  const other = await context.newPage();
+  if (notice === "missed") {
+    await other.addInitScript(() => {
+      class SilentChannel {
+        postMessage(): void {}
+        addEventListener(): void {}
+        removeEventListener(): void {}
+        close(): void {}
+      }
+      Object.defineProperty(window, "BroadcastChannel", {
+        configurable: true,
+        writable: true,
+        value: SilentChannel,
+      });
+      const original = window.addEventListener.bind(window);
+      window.addEventListener = ((
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions,
+      ) => {
+        if (type === "storage") return;
+        return original(type, listener, options);
+      }) as typeof window.addEventListener;
+    });
+  }
+  await other.goto("/");
+  return other;
+}
+
+async function deleteAccount(page: Page, email: string): Promise<void> {
+  await openSettings(page);
+  await page.getByTestId("delete-account-button").click();
+  await page.getByTestId("delete-account-confirm-input").fill(email);
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.getByTestId("confirm-delete-account").click(),
+  ]);
+  await waitForGuest(page);
 }
 
 async function signOut(page: Page): Promise<void> {
@@ -996,5 +1040,201 @@ test.describe("draft review findings", () => {
     await page.getByTestId("composer-textarea").fill("SIGNOUT-AFTER-LOGIN");
     await waitForDraftText(page, "SIGNOUT-AFTER-LOGIN");
     await other.close();
+  });
+
+  test("F20 after sign-in the other tab can save again", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-relogin-tab");
+    const password = "draft-relogin-tab-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("RELOGIN-KEEP");
+    await waitForDraftText(page, "RELOGIN-KEEP");
+    const other = await openSecondTab(context, "arrives");
+    await waitForSignedIn(other);
+    await signOut(page);
+    await signIn(page, email, password);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "RELOGIN-KEEP",
+    );
+    await other.getByTestId("composer-textarea").fill("RELOGIN-TAB2-AFTER");
+    await waitForDraftText(other, "RELOGIN-TAB2-AFTER");
+    await other.reload();
+    await waitForSignedIn(other);
+    await expect(other.getByTestId("composer-textarea")).toHaveValue(
+      "RELOGIN-TAB2-AFTER",
+    );
+    await other.close();
+  });
+
+  test("F20 two-tab identity changes follow the shared owner marker", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(240_000);
+    const cases: Array<{
+      name: string;
+      notice: "arrives" | "missed";
+      action:
+        | "sign-out"
+        | "delete"
+        | "same-account-sign-in"
+        | "different-account-sign-in"
+        | "guest"
+        | "same-email-signup";
+    }> = [
+      { name: "sign-out notice arrives", notice: "arrives", action: "sign-out" },
+      { name: "sign-out notice missed", notice: "missed", action: "sign-out" },
+      { name: "deletion notice arrives", notice: "arrives", action: "delete" },
+      { name: "deletion notice missed", notice: "missed", action: "delete" },
+      {
+        name: "same-account sign-in notice arrives",
+        notice: "arrives",
+        action: "same-account-sign-in",
+      },
+      {
+        name: "same-account sign-in notice missed",
+        notice: "missed",
+        action: "same-account-sign-in",
+      },
+      {
+        name: "different-account sign-in notice arrives",
+        notice: "arrives",
+        action: "different-account-sign-in",
+      },
+      {
+        name: "different-account sign-in notice missed",
+        notice: "missed",
+        action: "different-account-sign-in",
+      },
+      { name: "guest after sign-out notice arrives", notice: "arrives", action: "guest" },
+      { name: "guest after sign-out notice missed", notice: "missed", action: "guest" },
+      {
+        name: "same-email signup after deletion notice arrives",
+        notice: "arrives",
+        action: "same-email-signup",
+      },
+      {
+        name: "same-email signup after deletion notice missed",
+        notice: "missed",
+        action: "same-email-signup",
+      },
+    ];
+
+    for (const row of cases) {
+      await context.clearCookies();
+      await page.goto("/");
+      await waitForBootstrap(page);
+      await page.evaluate(() => {
+        window.localStorage.clear();
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            const req = indexedDB.deleteDatabase("olune-offline");
+            req.onsuccess = () => resolve();
+            req.onerror = () => resolve();
+            req.onblocked = () => resolve();
+          }),
+      );
+      await page.goto("/");
+      await waitForBootstrap(page);
+
+      const email = uniqueEmail(`draft-f20-${row.action}`);
+      const password = "draft-f20-password";
+      await signUp(page, email, password);
+      await page.getByTestId("composer-textarea").fill("F20-KEEP");
+      await waitForDraftText(page, "F20-KEEP");
+      const other = await openSecondTab(context, row.notice);
+      await waitForSignedIn(other);
+      await other.getByTestId("composer-textarea").fill("F20-BEFORE");
+      await waitForDraftText(other, "F20-BEFORE");
+
+      if (row.action === "delete" || row.action === "same-email-signup") {
+        await deleteAccount(page, email);
+      } else {
+        await signOut(page);
+      }
+
+      if (row.notice === "arrives") {
+        await expect(
+          other.getByTestId("composer-textarea"),
+          row.name,
+        ).toHaveValue("");
+      }
+      await other.getByTestId("composer-textarea").fill("F20-WHILE-BLOCKED");
+      await other.waitForTimeout(700);
+      let leftover = await readDraftStorage(other);
+      expect(leftover, row.name).not.toContain("F20-WHILE-BLOCKED");
+
+      if (row.action === "sign-out" || row.action === "guest") {
+        await page.getByTestId("composer-textarea").fill("F20-GUEST");
+        await waitForDraftText(page, "F20-GUEST");
+        leftover = await readDraftStorage(page);
+        expect(leftover, row.name).not.toContain("F20-WHILE-BLOCKED");
+      }
+
+      if (row.action === "same-account-sign-in") {
+        await signIn(page, email, password);
+        await other.getByTestId("composer-textarea").fill("F20-AFTER-RELOGIN");
+        await waitForDraftText(other, "F20-AFTER-RELOGIN");
+        leftover = await readDraftStorage(other);
+        expect(leftover, row.name).not.toContain("F20-WHILE-BLOCKED");
+        await other.reload();
+        await waitForSignedIn(other);
+        await expect(
+          other.getByTestId("composer-textarea"),
+          row.name,
+        ).toHaveValue("F20-AFTER-RELOGIN");
+      }
+
+      if (row.action === "different-account-sign-in") {
+        const otherEmail = uniqueEmail("draft-f20-other");
+        await signUp(page, otherEmail, password);
+        await page.getByTestId("composer-textarea").fill("F20-ACCOUNT-B");
+        await waitForDraftText(page, "F20-ACCOUNT-B");
+        await other.getByTestId("composer-textarea").fill("F20-OLD-ACCOUNT");
+        await other.waitForTimeout(700);
+        leftover = await readDraftStorage(other);
+        expect(leftover, row.name).not.toContain("F20-OLD-ACCOUNT");
+        expect(leftover, row.name).toContain("F20-ACCOUNT-B");
+        await other.reload();
+        await waitForSignedIn(other);
+        await expect(
+          other.getByTestId("composer-textarea"),
+          row.name,
+        ).toHaveValue("F20-ACCOUNT-B");
+      }
+
+      if (row.action === "delete") {
+        leftover = await readDraftStorage(page);
+        expect(leftover, row.name).not.toContain("F20-KEEP");
+        expect(leftover, row.name).not.toContain("F20-BEFORE");
+        expect(leftover, row.name).not.toContain("F20-WHILE-BLOCKED");
+        await page.getByTestId("composer-textarea").fill("F20-GUEST-AFTER-DELETE");
+        await waitForDraftText(page, "F20-GUEST-AFTER-DELETE");
+      }
+
+      if (row.action === "same-email-signup") {
+        await signUp(page, email, password);
+        await expect(
+          page.getByTestId("composer-textarea"),
+          row.name,
+        ).toHaveValue("");
+        leftover = await readDraftStorage(page);
+        expect(leftover, row.name).not.toContain("F20-KEEP");
+        expect(leftover, row.name).not.toContain("F20-BEFORE");
+        await page.getByTestId("composer-textarea").fill("F20-NEW-ACCOUNT");
+        await waitForDraftText(page, "F20-NEW-ACCOUNT");
+      }
+
+      const marker = await readRevokedOwnerMarker(page);
+      expect(marker, row.name).not.toContain(email);
+      expect(marker, row.name).not.toContain("F20-");
+      await other.close();
+    }
   });
 });

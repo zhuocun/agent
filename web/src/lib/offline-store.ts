@@ -92,9 +92,11 @@ const memoryDrafts = new Map<string, ComposerDraft>();
 
 let draftOwner: string | null = null;
 let draftWritesBlocked = false;
+let ownerWasRevoked = false;
 let draftOwnerChannel: BroadcastChannel | null = null;
 let draftOwnerRevocationBound = false;
 const draftOwnerRevocationListeners = new Set<() => void>();
+const draftOwnerRestoreListeners = new Set<() => void>();
 
 function hasIndexedDb(): boolean {
   return typeof window !== "undefined" && "indexedDB" in window && window.indexedDB !== null;
@@ -379,13 +381,32 @@ export function isDraftOwnerRevoked(owner = draftOwner): boolean {
   return readRevokedOwnerMarkers().includes(ownerMarker(owner));
 }
 
-function notifyDraftOwnerRevocation(): void {
-  if (!isDraftOwnerRevoked()) return;
-  draftWritesBlocked = true;
-  for (const listener of draftOwnerRevocationListeners) listener();
+function notifyDraftOwnerListeners(
+  listeners: Set<() => void>,
+): void {
+  for (const listener of listeners) listener();
 }
 
-function broadcastDraftOwnerRevocation(markers: string[]): void {
+function syncDraftWriteGateFromMarker(notifyRestore: boolean): void {
+  if (isDraftOwnerRevoked()) {
+    const firstRevoke = !ownerWasRevoked;
+    ownerWasRevoked = true;
+    draftWritesBlocked = true;
+    if (firstRevoke) notifyDraftOwnerListeners(draftOwnerRevocationListeners);
+    return;
+  }
+  if (!ownerWasRevoked) return;
+  ownerWasRevoked = false;
+  draftWritesBlocked = false;
+  if (notifyRestore) notifyDraftOwnerListeners(draftOwnerRestoreListeners);
+}
+
+export function syncDraftOwnerWriteGate(): void {
+  bindDraftOwnerRevocation();
+  syncDraftWriteGateFromMarker(true);
+}
+
+function broadcastDraftOwnerMarker(markers: string[]): void {
   try {
     draftOwnerChannel ??= new BroadcastChannel(DRAFT_OWNER_CHANNEL);
     draftOwnerChannel.postMessage({ revoked: markers });
@@ -400,14 +421,14 @@ function bindDraftOwnerRevocation(): void {
   try {
     draftOwnerChannel = new BroadcastChannel(DRAFT_OWNER_CHANNEL);
     draftOwnerChannel.addEventListener("message", () => {
-      notifyDraftOwnerRevocation();
+      syncDraftWriteGateFromMarker(true);
     });
   } catch {
     draftOwnerChannel = null;
   }
   window.addEventListener("storage", (event) => {
     if (event.key !== REVOKED_OWNERS_KEY) return;
-    notifyDraftOwnerRevocation();
+    syncDraftWriteGateFromMarker(true);
   });
 }
 
@@ -419,6 +440,14 @@ export function subscribeDraftOwnerRevocation(listener: () => void): () => void 
   };
 }
 
+export function subscribeDraftOwnerRestore(listener: () => void): () => void {
+  bindDraftOwnerRevocation();
+  draftOwnerRestoreListeners.add(listener);
+  return () => {
+    draftOwnerRestoreListeners.delete(listener);
+  };
+}
+
 export function revokeDraftOwnerWrites(owners: string[]): void {
   const markers = new Set(readRevokedOwnerMarkers());
   for (const owner of owners) {
@@ -427,16 +456,27 @@ export function revokeDraftOwnerWrites(owners: string[]): void {
   }
   const next = [...markers];
   writeRevokedOwnerMarkers(next);
-  broadcastDraftOwnerRevocation(next);
-  if (isDraftOwnerRevoked()) draftWritesBlocked = true;
+  broadcastDraftOwnerMarker(next);
+  syncDraftWriteGateFromMarker(true);
 }
 
 export function restoreDraftOwnerWrites(owner: string): void {
   const marker = ownerMarker(owner);
-  writeRevokedOwnerMarkers(
-    readRevokedOwnerMarkers().filter((value) => value !== marker),
-  );
-  draftWritesBlocked = false;
+  const current = readRevokedOwnerMarkers();
+  if (!current.includes(marker)) {
+    if (!isDraftOwnerRevoked()) {
+      ownerWasRevoked = false;
+      draftWritesBlocked = false;
+    }
+    return;
+  }
+  const next = current.filter((value) => value !== marker);
+  writeRevokedOwnerMarkers(next);
+  broadcastDraftOwnerMarker(next);
+  if (!isDraftOwnerRevoked()) {
+    ownerWasRevoked = false;
+    draftWritesBlocked = false;
+  }
 }
 
 export function blockDraftWrites(): void {
@@ -444,7 +484,8 @@ export function blockDraftWrites(): void {
 }
 
 export function draftWritesAreBlocked(): boolean {
-  return draftWritesBlocked || isDraftOwnerRevoked();
+  syncDraftWriteGateFromMarker(false);
+  return isDraftOwnerRevoked() || draftWritesBlocked;
 }
 
 export function writeDraftFallback(
@@ -635,6 +676,8 @@ export async function bindDraftOwner(
   bindDraftOwnerRevocation();
   if (!account.isAnonymous && next.startsWith("account:")) {
     restoreDraftOwnerWrites(next);
+    const email = account.email.trim().toLowerCase();
+    if (email) restoreDraftOwnerWrites(`account:${email}`);
   }
   const ownerWasUnconfirmed = readLocal(UNCONFIRMED_OWNER_KEY) === "1";
   removeLocal(UNCONFIRMED_OWNER_KEY);

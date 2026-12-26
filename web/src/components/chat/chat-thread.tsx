@@ -74,7 +74,9 @@ import {
   isDraftOwnerRevoked,
   loadNewChatDraft,
   revokeDraftOwnerWrites,
+  subscribeDraftOwnerRestore,
   subscribeDraftOwnerRevocation,
+  syncDraftOwnerWriteGate,
 } from "@/lib/offline-store";
 import {
   publishNewChatDraft,
@@ -834,22 +836,29 @@ export function ChatThread() {
     selectedTierIdRef.current = selectedTierId;
   }, [selectedTierId]);
   useEffect(() => {
-    const dropRevokedOwnerDraft = () => {
-      if (!isDraftOwnerRevoked()) return;
+    const dropOwnerDraft = () => {
       dropPendingDraftWrites();
       composerRef.current?.clearComposer();
       publishNewChatDraft(null);
     };
-    const unsubscribe = subscribeDraftOwnerRevocation(dropRevokedOwnerDraft);
+    const dropRevokedOwnerDraft = () => {
+      if (!isDraftOwnerRevoked()) return;
+      dropOwnerDraft();
+    };
+    const unsubscribeRevoke = subscribeDraftOwnerRevocation(dropRevokedOwnerDraft);
+    const unsubscribeRestore = subscribeDraftOwnerRestore(dropOwnerDraft);
     const onVisible = () => {
-      if (document.visibilityState === "visible") dropRevokedOwnerDraft();
+      if (document.visibilityState !== "visible") return;
+      syncDraftOwnerWriteGate();
+      if (isDraftOwnerRevoked()) dropOwnerDraft();
     };
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", dropRevokedOwnerDraft);
+    window.addEventListener("focus", onVisible);
     return () => {
-      unsubscribe();
+      unsubscribeRevoke();
+      unsubscribeRestore();
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", dropRevokedOwnerDraft);
+      window.removeEventListener("focus", onVisible);
     };
   }, []);
 

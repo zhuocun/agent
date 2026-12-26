@@ -62,7 +62,9 @@ import {
   EMPTY_DRAFT_TOOLS,
   NEW_CHAT_DRAFT_KEY,
   draftHasContent,
+  draftWritesAreBlocked,
   requestPersistentStorage,
+  syncDraftOwnerWriteGate,
   type ComposerDraft,
   type DraftPersistence,
   type DraftTools,
@@ -815,6 +817,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       const onPageHide = () => {
         if (persistenceRef.current !== "persist") return;
         if (restoredKeyRef.current === null) return;
+        syncDraftOwnerWriteGate();
+        if (draftWritesAreBlocked()) return;
         if (!userEditedRef.current) return;
         snapshotAndFlushPersist(snapshotDraft());
       };

@@ -227,6 +227,9 @@ export function GlassGallery() {
           </ButtonGlass>
           <ButtonGlass disabled>Disabled</ButtonGlass>
           <IconButtonGlass label="More">···</IconButtonGlass>
+          <IconButtonGlass label="More disabled" disabled>
+            ···
+          </IconButtonGlass>
           <TooltipGlass>
             <TooltipGlassTrigger className="g-btn sm">
               Hover tip

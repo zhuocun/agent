@@ -402,6 +402,12 @@ html[data-glass] .g-ibtn {
   background: transparent; color: var(--label);
 }
 html[data-glass] .g-ibtn:active { opacity: .55; }
+html[data-glass] .g-ibtn:disabled,
+html[data-glass] .g-ibtn[aria-disabled="true"] {
+  opacity: 1;
+  background: transparent;
+  color: var(--label3);
+}
 html[data-glass] .g-seg {
   position: relative; display: flex; background: var(--fill);
   border-radius: 22px; padding: 3px; height: 44px;
@@ -443,8 +449,17 @@ html[data-glass].ic .g-sw { box-shadow: 0 0 0 1.5px var(--label); }
 html[data-glass] .g-field {
   width: 100%; min-height: 44px; font-size: max(16px, var(--bd)); line-height: var(--bd-l);
   background: var(--fill); border: 0; border-radius: 14px; padding: 11px 14px; color: var(--label);
+  caret-color: currentColor;
 }
-html[data-glass] .g-field:focus-visible { outline: 2px solid var(--tint); outline-offset: 0; }
+html[data-glass] .g-field:focus-visible { outline: none; }
+html[data-glass].ic .g-field:focus-visible {
+  outline: 3px solid var(--tint);
+  outline-offset: 2px;
+}
+html[data-glass] .g-field:disabled {
+  background: var(--fill);
+  color: var(--label3);
+}
 html[data-glass] .g-card {
   border-radius: 26px; overflow: hidden; background: var(--cell);
 }

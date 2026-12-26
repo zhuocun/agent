@@ -30,6 +30,8 @@ const UNCONFIRMED_OWNER_KEY = "olune.draftOwnerUnconfirmed";
 const FALLBACK_STORAGE_KEY = "olune.draftFallbacks";
 const LEGACY_FALLBACK_STORAGE_KEY = "olune.draftFallback";
 const EDIT_SEQ_KEY = "olune.draftEditSeq";
+const REVOKED_OWNERS_KEY = "olune.draftOwnersRevoked";
+const DRAFT_OWNER_CHANNEL = "olune-draft-owners";
 const MIGRATE_GUEST_KEY = "olune.migrateGuestDrafts";
 const ADOPT_GUEST_NEW_CHAT_KEY = "olune.adoptGuestNewChat";
 const KEY_SEP = "::";
@@ -90,6 +92,9 @@ const memoryDrafts = new Map<string, ComposerDraft>();
 
 let draftOwner: string | null = null;
 let draftWritesBlocked = false;
+let draftOwnerChannel: BroadcastChannel | null = null;
+let draftOwnerRevocationBound = false;
+const draftOwnerRevocationListeners = new Set<() => void>();
 
 function hasIndexedDb(): boolean {
   return typeof window !== "undefined" && "indexedDB" in window && window.indexedDB !== null;
@@ -340,12 +345,106 @@ function readFallback(
   return readFallbackMap()[fallbackMapKey(owner, conversationSlot(conversationId))] ?? null;
 }
 
+function ownerMarker(owner: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < owner.length; index += 1) {
+    hash ^= owner.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+function readRevokedOwnerMarkers(): string[] {
+  const raw = readLocal(REVOKED_OWNERS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((value): value is string => typeof value === "string");
+  } catch {
+    return [];
+  }
+}
+
+function writeRevokedOwnerMarkers(markers: string[]): void {
+  if (markers.length === 0) {
+    removeLocal(REVOKED_OWNERS_KEY);
+    return;
+  }
+  writeLocal(REVOKED_OWNERS_KEY, JSON.stringify(markers));
+}
+
+export function isDraftOwnerRevoked(owner = draftOwner): boolean {
+  if (!owner) return false;
+  return readRevokedOwnerMarkers().includes(ownerMarker(owner));
+}
+
+function notifyDraftOwnerRevocation(): void {
+  if (!isDraftOwnerRevoked()) return;
+  draftWritesBlocked = true;
+  for (const listener of draftOwnerRevocationListeners) listener();
+}
+
+function broadcastDraftOwnerRevocation(markers: string[]): void {
+  try {
+    draftOwnerChannel ??= new BroadcastChannel(DRAFT_OWNER_CHANNEL);
+    draftOwnerChannel.postMessage({ revoked: markers });
+  } catch {
+    // Storage events still reach live tabs when BroadcastChannel is missing.
+  }
+}
+
+function bindDraftOwnerRevocation(): void {
+  if (typeof window === "undefined" || draftOwnerRevocationBound) return;
+  draftOwnerRevocationBound = true;
+  try {
+    draftOwnerChannel = new BroadcastChannel(DRAFT_OWNER_CHANNEL);
+    draftOwnerChannel.addEventListener("message", () => {
+      notifyDraftOwnerRevocation();
+    });
+  } catch {
+    draftOwnerChannel = null;
+  }
+  window.addEventListener("storage", (event) => {
+    if (event.key !== REVOKED_OWNERS_KEY) return;
+    notifyDraftOwnerRevocation();
+  });
+}
+
+export function subscribeDraftOwnerRevocation(listener: () => void): () => void {
+  bindDraftOwnerRevocation();
+  draftOwnerRevocationListeners.add(listener);
+  return () => {
+    draftOwnerRevocationListeners.delete(listener);
+  };
+}
+
+export function revokeDraftOwnerWrites(owners: string[]): void {
+  const markers = new Set(readRevokedOwnerMarkers());
+  for (const owner of owners) {
+    if (!owner) continue;
+    markers.add(ownerMarker(owner));
+  }
+  const next = [...markers];
+  writeRevokedOwnerMarkers(next);
+  broadcastDraftOwnerRevocation(next);
+  if (isDraftOwnerRevoked()) draftWritesBlocked = true;
+}
+
+export function restoreDraftOwnerWrites(owner: string): void {
+  const marker = ownerMarker(owner);
+  writeRevokedOwnerMarkers(
+    readRevokedOwnerMarkers().filter((value) => value !== marker),
+  );
+  draftWritesBlocked = false;
+}
+
 export function blockDraftWrites(): void {
   draftWritesBlocked = true;
 }
 
 export function draftWritesAreBlocked(): boolean {
-  return draftWritesBlocked;
+  return draftWritesBlocked || isDraftOwnerRevoked();
 }
 
 export function writeDraftFallback(
@@ -353,7 +452,7 @@ export function writeDraftFallback(
   draft: ComposerDraft,
   revision: DraftRevision,
 ): void {
-  if (!draftOwner || draftWritesBlocked) return;
+  if (!draftOwner || draftWritesAreBlocked()) return;
   if (!draftHasContent(draft)) {
     writeDraftTombstone(conversationId, revision);
     return;
@@ -379,7 +478,7 @@ export function writeDraftTombstone(
   conversationId: string | null | undefined,
   revision = nextDraftRevision(),
 ): void {
-  if (!draftOwner || draftWritesBlocked) return;
+  if (!draftOwner || draftWritesAreBlocked()) return;
   const slot = conversationSlot(conversationId);
   const map = readFallbackMap();
   const key = fallbackMapKey(draftOwner, slot);
@@ -533,6 +632,10 @@ export async function bindDraftOwner(
   }
   draftOwner = next;
   writeLocal(OWNER_STORAGE_KEY, next);
+  bindDraftOwnerRevocation();
+  if (!account.isAnonymous && next.startsWith("account:")) {
+    restoreDraftOwnerWrites(next);
+  }
   const ownerWasUnconfirmed = readLocal(UNCONFIRMED_OWNER_KEY) === "1";
   removeLocal(UNCONFIRMED_OWNER_KEY);
   if (account.id && account.id.trim().length > 0) {
@@ -759,7 +862,7 @@ export async function saveDraft(
       : cloneDraft(draft);
 
   if (persistence === "off") return "unavailable";
-  if (draftWritesBlocked || isDraftSlotBlocked(conversationId)) return "deleted";
+  if (draftWritesAreBlocked() || isDraftSlotBlocked(conversationId)) return "deleted";
 
   if (persistence === "memory") {
     const key = memoryKey(conversationId);
@@ -774,6 +877,9 @@ export async function saveDraft(
   const key = scopedKey(conversationId);
   if (!key) return "unavailable";
   const existingRaw = await readRaw(key);
+  if (draftWritesAreBlocked() || isDraftSlotBlocked(conversationId)) {
+    return "deleted";
+  }
   const existingRevision = readRevision(existingRaw);
   if (existingRaw !== null && isNewerRevision(existingRevision, revision)) {
     return "saved";
@@ -785,6 +891,10 @@ export async function saveDraft(
   }
 
   const written = await writeRaw(key, storedRecord(parsed, revision));
+  if (draftWritesAreBlocked()) {
+    await deleteRaw(key);
+    return "deleted";
+  }
   if (written === "saved") clearDraftFallback(conversationId, draftOwner, revision);
   if (written !== "quota" || parsed.attachments.length === 0) return written;
 
@@ -906,6 +1016,7 @@ export async function deleteOwnerDrafts(
     (owner): owner is string => Boolean(owner),
   );
   if (owners.length === 0) return;
+  revokeDraftOwnerWrites(owners);
   blockDraftWrites();
   clearDraftFallbacksForOwners(owners);
   const keys = await listRawKeys();

@@ -71,13 +71,20 @@ import {
   deleteOwnerDrafts,
   draftHasContent,
   getDraftOwner,
+  isDraftOwnerRevoked,
   loadNewChatDraft,
+  revokeDraftOwnerWrites,
+  subscribeDraftOwnerRevocation,
 } from "@/lib/offline-store";
 import {
   publishNewChatDraft,
   readNewChatDraft,
 } from "@/lib/new-chat-draft-store";
-import { discardDraft, flushDraftSave } from "@/lib/draft-session";
+import {
+  discardDraft,
+  dropPendingDraftWrites,
+  flushDraftSave,
+} from "@/lib/draft-session";
 import {
   CompareTierBar,
   CompareView,
@@ -826,6 +833,25 @@ export function ChatThread() {
   useEffect(() => {
     selectedTierIdRef.current = selectedTierId;
   }, [selectedTierId]);
+  useEffect(() => {
+    const dropRevokedOwnerDraft = () => {
+      if (!isDraftOwnerRevoked()) return;
+      dropPendingDraftWrites();
+      composerRef.current?.clearComposer();
+      publishNewChatDraft(null);
+    };
+    const unsubscribe = subscribeDraftOwnerRevocation(dropRevokedOwnerDraft);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") dropRevokedOwnerDraft();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", dropRevokedOwnerDraft);
+    return () => {
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", dropRevokedOwnerDraft);
+    };
+  }, []);
 
   useEffect(() => {
     selectedProviderIdRef.current = selectedProviderId;
@@ -3635,7 +3661,10 @@ export function ChatThread() {
       .then(async () => {
         await flushDraftSave();
         const owner = getDraftOwner();
-        if (owner) clearDraftFallbacksForOwners([owner]);
+        if (owner) {
+          revokeDraftOwnerWrites([owner]);
+          clearDraftFallbacksForOwners([owner]);
+        }
         blockDraftWrites();
         composerRef.current?.clearComposer();
         setLiveMessage("Signed out");

@@ -106,6 +106,13 @@ export function currentDraftGeneration(): number {
   return generation;
 }
 
+export function dropPendingDraftWrites(): void {
+  pending = null;
+  lastEditRevision = null;
+  lastEditDraft = null;
+  clearTimer();
+}
+
 export async function flushDraftSave(): Promise<void> {
   clearTimer();
   const save = pending;

@@ -54,6 +54,35 @@ function draftText(value: unknown): string | null {
   return null;
 }
 
+async function readRevokedOwnerMarker(page: Page): Promise<string> {
+  return page.evaluate(
+    () => window.localStorage.getItem("olune.draftOwnersRevoked") ?? "",
+  );
+}
+
+async function readDraftFallback(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const values = [
+      window.localStorage.getItem("olune.draftFallback"),
+      window.localStorage.getItem("olune.draftFallbacks"),
+    ];
+    return values.filter(Boolean).join("\n");
+  });
+}
+
+async function readDraftStorage(page: Page): Promise<string> {
+  const fallback = await page.evaluate(() => {
+    const values = [
+      window.localStorage.getItem("olune.draftFallback"),
+      window.localStorage.getItem("olune.draftFallbacks"),
+      window.localStorage.getItem("olune.draftOwnersRevoked"),
+    ];
+    return values.filter(Boolean).join("\n");
+  });
+  const rows = await readStoredDrafts(page);
+  return `${fallback}\n${rows.map((row) => JSON.stringify(row)).join("\n")}`;
+}
+
 async function waitForDraftText(page: Page, text: string): Promise<void> {
   await expect
     .poll(async () => {
@@ -839,5 +868,133 @@ test.describe("draft review findings", () => {
     });
     expect(leftover).not.toContain("DELETE-ACCOUNT-SECRET");
     await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+  });
+
+  test("F19 deleting an account stops the other tab from writing that draft", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-delete-tab");
+    const password = "draft-delete-tab-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("DELETE-PENDING");
+    await waitForDraftText(page, "DELETE-PENDING");
+    const other = await context.newPage();
+    await other.goto("/");
+    await waitForSignedIn(other);
+    await other.getByTestId("composer-textarea").fill("DELETE-PENDING-TAB2");
+    await openSettings(page);
+    await page.getByTestId("delete-account-button").click();
+    await page.getByTestId("delete-account-confirm-input").fill(email);
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByTestId("confirm-delete-account").click(),
+    ]);
+    await waitForGuest(page);
+    await expect(other.getByTestId("composer-textarea")).toHaveValue("");
+    await other.close();
+    const leftover = await readDraftStorage(page);
+    expect(leftover).not.toContain("DELETE-PENDING");
+    expect(leftover).not.toContain("DELETE-PENDING-TAB2");
+    const marker = await readRevokedOwnerMarker(page);
+    expect(marker).not.toContain("DELETE-PENDING");
+    expect(marker).not.toContain(email);
+  });
+
+  test("F19 deleting an account stops a later edit in the other tab", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-delete-edit");
+    const password = "draft-delete-edit-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("DELETE-PENDING");
+    await waitForDraftText(page, "DELETE-PENDING");
+    const other = await context.newPage();
+    await other.goto("/");
+    await waitForSignedIn(other);
+    await other.getByTestId("composer-textarea").fill("DELETE-PENDING-TAB2");
+    await openSettings(page);
+    await page.getByTestId("delete-account-button").click();
+    await page.getByTestId("delete-account-confirm-input").fill(email);
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByTestId("confirm-delete-account").click(),
+    ]);
+    await waitForGuest(page);
+    await other.getByTestId("composer-textarea").fill("DELETE-OTHER-TAB-EDIT");
+    await other.waitForTimeout(700);
+    const leftover = await readDraftStorage(other);
+    expect(leftover).not.toContain("DELETE-PENDING");
+    expect(leftover).not.toContain("DELETE-PENDING-TAB2");
+    expect(leftover).not.toContain("DELETE-OTHER-TAB-EDIT");
+    const marker = await readRevokedOwnerMarker(other);
+    expect(marker).not.toContain("DELETE-OTHER-TAB-EDIT");
+    expect(marker).not.toContain(email);
+    await other.close();
+  });
+
+  test("F19 sign-out stops the other tab close and later sign-in still saves", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-signout-tab");
+    const password = "draft-signout-tab-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("SIGNOUT-KEEP");
+    await waitForDraftText(page, "SIGNOUT-KEEP");
+    const other = await context.newPage();
+    await other.goto("/");
+    await waitForSignedIn(other);
+    await other.getByTestId("composer-textarea").fill("SIGNOUT-TAB2");
+    await waitForDraftText(other, "SIGNOUT-TAB2");
+    await signOut(page);
+    await expect(other.getByTestId("composer-textarea")).toHaveValue("");
+    await other.close();
+    const fallback = await readDraftFallback(page);
+    expect(fallback).not.toContain("SIGNOUT-TAB2");
+    const marker = await readRevokedOwnerMarker(page);
+    expect(marker).not.toContain("SIGNOUT-TAB2");
+    expect(marker).not.toContain(email);
+    await signIn(page, email, password);
+    await page.getByTestId("composer-textarea").fill("SIGNOUT-AFTER-LOGIN");
+    await waitForDraftText(page, "SIGNOUT-AFTER-LOGIN");
+  });
+
+  test("F19 sign-out stops a later edit in the other tab and later sign-in still saves", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-signout-edit");
+    const password = "draft-signout-edit-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("SIGNOUT-KEEP");
+    await waitForDraftText(page, "SIGNOUT-KEEP");
+    const other = await context.newPage();
+    await other.goto("/");
+    await waitForSignedIn(other);
+    await other.getByTestId("composer-textarea").fill("SIGNOUT-TAB2");
+    await waitForDraftText(other, "SIGNOUT-TAB2");
+    await signOut(page);
+    await expect(other.getByTestId("composer-textarea")).toHaveValue("");
+    await other.getByTestId("composer-textarea").fill("SIGNOUT-OTHER-TAB-EDIT");
+    await other.waitForTimeout(700);
+    const leftover = await readDraftStorage(other);
+    expect(leftover).not.toContain("SIGNOUT-OTHER-TAB-EDIT");
+    const marker = await readRevokedOwnerMarker(other);
+    expect(marker).not.toContain("SIGNOUT-OTHER-TAB-EDIT");
+    expect(marker).not.toContain(email);
+    await signIn(page, email, password);
+    await page.getByTestId("composer-textarea").fill("SIGNOUT-AFTER-LOGIN");
+    await waitForDraftText(page, "SIGNOUT-AFTER-LOGIN");
+    await other.close();
   });
 });

@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { OverlayBoot } from "@/components/overlay-boot";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
+import { bootstrapBootScript } from "@/lib/bootstrap-boot";
 import { CHUNK_MAP_BOOT } from "@/lib/chunk-map-boot";
 import { GLASS_FLAG_BOOT } from "@/lib/glass-flag-boot";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
@@ -119,12 +120,20 @@ export default async function RootLayout({
     >
       <head>
         <script
+          id="olune-glass-flag"
+          dangerouslySetInnerHTML={{ __html: GLASS_FLAG_BOOT }}
+        />
+        <script
           id="olune-chunk-maps"
           dangerouslySetInnerHTML={{ __html: CHUNK_MAP_BOOT }}
         />
         <script
-          id="olune-glass-flag"
-          dangerouslySetInnerHTML={{ __html: GLASS_FLAG_BOOT }}
+          id="olune-bootstrap-boot"
+          dangerouslySetInnerHTML={{
+            __html: bootstrapBootScript(
+              process.env.NEXT_PUBLIC_API_BASE_URL ?? "",
+            ),
+          }}
         />
       </head>
       <body className="min-h-full flex flex-col">

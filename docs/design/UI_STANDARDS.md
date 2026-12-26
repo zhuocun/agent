@@ -85,7 +85,7 @@ Comments and clauses that say "Decision NN" resolve here.
 
 ### UI-LAYOUT-6 [must] — Crossing the desktop breakpoint leaves one sidebar
 **Assertion.** Resizing or rotating across 768 px swaps the navigation drawer for the sidebar rail without a reload. At any width exactly one sidebar is exposed, and no drawer or scrim outlives the layout that opened it.
-**Verify.** Playwright: open the drawer at 390 px and resize to 1280 px. Assert that no `[role="dialog"]` or `[data-slot="drawer-backdrop"]` remains and that one conversation-history `navigation` is visible. Resize back and assert the drawer is closed. Fails today: §15 C61.
+**Verify.** Playwright: open the drawer at 390 px and resize to 1280 px. Assert that no `[role="dialog"]` or `[data-slot="drawer-backdrop"]` remains and that one conversation-history `navigation` is visible. Resize back and assert the drawer is closed.
 
 ### UI-LAYOUT-8 [must] — RTL renders without layout breakage
 **Assertion.** Under `dir="rtl"`, prose and user text align to the start edge, code stays LTR, icons that point along the reading direction are mirrored, no control overlaps another, and UI-LAYOUT-1 still holds.
@@ -360,7 +360,7 @@ and assert the result is empty.
 
 ### UI-COMPOSER-4 [must] — Enter does what the platform and the setting say, and IME wins
 **Assertion.** With a hardware keyboard and "send on Enter" on, Enter sends and Shift+Enter inserts a newline. With the setting off, Enter inserts a newline and Mod+Enter sends. On touch, Enter inserts a newline and Send sends. During IME composition neither Enter nor Escape is intercepted.
-**Verify.** Playwright: at 1280 px assert each of the first two behaviours. At 390 px with touch, press Enter and assert a newline and no request. Dispatch a `keydown` with `isComposing: true` during a stream and assert generation continues. Fails today on touch: §15 C16.
+**Verify.** Playwright: at 1280 px assert each of the first two behaviours. At 390 px with touch, press Enter and assert a newline and no request. Dispatch a `keydown` with `isComposing: true` during a stream and assert generation continues.
 
 ### UI-COMPOSER-5 [must] — Composer focus is the only ambient accent illumination
 **Assertion.** The focused composer shows its focus-glow treatment, and nothing else on the working thread carries a persistent brand glow. The hero glow tokens resolve on the welcome surface only.
@@ -400,7 +400,7 @@ and assert the result is empty.
 ### UI-STREAM-4 [must] — A turn acknowledges itself within 150 ms
 **Assertion.** A typing indicator is visible within 150 ms of send, is `aria-hidden` (the status region carries its meaning), and is gone before the same message shows content.
 **Source.** `web/src/components/chat/typing-indicator.tsx`.
-**Verify.** Playwright: time from the click to the indicator's first visible frame, ≤ 150 ms. Then assert it is detached before the first token appears. Fails today on a conversation's first turn: §15 C21.
+**Verify.** Playwright: time from the click to the indicator's first visible frame, ≤ 150 ms. Then assert it is detached before the first token appears.
 
 ### UI-STREAM-5 [must] — Auto-scroll never fights the reader
 **Assertion.** If the user has scrolled away from the bottom, incoming tokens do not move the viewport; the jump-to-latest control appears instead, and tapping it re-pins to the bottom and resumes following.
@@ -508,7 +508,7 @@ and assert the result is empty.
 ### UI-STATE-4 [must] — Limits warn before they block
 **Assertion.** Below 80% of quota only the meter shows usage. From 80% a notice appears on the working surface, not only in Settings. From 95% it adds a way to continue, such as a cheaper tier or the user's own key. At 100% send is blocked with the reason, and no provider call is made.
 **Source.** `BUDGET_WARNING_THRESHOLD_PCT` in `api/app/config.py` (default 0.8); `web/src/components/chat/usage-presentation.ts`.
-**Verify.** Playwright: step the usage fixture through 79, 80, 95 and 100 and assert the pattern at each. An API test asserts that a turn at 100% makes no provider call. Fails today: §15 C18.
+**Verify.** Playwright: step the usage fixture through 79, 80, 95 and 100 and assert the pattern at each. An API test asserts that a turn at 100% makes no provider call.
 
 ### UI-STATE-5 [must] — Error copy leads with outcome and offers recourse
 **Assertion.** Every user-visible error states what happened before why, offers one to three actions, does not blame the user for a provider failure, and does not suggest that visible partial content was lost.
@@ -599,7 +599,7 @@ and assert the result is empty.
 ### UI-PREF-5 [must] — Printing gives the whole conversation and nothing else
 **Assertion.** Printing the live page hides the chrome (header, sidebar, composer, banners, toasts) and prints every message, first to last, on white, including the rows a virtual window leaves out of the DOM.
 **Source.** The `@media print` block in `web/src/app/globals.css`.
-**Verify.** Playwright: `page.pdf()` on a thread of more than 80 messages (`VIRTUALIZE_AFTER` in `message-list.tsx`; a shorter one never virtualizes). Assert that the extracted text has the first and last messages and not the composer's placeholder. Fails today: §15 C15.
+**Verify.** Playwright: `page.pdf()` on a thread of more than 80 messages (`VIRTUALIZE_AFTER` in `message-list.tsx`; a shorter one never virtualizes). Assert that the extracted text has the first and last messages and not the composer's placeholder.
 
 ## 13. User-visible performance budgets — `UI-PERF`
 
@@ -741,10 +741,6 @@ The clause is right and the code has yet to follow.
 | C4 | UI-TYPE-6 | The desktop column is 736 px, about 86 `ch` at 15 px. |
 | C13 | UI-MOTION-7 | Several components move on stock Tailwind easings. |
 | C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
-| C15 | UI-PREF-5 | Print clips to one viewport, omits virtualized rows, and keeps the header and composer. Its toast rule targets a `data-slot` that no element has. |
-| C16 | UI-COMPOSER-4 | Enter sends on touch. When fixed, `enterkeyhint` changes with it (UI-COMPOSER-6). |
-| C18 | UI-STATE-4 | No limit notice exists outside Settings. The API sends one at 80% and at 100%, and the frontend ignores it. |
-| C21 | UI-STREAM-4 | The first turn waits for the 200 ms welcome exit before its indicator mounts. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |
 | C34 | UI-STREAM-9 | Not asserted: a failed turn is not persisted, so its partial text is gone after a reload. |
 | C39 | UI-CRAFT-2 | Bare and arbitrary radii in `ui/button`, `ui/toggle`, `ui/toggle-group`, `ui/checkbox`, the citation marker, inline code, the sources panel and the spend chart. |
@@ -754,7 +750,6 @@ The clause is right and the code has yet to follow.
 | C55 | UI-PREF-2 | Dialog, drawer and command-palette scrims keep their blur. |
 | C59 | UI-CRAFT-1 | 10 px gaps between prompt cards, 6 px composer padding, and arbitrary values in `ui/tabs`. |
 | C60 | UI-PERF-3 | No field vitals are collected. |
-| C61 | UI-LAYOUT-6 | A drawer left open stays over the desktop layout after a resize or rotation. |
 | C64 | UI-FOCUS-11 | Settings jumps from `h2` to `h4` at "Usage & spend". |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
 

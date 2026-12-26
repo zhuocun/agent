@@ -6,6 +6,7 @@ export function TypingIndicator() {
   return (
     <div
       aria-hidden="true"
+      data-testid="typing-indicator"
       className="inline-flex w-fit items-center gap-1.5"
     >
       <span

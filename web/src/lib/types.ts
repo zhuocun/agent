@@ -370,6 +370,17 @@ export interface UsageBudget {
   // platform cap. When this differs from `userBudgetUsd`, the platform cap is
   // binding and the settings UI shows the enforced figure.
   effectiveQuotaUsd?: number | null;
+  // Soft-cap transparency callout from the API. `PLATFORM_BUDGET_WARNING` at
+  // the configured threshold (default 80%), `PLATFORM_BUDGET_SOFT_CAP` at
+  // 100%. Informational — the send path still 429s at the hard cap.
+  warning?: {
+    code: string;
+    severity: string;
+    title: string;
+    body: string;
+    actions?: { label: string; kind: string }[];
+    meta?: Record<string, unknown>;
+  } | null;
 }
 
 export interface UsageLedgerEntry {

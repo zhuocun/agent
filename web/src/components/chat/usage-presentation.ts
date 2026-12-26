@@ -173,3 +173,85 @@ export function getUsagePresentation(usage: UsageBudget): UsagePresentation {
     spendPct,
   };
 }
+
+export type UsageLimitLevel = "none" | "warning" | "critical" | "exhausted";
+
+export interface UsageLimitNotice {
+  level: Exclude<UsageLimitLevel, "none">;
+  title: string;
+  body: string;
+  sendBlocked: boolean;
+  showContinue: boolean;
+}
+
+function usagePercent(usage: UsageBudget, presentation: UsagePresentation): number {
+  const apiPercent = usage.warning?.meta?.percent;
+  const fromApi =
+    typeof apiPercent === "number" && Number.isFinite(apiPercent)
+      ? apiPercent
+      : 0;
+  const fromSpend = presentation.hasSpendCap ? presentation.spendPct : 0;
+  return Math.max(presentation.pct, fromSpend, fromApi);
+}
+
+/**
+ * Working-surface limit notice (UI-STATE-4). Below 80% only the meter speaks.
+ * From 80% a notice belongs on the thread. From 95% it adds a way to continue.
+ * At 100% send is blocked with the reason.
+ */
+export function getUsageLimitNotice(
+  usage: UsageBudget,
+): UsageLimitNotice | null {
+  if (usage.isByok) return null;
+  const presentation = getUsagePresentation(usage);
+  const pct = usagePercent(usage, presentation);
+  const apiCode = usage.warning?.code;
+  // Soft-cap at 100% of quota is a transparency callout. Send stays open
+  // while platform allowance remains (credits). Block only when the meter
+  // itself is exhausted.
+  const exhausted = presentation.tone === "exhausted";
+  const critical =
+    !exhausted &&
+    (presentation.tone === "critical" ||
+      apiCode === "PLATFORM_BUDGET_SOFT_CAP" ||
+      pct >= 95);
+  const warning =
+    !exhausted &&
+    !critical &&
+    (presentation.tone === "warning" ||
+      apiCode === "PLATFORM_BUDGET_WARNING" ||
+      pct >= 80);
+  if (!exhausted && !critical && !warning) return null;
+
+  if (exhausted) {
+    return {
+      level: "exhausted",
+      title: usage.warning?.title ?? "Usage limit reached",
+      body:
+        usage.warning?.body ??
+        "You've reached your usage budget for this period.",
+      sendBlocked: true,
+      showContinue: true,
+    };
+  }
+  if (critical) {
+    return {
+      level: "critical",
+      title: usage.warning?.title ?? "Approaching your budget",
+      body:
+        usage.warning?.body ??
+        `You've used about ${pct}% of your usage budget for this period.`,
+      sendBlocked: false,
+      showContinue: true,
+    };
+  }
+  return {
+    level: "warning",
+    title: usage.warning?.title ?? "Approaching your budget",
+    body:
+      usage.warning?.body ??
+      `You've used about ${pct}% of your usage budget for this period.`,
+    sendBlocked: false,
+    showContinue: false,
+  };
+}

@@ -5,16 +5,20 @@
 // the chat was deleted, so a late save cannot recreate another draft.
 
 import {
-  clearDraftFallback,
   deleteDraft,
+  draftWritesAreBlocked,
   getDraftOwner,
   isDraftSlotBlocked,
   loadDraft,
   NEW_CHAT_DRAFT_KEY,
+  nextDraftRevision,
+  persistDraftEditSeq,
   saveDraft,
   writeDraftFallback,
+  writeDraftTombstone,
   type ComposerDraft,
   type DraftPersistence,
+  type DraftRevision,
   type DraftSaveResult,
 } from "@/lib/offline-store";
 
@@ -26,15 +30,31 @@ interface PendingSave {
   conversationId: string | null;
   persistence: DraftPersistence;
   draft: ComposerDraft;
+  revision: DraftRevision;
 }
 
 let generation = 0;
 let activeConversationId: string | null = null;
 let activePersistence: DraftPersistence = "persist";
 let pending: PendingSave | null = null;
+let lastEditRevision: DraftRevision | null = null;
+let lastEditDraft: ComposerDraft | null = null;
 let timer: number | null = null;
 let pageHideBound = false;
 let saveIssueHandler: ((result: DraftSaveResult) => void) | null = null;
+
+function sameDraft(left: ComposerDraft, right: ComposerDraft): boolean {
+  return (
+    left.text === right.text &&
+    left.attachments.length === right.attachments.length &&
+    left.attachments.every(
+      (attachment, index) => attachment.id === right.attachments[index]?.id,
+    ) &&
+    left.tools.webSearch === right.tools.webSearch &&
+    left.tools.jsonMode === right.tools.jsonMode &&
+    left.tools.deepResearch === right.tools.deepResearch
+  );
+}
 
 function slotId(conversationId: string | null): string {
   return conversationId ?? NEW_CHAT_DRAFT_KEY;
@@ -48,6 +68,7 @@ function clearTimer(): void {
 }
 
 function canWrite(save: PendingSave): boolean {
+  if (draftWritesAreBlocked()) return false;
   if (save.persistence === "off") return false;
   if (save.generation !== generation) return false;
   if (slotId(save.conversationId) !== slotId(activeConversationId)) return false;
@@ -63,6 +84,7 @@ async function writeSave(save: PendingSave): Promise<DraftSaveResult> {
     save.conversationId,
     save.draft,
     save.persistence,
+    save.revision,
   );
   if (
     result === "quota" ||
@@ -101,18 +123,27 @@ export function scheduleDraftSave(
   draft: ComposerDraft,
   persistence: DraftPersistence,
   expectedGeneration: number,
+  options?: { immediate?: boolean },
 ): void {
+  if (draftWritesAreBlocked()) return;
   if (expectedGeneration !== generation) return;
   if (persistence === "off") return;
+  const revision = nextDraftRevision();
+  lastEditRevision = revision;
+  lastEditDraft = draft;
   pending = {
     generation: expectedGeneration,
     owner: getDraftOwner(),
     conversationId,
     persistence,
     draft,
+    revision,
   };
-  if (persistence === "persist") writeDraftFallback(conversationId, draft);
   clearTimer();
+  if (options?.immediate) {
+    void flushDraftSave();
+    return;
+  }
   timer = window.setTimeout(() => {
     timer = null;
     void flushDraftSave();
@@ -128,6 +159,8 @@ export async function openDraftTarget(
   const opened = generation;
   activeConversationId = conversationId;
   activePersistence = persistence;
+  lastEditRevision = null;
+  lastEditDraft = null;
   bindPageHide();
   if (persistence === "off") {
     return { generation: opened, stored: null };
@@ -150,35 +183,59 @@ export async function discardDraft(
     pending = null;
     clearTimer();
   }
-  clearDraftFallback(conversationId);
+  writeDraftTombstone(conversationId);
   await deleteDraft(conversationId, persistence);
 }
 
 export function snapshotAndFlushPersist(draft: ComposerDraft): void {
+  if (draftWritesAreBlocked()) return;
   if (activePersistence !== "persist") return;
+  const revision =
+    pending && sameDraft(pending.draft, draft)
+      ? pending.revision
+      : lastEditRevision && lastEditDraft && sameDraft(lastEditDraft, draft)
+        ? lastEditRevision
+        : nextDraftRevision();
+  lastEditRevision = revision;
+  lastEditDraft = draft;
   pending = {
     generation,
     owner: getDraftOwner(),
     conversationId: activeConversationId,
     persistence: "persist",
     draft,
+    revision,
   };
   onPageHide();
 }
 
+function persistPendingFallback(): void {
+  persistDraftEditSeq();
+  const save = pending;
+  if (!save || save.persistence !== "persist") return;
+  if (draftWritesAreBlocked()) return;
+  // Stamp stays the edit revision. pagehide must not mint a newer revision,
+  // or a closing stale tab would beat a later edit in another tab.
+  writeDraftFallback(save.conversationId, save.draft, save.revision);
+}
+
 function onPageHide(): void {
+  persistPendingFallback();
   const save = pending;
   if (!save || save.persistence !== "persist") return;
   pending = null;
   clearTimer();
-  // localStorage is synchronous, so a reload can finish this write. IndexedDB
-  // stays best-effort and is reconciled from the fallback on the next load.
-  writeDraftFallback(save.conversationId, save.draft);
   void writeSave(save);
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState !== "hidden") return;
+  persistPendingFallback();
 }
 
 function bindPageHide(): void {
   if (pageHideBound || typeof window === "undefined") return;
   pageHideBound = true;
   window.addEventListener("pagehide", onPageHide);
+  document.addEventListener("visibilitychange", onVisibilityChange);
 }

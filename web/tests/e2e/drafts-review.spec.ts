@@ -620,4 +620,224 @@ test.describe("draft review findings", () => {
     await expect(page.getByTestId("composer-textarea")).toHaveValue("");
     await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
   });
+
+  test("F12 an immediate reload of an existing chat keeps that chat draft", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const id = await createChat(page, "Reload chat");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openChat(page, id);
+    await page.getByTestId("composer-textarea").fill("CHAT-IMMEDIATE-RELOAD");
+    await page.reload();
+    await waitForBootstrap(page);
+    await openChat(page, id);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "CHAT-IMMEDIATE-RELOAD",
+    );
+  });
+
+  test("F16 a stale fallback does not replace newer IndexedDB text", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("NEWER-IDB");
+    await waitForDraftText(page, "NEWER-IDB");
+    const owner = await page.evaluate(() =>
+      window.localStorage.getItem("olune.draftOwner"),
+    );
+    await page.close();
+    const next = await context.newPage();
+    await next.addInitScript((draftOwner) => {
+      const tools = { webSearch: false, jsonMode: false, deepResearch: false };
+      window.localStorage.setItem(
+        "olune.draftFallback",
+        JSON.stringify({
+          owner: draftOwner,
+          slot: "__new_chat__",
+          text: "STALE-FALLBACK",
+          tools,
+          hasAttachments: false,
+        }),
+      );
+      window.localStorage.setItem(
+        "olune.draftFallbacks",
+        JSON.stringify({
+          [`${draftOwner}::__new_chat__`]: {
+            owner: draftOwner,
+            slot: "__new_chat__",
+            text: "STALE-FALLBACK",
+            tools,
+            editedAt: 1,
+            seq: 1,
+            deleted: false,
+          },
+        }),
+      );
+    }, owner);
+    await next.goto("/");
+    await waitForBootstrap(next);
+    await expect(next.getByTestId("composer-textarea")).toHaveValue("NEWER-IDB");
+    await waitForDraftText(next, "NEWER-IDB");
+  });
+
+  test("F16 closing a stale tab does not replace the newer tab draft", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("TAB1-STALE");
+    const other = await context.newPage();
+    await other.goto("/");
+    await waitForBootstrap(other);
+    await other.getByTestId("composer-textarea").fill("TAB2-NEW");
+    await waitForDraftText(other, "TAB2-NEW");
+    await page.close();
+    const fresh = await context.newPage();
+    await fresh.goto("/");
+    await waitForBootstrap(fresh);
+    await expect(fresh.getByTestId("composer-textarea")).toHaveValue("TAB2-NEW");
+    await other.close();
+  });
+
+  test("F16 a sent draft does not return from a leftover fallback", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("SEND-THEN-RELOAD");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    const owner = await page.evaluate(() =>
+      window.localStorage.getItem("olune.draftOwner"),
+    );
+    await page.close();
+    const next = await context.newPage();
+    await next.addInitScript((draftOwner) => {
+      const tools = { webSearch: false, jsonMode: false, deepResearch: false };
+      const key = `${draftOwner}::__new_chat__`;
+      const raw = window.localStorage.getItem("olune.draftFallbacks");
+      const map = raw ? (JSON.parse(raw) as Record<string, { deleted?: boolean; seq?: number }>) : {};
+      const current = map[key];
+      if (current?.deleted && (current.seq ?? 0) > 1) return;
+      window.localStorage.setItem(
+        "olune.draftFallback",
+        JSON.stringify({
+          owner: draftOwner,
+          slot: "__new_chat__",
+          text: "SEND-THEN-RELOAD",
+          tools,
+          hasAttachments: false,
+        }),
+      );
+      map[key] = {
+        owner: draftOwner,
+        slot: "__new_chat__",
+        text: "SEND-THEN-RELOAD",
+        tools,
+        editedAt: 1,
+        seq: 1,
+        deleted: false,
+      };
+      window.localStorage.setItem("olune.draftFallbacks", JSON.stringify(map));
+    }, owner);
+    await next.goto("/");
+    await waitForBootstrap(next);
+    // Restore is async after the composer mounts. An immediate empty check
+    // can pass before a leftover fallback writes the sent text back.
+    const restoredSentText = await next
+      .getByTestId("composer-textarea")
+      .evaluate(async (element) => {
+        const field = element as HTMLTextAreaElement;
+        const start = Date.now();
+        while (Date.now() - start < 2000) {
+          if (field.value === "SEND-THEN-RELOAD") return true;
+          await new Promise((resolve) => window.setTimeout(resolve, 50));
+        }
+        return field.value === "SEND-THEN-RELOAD";
+      });
+    expect(restoredSentText).toBe(false);
+    await expect(next.getByTestId("composer-textarea")).toHaveValue("");
+  });
+
+  test("F17 an immediate reload keeps a visible attached file", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-file-input").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("draft file"),
+    });
+    await expect(page.getByText("notes.txt")).toBeVisible();
+    await page.getByTestId("composer-textarea").fill("FILE-AND-TEXT");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "FILE-AND-TEXT",
+    );
+    await expect(page.getByText("notes.txt")).toBeVisible();
+  });
+
+  test("F18 account deletion removes the draft fallback", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-fallback-delete");
+    const password = "draft-fallback-delete-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("DELETE-ACCOUNT-SECRET");
+    await waitForDraftText(page, "DELETE-ACCOUNT-SECRET");
+    await page.evaluate(() => {
+      const owner = window.localStorage.getItem("olune.draftOwner");
+      const tools = { webSearch: false, jsonMode: false, deepResearch: false };
+      window.localStorage.setItem(
+        "olune.draftFallback",
+        JSON.stringify({
+          owner,
+          slot: "__new_chat__",
+          text: "DELETE-ACCOUNT-SECRET",
+          tools,
+          hasAttachments: false,
+        }),
+      );
+      window.localStorage.setItem(
+        "olune.draftFallbacks",
+        JSON.stringify({
+          [`${owner}::__new_chat__`]: {
+            owner,
+            slot: "__new_chat__",
+            text: "DELETE-ACCOUNT-SECRET",
+            tools,
+            editedAt: Date.now(),
+            seq: 1,
+            deleted: false,
+          },
+        }),
+      );
+    });
+    await openSettings(page);
+    await page.getByTestId("delete-account-button").click();
+    await page.getByTestId("delete-account-confirm-input").fill(email);
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByTestId("confirm-delete-account").click(),
+    ]);
+    await waitForGuest(page);
+    const leftover = await page.evaluate(() => {
+      const values = [
+        window.localStorage.getItem("olune.draftFallback"),
+        window.localStorage.getItem("olune.draftFallbacks"),
+      ];
+      return values.filter(Boolean).join("\n");
+    });
+    expect(leftover).not.toContain("DELETE-ACCOUNT-SECRET");
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+  });
 });

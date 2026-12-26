@@ -65,16 +65,19 @@ import { Composer, type ComposerHandle } from "@/components/chat/composer";
 import {
   bindDraftOwner,
   blockDraftSlot,
+  blockDraftWrites,
+  clearDraftFallbacksForOwners,
   clearMemoryDrafts,
   deleteOwnerDrafts,
   draftHasContent,
+  getDraftOwner,
   loadNewChatDraft,
 } from "@/lib/offline-store";
 import {
   publishNewChatDraft,
   readNewChatDraft,
 } from "@/lib/new-chat-draft-store";
-import { discardDraft } from "@/lib/draft-session";
+import { discardDraft, flushDraftSave } from "@/lib/draft-session";
 import {
   CompareTierBar,
   CompareView,
@@ -3629,7 +3632,12 @@ export function ChatThread() {
   // session the backend mints on the cookieless follow-up request.
   const handleSignOut = () => {
     void postAuthSignout()
-      .then(() => {
+      .then(async () => {
+        await flushDraftSave();
+        const owner = getDraftOwner();
+        if (owner) clearDraftFallbacksForOwners([owner]);
+        blockDraftWrites();
+        composerRef.current?.clearComposer();
         setLiveMessage("Signed out");
         reloadAfterIdentityChange();
       })
@@ -3688,6 +3696,8 @@ export function ChatThread() {
         const emailOwner = account?.email.trim()
           ? `account:${account.email.trim().toLowerCase()}`
           : null;
+        blockDraftWrites();
+        composerRef.current?.clearComposer();
         await deleteOwnerDrafts(emailOwner ? [emailOwner] : []);
         setLiveMessage("Account deleted");
         reloadAfterIdentityChange();

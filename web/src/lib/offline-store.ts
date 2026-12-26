@@ -27,17 +27,31 @@ const QUEUE_STORE = "queue";
 const OWNER_STORAGE_KEY = "olune.draftOwner";
 const USER_ID_STORAGE_KEY = "olune.draftUserId";
 const UNCONFIRMED_OWNER_KEY = "olune.draftOwnerUnconfirmed";
-const FALLBACK_STORAGE_KEY = "olune.draftFallback";
+const FALLBACK_STORAGE_KEY = "olune.draftFallbacks";
+const LEGACY_FALLBACK_STORAGE_KEY = "olune.draftFallback";
+const EDIT_SEQ_KEY = "olune.draftEditSeq";
 const MIGRATE_GUEST_KEY = "olune.migrateGuestDrafts";
 const ADOPT_GUEST_NEW_CHAT_KEY = "olune.adoptGuestNewChat";
 const KEY_SEP = "::";
+
+export interface DraftRevision {
+  editedAt: number;
+  seq: number;
+}
 
 interface DraftFallback {
   owner: string;
   slot: string;
   text: string;
   tools: DraftTools;
-  hasAttachments: boolean;
+  editedAt: number;
+  seq: number;
+  deleted: boolean;
+}
+
+interface StoredDraftRecord extends ComposerDraft {
+  editedAt: number;
+  seq: number;
 }
 
 // Draft key used for the composer before a conversation row exists (the very
@@ -75,6 +89,7 @@ export type DraftSaveResult =
 const memoryDrafts = new Map<string, ComposerDraft>();
 
 let draftOwner: string | null = null;
+let draftWritesBlocked = false;
 
 function hasIndexedDb(): boolean {
   return typeof window !== "undefined" && "indexedDB" in window && window.indexedDB !== null;
@@ -203,115 +218,245 @@ function removeLocal(key: string): void {
   }
 }
 
-function readFallback(): DraftFallback | null {
-  const raw = readLocal(FALLBACK_STORAGE_KEY);
-  if (!raw) return null;
+function fallbackMapKey(owner: string, slot: string): string {
+  return `${owner}${KEY_SEP}${slot}`;
+}
+
+function readRevision(value: unknown): DraftRevision {
+  if (typeof value !== "object" || value === null) {
+    return { editedAt: 0, seq: 0 };
+  }
+  const row = value as Record<string, unknown>;
+  return {
+    editedAt: typeof row.editedAt === "number" ? row.editedAt : 0,
+    seq: typeof row.seq === "number" ? row.seq : 0,
+  };
+}
+
+function isNewerRevision(left: DraftRevision, right: DraftRevision): boolean {
+  if (left.editedAt !== right.editedAt) return left.editedAt > right.editedAt;
+  return left.seq > right.seq;
+}
+
+let memoryEditSeq = 0;
+
+function readEditSeq(): number {
+  if (memoryEditSeq > 0) return memoryEditSeq;
+  let seq = 0;
   try {
-    const parsed = JSON.parse(raw) as Partial<DraftFallback>;
-    if (
-      typeof parsed.owner !== "string" ||
-      typeof parsed.slot !== "string" ||
-      typeof parsed.text !== "string" ||
-      !isDraftTools(parsed.tools)
-    ) {
-      return null;
-    }
-    return {
-      owner: parsed.owner,
-      slot: parsed.slot,
-      text: parsed.text,
-      tools: parsed.tools,
-      hasAttachments: parsed.hasAttachments === true,
-    };
+    seq = Number(window.localStorage.getItem(EDIT_SEQ_KEY) ?? "0");
   } catch {
+    seq = 0;
+  }
+  if (!Number.isFinite(seq) || seq < 0) seq = 0;
+  memoryEditSeq = seq;
+  return memoryEditSeq;
+}
+
+function noteEditSeq(seq: number): void {
+  if (seq > memoryEditSeq) memoryEditSeq = seq;
+}
+
+export function persistDraftEditSeq(): void {
+  writeLocal(EDIT_SEQ_KEY, String(readEditSeq()));
+}
+
+export function nextDraftRevision(): DraftRevision {
+  const seq = readEditSeq() + 1;
+  memoryEditSeq = seq;
+  return { editedAt: Date.now(), seq };
+}
+
+function parseFallback(value: unknown): DraftFallback | null {
+  if (typeof value !== "object" || value === null) return null;
+  const parsed = value as Partial<DraftFallback>;
+  if (
+    typeof parsed.owner !== "string" ||
+    typeof parsed.slot !== "string" ||
+    typeof parsed.text !== "string" ||
+    !isDraftTools(parsed.tools)
+  ) {
     return null;
   }
+  const revision = readRevision(parsed);
+  noteEditSeq(revision.seq);
+  return {
+    owner: parsed.owner,
+    slot: parsed.slot,
+    text: parsed.text,
+    tools: parsed.tools,
+    editedAt: revision.editedAt,
+    seq: revision.seq,
+    deleted: parsed.deleted === true,
+  };
+}
+
+function readFallbackMap(): Record<string, DraftFallback> {
+  const map: Record<string, DraftFallback> = {};
+  const raw = readLocal(FALLBACK_STORAGE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const value of Object.values(parsed)) {
+        const fallback = parseFallback(value);
+        if (!fallback) continue;
+        map[fallbackMapKey(fallback.owner, fallback.slot)] = fallback;
+      }
+    } catch {
+      // Ignore a corrupt map and keep any migrated legacy row.
+    }
+  }
+  const legacyRaw = readLocal(LEGACY_FALLBACK_STORAGE_KEY);
+  if (legacyRaw) {
+    try {
+      const legacy = parseFallback(JSON.parse(legacyRaw) as unknown);
+      if (legacy) {
+        const key = fallbackMapKey(legacy.owner, legacy.slot);
+        const current = map[key];
+        if (!current || isNewerRevision(legacy, current)) map[key] = legacy;
+      }
+    } catch {
+      // Ignore a corrupt legacy row.
+    }
+    removeLocal(LEGACY_FALLBACK_STORAGE_KEY);
+    writeFallbackMap(map);
+  }
+  return map;
+}
+
+function writeFallbackMap(map: Record<string, DraftFallback>): void {
+  if (Object.keys(map).length === 0) {
+    removeLocal(FALLBACK_STORAGE_KEY);
+    return;
+  }
+  writeLocal(FALLBACK_STORAGE_KEY, JSON.stringify(map));
+}
+
+function readFallback(
+  conversationId: string | null | undefined,
+  owner = draftOwner,
+): DraftFallback | null {
+  if (!owner) return null;
+  return readFallbackMap()[fallbackMapKey(owner, conversationSlot(conversationId))] ?? null;
+}
+
+export function blockDraftWrites(): void {
+  draftWritesBlocked = true;
+}
+
+export function draftWritesAreBlocked(): boolean {
+  return draftWritesBlocked;
 }
 
 export function writeDraftFallback(
   conversationId: string | null | undefined,
   draft: ComposerDraft,
+  revision: DraftRevision,
 ): void {
-  if (!draftOwner) return;
-  const current = readFallback();
-  // An empty restore for a new identity must not erase another owner's
-  // unsaved fallback. That owner's next confirmed bind still needs the text.
-  if (
-    current &&
-    current.owner !== draftOwner &&
-    !draftHasContent(draft)
-  ) {
+  if (!draftOwner || draftWritesBlocked) return;
+  if (!draftHasContent(draft)) {
+    writeDraftTombstone(conversationId, revision);
     return;
   }
-  const payload: DraftFallback = {
+  const slot = conversationSlot(conversationId);
+  const map = readFallbackMap();
+  const key = fallbackMapKey(draftOwner, slot);
+  const current = map[key];
+  if (current && isNewerRevision(current, revision)) return;
+  map[key] = {
     owner: draftOwner,
-    slot: conversationSlot(conversationId),
+    slot,
     text: draft.text,
     tools: { ...draft.tools },
-    hasAttachments: draft.attachments.length > 0,
+    editedAt: revision.editedAt,
+    seq: revision.seq,
+    deleted: false,
   };
-  writeLocal(FALLBACK_STORAGE_KEY, JSON.stringify(payload));
+  writeFallbackMap(map);
+}
+
+export function writeDraftTombstone(
+  conversationId: string | null | undefined,
+  revision = nextDraftRevision(),
+): void {
+  if (!draftOwner || draftWritesBlocked) return;
+  const slot = conversationSlot(conversationId);
+  const map = readFallbackMap();
+  const key = fallbackMapKey(draftOwner, slot);
+  const current = map[key];
+  if (current && isNewerRevision(current, revision)) return;
+  map[key] = {
+    owner: draftOwner,
+    slot,
+    text: "",
+    tools: { ...EMPTY_DRAFT_TOOLS },
+    editedAt: revision.editedAt,
+    seq: revision.seq,
+    deleted: true,
+  };
+  writeFallbackMap(map);
 }
 
 export function clearDraftFallback(
   conversationId?: string | null,
   owner = draftOwner,
-  text?: string,
+  revision?: DraftRevision,
 ): void {
-  const current = readFallback();
-  if (!current) return;
-  if (owner && current.owner !== owner) return;
-  if (
-    conversationId !== undefined &&
-    current.slot !== conversationSlot(conversationId)
-  ) {
-    return;
+  const map = readFallbackMap();
+  let changed = false;
+  for (const [key, current] of Object.entries(map)) {
+    if (owner && current.owner !== owner) continue;
+    if (
+      conversationId !== undefined &&
+      current.slot !== conversationSlot(conversationId)
+    ) {
+      continue;
+    }
+    if (revision && isNewerRevision(current, revision)) continue;
+    delete map[key];
+    changed = true;
   }
-  if (text !== undefined && current.text !== text) return;
-  removeLocal(FALLBACK_STORAGE_KEY);
+  if (changed) writeFallbackMap(map);
 }
 
 export function clearDraftFallbacksForOwners(owners: string[]): void {
-  const current = readFallback();
-  if (!current) return;
-  if (owners.includes(current.owner)) removeLocal(FALLBACK_STORAGE_KEY);
+  const map = readFallbackMap();
+  let changed = false;
+  for (const [key, current] of Object.entries(map)) {
+    if (!owners.includes(current.owner)) continue;
+    delete map[key];
+    changed = true;
+  }
+  if (changed) writeFallbackMap(map);
 }
 
 function rewriteFallbackOwner(from: string, to: string): void {
-  const current = readFallback();
-  if (!current || current.owner !== from) return;
-  writeLocal(
-    FALLBACK_STORAGE_KEY,
-    JSON.stringify({ ...current, owner: to }),
-  );
+  const map = readFallbackMap();
+  let changed = false;
+  for (const [key, current] of Object.entries(map)) {
+    if (current.owner !== from) continue;
+    delete map[key];
+    const next = { ...current, owner: to };
+    map[fallbackMapKey(to, current.slot)] = next;
+    changed = true;
+  }
+  if (changed) writeFallbackMap(map);
 }
 
 function fallbackDraft(
   conversationId: string | null | undefined,
-): ComposerDraft | null {
-  const current = readFallback();
-  if (!current || !draftOwner) return null;
-  if (current.owner !== draftOwner) return null;
-  if (current.slot !== conversationSlot(conversationId)) return null;
-  const draft: ComposerDraft = {
-    text: current.text,
-    attachments: [],
-    tools: { ...current.tools },
+): { draft: ComposerDraft; revision: DraftRevision; deleted: boolean } | null {
+  const current = readFallback(conversationId);
+  if (!current) return null;
+  return {
+    draft: {
+      text: current.text,
+      attachments: [],
+      tools: { ...current.tools },
+    },
+    revision: { editedAt: current.editedAt, seq: current.seq },
+    deleted: current.deleted,
   };
-  return draftHasContent(draft) || current.hasAttachments ? draft : null;
-}
-
-function fallbackClearsSlot(
-  conversationId: string | null | undefined,
-): boolean {
-  const current = readFallback();
-  if (!current || !draftOwner) return false;
-  return (
-    current.owner === draftOwner &&
-    current.slot === conversationSlot(conversationId) &&
-    current.text.trim().length === 0 &&
-    !current.hasAttachments
-  );
 }
 
 function accountOwner(account: AccountInfo): string {
@@ -554,16 +699,12 @@ async function adoptGuestNewChatDraft(
   const source = `${from}${KEY_SEP}${NEW_CHAT_DRAFT_KEY}`;
   const target = `${to}${KEY_SEP}${NEW_CHAT_DRAFT_KEY}`;
   const guestDraft = parseStoredDraft(await readRaw(source));
-  const fallback = readFallback();
-  const guestFallback =
-    fallback && fallback.owner === from && fallback.slot === NEW_CHAT_DRAFT_KEY
-      ? fallback
-      : null;
-  if (!guestDraft && !guestFallback) return false;
+  const guestFallback = readFallback(null, from);
+  if (!guestDraft && !(guestFallback && !guestFallback.deleted)) return false;
   const accountDraft = parseStoredDraft(await readRaw(target));
   await deleteRaw(source);
   if (accountDraft) {
-    if (guestFallback) removeLocal(FALLBACK_STORAGE_KEY);
+    if (guestFallback) clearDraftFallback(null, from);
     return true;
   }
   if (guestDraft) await writeRaw(target, guestDraft);
@@ -591,10 +732,22 @@ function memoryKey(conversationId: string | null | undefined): string {
   return conversationSlot(conversationId);
 }
 
+function storedRecord(
+  draft: ComposerDraft,
+  revision: DraftRevision,
+): StoredDraftRecord {
+  return {
+    ...cloneDraft(draft),
+    editedAt: revision.editedAt,
+    seq: revision.seq,
+  };
+}
+
 export async function saveDraft(
   conversationId: string | null | undefined,
   draft: ComposerDraft | string,
   persistence: DraftPersistence = "persist",
+  revision: DraftRevision = nextDraftRevision(),
 ): Promise<DraftSaveResult> {
   const parsed =
     typeof draft === "string"
@@ -606,7 +759,7 @@ export async function saveDraft(
       : cloneDraft(draft);
 
   if (persistence === "off") return "unavailable";
-  if (isDraftSlotBlocked(conversationId)) return "deleted";
+  if (draftWritesBlocked || isDraftSlotBlocked(conversationId)) return "deleted";
 
   if (persistence === "memory") {
     const key = memoryKey(conversationId);
@@ -620,14 +773,19 @@ export async function saveDraft(
 
   const key = scopedKey(conversationId);
   if (!key) return "unavailable";
+  const existingRaw = await readRaw(key);
+  const existingRevision = readRevision(existingRaw);
+  if (existingRaw !== null && isNewerRevision(existingRevision, revision)) {
+    return "saved";
+  }
   if (!draftHasContent(parsed)) {
-    clearDraftFallback(conversationId);
+    writeDraftTombstone(conversationId, revision);
     await deleteRaw(key);
     return "deleted";
   }
 
-  const written = await writeRaw(key, parsed);
-  if (written === "saved") clearDraftFallback(conversationId, draftOwner, parsed.text);
+  const written = await writeRaw(key, storedRecord(parsed, revision));
+  if (written === "saved") clearDraftFallback(conversationId, draftOwner, revision);
   if (written !== "quota" || parsed.attachments.length === 0) return written;
 
   const textOnly: ComposerDraft = {
@@ -640,9 +798,9 @@ export async function saveDraft(
     // source of truth for this visit.
     return "quota";
   }
-  const fallback = await writeRaw(key, textOnly);
+  const fallback = await writeRaw(key, storedRecord(textOnly, revision));
   if (fallback === "saved") {
-    clearDraftFallback(conversationId, draftOwner, textOnly.text);
+    clearDraftFallback(conversationId, draftOwner, revision);
   }
   return fallback === "saved" ? "quota-text-only" : fallback;
 }
@@ -658,15 +816,41 @@ export async function loadDraft(
   }
   const key = scopedKey(conversationId);
   if (!key) return null;
-  if (fallbackClearsSlot(conversationId)) return null;
-  const stored = parseStoredDraft(await readRaw(key));
+  const raw = await readRaw(key);
+  const stored = parseStoredDraft(raw);
+  const storedRevision = readRevision(raw);
+  noteEditSeq(storedRevision.seq);
   const fallback = fallbackDraft(conversationId);
   if (!fallback) return stored;
-  return {
-    text: fallback.text,
+  if (fallback.deleted && (!stored || isNewerRevision(fallback.revision, storedRevision))) {
+    return null;
+  }
+  if (stored && !isNewerRevision(fallback.revision, storedRevision)) {
+    clearDraftFallback(conversationId, draftOwner, storedRevision);
+    return stored;
+  }
+  if (!draftHasContent(fallback.draft) && fallback.draft.text.trim().length === 0) {
+    if (stored && isNewerRevision(fallback.revision, storedRevision)) {
+      await deleteDraft(conversationId, "persist");
+      return null;
+    }
+    return stored;
+  }
+  const merged: ComposerDraft = {
+    text: fallback.draft.text,
     attachments: stored?.attachments ?? [],
-    tools: fallback.tools,
+    tools: fallback.draft.tools,
   };
+  const written = await saveDraft(
+    conversationId,
+    merged,
+    "persist",
+    fallback.revision,
+  );
+  if (written === "saved" || written === "quota-text-only") {
+    clearDraftFallback(conversationId, draftOwner, fallback.revision);
+  }
+  return merged;
 }
 
 export async function deleteDraft(
@@ -680,7 +864,12 @@ export async function deleteDraft(
   }
   const key = scopedKey(conversationId);
   if (!key) return;
-  clearDraftFallback(conversationId);
+  const revision = nextDraftRevision();
+  const existingRaw = await readRaw(key);
+  if (existingRaw !== null && isNewerRevision(readRevision(existingRaw), revision)) {
+    return;
+  }
+  writeDraftTombstone(conversationId, revision);
   await deleteRaw(key);
 }
 
@@ -717,6 +906,7 @@ export async function deleteOwnerDrafts(
     (owner): owner is string => Boolean(owner),
   );
   if (owners.length === 0) return;
+  blockDraftWrites();
   clearDraftFallbacksForOwners(owners);
   const keys = await listRawKeys();
   for (const key of keys) {

@@ -70,6 +70,7 @@ import {
 import {
   currentDraftGeneration,
   discardDraft,
+  flushDraftSave,
   openDraftTarget,
   scheduleDraftSave,
   setDraftSaveIssueHandler,
@@ -397,6 +398,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // so a conversation switch cannot write the previous chat's text under the
     // new key before its own draft loads.
     const restoredKeyRef = useRef<string | null>(null);
+    const restoredDraftRef = useRef<ComposerDraft | null>(null);
+    const userEditedRef = useRef(false);
+    const lastPersistedAttachmentsRef = useRef<AttachmentPart[]>([]);
     const lastNotifiedDraftRef = useRef<ComposerDraft | null>(null);
     const onDraftChangeRef = useRef(onDraftChange);
     const onRestoreDraftToolsRef = useRef(onRestoreDraftTools);
@@ -761,7 +765,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     ): void => {
       const mode = persistenceRef.current;
       if (mode === "off") return;
-      scheduleDraftSave(key, draft, mode, currentDraftGeneration());
+      const previousAttachments = lastPersistedAttachmentsRef.current;
+      const attachmentsChanged =
+        previousAttachments.length !== draft.attachments.length ||
+        previousAttachments.some(
+          (attachment, index) => attachment.id !== draft.attachments[index]?.id,
+        );
+      lastPersistedAttachmentsRef.current = draft.attachments;
+      scheduleDraftSave(key, draft, mode, currentDraftGeneration(), {
+        immediate: attachmentsChanged,
+      });
       const stored = draftHasContent(draft) ? draft : null;
       if (
         mode === "persist" &&
@@ -802,11 +815,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       const onPageHide = () => {
         if (persistenceRef.current !== "persist") return;
         if (restoredKeyRef.current === null) return;
+        if (!userEditedRef.current) return;
         snapshotAndFlushPersist(snapshotDraft());
       };
+      const onVisibilityChange = () => {
+        if (document.visibilityState !== "hidden") return;
+        onPageHide();
+      };
       window.addEventListener("pagehide", onPageHide);
+      document.addEventListener("visibilitychange", onVisibilityChange);
       return () => {
         window.removeEventListener("pagehide", onPageHide);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
         setDraftSaveIssueHandler(null);
       };
     }, []);
@@ -821,6 +841,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       prevDraftKeyRef.current = currentKey;
       prevPersistenceRef.current = persistence;
       restoredKeyRef.current = null;
+      userEditedRef.current = false;
 
       const restore = (stored: ComposerDraft | null) => {
         const next = stored?.text ?? "";
@@ -830,6 +851,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         const nextAttachments = stored?.attachments ?? [];
         attachmentsRef.current = nextAttachments;
         setAttachments(nextAttachments);
+        lastPersistedAttachmentsRef.current = nextAttachments;
+        restoredDraftRef.current = stored
+          ? {
+              text: stored.text,
+              attachments: nextAttachments,
+              tools: { ...stored.tools },
+            }
+          : {
+              text: "",
+              attachments: [],
+              tools: { ...toolsRef.current },
+            };
+        userEditedRef.current = false;
         if (stored) onRestoreDraftToolsRef.current?.(stored.tools);
         requestAnimationFrame(autoGrow);
       };
@@ -863,6 +897,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           );
         }
 
+        await flushDraftSave();
+        if (cancelled) return;
         const opened = await openDraftTarget(
           draftKey ?? null,
           persistence,
@@ -927,6 +963,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (persistence === "off") return;
       const key = draftKey ?? NEW_CHAT_DRAFT_KEY;
       if (restoredKeyRef.current !== key) return;
+      const restored = restoredDraftRef.current;
+      const untouched =
+        !userEditedRef.current &&
+        restored !== null &&
+        restored.text === value &&
+        restored.attachments.length === attachments.length &&
+        restored.tools.webSearch === draftTools.webSearch &&
+        restored.tools.jsonMode === draftTools.jsonMode &&
+        restored.tools.deepResearch === draftTools.deepResearch;
+      if (untouched) return;
+      userEditedRef.current = true;
       persistSnapshot(key, {
         text: value,
         attachments,
@@ -972,6 +1019,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         prevValueRef.current = "";
         valueRef.current = "";
         attachmentsRef.current = [];
+        userEditedRef.current = false;
+        restoredDraftRef.current = {
+          text: "",
+          attachments: [],
+          tools: { ...toolsRef.current },
+        };
         setValue("");
         setAttachments([]);
         setAttachmentNotice(null);

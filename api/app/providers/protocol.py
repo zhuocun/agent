@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from app.runtime.run_receipt import RunReceipt
@@ -233,6 +234,17 @@ class UsageUpdate:
     # Set when the call is priced at its own start. None means "not priced
     # yet" so a later fold can still price an estimate from the token counts.
     priced_cost_usd: float | None = None
+    # One entry per HTTP completion inside this stream, each with that call's
+    # own start. None means price the summed buckets at the outer stream start.
+    billing_slices: tuple[UsageBillingSlice, ...] | None = None
+
+
+@dataclass(frozen=True)
+class UsageBillingSlice:
+    """One HTTP completion's disjoint usage and the instant that call started."""
+
+    usage: UsageUpdate
+    started_at: datetime
 
 
 @dataclass(frozen=True)

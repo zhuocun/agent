@@ -349,23 +349,40 @@ async def price_provider_call(
     image_count: int,
     started_at: datetime,
 ) -> AsyncIterator[ProviderEvent]:
-    """Price one provider call's own usage at that call's start.
+    """Price one provider stream's usage.
 
-    The agent loop later sums token counts across rounds. The dollar amount
-    travels with the usage so that sum adds the per-call prices instead of
-    repricing the token total at the latest start. A cancel after usage has
-    been observed still leaves the priced event in the fold.
+    A stream with one HTTP completion is priced at `started_at`. A web-search
+    stream that makes several Chat Completions carries one slice per
+    completion; each slice is priced at that completion's own start and the
+    dollar amounts are added. The agent loop later sums token counts across
+    rounds. The dollar amount travels with the usage so that sum adds the
+    per-call prices instead of repricing the token total at the latest start.
+    A cancel after usage has been observed still leaves the priced event in
+    the fold.
     """
     priced: float | None = None
     saw_usage = False
 
     def _price(usage: UsageUpdate) -> float:
-        return compute_cost_breakdown(
-            usage=usage,
-            binding=binding,
-            image_count=image_count,
-            now=started_at,
-        ).subtotal_usd
+        slices = usage.billing_slices
+        if not slices:
+            return compute_cost_breakdown(
+                usage=usage,
+                binding=binding,
+                image_count=image_count,
+                now=started_at,
+            ).subtotal_usd
+        # Each HTTP completion is its own provider call. Image tokens belong
+        # to the prompt once, not once per completion.
+        total = 0.0
+        for index, item in enumerate(slices):
+            total += compute_cost_breakdown(
+                usage=item.usage,
+                binding=binding,
+                image_count=image_count if index == 0 else 0,
+                now=item.started_at,
+            ).subtotal_usd
+        return total
 
     async for event in stream:
         if isinstance(event, UsageUpdate):

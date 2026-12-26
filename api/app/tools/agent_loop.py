@@ -144,8 +144,11 @@ def make_usage_folder(
     latch that counts each round's usage exactly once (a round reports usage via
     EITHER a ``UsageUpdate`` OR the ``Complete.usage``, never both). ``fold``
     folds one event and returns the cumulative-usage variant of
-    ``UsageUpdate``/``Complete`` (other events pass through unchanged); ``reset``
-    clears the per-round latch and MUST be called before each new stream;
+    ``UsageUpdate``/``Complete`` (other events pass through unchanged). A stream
+    may emit more than one ``UsageUpdate``; each one is that stream's running
+    total, so the fold replaces the round instead of adding it. ``reset``
+    banks the round and clears the per-round latch and MUST be called before
+    each new stream;
     ``get_cumulative`` reads the running total (e.g. for a synthesized terminal
     ``Complete``). Both `run_agent_loop` and `run_chat_with_empty_retry` use this
     so the XOR fold is identical across the two empty-retry paths.
@@ -155,18 +158,25 @@ def make_usage_folder(
     token count exact — the fold is already the one place every provider usage
     sample passes through. ``None`` (plain chat) counts nothing.
     """
-    accumulated = UsageUpdate()
+    prior = UsageUpdate()
+    round_usage = UsageUpdate()
     round_usage_folded = False
 
     def _note(usage: UsageUpdate) -> None:
         if tripwire is not None:
             tripwire.note_usage(usage)
 
+    def _cumulative() -> UsageUpdate:
+        return _add_usage(prior, round_usage)
+
     def _fold(event: ProviderEvent) -> ProviderEvent:
-        nonlocal accumulated, round_usage_folded
+        nonlocal round_usage, round_usage_folded
         if isinstance(event, UsageUpdate):
-            accumulated = _add_usage(accumulated, event)
+            # One stream may emit a running total after each HTTP completion.
+            # Replace this round's usage; adding those totals would double-count.
+            round_usage = event
             round_usage_folded = True
+            accumulated = _cumulative()
             _note(accumulated)
             return UsageUpdate(
                 input_tokens=accumulated.input_tokens,
@@ -178,17 +188,20 @@ def make_usage_folder(
             )
         if isinstance(event, Complete):
             if not round_usage_folded:
-                accumulated = _add_usage(accumulated, event.usage)
+                round_usage = event.usage
+            accumulated = _cumulative()
             _note(accumulated)
             return replace(event, usage=accumulated)
         return event
 
     def _reset() -> None:
-        nonlocal round_usage_folded
+        nonlocal prior, round_usage, round_usage_folded
+        prior = _cumulative()
+        round_usage = UsageUpdate()
         round_usage_folded = False
 
     def _get_cumulative() -> UsageUpdate:
-        return accumulated
+        return _cumulative()
 
     return _fold, _reset, _get_cumulative
 

@@ -48,6 +48,7 @@ import structlog
 from openai import AsyncOpenAI
 
 from app.errors import AppError, ErrorEnvelope
+from app.providers.pricing import pricing_now
 from app.providers.protocol import (
     AnswerDelta,
     AttachmentPayload,
@@ -63,6 +64,7 @@ from app.providers.protocol import (
     ToolCall,
     ToolDefinition,
     ToolResult,
+    UsageBillingSlice,
     UsageUpdate,
     text_with_attachment_fallback,
 )
@@ -244,6 +246,33 @@ def _openai_user_content(
     return content
 
 
+def _disjoint_usage(
+    *,
+    prompt_tokens: int,
+    completion_tokens: int,
+    reasoning_tokens: int,
+    cached_input_tokens: int,
+) -> UsageUpdate:
+    """Subtract OpenAI's overlapping cache and reasoning counts."""
+    return UsageUpdate(
+        input_tokens=max(prompt_tokens - cached_input_tokens, 0),
+        output_tokens=max(completion_tokens - reasoning_tokens, 0),
+        reasoning_tokens=reasoning_tokens,
+        cached_input_tokens=cached_input_tokens,
+    )
+
+
+def _usage_from_slices(slices: list[UsageBillingSlice]) -> UsageUpdate:
+    """Sum finished HTTP completions and keep each slice for per-call pricing."""
+    return UsageUpdate(
+        input_tokens=sum(item.usage.input_tokens for item in slices),
+        output_tokens=sum(item.usage.output_tokens for item in slices),
+        reasoning_tokens=sum(item.usage.reasoning_tokens for item in slices),
+        cached_input_tokens=sum(item.usage.cached_input_tokens for item in slices),
+        billing_slices=tuple(slices),
+    )
+
+
 def _safe_int(value: Any) -> int:
     """Coerce SDK usage fields (often `int | None`) to int."""
     if value is None:
@@ -270,11 +299,44 @@ class _UsageAccumulator:
         self._completion_tokens = 0
         self._reasoning_tokens = 0
         self._cached_input_tokens = 0
+        self._slices: list[UsageBillingSlice] = []
+        self._round_open = False
+        self._round_started_at = pricing_now()
+        self._round_prompt_tokens = 0
+        self._round_completion_tokens = 0
+        self._round_reasoning_tokens = 0
+        self._round_cached_input_tokens = 0
+
+    def begin_completion(self) -> None:
+        """Start recording one HTTP completion at the current billing instant."""
+        self._round_open = True
+        self._round_started_at = pricing_now()
+        self._round_prompt_tokens = 0
+        self._round_completion_tokens = 0
+        self._round_reasoning_tokens = 0
+        self._round_cached_input_tokens = 0
+
+    def finish_completion(self) -> None:
+        """Close the open HTTP completion and keep its own usage and start."""
+        if not self._round_open:
+            return
+        self._slices.append(
+            UsageBillingSlice(
+                usage=_disjoint_usage(
+                    prompt_tokens=self._round_prompt_tokens,
+                    completion_tokens=self._round_completion_tokens,
+                    reasoning_tokens=self._round_reasoning_tokens,
+                    cached_input_tokens=self._round_cached_input_tokens,
+                ),
+                started_at=self._round_started_at,
+            )
+        )
+        self._round_open = False
 
     def add(self, usage_obj: Any) -> None:
         """Add one completion's raw usage object to the running totals."""
-        self._prompt_tokens += _safe_int(getattr(usage_obj, "prompt_tokens", None))
-        self._completion_tokens += _safe_int(getattr(usage_obj, "completion_tokens", None))
+        prompt = _safe_int(getattr(usage_obj, "prompt_tokens", None))
+        completion = _safe_int(getattr(usage_obj, "completion_tokens", None))
         prompt_details = getattr(usage_obj, "prompt_tokens_details", None)
         completion_details = getattr(usage_obj, "completion_tokens_details", None)
         cached = max(_safe_int(getattr(prompt_details, "cached_tokens", None)), 0)
@@ -284,25 +346,35 @@ class _UsageAccumulator:
         # discounts would never apply.
         if cached == 0:
             cached = max(_safe_int(getattr(usage_obj, "prompt_cache_hit_tokens", None)), 0)
+        reasoning = max(_safe_int(getattr(completion_details, "reasoning_tokens", None)), 0)
+        self._prompt_tokens += prompt
+        self._completion_tokens += completion
         self._cached_input_tokens += cached
-        self._reasoning_tokens += max(
-            _safe_int(getattr(completion_details, "reasoning_tokens", None)), 0
-        )
+        self._reasoning_tokens += reasoning
+        if self._round_open:
+            self._round_prompt_tokens += prompt
+            self._round_completion_tokens += completion
+            self._round_cached_input_tokens += cached
+            self._round_reasoning_tokens += reasoning
 
     def to_usage_update(self) -> UsageUpdate:
-        """Compute the four DISJOINT buckets from the summed raw totals.
+        """Compute the four DISJOINT buckets from the finished completions.
 
         OpenAI usage overlaps:
           prompt_tokens     includes prompt_tokens_details.cached_tokens
           completion_tokens includes completion_tokens_details.reasoning_tokens
         so we subtract the overlaps to avoid double-billing (pricing sums the four
         buckets independently). No usage seen at all leaves everything at 0.
+
+        Finished HTTP completions are reported as slices so each one can be
+        priced at its own start. An in-flight completion that has not finished
+        is left out, so a stop or failure keeps only the calls that completed.
         """
-        input_tokens = max(self._prompt_tokens - self._cached_input_tokens, 0)
-        output_tokens = max(self._completion_tokens - self._reasoning_tokens, 0)
-        return UsageUpdate(
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
+        if self._slices:
+            return _usage_from_slices(self._slices)
+        return _disjoint_usage(
+            prompt_tokens=self._prompt_tokens,
+            completion_tokens=self._completion_tokens,
             reasoning_tokens=self._reasoning_tokens,
             cached_input_tokens=self._cached_input_tokens,
         )
@@ -706,7 +778,41 @@ class OpenAIProvider:
         # buckets once at the end so the overlap subtraction is applied to the
         # summed totals, never double-counted.
         usage_acc = _UsageAccumulator()
+        try:
+            async for event in self._stream_with_usage(
+                client=client,
+                model_id=model_id,
+                messages=messages,
+                kwargs=kwargs,
+                usage_acc=usage_acc,
+                agentic=agentic,
+                search_active=search_active,
+                registry_tools=registry_tools,
+                registry_names=registry_names,
+                thinking_enabled=thinking_enabled,
+            ):
+                yield event
+        except Exception:
+            # A later completion failed after an earlier one finished. Surface
+            # the finished calls so persist, budget, and displayed usage agree.
+            if usage_acc.to_usage_update().billing_slices:
+                yield usage_acc.to_usage_update()
+            raise
 
+    async def _stream_with_usage(
+        self,
+        *,
+        client: AsyncOpenAI,
+        model_id: str,
+        messages: list[dict[str, Any]],
+        kwargs: dict[str, Any],
+        usage_acc: _UsageAccumulator,
+        agentic: bool,
+        search_active: bool,
+        registry_tools: list[ToolDefinition],
+        registry_names: set[str],
+        thinking_enabled: bool,
+    ) -> AsyncIterator[ProviderEvent]:
         if not agentic:
             # Fast path: no tools (web_search disabled/no backend AND no registry
             # tools). ONE completion, no tools. We still attach a
@@ -811,6 +917,11 @@ class OpenAIProvider:
                         answer_relayed = True
                     yield event
                 break
+
+            # Another HTTP completion follows this search round. Emit the
+            # finished calls now so a stop or failure during that next call
+            # still bills the completions that already returned.
+            yield usage_acc.to_usage_update()
 
             # web_search calls only arrive when the tool was advertised, which
             # requires a configured backend; assert for the type checker.
@@ -972,6 +1083,7 @@ class OpenAIProvider:
         # False and no reasoning events are emitted.
         reasoning_seen = False
         reasoning_done_sent = False
+        usage_acc.begin_completion()
         try:
             stream = await client.chat.completions.create(
                 model=model_id,
@@ -1027,6 +1139,7 @@ class OpenAIProvider:
             if reasoning_seen and not reasoning_done_sent:
                 yield ReasoningDone()
                 reasoning_done_sent = True
+            usage_acc.finish_completion()
         except openai.APIError as exc:
             raise _map_sdk_error(exc) from exc
 

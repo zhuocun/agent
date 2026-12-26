@@ -30,7 +30,7 @@ function NativeSelect({
         <ChevronDownIcon
           aria-hidden="true"
           data-slot="native-select-icon"
-          className="pointer-events-none col-start-1 row-start-1 me-2.5 size-4 self-center justify-self-end text-muted-foreground peer-disabled:opacity-50"
+          className="rtl-flip pointer-events-none col-start-1 row-start-1 me-2.5 size-4 self-center justify-self-end text-muted-foreground peer-disabled:opacity-50"
         />
       ) : null}
     </div>

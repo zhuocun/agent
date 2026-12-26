@@ -213,10 +213,12 @@ export function WebSearchPanel({ group, embedded = false }: WebSearchPanelProps)
           {triggerDetail ? (
             <span className="ui-caption text-muted-foreground">{triggerDetail}</span>
           ) : null}
+          <span className="rtl-flip ms-auto inline-flex shrink-0">
           <ChevronDown
             aria-hidden
-            className="ml-auto size-3.5 shrink-0 transition-transform duration-300 ease-[var(--ease-ios-spring)] motion-reduce:transition-none group-data-[panel-open]/web-search-trigger:rotate-180"
+            className="size-3.5 shrink-0 transition-transform duration-300 ease-[var(--ease-ios-spring)] motion-reduce:transition-none group-data-[panel-open]/web-search-trigger:rotate-180"
           />
+          </span>
         </CollapsibleTrigger>
         <CollapsibleContent
           keepMounted

@@ -1079,7 +1079,7 @@ export function SettingsDialog({
                   >
                     <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                     <span className="flex-1">{tab.label}</span>
-                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <ChevronRight aria-hidden className="rtl-flip size-4 shrink-0 text-muted-foreground" />
                   </button>
                 );
               })}
@@ -1096,7 +1096,7 @@ export function SettingsDialog({
             onClick={() => setMobileShowList(true)}
             className="-my-2 -ml-1 inline-flex min-h-11 shrink-0 items-center gap-1 ui-list-row font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
-            <ChevronLeft aria-hidden className="size-4" />
+            <ChevronLeft aria-hidden className="rtl-flip size-4" />
             <span>Settings</span>
           </button>
         ) : null}
@@ -1255,7 +1255,7 @@ export function SettingsDialog({
                   onClick={onSignOut}
                   className="-ml-2 rounded-full text-muted-foreground hover:text-foreground"
                 >
-                  <LogOut aria-hidden className="size-3.5" />
+                  <LogOut aria-hidden className="rtl-flip size-3.5" />
                   <span>Sign out</span>
                 </Button>
               </div>
@@ -1271,10 +1271,12 @@ export function SettingsDialog({
               data-testid="byok-section-toggle"
               className="flex w-full items-center gap-2 text-left ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground [@media(hover:none)]:min-h-11"
             >
+              <span className="rtl-flip inline-flex shrink-0">
               <ChevronRight
                 aria-hidden
                 className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
               />
+              </span>
               Bring your own key
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-3">
@@ -1355,10 +1357,12 @@ export function SettingsDialog({
                 data-testid="custom-instructions-toggle"
                 className="flex w-full items-center gap-2 text-left ui-list-row font-medium transition-colors hover:text-foreground [@media(hover:none)]:min-h-11"
               >
+                <span className="rtl-flip inline-flex shrink-0">
                 <ChevronRight
                   aria-hidden
                   className="size-3.5 shrink-0 text-muted-foreground transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                 />
+                </span>
                 Custom instructions
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-2">
@@ -1396,10 +1400,12 @@ export function SettingsDialog({
                     data-testid="project-defaults-toggle"
                     className="flex w-full items-center gap-2 text-left ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground [@media(hover:none)]:min-h-11"
                   >
+                    <span className="rtl-flip inline-flex shrink-0">
                     <ChevronRight
                       aria-hidden
                       className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                     />
+                    </span>
                     Project defaults
                   </CollapsibleTrigger>
                   <CollapsibleContent className="space-y-4">
@@ -1452,10 +1458,12 @@ export function SettingsDialog({
                 data-testid="advanced-privacy-toggle"
                 className="flex w-full items-center gap-2 text-left ui-eyebrow font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground [@media(hover:none)]:min-h-11"
               >
+                <span className="rtl-flip inline-flex shrink-0">
                 <ChevronRight
                   aria-hidden
                   className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                 />
+                </span>
                 Advanced privacy
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-4">

@@ -52,7 +52,7 @@ export function TierPicker({ tiers, selectedId, onSelect, disabled }: TierPicker
   const triggerInner = (
     <>
       <span className="font-medium text-foreground">{selected?.label}</span>
-      <ChevronDown aria-hidden className="text-muted-foreground" />
+      <ChevronDown aria-hidden className="rtl-flip text-muted-foreground" />
     </>
   );
 

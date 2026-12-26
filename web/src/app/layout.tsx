@@ -8,6 +8,8 @@ import { OverlayBoot } from "@/components/overlay-boot";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
 import { CHUNK_MAP_BOOT } from "@/lib/chunk-map-boot";
+import { GLASS_FLAG_BOOT } from "@/lib/glass-flag-boot";
+import { GlassBoot } from "@/components/glass/glass-boot";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
 
 // Display serif for hero/heading moments only (the welcome greeting) —
@@ -112,6 +114,10 @@ export default async function RootLayout({
           id="olune-chunk-maps"
           dangerouslySetInnerHTML={{ __html: CHUNK_MAP_BOOT }}
         />
+        <script
+          id="olune-glass-flag"
+          dangerouslySetInnerHTML={{ __html: GLASS_FLAG_BOOT }}
+        />
       </head>
       <body className="min-h-full flex flex-col">
         {/* Status-bar safety strip (iOS `black-translucent`). Content draws
@@ -146,6 +152,7 @@ export default async function RootLayout({
           <I18nProvider dir={dir}>
             <TooltipProvider delay={200}>
               <OverlayBoot />
+              <GlassBoot />
               {children}
               <Toaster />
             </TooltipProvider>

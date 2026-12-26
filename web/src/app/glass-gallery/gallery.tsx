@@ -1,0 +1,137 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { Glass } from "@/components/glass/glass";
+import { persistGlassFlag, syncGlassFlagFromLocation } from "@/lib/glass-flag";
+import { applyGlassLook } from "@/lib/glass-look";
+import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
+import { computeLayout } from "@/lib/use-layout";
+import { SPRING, useSpring } from "@/lib/use-spring";
+
+export function GlassGallery() {
+  const [text, setText] = useState<TypeStep>("L");
+  const spring = useSpring(0, SPRING.panel);
+  const [springValue, setSpringValue] = useState(0);
+
+  useEffect(() => {
+    persistGlassFlag(true);
+    syncGlassFlagFromLocation();
+    applyGlassLook({ text });
+  }, [text]);
+
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      setSpringValue(spring.valueRef.current);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [spring.valueRef]);
+
+  const layout = computeLayout({
+    width: typeof window === "undefined" ? 1280 : window.innerWidth,
+    height: typeof window === "undefined" ? 800 : window.innerHeight,
+    hoverNone: false,
+    pointerCoarse: false,
+    listOpen: true,
+    detailsOpen: false,
+    compareOpen: false,
+    listFloated: false,
+  });
+
+  return (
+    <main
+      data-testid="glass-gallery"
+      style={{
+        minHeight: "100dvh",
+        padding: 24,
+        background:
+          "linear-gradient(135deg, var(--bg, #f3f4f8), var(--bubble, #dde6f4) 40%, var(--tint, #1b4b8f) 140%)",
+        color: "var(--label, #000)",
+        display: "grid",
+        gap: 20,
+      }}
+    >
+      <h1 className="t-t1">Glass foundation gallery</h1>
+      <p className="t-sh">
+        Flag on. Layout {layout.mode} / {layout.input}. Compare with the
+        prototype side by side.
+      </p>
+      <label className="t-fn">
+        Text size{" "}
+        <select
+          value={text}
+          onChange={(event) => setText(event.target.value as TypeStep)}
+        >
+          {TYPE_STEPS.map((step) => (
+            <option key={step} value={step}>
+              {step}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <section style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+        <Glass level="control" radius={22} pressable style={{ width: 160, height: 44 }}>
+          <div className="t-bd" style={{ padding: "10px 16px" }}>
+            Control
+          </div>
+        </Glass>
+        <Glass level="thick" radius={26} style={{ width: 220, height: 88 }}>
+          <div className="t-bd" style={{ padding: 16 }}>
+            Thick
+          </div>
+        </Glass>
+        <Glass level="opaque" radius={20} style={{ width: 220, height: 88 }}>
+          <div className="t-bd" style={{ padding: 16 }}>
+            Opaque panel
+          </div>
+        </Glass>
+        <Glass level="control" radius={22} tinted pressable style={{ width: 160, height: 44 }}>
+          <div className="t-bd" style={{ padding: "10px 16px" }}>
+            Tinted
+          </div>
+        </Glass>
+      </section>
+
+      <section>
+        <p className="t-hl">Type</p>
+        <p className="t-lt">Large title</p>
+        <p className="t-bd">Body text for reading, no upper limit at AX sizes.</p>
+        <p className="t-fn">Footnote</p>
+      </section>
+
+      <section>
+        <button type="button" className="t-bd" style={{ padding: 12 }}>
+          Focus ring target
+        </button>
+      </section>
+
+      <section>
+        <span className="sk" style={{ width: 180, height: 12 }} />
+        <p className="t-fn">Skeleton waits 200 ms, then pulses.</p>
+      </section>
+
+      <section>
+        <button
+          type="button"
+          onClick={() => spring.to(spring.valueRef.current > 0.5 ? 0 : 1)}
+        >
+          Run panel spring
+        </button>
+        <div
+          data-testid="spring-value"
+          style={{
+            width: 44,
+            height: 44,
+            marginTop: 8,
+            background: "var(--tint)",
+            transform: `translateX(${springValue * 80}px)`,
+          }}
+        />
+      </section>
+    </main>
+  );
+}

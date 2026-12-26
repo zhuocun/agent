@@ -64,18 +64,6 @@ export function AppShell({
     ? { height: `${height}px`, transform: `translateY(${offsetTop}px)` }
     : undefined;
 
-  // Android hardware Back closes the mobile drawer instead of leaving the page.
-  // We push a history entry when the drawer opens and pop it on close; a
-  // `popstate` listener (the Back button) drives the drawer shut.
-  const pushedRef = useRef(false);
-  const onCloseRef = useRef(handleMobileNavOpenChange);
-  // Keep the latest close handler in a ref without reading/writing it during
-  // render (which React forbids). The popstate listener reads `onCloseRef`.
-  // Routed through the haptic-aware handler so an Android back close buzzes too.
-  useEffect(() => {
-    onCloseRef.current = handleMobileNavOpenChange;
-  });
-
   // Crossing the desktop breakpoint must drop the drawer. The rail replaces
   // it at 768 px, and a leftover dialog/scrim would cover the desktop layout
   // (UI-LAYOUT-6). Close without the haptic path: a resize is not a tap.
@@ -89,30 +77,6 @@ export function AppShell({
     desktop.addEventListener("change", closeIfDesktop);
     return () => desktop.removeEventListener("change", closeIfDesktop);
   }, [mobileNavOpen, onMobileNavOpenChange]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    if (mobileNavOpen) {
-      window.history.pushState({ apertureMobileNav: true }, "");
-      pushedRef.current = true;
-
-      const onPopState = (): void => {
-        pushedRef.current = false;
-        onCloseRef.current(false);
-      };
-      window.addEventListener("popstate", onPopState);
-      return () => {
-        window.removeEventListener("popstate", onPopState);
-        // Programmatic close (not via Back): unwind the entry we pushed.
-        if (pushedRef.current) {
-          pushedRef.current = false;
-          window.history.back();
-        }
-      };
-    }
-    return;
-  }, [mobileNavOpen]);
 
   return (
     <div

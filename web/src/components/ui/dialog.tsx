@@ -4,12 +4,41 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
+import { useOverlayHistory } from "@/lib/use-overlay-history"
 import { useSwipeDismiss } from "@/lib/use-swipe-dismiss"
 import { useVisualViewport } from "@/lib/use-visual-viewport"
 import { XIcon } from "lucide-react"
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({
+  open,
+  onOpenChange,
+  ...props
+}: DialogPrimitive.Root.Props) {
+  const overlayHistoryId = React.useId()
+  const onOpenChangeRef = React.useRef(onOpenChange)
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  })
+  useOverlayHistory({
+    id: overlayHistoryId,
+    open: open === true,
+    enabled: typeof open === "boolean",
+    setOpen: (next) => {
+      // History-driven open/close has no Base UI event details. Callers in
+      // this app only read the boolean.
+      ;(
+        onOpenChangeRef.current as ((nextOpen: boolean) => void) | undefined
+      )?.(next)
+    },
+  })
+  return (
+    <DialogPrimitive.Root
+      data-slot="dialog"
+      open={open}
+      onOpenChange={onOpenChange}
+      {...props}
+    />
+  )
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {

@@ -70,6 +70,16 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    // Local-only: CI installs Chromium only. Set PLAYWRIGHT_WEBKIT=1 to run
+    // the same suite on WebKit when that browser is available.
+    ...(process.env.PLAYWRIGHT_WEBKIT === "1"
+      ? [
+          {
+            name: "webkit",
+            use: { ...devices["Desktop Safari"] },
+          },
+        ]
+      : []),
   ],
 
   webServer: [

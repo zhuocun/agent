@@ -89,6 +89,7 @@ export function TemplateLibraryBody({
   const [pendingDelete, setPendingDelete] = useState<PromptTemplate | null>(
     null,
   );
+  const lastPendingDeleteRef = useRef<PromptTemplate | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const addTitleRef = useRef<HTMLInputElement | null>(null);
@@ -220,6 +221,7 @@ export function TemplateLibraryBody({
     if (busyIdRef.current !== null || deleting) return;
     deleteTriggerRef.current = trigger;
     setError(null);
+    lastPendingDeleteRef.current = template;
     setPendingDelete(template);
   };
 
@@ -240,6 +242,7 @@ export function TemplateLibraryBody({
     try {
       await deletePromptTemplate(id);
       setTemplates((prev) => prev.filter((t) => t.id !== id));
+      lastPendingDeleteRef.current = null;
       setPendingDelete(null);
       focusAfterConfirmClose(id);
     } catch {
@@ -475,7 +478,13 @@ export function TemplateLibraryBody({
       <Dialog
         open={pendingDelete !== null}
         onOpenChange={(next) => {
-          if (!next) closeDeleteConfirm();
+          if (next) {
+            if (lastPendingDeleteRef.current) {
+              setPendingDelete(lastPendingDeleteRef.current);
+            }
+            return;
+          }
+          closeDeleteConfirm();
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>

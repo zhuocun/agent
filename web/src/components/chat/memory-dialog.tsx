@@ -91,6 +91,7 @@ export function MemoryBody({
   const busyIdRef = useRef<string | null>(null);
   // The fact waiting on the confirmation dialog. Null when that dialog is closed.
   const [pendingDelete, setPendingDelete] = useState<MemoryFact | null>(null);
+  const lastPendingDeleteRef = useRef<MemoryFact | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const addInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -195,6 +196,7 @@ export function MemoryBody({
     if (busyIdRef.current !== null || deleting) return;
     deleteTriggerRef.current = trigger;
     setError(null);
+    lastPendingDeleteRef.current = fact;
     setPendingDelete(fact);
   };
 
@@ -215,6 +217,7 @@ export function MemoryBody({
     try {
       await deleteMemoryFact(id);
       setFacts((prev) => prev.filter((f) => f.id !== id));
+      lastPendingDeleteRef.current = null;
       setPendingDelete(null);
       focusAfterConfirmClose(id);
     } catch {
@@ -406,7 +409,13 @@ export function MemoryBody({
       <Dialog
         open={pendingDelete !== null}
         onOpenChange={(next) => {
-          if (!next) closeDeleteConfirm();
+          if (next) {
+            if (lastPendingDeleteRef.current) {
+              setPendingDelete(lastPendingDeleteRef.current);
+            }
+            return;
+          }
+          closeDeleteConfirm();
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>

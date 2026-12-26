@@ -4,10 +4,37 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
+import { useOverlayHistory } from "@/lib/use-overlay-history"
 import { XIcon } from "lucide-react"
 
-function Drawer({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="drawer" {...props} />
+function Drawer({
+  open,
+  onOpenChange,
+  ...props
+}: DialogPrimitive.Root.Props) {
+  const overlayHistoryId = React.useId()
+  const onOpenChangeRef = React.useRef(onOpenChange)
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  })
+  useOverlayHistory({
+    id: overlayHistoryId,
+    open: open === true,
+    enabled: typeof open === "boolean",
+    setOpen: (next) => {
+      ;(
+        onOpenChangeRef.current as ((nextOpen: boolean) => void) | undefined
+      )?.(next)
+    },
+  })
+  return (
+    <DialogPrimitive.Root
+      data-slot="drawer"
+      open={open}
+      onOpenChange={onOpenChange}
+      {...props}
+    />
+  )
 }
 
 /* istanbul ignore next -- exported for API completeness; the app mounts the

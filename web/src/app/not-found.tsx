@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Brand } from "@/components/brand";
+import {
+  GLASSBELL_RELEASED,
+  homeAriaLabelFor,
+  pageTitleFor,
+} from "@/lib/brand";
+
 export const metadata: Metadata = {
-  title: "Page not found · Olune",
+  title: pageTitleFor(GLASSBELL_RELEASED, "Page not found"),
   description: "The page you are looking for does not exist.",
   robots: { index: false, follow: false },
 };
@@ -14,11 +21,12 @@ export default function NotFound() {
         <Link
           href="/"
           className="mb-8 rounded-sm font-medium text-foreground outline-none focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
-          aria-label="Olune home"
+          aria-label={homeAriaLabelFor(GLASSBELL_RELEASED)}
         >
-          <span className="text-2xl font-semibold tracking-tight text-foreground/90">
-            Olune
-          </span>
+          <Brand
+            variant="lockup"
+            className="text-2xl font-semibold tracking-tight text-foreground/90"
+          />
         </Link>
         <p className="text-sm font-medium tracking-wide text-muted-foreground">
           404

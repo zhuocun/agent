@@ -50,6 +50,8 @@ export function PassthroughTrigger({
   if (React.isValidElement(props.render)) {
     const child = props.render as React.ReactElement<TriggerLikeProps>;
     return React.cloneElement(child, {
+      "aria-haspopup": props["aria-haspopup"] ?? child.props["aria-haspopup"],
+      "aria-expanded": props["aria-expanded"] ?? child.props["aria-expanded"],
       onPointerDown: mergeHandler(child.props.onPointerDown, () => {
         onIntent();
       }),

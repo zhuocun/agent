@@ -9,7 +9,8 @@
 // Budgets (gzip unless noted):
 //   JS  ≤ 430 KB gzip and ≤ 365 KB brotli
 //   CSS ≤ 26.2 KB gzip
-//   Streamdown must be absent from those first-load scripts
+//   Streamdown, Settings, the palette, compare, markdown and overlay
+//   implementations must be absent from those first-load scripts
 //
 // The previous shell gate (rootMainFiles + polyfillFiles) is still printed so
 // a shell regression stays visible, but it is no longer the first-load budget.
@@ -194,9 +195,26 @@ if (scripts.length === 0) {
 
 const js = measureUrls(scripts);
 const styles = measureUrls(css);
-const streamdownHits = js.perFile.filter((file) =>
-  file.text.toLowerCase().includes("streamdown"),
-);
+const DEFERRED_MARKERS = [
+  { name: "Streamdown", needle: "streamdown", lower: true },
+  { name: "markdown", needle: "chat-md-mermaid-error", lower: false },
+  { name: "Settings", needle: "settings-back-button", lower: false },
+  { name: "command palette", needle: "Search actions & chats", lower: false },
+  { name: "compare", needle: "compare-view", lower: false },
+  { name: "dropdown menu", needle: "dropdown-menu-content", lower: false },
+  { name: "dialog", needle: "dialog-backdrop", lower: false },
+  { name: "drawer", needle: "drawer-content", lower: false },
+  { name: "popover", needle: "popover-content", lower: false },
+];
+const deferredHits = [];
+for (const marker of DEFERRED_MARKERS) {
+  for (const file of js.perFile) {
+    const haystack = marker.lower ? file.text.toLowerCase() : file.text;
+    if (haystack.includes(marker.needle)) {
+      deferredHits.push({ name: marker.name, file: file.file });
+    }
+  }
+}
 const shell = currentCiShell();
 await stop();
 
@@ -220,11 +238,15 @@ console.log(
     ` (${shell.files} files; old budget ${SHELL_BUDGET_GZIP_KB} KB gzip / ${SHELL_BUDGET_RAW_KB} KB raw)`,
 );
 console.log(
-  `  Streamdown in first-load scripts: ${streamdownHits.length === 0 ? "absent" : "PRESENT"}`,
+  `  Deferred parts in first-load scripts: ${
+    deferredHits.length === 0
+      ? "absent"
+      : deferredHits.map((hit) => `${hit.name} in ${hit.file}`).join(", ")
+  }`,
 );
 console.log(
   `Budget: JS ≤ ${FIRST_LOAD_JS_GZIP_KB} KB gzip / ${FIRST_LOAD_JS_BROTLI_KB} KB brotli;` +
-    ` CSS ≤ ${FIRST_LOAD_CSS_GZIP_KB} KB gzip; Streamdown absent\n`,
+    ` CSS ≤ ${FIRST_LOAD_CSS_GZIP_KB} KB gzip; deferred parts absent\n`,
 );
 
 const violations = [];
@@ -243,10 +265,10 @@ if (cssGzipKb > FIRST_LOAD_CSS_GZIP_KB) {
     `first-load CSS ${cssGzipKb.toFixed(1)} KB gzip exceeds ${FIRST_LOAD_CSS_GZIP_KB} KB`,
   );
 }
-if (streamdownHits.length > 0) {
+if (deferredHits.length > 0) {
   violations.push(
-    `Streamdown is present in first-load scripts: ${streamdownHits
-      .map((hit) => hit.file)
+    `deferred parts are present in first-load scripts: ${deferredHits
+      .map((hit) => `${hit.name} (${hit.file})`)
       .join(", ")}`,
   );
 }

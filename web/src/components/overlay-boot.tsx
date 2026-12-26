@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { ChunkRecoveryBanner } from "@/components/chat/chunk-recovery-banner";
 import { preloadWhenIdle, requestOverlays } from "@/lib/lazy-overlay";
 
 // Start overlay downloads as soon as this client module runs, before
@@ -16,5 +17,5 @@ if (typeof window !== "undefined") {
 // the overlay load so a click that lands before idle still works.
 export function OverlayBoot() {
   useEffect(() => preloadWhenIdle(), []);
-  return null;
+  return <ChunkRecoveryBanner />;
 }

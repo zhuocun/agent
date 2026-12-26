@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { OverlayBoot } from "@/components/overlay-boot";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
+import { CHUNK_MAP_BOOT } from "@/lib/chunk-map-boot";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
 
 // Display serif for hero/heading moments only (the welcome greeting) —
@@ -106,6 +107,12 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`h-full antialiased ${instrumentSerif.variable}`}
     >
+      <head>
+        <script
+          id="olune-chunk-maps"
+          dangerouslySetInnerHTML={{ __html: CHUNK_MAP_BOOT }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">
         {/* Status-bar safety strip (iOS `black-translucent`). Content draws
             edge-to-edge under the status bar; this fixed, blurred strip keeps

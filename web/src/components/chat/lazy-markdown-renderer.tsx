@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   loadMarkdownRenderer,
   loadModule,
+  peekLoaderFailure,
   peekModule,
   requestMarkdownRenderer,
   subscribeLazyModules,
@@ -30,6 +31,9 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
   const [mod, setMod] = useState<MarkdownModule | null>(() =>
     peekModule(loadMarkdownRenderer),
   );
+  const [failed, setFailed] = useState(
+    () => peekLoaderFailure(loadMarkdownRenderer) !== null,
+  );
 
   useEffect(() => {
     requestMarkdownRenderer();
@@ -40,11 +44,16 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
         if (!cancelled) setMod(next);
       })
       .catch(() => {
-        // A later message or idle preload retries the renderer.
+        if (!cancelled) setFailed(true);
       });
     const unsubscribe = subscribeLazyModules(() => {
       const next = peekModule(loadMarkdownRenderer);
-      if (next) setMod(next);
+      if (next) {
+        setMod(next);
+        setFailed(false);
+        return;
+      }
+      setFailed(peekLoaderFailure(loadMarkdownRenderer) !== null);
     });
     return () => {
       cancelled = true;
@@ -53,6 +62,14 @@ export function MarkdownRenderer(props: MarkdownRendererProps) {
   }, [mod]);
 
   if (!mod) {
+    if (failed) {
+      // Keep the answer readable when the markdown chunk is gone or dropped.
+      return (
+        <div className={cn("chat-md whitespace-pre-wrap", props.className)}>
+          {props.children}
+        </div>
+      );
+    }
     // Keep the answer slot in the layout without flashing markdown source.
     // Line count is a coarse stand-in for the loaded renderer so a reopen
     // does not collapse the bubble and then jump when Streamdown arrives.

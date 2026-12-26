@@ -29,6 +29,7 @@ import type {
 
 type MenuLazyContextValue = {
   requestOpen: () => void;
+  open: boolean;
 };
 
 const MenuLazyContext = React.createContext<MenuLazyContextValue | null>(null);
@@ -70,7 +71,7 @@ function DropdownMenu(props: React.ComponentProps<typeof MenuImplRoot>) {
 
   if (!impl) {
     return (
-      <MenuLazyContext.Provider value={{ requestOpen }}>
+      <MenuLazyContext.Provider value={{ requestOpen, open: resolvedOpen }}>
         {typeof children === "function" ? null : children}
       </MenuLazyContext.Provider>
     );
@@ -95,7 +96,13 @@ function DropdownMenuTrigger(
   if (!impl) {
     return (
       <PassthroughTrigger
-        props={props as never}
+        props={
+          {
+            ...props,
+            "aria-haspopup": "menu",
+            "aria-expanded": lazy?.open === true,
+          } as never
+        }
         openOnArrow
         onIntent={() => {
           lazy?.requestOpen();

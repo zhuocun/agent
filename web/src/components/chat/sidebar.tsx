@@ -2392,7 +2392,7 @@ export function Sidebar({
                 onClick={onSignIn}
                 className="gap-2"
               >
-                <LogIn className="size-4" aria-hidden />
+                <LogIn className="rtl-flip size-4" aria-hidden />
                 <span>Sign in</span>
               </DropdownMenuItem>
             ) : null}
@@ -2434,7 +2434,7 @@ export function Sidebar({
                   onClick={onSignOut}
                   className="gap-2"
                 >
-                  <LogOut className="size-4" aria-hidden />
+                  <LogOut className="rtl-flip size-4" aria-hidden />
                   <span>Sign out</span>
                 </DropdownMenuItem>
               </>

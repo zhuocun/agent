@@ -9,7 +9,7 @@ import path from "node:path";
 
 import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { modelModeTrigger, waitForBootstrap } from "./helpers";
+import { BE_URL, modelModeTrigger, waitForBootstrap } from "./helpers";
 
 async function sendAndSettle(page: Page, prompt: string) {
   await page.getByTestId("composer-textarea").fill(prompt);
@@ -170,6 +170,63 @@ async function fontSizePx(locator: Locator): Promise<number> {
   return locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 }
 
+async function stubWebSpeech(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    class FakeRecognition {
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: ((e: unknown) => void) | null = null;
+      onstart: ((e: unknown) => void) | null = null;
+      start() {
+        this.onstart?.(new Event("start"));
+      }
+      stop() {
+        this.onend?.(new Event("end"));
+      }
+      abort() {
+        this.onend?.(new Event("end"));
+      }
+      addEventListener() {}
+      removeEventListener() {}
+      dispatchEvent() {
+        return true;
+      }
+    }
+    Object.defineProperty(window, "webkitSpeechRecognition", {
+      configurable: true,
+      value: FakeRecognition,
+    });
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: FakeRecognition,
+    });
+  });
+}
+
+async function signInPage(page: Page): Promise<void> {
+  await page.request.get(`${BE_URL}/api/bootstrap`);
+  const email = `rtl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+  const upgrade = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
+    data: { email, password: "rtl-e2e-pass" },
+  });
+  expect(upgrade.ok()).toBe(true);
+}
+
+async function boxesOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): Promise<boolean> {
+  return !(
+    a.x + a.width <= b.x ||
+    b.x + b.width <= a.x ||
+    a.y + a.height <= b.y ||
+    b.y + b.height <= a.y
+  );
+}
+
 test.describe("C29 RTL chevron mirroring", () => {
   test("?rtl=1 mirrors back and disclosure chevrons and leaves Send unflipped", async ({
     page,
@@ -241,6 +298,94 @@ test.describe("C29 RTL chevron mirroring", () => {
     });
     expect(scale).toBeGreaterThan(0);
   });
+
+  test("?rtl=1 mirrors follow-up, palette panel, sign-in, and sign-out arrows", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?rtl=1");
+    await waitForBootstrap(page);
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+
+    await sendAndSettle(page, "Give me a plain answer");
+    const followUp = page.getByTestId("follow-up-chip").first();
+    await expect(followUp).toBeVisible({ timeout: 15_000 });
+    await expectMirrored(followUp.locator("svg"));
+
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const share = page.getByRole("menuitem", { name: "Share chat" });
+    await expect(share).toBeVisible();
+    await expectNotMirrored(share.locator("svg"));
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("ControlOrMeta+k");
+    const toggleSidebar = page.getByRole("option", { name: /Toggle sidebar/ });
+    await expect(toggleSidebar).toBeVisible();
+    await expectMirrored(toggleSidebar.locator("svg").first());
+    await page.keyboard.press("Escape");
+
+    await page.locator('button[aria-label="Open sidebar"]:visible').click();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expectMirrored(
+      page.getByRole("menuitem", { name: "Sign in" }).locator("svg"),
+    );
+    await page.keyboard.press("Escape");
+
+    await signInPage(page);
+    await page.goto("/?rtl=1");
+    await waitForBootstrap(page);
+    await page.locator('button[aria-label="Open sidebar"]:visible').click();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expectMirrored(
+      page.getByRole("menuitem", { name: "Sign out" }).locator("svg"),
+    );
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings).toBeVisible();
+    await settings.getByRole("button", { name: "General" }).click();
+    await expectMirrored(
+      settings.getByRole("button", { name: "Sign out" }).locator("svg"),
+    );
+  });
+
+  test("?rtl=1 mirrors the stopped-turn Continue arrow", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/?rtl=1");
+    await waitForBootstrap(page);
+
+    const composer = page.getByTestId("composer-textarea");
+    let stopped = false;
+    for (let attempt = 0; !stopped && attempt < 8; attempt += 1) {
+      if (attempt > 0) {
+        await page.getByRole("button", { name: "New chat" }).first().click();
+        await expect(page.getByTestId("user-message-text")).toHaveCount(0);
+      }
+      await composer.fill("SLOW: tell me a long story so I can stop it");
+      await page.getByTestId("composer-send").click();
+      try {
+        const streaming = page.getByTestId("assistant-message").last();
+        await expect(
+          streaming.getByTestId("assistant-answer").first(),
+        ).toContainText("part 5 ", { timeout: 10_000 });
+        await page.getByRole("button", { name: "Stop generating" }).click();
+        await expect(streaming).toHaveAttribute("data-status", "stopped", {
+          timeout: 10_000,
+        });
+        stopped = true;
+      } catch {
+        continue;
+      }
+    }
+    expect(stopped, "the fake stream never reached a stopped turn").toBe(true);
+
+    await page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("message-actions-overflow")
+      .click();
+    await expectMirrored(page.getByTestId("continue-turn").locator("svg"));
+  });
 });
 
 test.describe("C65 display serif and composer caption step", () => {
@@ -304,5 +449,65 @@ test.describe("C65 display serif and composer caption step", () => {
       .locator("xpath=..");
     await expect(desktopChip).toBeVisible();
     expect(await fontSizePx(desktopChip)).toBeLessThanOrEqual(mobileChip);
+  });
+
+  test("the dictate hint clears the mobile caption floor", async ({ page }) => {
+    await stubWebSpeech(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.addStyleTag({
+      content: "nextjs-portal { display: none !important; }",
+    });
+    await page.getByTestId("composer-more-actions").click();
+    const hint = page.getByText(
+      "Voice is processed on your device by your browser",
+    );
+    await expect(hint).toBeVisible();
+    expect(await fontSizePx(hint)).toBeGreaterThanOrEqual(13);
+  });
+
+  test("the attachment notice stays inside the phone viewport", async ({
+    page,
+  }) => {
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      await waitForBootstrap(page);
+      await selectTier(page, "Smart");
+      await page.getByTestId("composer-file-input").setInputFiles({
+        name: "sketch.png",
+        mimeType: "image/png",
+        buffer: PNG_1x1,
+      });
+      await expect(page.getByText("sketch.png")).toBeVisible();
+      await selectTier(page, "Fast");
+      const notice = page.getByText(
+        "Images aren't supported by this model and were removed.",
+      );
+      await expect(notice).toBeVisible();
+      const noticeBox = await notice.boundingBox();
+      const textareaBox = await page
+        .getByTestId("composer-textarea")
+        .boundingBox();
+      const sendBox = await page.getByTestId("composer-send").boundingBox();
+      expect(noticeBox).not.toBeNull();
+      expect(textareaBox).not.toBeNull();
+      expect(sendBox).not.toBeNull();
+      expect(noticeBox!.x).toBeGreaterThanOrEqual(0);
+      expect(noticeBox!.x + noticeBox!.width).toBeLessThanOrEqual(width + 1);
+      expect(
+        await notice.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 1,
+        ),
+      ).toBe(true);
+      expect(await boxesOverlap(noticeBox!, textareaBox!)).toBe(false);
+      expect(await boxesOverlap(noticeBox!, sendBox!)).toBe(false);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+        ),
+      ).toBe(true);
+    }
   });
 });

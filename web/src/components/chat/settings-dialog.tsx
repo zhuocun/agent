@@ -1255,7 +1255,7 @@ export function SettingsDialog({
                   onClick={onSignOut}
                   className="-ml-2 rounded-full text-muted-foreground hover:text-foreground"
                 >
-                  <LogOut aria-hidden className="size-3.5" />
+                  <LogOut aria-hidden className="rtl-flip size-3.5" />
                   <span>Sign out</span>
                 </Button>
               </div>

@@ -904,7 +904,11 @@ export function CommandPalette({
                             {Icon ? (
                               <Icon
                                 aria-hidden
-                                className="size-4 shrink-0 text-muted-foreground"
+                                className={cn(
+                                  "size-4 shrink-0 text-muted-foreground",
+                                  item.action.id === "toggle-sidebar" &&
+                                    "rtl-flip",
+                                )}
                               />
                             ) : (
                               <span aria-hidden className="size-4 shrink-0" />

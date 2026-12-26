@@ -1035,7 +1035,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             {!dictation.supported ? "Dictation unavailable" : "Dictate"}
           </span>
           {dictation.supported ? (
-            <span id={dictateHintId} className="text-2xs text-muted-foreground">
+            <span id={dictateHintId} className="ui-caption text-muted-foreground">
               Voice is processed on your device by your browser
             </span>
           ) : null}

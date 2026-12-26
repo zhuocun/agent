@@ -290,11 +290,10 @@ export function loadModule<T>(loader: Loader<T>): Promise<T> {
   const inflight = pending.get(key);
   if (inflight) return inflight as Promise<T>;
   const started = epochOf(key);
-  let promise: Promise<T>;
-  promise = (async () => {
+  const promise = (async () => {
     const stale = () => epochOf(key) !== started;
     const dropPending = () => {
-      if (pending.get(key) === promise) pending.delete(key);
+      if (!stale()) pending.delete(key);
     };
     try {
       const mod = await loadOnce(loader);

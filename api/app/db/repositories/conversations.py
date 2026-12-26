@@ -32,6 +32,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.agentic.continuation import (
     RESERVED_CONTROL_KEYS,
     get_error_envelope_from_server_state,
+    put_error_envelope_in_server_state,
     sanitize_message_parts_for_api,
     strip_reserved_keys,
 )
@@ -521,6 +522,17 @@ async def branch_for_user(
         new_id = uuid4()
         id_map[source_message.id] = new_id
         responds_to = source_message.responds_to_message_id
+        # Copy only the failed-turn envelope. The rest of server_state can hold
+        # HITL continuation data that must not travel with a branch.
+        copied_server_state = None
+        if source_message.status == "error":
+            envelope = get_error_envelope_from_server_state(
+                source_message.server_state
+            )
+            if envelope is not None:
+                copied_server_state = put_error_envelope_in_server_state(
+                    None, envelope
+                )
         copied = Message(
             id=new_id,
             conversation_id=branch.id,
@@ -530,6 +542,7 @@ async def branch_for_user(
             status=source_message.status,
             attribution=deepcopy(source_message.attribution),
             cost_usd=None,
+            server_state=copied_server_state,
             responds_to_message_id=id_map.get(responds_to) if responds_to else None,
             created_at=now + timedelta(microseconds=index + 1),
         )

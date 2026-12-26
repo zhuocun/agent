@@ -65,7 +65,7 @@ from app.agentic.continuation import (
 from app.agentic.orchestrator import run_orchestrator, run_single
 from app.agentic.retry import is_retryable_provider_error
 from app.config import get_settings
-from app.db.models import AnalyticsEvent, Message
+from app.db.models import AnalyticsEvent, Conversation, Message
 from app.db.repositories import analytics as analytics_repo
 from app.db.repositories import conversations as conversations_repo
 from app.db.repositories import memory_facts as memory_facts_repo
@@ -668,6 +668,11 @@ async def _autogen_title(
         # Cap at a sane length so a runaway model can't blow out the column.
         cleaned = cleaned[:120]
         async with session_factory() as session:
+            row = await session.get(Conversation, conversation_id)
+            # A title the user set, including one set while this task ran,
+            # must stay. Autogen writes only the default "New chat".
+            if row is None or row.title != "New chat":
+                return
             await conversations_repo.update_title(
                 session,
                 conversation_id=conversation_id,
@@ -806,6 +811,7 @@ async def stream_and_persist(
     history: list[ChatMessage],
     is_temporary: bool,
     is_initial: bool = True,
+    retrying_failed_turn: bool = False,
     user_id: UUID | None = None,
     api_key: str | None = None,
     provider_id: str | None = None,
@@ -840,11 +846,11 @@ async def stream_and_persist(
     synthetic id for temporary chats) before invoking this.
 
     `is_initial=True` means this is a fresh user send (not a regen, not an
-    edit). Title autogen requires BOTH `is_initial` AND `count_assistant_messages
-    == 0` so a regen/edit-of-first-turn (which truncates assistants → count
-    returns 0) does NOT re-fire autogen and overwrite a user-renamed title.
-    Defaults to True so single-call sites without explicit passing keep
-    behaving as fresh sends.
+    edit). Title autogen fires when `count_assistant_messages == 0` and either
+    this is a fresh send or `retrying_failed_turn` is true. A regen of a
+    previously successful first answer stays gated off so a user-renamed title
+    is not overwritten. Autogen itself writes only while the title is still
+    "New chat". Defaults keep single-call sites behaving as fresh sends.
 
     `user_id` + `api_key` (both M3):
     - `user_id` is the caller; required for usage_rollup increments. None is
@@ -3306,11 +3312,11 @@ async def stream_and_persist(
         assistant_id: UUID | None = None
         is_first_terminal = False
         if not is_temporary and conversation_id is not None:
-            # Title autogen gate: BOTH "no prior assistant rows" AND "this is a
-            # fresh send" (not regen, not edit). Regen / edit-of-first-turn
-            # delete the prior assistant(s) → count returns 0, which would
-            # otherwise re-fire autogen and clobber a user-renamed title.
-            is_first_terminal = is_initial and (
+            # Title autogen gate: no prior successful or stopped assistant, and
+            # either a fresh send or a Retry of a failed first turn. Regen of a
+            # previously successful first answer still skips autogen. The write
+            # itself also refuses to replace a title the user already set.
+            is_first_terminal = (is_initial or retrying_failed_turn) and (
                 await messages_repo.count_assistant_messages(db, conversation_id) == 0
             )
             parts = _build_parts()
@@ -3553,6 +3559,7 @@ async def run_detached_producer(
     history: list[ChatMessage],
     is_temporary: bool,
     is_initial: bool = True,
+    retrying_failed_turn: bool = False,
     user_id: UUID | None = None,
     api_key: str | None = None,
     provider_id: str | None = None,
@@ -3635,6 +3642,7 @@ async def run_detached_producer(
                 history=history,
                 is_temporary=is_temporary,
                 is_initial=is_initial,
+                retrying_failed_turn=retrying_failed_turn,
                 user_id=user_id,
                 api_key=api_key,
                 provider_id=provider_id,

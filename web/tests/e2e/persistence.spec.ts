@@ -131,8 +131,25 @@ test.describe("persistence across reload", () => {
     const reloaded = page.getByTestId("assistant-message").last();
     await expect(reloaded).toHaveAttribute("data-status", "error");
     await expect(reloaded).not.toHaveText("");
-    await expect(
-      reloaded.getByRole("button", { name: /retry/i }).first(),
-    ).toBeEnabled();
+    const retry = reloaded.getByTestId("assistant-error-retry");
+    await expect(retry).toBeEnabled();
+
+    const retryPromise = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        /\/api\/conversations\/[^/]+\/messages$/.test(r.url()),
+    );
+    await retry.click();
+    const retryResp = await retryPromise;
+    expect(retryResp.status()).toBe(200);
+
+    // The stored user text still starts with FORCE_ERROR, so Retry fails
+    // again. The click still has to run the regenerate path after reload.
+    const retried = page.getByTestId("assistant-message").last();
+    await expect(retried).toHaveAttribute("data-status", "error", {
+      timeout: 15_000,
+    });
+    await expect(retried).not.toHaveText("");
+    await expect(retried.getByTestId("assistant-error-retry")).toBeEnabled();
   });
 });

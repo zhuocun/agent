@@ -2282,6 +2282,7 @@ async def send_message(
     # the provider call. The handler fills that same row. The unique constraint
     # is the race backstop; a later post of the id replays it.
     precreated_assistant_id: UUID | None = None
+    retrying_failed_turn = False
     try:
         if body.regenerate:
             (
@@ -2289,6 +2290,7 @@ async def send_message(
                 history,
                 provider_user_text,
                 provider_attachments,
+                retrying_failed_turn,
             ) = await _prepare_regenerate(
                 db=db,
                 conversation_id=conversation_id,
@@ -3057,6 +3059,7 @@ async def send_message(
                     history=history,
                     is_temporary=is_temp,
                     is_initial=is_initial,
+                    retrying_failed_turn=retrying_failed_turn,
                     user_id=user.id,
                     api_key=resolved_api_key,
                     provider_id=selected_provider_id,
@@ -3116,6 +3119,7 @@ async def send_message(
                     history=history,
                     is_temporary=is_temp,
                     is_initial=is_initial,
+                    retrying_failed_turn=retrying_failed_turn,
                     user_id=user.id,
                     api_key=resolved_api_key,
                     provider_id=selected_provider_id,
@@ -3366,14 +3370,15 @@ async def _prepare_regenerate(
     conversation_id: UUID,
     supports_attachments: bool,
     supports_vision: bool,
-) -> tuple[UUID, list[ProviderChatMessage], str, list[AttachmentPayload]]:
+) -> tuple[UUID, list[ProviderChatMessage], str, list[AttachmentPayload], bool]:
     """Drop trailing assistant(s) and reuse the existing trailing user message.
 
-    Returns `(user_message_id, history, user_text, attachments)` for the stream
-    call. The returned `user_message_id` is the EXISTING trailing user message's
-    id — `submitted` will echo it, the FE keeps the same user bubble.
-    `user_text` is the original user message text (the body's `text` is ignored
-    on regenerate: user message not re-sent).
+    Returns `(user_message_id, history, user_text, attachments, retrying_failed_turn)`
+    for the stream call. The returned `user_message_id` is the EXISTING trailing
+    user message's id — `submitted` will echo it, the FE keeps the same user
+    bubble. `user_text` is the original user message text (the body's `text` is
+    ignored on regenerate: user message not re-sent). `retrying_failed_turn` is
+    true when the trailing assistant being replaced had `status=error`.
     """
     # Must have a trailing user message to regenerate against.
     last_user = await messages_repo.get_last_user_message(db, conversation_id)
@@ -3389,6 +3394,12 @@ async def _prepare_regenerate(
         attachment.media_type == "image" for attachment in attachments
     ):
         raise _vision_unsupported()
+    last_assistant = await messages_repo.get_last_assistant_message(
+        db, conversation_id
+    )
+    retrying_failed_turn = (
+        last_assistant is not None and last_assistant.status == "error"
+    )
     # Drop trailing assistant(s). Returns 0 if the last message is already a
     # user message (no assistant to drop) — that's still a valid regen (e.g.
     # a prior turn was stopped mid-stream and never persisted assistant).
@@ -3410,7 +3421,7 @@ async def _prepare_regenerate(
     # Fallback: trust the persisted parts if history flattening lost data.
     if not user_text:
         user_text = _user_text_from_parts(last_user.parts)
-    return last_user.id, full_history, user_text, attachments
+    return last_user.id, full_history, user_text, attachments, retrying_failed_turn
 
 
 async def _prepare_continue(

@@ -21,6 +21,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.agentic.continuation import SERVER_STATE_ERROR_ENVELOPE_KEY
 from app.db.models import Conversation, Message, Stream, User
 from app.db.repositories import streams as streams_repo
 from app.providers.protocol import (
@@ -2522,6 +2523,126 @@ async def test_regenerate_does_not_re_fire_title_autogen(
         assert row.title == sentinel
 
 
+async def test_successful_retry_after_first_turn_failure_autogens_title(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A failed first turn leaves the title as "New chat". A later successful
+    Retry is a regenerate, so `is_initial` is false. Autogen must still fire
+    because the replaced row was `status=error` and no successful assistant
+    remains.
+    """
+    await client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+
+    failed = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "FORCE_ERROR: blow up mid-stream",
+        },
+    )
+    assert failed[-1][0] == "error"
+
+    async with session_factory() as session:
+        row = (
+            await session.execute(
+                select(Conversation).where(Conversation.id == UUID(conv_id))
+            )
+        ).scalar_one()
+        assert row.title == "New chat"
+
+    await _rewrite_last_user_text(session_factory, conv_id, "retry this first turn")
+
+    retried = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "ignored on regenerate",
+            "regenerate": True,
+        },
+    )
+    assert retried[-1][0] == "terminal"
+
+    deadline = 2.0
+    interval = 0.05
+    elapsed = 0.0
+    final_title = "New chat"
+    while elapsed < deadline:
+        async with session_factory() as session:
+            row = (
+                await session.execute(
+                    select(Conversation).where(Conversation.id == UUID(conv_id))
+                )
+            ).scalar_one()
+            final_title = row.title
+        if final_title and final_title != "New chat":
+            break
+        await asyncio.sleep(interval)
+        elapsed += interval
+
+    assert final_title != "New chat"
+    assert final_title.strip() != ""
+
+
+async def test_retry_after_first_turn_failure_keeps_a_user_rename(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A title set between the failed first turn and a successful Retry must
+    stay. Autogen may run, but it writes only while the title is still
+    "New chat".
+    """
+    await client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+
+    failed = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "FORCE_ERROR: blow up mid-stream",
+        },
+    )
+    assert failed[-1][0] == "error"
+
+    sentinel = "Title set after the failure"
+    renamed = await client.patch(
+        f"/api/conversations/{conv_id}", json={"title": sentinel}
+    )
+    assert renamed.status_code == 200, renamed.text
+
+    await _rewrite_last_user_text(session_factory, conv_id, "retry this first turn")
+
+    retried = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "ignored on regenerate",
+            "regenerate": True,
+        },
+    )
+    assert retried[-1][0] == "terminal"
+
+    await asyncio.sleep(0.4)
+    async with session_factory() as session:
+        row = (
+            await session.execute(
+                select(Conversation).where(Conversation.id == UUID(conv_id))
+            )
+        ).scalar_one()
+        assert row.title == sentinel
+
+
 # POST /api/conversations creation --------------------------------------------
 
 
@@ -4184,6 +4305,156 @@ async def test_failed_turn_get_replay_and_usage_are_idempotent(
             )
         ).scalar_one()
         assert rollup.used == 1
+
+
+async def test_stored_error_envelope_omits_raw_provider_text(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The persisted envelope is the same canned body the client saw.
+
+    FORCE_ERROR raises RuntimeError("forced provider error"). The stored
+    `server_state` must hold only the envelope, and that envelope must not
+    contain the raw exception text, a key, or the user's FORCE_ERROR prompt.
+    """
+    await client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+
+    frames = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "FORCE_ERROR: blow up mid-stream",
+        },
+    )
+    assert frames[-1][0] == "error"
+    live = frames[-1][1]
+    assert live["code"] == "PROVIDER_UPSTREAM"
+    assert live["body"] == "The provider stream errored."
+    assert "forced provider error" not in json.dumps(live)
+
+    async with session_factory() as session:
+        assistant = (
+            await session.execute(
+                select(Message).where(
+                    Message.conversation_id == UUID(conv_id),
+                    Message.role == "assistant",
+                )
+            )
+        ).scalar_one()
+        assert assistant.status == "error"
+        assert assistant.server_state is not None
+        assert set(assistant.server_state) == {"errorEnvelope"}
+        stored = assistant.server_state["errorEnvelope"]
+        stored_blob = json.dumps(stored)
+        assert stored["code"] == "PROVIDER_UPSTREAM"
+        assert stored["body"] == "The provider stream errored."
+        assert "forced provider error" not in stored_blob
+        assert "FORCE_ERROR" not in stored_blob
+        assert "sk-" not in stored_blob
+        assert "API_KEY" not in stored_blob
+
+    listed = await client.get(f"/api/conversations/{conv_id}")
+    assert listed.status_code == 200
+    assistants = [
+        message
+        for message in listed.json()["messages"]
+        if message["role"] == "assistant"
+    ]
+    assert assistants[0]["error"]["body"] == "The provider stream errored."
+    assert "forced provider error" not in json.dumps(assistants[0]["error"])
+
+
+async def test_branch_of_failed_turn_restores_envelope_only(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Branching a failed turn copies the error envelope and nothing else
+    from `server_state`. Private GET on the branch restores `code` and
+    `retryAfterMs`.
+    """
+    await client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+
+    frames = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "FORCE_RATE_LIMIT: slow down",
+        },
+    )
+    assert frames[-1][0] == "error"
+    assert frames[-1][1]["code"] == "RATE_LIMITED"
+    assert frames[-1][1]["retryAfterMs"] == 4200
+
+    listed = await client.get(f"/api/conversations/{conv_id}")
+    source_assistant = next(
+        message
+        for message in listed.json()["messages"]
+        if message["role"] == "assistant"
+    )
+    assert source_assistant["error"]["code"] == "RATE_LIMITED"
+
+    async with session_factory() as session:
+        source_row = (
+            await session.execute(
+                select(Message).where(
+                    Message.conversation_id == UUID(conv_id),
+                    Message.role == "assistant",
+                )
+            )
+        ).scalar_one()
+        state = dict(source_row.server_state or {})
+        state["hitlContinuation"] = {"secret": "must-not-copy"}
+        source_row.server_state = state
+        await session.commit()
+        source_assistant_id = str(source_row.id)
+
+    branched = await client.post(
+        f"/api/conversations/{conv_id}/branch",
+        json={"messageId": source_assistant_id},
+    )
+    assert branched.status_code == 201, branched.text
+    branch_body = branched.json()
+    branch_assistants = [
+        message
+        for message in branch_body["messages"]
+        if message["role"] == "assistant"
+    ]
+    assert len(branch_assistants) == 1
+    assert branch_assistants[0]["status"] == "error"
+    assert branch_assistants[0]["error"]["code"] == "RATE_LIMITED"
+    assert branch_assistants[0]["error"]["retryAfterMs"] == 4200
+
+    branch_get = await client.get(f"/api/conversations/{branch_body['id']}")
+    assert branch_get.status_code == 200
+    get_assistants = [
+        message
+        for message in branch_get.json()["messages"]
+        if message["role"] == "assistant"
+    ]
+    assert get_assistants[0]["error"]["code"] == "RATE_LIMITED"
+    assert get_assistants[0]["error"]["retryAfterMs"] == 4200
+
+    async with session_factory() as session:
+        copied = (
+            await session.execute(
+                select(Message).where(
+                    Message.conversation_id == UUID(branch_body["id"]),
+                    Message.role == "assistant",
+                )
+            )
+        ).scalar_one()
+        assert copied.server_state is not None
+        assert set(copied.server_state) == {SERVER_STATE_ERROR_ENVELOPE_KEY}
+        assert "hitlContinuation" not in copied.server_state
+        assert "must-not-copy" not in json.dumps(copied.server_state)
 
 
 async def test_empty_failed_row_stays_out_of_later_history(

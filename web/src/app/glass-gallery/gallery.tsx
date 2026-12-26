@@ -4,6 +4,36 @@ import { useEffect, useState } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
 import { Glass } from "@/components/glass/glass";
+import { ButtonGlass } from "@/components/ui/button-glass";
+import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
+import {
+  DialogGlass,
+  DialogGlassContent,
+  DialogGlassTitle,
+  DialogGlassTrigger,
+} from "@/components/ui/dialog-glass";
+import { FieldGlass } from "@/components/ui/field-glass";
+import { IconButtonGlass } from "@/components/ui/icon-button-glass";
+import {
+  MenuGlass,
+  MenuGlassContent,
+  MenuGlassItem,
+  MenuGlassTrigger,
+} from "@/components/ui/menu-glass";
+import {
+  PopoverGlass,
+  PopoverGlassContent,
+  PopoverGlassTrigger,
+} from "@/components/ui/popover-glass";
+import { SegmentGlass } from "@/components/ui/segment-glass";
+import { SkeletonGlass } from "@/components/ui/skeleton-glass";
+import { SwitchGlass } from "@/components/ui/switch-glass";
+import {
+  TooltipGlass,
+  TooltipGlassContent,
+  TooltipGlassProvider,
+  TooltipGlassTrigger,
+} from "@/components/ui/tooltip-glass";
 import { persistGlassFlag, syncGlassFlagFromLocation } from "@/lib/glass-flag";
 import { applyGlassLook, watchGlassLook } from "@/lib/glass-look";
 import { useGlass } from "@/lib/use-glass";
@@ -15,6 +45,8 @@ export function GlassGallery() {
   const [text, setText] = useState<TypeStep>("L");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [period, setPeriod] = useState("7");
+  const [on, setOn] = useState(true);
   const spring = useSpring(0, SPRING.panel);
   const [springValue, setSpringValue] = useState(0);
 
@@ -184,6 +216,82 @@ export function GlassGallery() {
             transform: `translateX(${springValue * 80}px)`,
           }}
         />
+      </section>
+
+      <TooltipGlassProvider>
+        <section style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <ButtonGlass>Default</ButtonGlass>
+          <ButtonGlass variant="primary">Primary</ButtonGlass>
+          <ButtonGlass variant="destructive" size="sm">
+            Delete
+          </ButtonGlass>
+          <ButtonGlass disabled>Disabled</ButtonGlass>
+          <IconButtonGlass label="More">···</IconButtonGlass>
+          <TooltipGlass>
+            <TooltipGlassTrigger className="g-btn sm">
+              Hover tip
+            </TooltipGlassTrigger>
+            <TooltipGlassContent shortcut="⌘K">Search</TooltipGlassContent>
+          </TooltipGlass>
+        </section>
+      </TooltipGlassProvider>
+
+      <section style={{ maxWidth: 360 }}>
+        <SegmentGlass
+          label="Period"
+          value={period}
+          onChange={setPeriod}
+          options={[
+            { value: "7", label: "7 Days" },
+            { value: "30", label: "30 Days" },
+            { value: "90", label: "90 Days" },
+          ]}
+        />
+      </section>
+
+      <section style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <span className="t-bd">Switch</span>
+        <SwitchGlass checked={on} onCheckedChange={setOn} />
+      </section>
+
+      <section style={{ maxWidth: 360 }}>
+        <FieldGlass placeholder="Email" aria-label="Email" />
+      </section>
+
+      <CardGlass style={{ maxWidth: 360 }}>
+        <CardRowGlass>Account</CardRowGlass>
+        <CardRowGlass as="button">Sign Out</CardRowGlass>
+      </CardGlass>
+
+      <section style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <MenuGlass>
+          <MenuGlassTrigger className="g-btn sm">Open menu</MenuGlassTrigger>
+          <MenuGlassContent>
+            <MenuGlassItem>Rename</MenuGlassItem>
+            <MenuGlassItem destructive>Delete</MenuGlassItem>
+          </MenuGlassContent>
+        </MenuGlass>
+        <PopoverGlass>
+          <PopoverGlassTrigger className="g-btn sm">
+            Open popover
+          </PopoverGlassTrigger>
+          <PopoverGlassContent>
+            <p className="t-bd">Model picker</p>
+          </PopoverGlassContent>
+        </PopoverGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open dialog
+          </DialogGlassTrigger>
+          <DialogGlassContent>
+            <DialogGlassTitle>Share Chat</DialogGlassTitle>
+            <p className="t-bd">Anyone with the link can read this chat.</p>
+          </DialogGlassContent>
+        </DialogGlass>
+      </section>
+
+      <section>
+        <SkeletonGlass width={180} label="Loading chat" />
       </section>
     </main>
   );

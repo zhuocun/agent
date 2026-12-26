@@ -2,6 +2,12 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 
+import { applyBrandAssets } from "./scripts/apply-brand-assets.mjs";
+
+// Keep served icons aligned with GLASSBELL_RELEASED before Next reads the
+// app-directory metadata files. Default is the current Olune set.
+applyBrandAssets();
+
 const BE_ORIGIN =
   process.env.BE_ORIGIN ?? "https://olune-agent-server.fly.dev";
 

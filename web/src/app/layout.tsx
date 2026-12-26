@@ -10,6 +10,12 @@ import { Toaster } from "@/components/ui/toast";
 import { CHUNK_MAP_BOOT } from "@/lib/chunk-map-boot";
 import { GLASS_FLAG_BOOT } from "@/lib/glass-flag-boot";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
+import {
+  GLASSBELL_RELEASED,
+  LIVE_ORIGIN,
+  PRODUCT_NAME,
+  PRODUCT_TITLE,
+} from "@/lib/brand";
 
 // Display serif for hero/heading moments only (the welcome greeting) —
 // Decision 16 (a display face for a first-run surface, confined to that
@@ -28,14 +34,17 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "Olune — multi-model AI chat",
+  title: PRODUCT_TITLE,
   description:
     "A transparent, multi-model, privacy-first AI chat. See which model answered and what it cost.",
   manifest: "/manifest.webmanifest",
-  applicationName: "Olune",
+  applicationName: PRODUCT_NAME,
+  // Share images need an absolute URL. Set only with the new brand so the
+  // current production metadata stays unchanged.
+  ...(GLASSBELL_RELEASED ? { metadataBase: new URL(LIVE_ORIGIN) } : {}),
   appleWebApp: {
     capable: true,
-    title: "Olune",
+    title: PRODUCT_NAME,
     // Edge-to-edge: content draws under the status bar. Safe because the app
     // header already pads `env(safe-area-inset-top)` (chat-thread.tsx chrome
     // strip) and a fixed status-bar blur strip is rendered below.

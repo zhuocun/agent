@@ -10,8 +10,14 @@ import {
 } from "@/components/chat/agentic-assistant-parts";
 import { ThemeToggle } from "@/components/chat/theme-toggle";
 import { PublicAttributionRow } from "@/components/share/public-attribution-row";
+import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { ApiError, fetchPublicConversation } from "@/lib/apiClient";
+import {
+  GLASSBELL_RELEASED,
+  PRODUCT_NAME,
+  homeAriaLabelFor,
+} from "@/lib/brand";
 import { formatAttachmentSize } from "@/lib/format-attachment-size";
 import type {
   AttachmentPart,
@@ -80,7 +86,7 @@ export function PublicConversationView({ token }: { token: string }) {
   // a server-side BE fetch for a title.
   useEffect(() => {
     if (state.kind === "ready" && state.conversation.title) {
-      document.title = `${state.conversation.title} · Olune`;
+      document.title = `${state.conversation.title} · ${PRODUCT_NAME}`;
     }
   }, [state]);
 
@@ -122,9 +128,12 @@ function PublicHeader() {
       <Link
         href="/"
         className="flex items-center gap-2 rounded-sm font-medium text-foreground outline-none [@media(hover:none)]:min-h-11 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
-        aria-label="Olune home"
+        aria-label={homeAriaLabelFor(GLASSBELL_RELEASED)}
       >
-        <span className="text-base font-semibold tracking-tight">Olune</span>
+        <Brand
+          variant="lockup"
+          className="text-base font-semibold tracking-tight"
+        />
         <span className="hidden ui-body text-muted-foreground sm:inline">
           · shared chat
         </span>

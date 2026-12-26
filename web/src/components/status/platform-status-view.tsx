@@ -5,8 +5,10 @@ import Link from "next/link";
 import { CheckCircle2, Loader2, RotateCw, TriangleAlert } from "lucide-react";
 
 import { ThemeToggle } from "@/components/chat/theme-toggle";
+import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { fetchPlatformStatus } from "@/lib/apiClient";
+import { GLASSBELL_RELEASED, homeAriaLabelFor } from "@/lib/brand";
 import type { PlatformStatus } from "@/lib/types";
 
 // Public status page. A calm operational/degraded summary fetched
@@ -79,9 +81,12 @@ function StatusHeader() {
       <Link
         href="/"
         className="flex items-center gap-2 rounded-sm font-medium text-foreground outline-none [@media(hover:none)]:min-h-11 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
-        aria-label="Olune home"
+        aria-label={homeAriaLabelFor(GLASSBELL_RELEASED)}
       >
-        <span className="text-base font-semibold tracking-tight">Olune</span>
+        <Brand
+          variant="lockup"
+          className="text-base font-semibold tracking-tight"
+        />
         <span className="hidden ui-body text-muted-foreground sm:inline">
           · status
         </span>

@@ -67,6 +67,7 @@ import {
   ShortcutsBody,
   type ShortcutsBodyProps,
 } from "@/components/chat/shortcuts-dialog";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { MODEL_TIERS } from "@/lib/model-tiers";
 import { formatUsdCurrencyOrNa } from "@/lib/money";
 import {
@@ -1656,7 +1657,7 @@ export function SettingsDialog({
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-4">
                 <SettingRow
-                  label="Help improve Olune"
+                  label={`Help improve ${PRODUCT_NAME}`}
                   helper="Your conversations are never used to train models unless this is on."
                   htmlFor={trainingId}
                   control={

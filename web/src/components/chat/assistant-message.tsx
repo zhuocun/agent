@@ -292,6 +292,9 @@ export function AssistantMessage({
   const isDone = status === "done";
   const isStopped = status === "stopped";
   const isErrored = status === "error";
+  // A failed Continue keeps the stopped partial and attaches the error, so the
+  // footer must show even while the turn stays stopped and Continue remains.
+  const showError = isErrored || (isStopped && !!error);
   // Final-as-in-non-streaming: done | stopped | error | awaiting_approval all
   // surface interactive chrome. awaiting_approval is a HITL pause — streaming
   // has stopped and controls are ready, so aria-busy must be false (C-007).
@@ -525,7 +528,7 @@ export function AssistantMessage({
         </div>
       ) : null}
 
-      {isErrored ? (
+      {showError ? (
         <ErrorFooter
           error={error}
           onRetry={

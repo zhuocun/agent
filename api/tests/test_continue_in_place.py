@@ -295,8 +295,12 @@ async def test_failed_continue_in_place_keeps_original_and_allows_retry(
     assert rows[0].status == "stopped"
     kept = _answer_text(rows[0].parts)
     assert original_text in kept
+    assert kept.count("…continued: ") == 1
 
     async with session_factory() as session:
+        history = await messages_repo.load_history(session, UUID(conv_id))
+        trailing = [item.text for item in history if item.role == "assistant"][-1]
+        assert trailing == kept
         user_row = (
             await session.execute(
                 select(Message)
@@ -323,8 +327,109 @@ async def test_failed_continue_in_place_keeps_original_and_allows_retry(
     )
     assert next(p for n, p in retried if n == "terminal")["messageId"] == stopped_id
     grown = (await _assistant_rows(session_factory, conv_id))[0]
+    grown_text = _answer_text(grown.parts)
     assert grown.status == "done"
-    assert "…continued: " in _answer_text(grown.parts)
+    assert grown_text.startswith(kept)
+    assert grown_text.count("…continued: ") == 1
+    assert "and here is the rest of the answer." in grown_text
+
+
+async def test_two_partial_continue_failures_then_retry_keeps_one_prefix(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    _user_id, conv_id, _user_msg_id, packed = await _stop_after_hello(
+        client, session_factory
+    )
+    stopped_id, original_text = packed.split("|", 1)
+    async with session_factory() as session:
+        row = (
+            await session.execute(
+                select(Message)
+                .where(
+                    Message.conversation_id == UUID(conv_id),
+                    Message.role == "user",
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+        row.parts = [{"type": "text", "text": "FORCE_ERROR: blow up mid-stream"}]
+        await session.commit()
+
+    first_fail = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "ignored on continue",
+            "continueTurn": True,
+            "continueInPlace": True,
+        },
+    )
+    assert [name for name, _payload in first_fail][-1] == "error"
+    after_first = (await _assistant_rows(session_factory, conv_id))[0]
+    first_text = _answer_text(after_first.parts)
+    assert after_first.status == "stopped"
+    assert original_text in first_text
+    assert first_text.count("…continued: ") == 1
+
+    second_fail = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "ignored on continue",
+            "continueTurn": True,
+            "continueInPlace": True,
+        },
+    )
+    assert [name for name, _payload in second_fail][-1] == "error"
+    after_second = (await _assistant_rows(session_factory, conv_id))[0]
+    second_text = _answer_text(after_second.parts)
+    assert after_second.status == "stopped"
+    assert str(after_second.id) == stopped_id
+    assert second_text.startswith(first_text)
+    assert second_text.count("…continued: ") == 1
+    assert "still going. " in second_text
+
+    async with session_factory() as session:
+        history = await messages_repo.load_history(session, UUID(conv_id))
+        trailing = [item.text for item in history if item.role == "assistant"][-1]
+        assert trailing == second_text
+        user_row = (
+            await session.execute(
+                select(Message)
+                .where(
+                    Message.conversation_id == UUID(conv_id),
+                    Message.role == "user",
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+        user_row.parts = [{"type": "text", "text": "hello"}]
+        await session.commit()
+
+    retried = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "ignored on continue",
+            "continueTurn": True,
+            "continueInPlace": True,
+        },
+    )
+    assert next(p for n, p in retried if n == "terminal")["messageId"] == stopped_id
+    grown = (await _assistant_rows(session_factory, conv_id))[0]
+    grown_text = _answer_text(grown.parts)
+    assert grown.status == "done"
+    assert grown_text.startswith(second_text)
+    assert grown_text.count("…continued: ") == 1
+    assert "still going. " in grown_text
+    assert "and here is the rest of the answer." in grown_text
 
 
 async def test_continue_in_place_replay_does_not_charge_twice(
@@ -435,7 +540,9 @@ async def test_repeated_continue_in_place_adds_each_call_once(
     assert len(rows) == 1
     joined = _answer_text(rows[0].parts)
     assert original_text in joined
-    assert joined.count("…continued: ") == 2
+    assert joined.count("…continued: ") == 1
+    assert "…continued further: " in joined
+    assert "and here is still more of the answer." in joined
     assert rows[0].cost_usd is not None and cost_after_first is not None
     assert rows[0].cost_usd > cost_after_first
     async with session_factory() as session:

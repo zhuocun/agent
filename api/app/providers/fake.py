@@ -43,10 +43,11 @@ mermaid plugin rendering a diagram from streamed markdown end-to-end.
 Continue a stopped turn: when `user_text` is the continuation instruction the
 route sends to extend a Stopped turn (it CONTAINS the marker phrase
 "Continue your previous response"), the provider emits the usual reasoning block
-then a distinctive deterministic answer beginning with "…continued: " so e2e /
-BE tests can assert the continuation streamed as a NEW assistant bubble. The
-prior partial answer lives in the replayed `history` (trailing assistant turn),
-not in `user_text`.
+then a distinctive deterministic answer. The first continuation begins with
+"…continued: ". Later continuations read the trailing assistant text in
+`history` and emit only the tokens that answer does not already hold, so a
+Retry after a partial Continue cannot look like duplicated provider output.
+The prior partial answer lives in the replayed `history`, not in `user_text`.
 
 Slow stream: when `user_text` starts with `SLOW:`, the provider emits the usual
 reasoning block then ~40 non-empty answer deltas at 50ms each, so an e2e can
@@ -57,6 +58,11 @@ Held worker: a deep-research sub-question containing `HOLD_WORKER` keeps its
 worker in flight for ~30s before it reports a finding (after its search
 transcript, when web search is on), so an e2e can land Stop mid fan-out on the
 first try. Same per-sub-question marker shape as `FAIL_WORKER`.
+
+Held search: when `user_text` starts with `HOLD_SEARCH:`, the single web-search
+path keeps `Searching the web…` active for several seconds. The default test
+hold is shorter than a slow first paint, so an e2e that asserts the live label
+can miss it after the turn has already finished.
 
 Leaked tool-call markup: when `user_text` starts with `LEAK_MARKUP:`, the
 provider emits clean lead-in prose then a raw DSML tool-call block as answer
@@ -170,6 +176,37 @@ _RESPONSE_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
     ("Sure thing", ". Here's", " a quick", " response."),
 )
 
+_CONTINUE_PREFIX = "…continued: "
+_CONTINUE_REST = "and here is the rest of the answer."
+_CONTINUE_FURTHER_PREFIX = "…continued further: "
+_CONTINUE_FURTHER_REST = "and here is still more of the answer."
+_CONTINUE_RETRY_PARTIAL = "still going. "
+
+
+def _prior_assistant_text(history: list[ChatMessage]) -> str:
+    return next(
+        (message.text for message in reversed(history) if message.role == "assistant"),
+        "",
+    )
+
+
+def _continue_answer_chunks(prior_assistant_text: str, *, fail: bool) -> tuple[str, ...]:
+    """Pick continuation tokens from the saved assistant text.
+
+    A failed Continue may already have persisted ``_CONTINUE_PREFIX``. The next
+    call must not emit that prefix again. A finished continuation likewise
+    gets a distinct follow-up so a second Continue stays visible in tests.
+    """
+    if fail:
+        if _CONTINUE_PREFIX in prior_assistant_text:
+            return (_CONTINUE_RETRY_PARTIAL,)
+        return (_CONTINUE_PREFIX,)
+    if _CONTINUE_REST in prior_assistant_text:
+        return (_CONTINUE_FURTHER_PREFIX, _CONTINUE_FURTHER_REST)
+    if _CONTINUE_PREFIX in prior_assistant_text:
+        return (_CONTINUE_REST,)
+    return (_CONTINUE_PREFIX, _CONTINUE_REST)
+
 
 # Small bank of 5-word title templates. Hash-pick a stem and append a
 # stable noun derived from the input length so different inputs produce
@@ -203,6 +240,10 @@ def _pick_title(user_text: str) -> str:
 # How long a `HOLD_WORKER` sub-question keeps its worker in flight. Long enough
 # that nothing but a Stop ends the fan-out inside an e2e test's budget.
 _HOLD_WORKER_SECONDS = 30.0
+# How long `HOLD_SEARCH:` keeps the active search label up. Longer than a slow
+# coverage first paint, and short enough that the later `done` assertion still
+# fits its existing timeout.
+_HOLD_SEARCH_SECONDS = 8.0
 
 
 class FakeProvider:
@@ -723,12 +764,14 @@ class FakeProvider:
             yield StatusUpdate(label="Searching the web…", state="active")
             search_items = await FakeSearchProvider().search(user_text, max_results=3)
             # E2e asserts the active label mid-stream; with the default 20ms
-            # delay the turn can finish before the first paint.
-            active_hold = (
-                max(self._delay, 0.35)
-                if get_settings().env == "test"
-                else self._delay
-            )
+            # delay the turn can finish before the first paint. `HOLD_SEARCH:`
+            # keeps that label up long enough for a slow coverage paint.
+            if get_settings().env == "test" and user_text.startswith("HOLD_SEARCH:"):
+                active_hold = _HOLD_SEARCH_SECONDS
+            elif get_settings().env == "test":
+                active_hold = max(self._delay, 0.35)
+            else:
+                active_hold = self._delay
             await asyncio.sleep(active_hold)
             yield StatusUpdate(label="Searching the web…", state="done")
             yield Sources(items=search_items)
@@ -766,7 +809,8 @@ class FakeProvider:
         if "Continue your previous response" in user_text:
             # Continue sends a fixed instruction, so the original user turn is
             # the only place a FORCE_ERROR marker can ride. Raise the same way
-            # the marker does on a normal send: one delta, then the error.
+            # the marker does on a normal send: emit the continuation tokens
+            # this saved answer still lacks, then the error.
             prior_user_text = next(
                 (
                     message.text
@@ -775,9 +819,13 @@ class FakeProvider:
                 ),
                 "",
             )
+            prior_assistant_text = _prior_assistant_text(history)
             if prior_user_text.startswith("FORCE_ERROR:"):
-                await asyncio.sleep(self._delay)
-                yield AnswerDelta(text="…continued: ")
+                for chunk in _continue_answer_chunks(
+                    prior_assistant_text, fail=True
+                ):
+                    await asyncio.sleep(self._delay)
+                    yield AnswerDelta(text=chunk)
                 raise RuntimeError("forced provider error")
             if prior_user_text.startswith("EMPTY_CONTINUE_FREE:"):
                 usage = UsageUpdate(
@@ -818,10 +866,11 @@ class FakeProvider:
                 yield usage
                 yield Complete(usage=usage)
                 return
-            await asyncio.sleep(self._delay)
-            yield AnswerDelta(text="…continued: ")
-            await asyncio.sleep(self._delay)
-            yield AnswerDelta(text="and here is the rest of the answer.")
+            for chunk in _continue_answer_chunks(
+                prior_assistant_text, fail=False
+            ):
+                await asyncio.sleep(self._delay)
+                yield AnswerDelta(text=chunk)
             usage = UsageUpdate(
                 input_tokens=50,
                 output_tokens=100,

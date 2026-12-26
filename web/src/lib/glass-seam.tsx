@@ -9,12 +9,21 @@ import {
 
 import { useGlassAttr } from "@/lib/use-glass-attr";
 
+export type GlassSurface =
+  | "shell"
+  | "header"
+  | "offline"
+  | "temporary"
+  | "degraded"
+  | "usage"
+  | "toast";
+
 export function GlassSeam<P extends object>({
-  load,
+  surface,
   Current,
   props,
 }: {
-  load: () => Promise<ComponentType<P>>;
+  surface: GlassSurface;
   Current: ComponentType<P>;
   props: P;
 }): ReactNode {
@@ -24,13 +33,14 @@ export function GlassSeam<P extends object>({
   useEffect(() => {
     if (!glass) return;
     let cancelled = false;
-    void load().then((comp) => {
+    void import("@/lib/glass-lazy-entry").then(async (mod) => {
+      const comp = (await mod.loadGlassSurface(surface)) as ComponentType<P>;
       if (!cancelled) setImpl(() => comp);
     });
     return () => {
       cancelled = true;
     };
-  }, [glass, load]);
+  }, [glass, surface]);
 
   if (glass && Impl) {
     const Glass = Impl;

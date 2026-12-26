@@ -123,11 +123,88 @@ test.describe("glass shell and notices", () => {
     await page.getByRole("button", { name: "Show toast" }).click();
     const toast = page.getByTestId("toast-glass").getByText("Saved on this device");
     await expect(toast).toBeVisible();
+    await expect(page.getByTestId("toast-glass").locator("[role='status']")).toHaveCount(1);
+    await expect(
+      page.getByTestId("toast-glass").locator("[tabindex]"),
+    ).toHaveCount(0);
     await toast.hover();
     await page.waitForTimeout(3400);
     await expect(toast).toBeVisible();
     await page.mouse.move(0, 0);
     await expect(toast).toBeHidden({ timeout: 4000 });
+  });
+
+  test("plain toast stays about 3.2 s", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await page.getByRole("button", { name: "Show toast" }).click();
+    const toast = page.getByTestId("toast-glass").getByText("Saved on this device");
+    await expect(toast).toBeVisible();
+    const shownAt = Date.now();
+    await page.waitForTimeout(2800);
+    await expect(toast).toBeVisible();
+    await expect(toast).toBeHidden({ timeout: 2000 });
+    const elapsed = Date.now() - shownAt;
+    expect(elapsed).toBeGreaterThanOrEqual(3000);
+    expect(elapsed).toBeLessThan(4500);
+  });
+
+  test("plain toast waits while the page is hidden", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await page.getByRole("button", { name: "Show toast" }).click();
+    const toast = page.getByTestId("toast-glass").getByText("Saved on this device");
+    await expect(toast).toBeVisible();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(3400);
+    await expect(toast).toBeVisible();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => false,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(toast).toBeHidden({ timeout: 4000 });
+  });
+
+  test("flag on new chat exposes one named h1", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    const headings = page.getByRole("heading", { level: 1 });
+    await expect(headings).toHaveCount(1);
+    await expect(headings).toHaveText("Got an idea?");
+    await expect(page.locator("h1").filter({ hasText: /^$/ })).toHaveCount(0);
+  });
+
+  test("details open makes the list step aside", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    const list = probe.locator(".g-shell-list");
+    await expect(list).toBeVisible();
+    await probe.getByRole("button", { name: "Open details" }).click();
+    await expect(list).toBeHidden();
+  });
+
+  test("compare open makes the list step aside", async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    const list = probe.locator(".g-shell-list");
+    await expect(list).toBeVisible();
+    await probe.getByRole("button", { name: "Open compare" }).click();
+    await expect(list).toBeHidden();
   });
 
   test("skip link focuses the composer", async ({ page }) => {
@@ -137,5 +214,177 @@ test.describe("glass shell and notices", () => {
     await page.getByRole("link", { name: "Skip to message" }).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("composer-textarea")).toBeFocused();
+  });
+
+  test("app toolbar buttons sit in one row inside the viewport", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    const phone = await page.locator(".g-tb-plate").evaluateAll((plates) =>
+      plates.map((plate) => {
+        const buttons = [...plate.querySelectorAll("button")].map((button) => {
+          const box = button.getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
+        });
+        return { buttons, width: window.innerWidth, height: window.innerHeight };
+      }),
+    );
+    for (const plate of phone) {
+      expect(plate.buttons.length).toBeGreaterThan(0);
+      const tops = plate.buttons.map((button) => button.top);
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+      for (const button of plate.buttons) {
+        expect(button.top).toBeGreaterThanOrEqual(0);
+        expect(button.bottom).toBeLessThanOrEqual(plate.height);
+        expect(button.left).toBeGreaterThanOrEqual(0);
+        expect(button.right).toBeLessThanOrEqual(plate.width);
+      }
+    }
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole("button", { name: "Open sidebar" }).waitFor({ state: "hidden" }).catch(() => undefined);
+    const wide = await page.locator(".g-tb-plate button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const box = button.getBoundingClientRect();
+        return { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
+      }),
+    );
+    expect(wide.length).toBeGreaterThan(1);
+    const wideTops = wide.map((button) => button.top);
+    expect(Math.max(...wideTops) - Math.min(...wideTops)).toBeLessThan(2);
+    for (const button of wide) {
+      expect(button.top).toBeGreaterThanOrEqual(0);
+      expect(button.right).toBeLessThanOrEqual(1280);
+    }
+  });
+
+  test("app toolbar top is 10 on a phone and 12 from 768, once with an inset", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const plate = page.locator(".g-tb-plate").first();
+    await expect(plate).toBeVisible();
+    expect(await plate.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(9);
+    expect(await plate.evaluate((node) => node.getBoundingClientRect().top)).toBeLessThanOrEqual(11);
+
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--g-safe", "59px");
+    });
+    expect(await plate.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(58);
+    expect(await plate.evaluate((node) => node.getBoundingClientRect().top)).toBeLessThanOrEqual(60);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--g-safe", "0px");
+    });
+    await expect(page.locator(".g-tb-plate").first()).toBeVisible();
+    const wideTop = await page
+      .locator(".g-tb-plate")
+      .first()
+      .evaluate((node) => node.getBoundingClientRect().top);
+    expect(wideTop).toBeGreaterThanOrEqual(11);
+    expect(wideTop).toBeLessThanOrEqual(13);
+  });
+
+  test("app toast keeps title and body from overlapping", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.route("**/api/conversations", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          title: "Request failed",
+          body: "HTTP 500 with unexpected body shape.",
+        }),
+      });
+    });
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const composer = page.getByTestId("composer-textarea");
+    await composer.click();
+    await composer.fill("toast body");
+    await expect(page.getByTestId("composer-send")).toBeEnabled();
+    await page.getByTestId("composer-send").click();
+    const toast = page.getByTestId("toast-glass");
+    await expect(toast.getByText("Request failed")).toBeVisible();
+    await expect(toast.getByText("HTTP 500 with unexpected body shape.")).toBeVisible();
+    const overlap = await toast.evaluate((node) => {
+      const title = node.querySelector(".g-toast-tx");
+      const body = node.querySelector(".g-toast-body-tx");
+      if (!title || !body) return true;
+      const a = title.getBoundingClientRect();
+      const b = body.getBoundingClientRect();
+      return a.bottom > b.top + 1 && a.top < b.bottom - 1 && a.right > b.left && a.left < b.right;
+    });
+    expect(overlap).toBe(false);
+    await expect(toast.locator(".g-toast")).toHaveCount(1);
+  });
+
+  test("app degraded notice uses the pane width and centres Status", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.route("**/api/status", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          status: "degraded",
+          windowSeconds: 300,
+          sampleSize: 120,
+          errorCount: 40,
+          updatedAt: new Date().toISOString(),
+        }),
+      });
+    });
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const notice = page.locator(".g-notice").filter({ hasText: "Some requests may fail." });
+    await expect(notice).toBeVisible();
+    const box = await notice.evaluate((node) => node.getBoundingClientRect());
+    expect(box.width).toBeGreaterThan(326);
+    expect(box.width).toBeLessThanOrEqual(358);
+    const status = notice.getByRole("link", { name: "Status" });
+    const align = await status.evaluate((node) => {
+      const link = node.getBoundingClientRect();
+      const text = node.parentElement?.querySelector(".g-notice-tx")?.getBoundingClientRect();
+      if (!text) return 99;
+      return Math.abs(link.top + link.height / 2 - (text.top + text.height / 2));
+    });
+    expect(align).toBeLessThan(3);
+  });
+
+  test("phone list moves focus in and returns it on close", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const open = page.getByRole("button", { name: "Open sidebar" });
+    await open.click();
+    const list = page.getByRole("dialog", { name: "Chats" });
+    await expect(list).toBeVisible();
+    await expect
+      .poll(async () =>
+        list.evaluate((node) => node.contains(document.activeElement)),
+      )
+      .toBe(true);
+    await expect(page.locator("#glass-main")).toHaveAttribute("inert", "");
+    await expect(list.getByRole("button", { name: "Close" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(open).toBeFocused();
   });
 });

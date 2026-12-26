@@ -50,6 +50,8 @@ export function AppHeaderGlass({
   const layout = useLayout({
     listOpen: sidebarOpen ?? true,
     listFloated: shell?.listFloated ?? false,
+    detailsOpen: shell?.detailsOpen ?? false,
+    compareOpen: shell?.compareOpen ?? false,
   });
   const phone = layout.mode === "phone";
   const listHidden = phone || layout.list === "hidden";
@@ -69,11 +71,19 @@ export function AppHeaderGlass({
   const plate = (count: number) =>
     Math.max(1, count) * layout.controlSize + (count > 1 ? plateGap : 0);
   const titleLeft = phone
-    ? 120
+    ? leftCount
+      ? 16 + plate(leftCount) + 14
+      : 20
     : leftCount
       ? 16 + plate(leftCount) + 14
       : 22;
-  const titleRight = phone ? 120 : rightCount ? 16 + plate(rightCount) + 14 : 20;
+  const titleRight = phone
+    ? rightCount
+      ? 16 + plate(rightCount) + 14
+      : 20
+    : rightCount
+      ? 16 + plate(rightCount) + 14
+      : 20;
 
   return (
     <header aria-label="Chat toolbar" className="g-toolbar">
@@ -112,12 +122,19 @@ export function AppHeaderGlass({
           ) : null}
         </Glass>
       ) : null}
-      <h1
-        className="g-toolbar-title"
-        style={{ left: titleLeft, right: titleRight }}
-      >
-        {liveTitle}
-      </h1>
+      {liveTitle ? (
+        <h1
+          className="g-toolbar-title"
+          style={{ left: titleLeft, right: titleRight }}
+        >
+          <span className="g-toolbar-title-tx">{liveTitle}</span>
+        </h1>
+      ) : (
+        <div
+          className="g-toolbar-title"
+          style={{ left: titleLeft, right: titleRight }}
+        />
+      )}
       <Glass
         level="control"
         radius={layout.controlSize / 2}
@@ -139,37 +156,49 @@ export function AppHeaderGlass({
             <MoreHorizontal aria-hidden className="size-5" />
           </MenuGlassTrigger>
           <MenuGlassContent>
-            <MenuGlassItem onClick={onToggleTemporary}>
-              <Ghost aria-hidden className="size-4" />
+            <MenuGlassItem
+              icon={<Ghost aria-hidden className="size-4" />}
+              onClick={onToggleTemporary}
+            >
               {isTemporary ? "Turn off temporary chat" : "Temporary chat"}
             </MenuGlassItem>
             {onCopyConversation && canCopyConversation ? (
-              <MenuGlassItem onClick={onCopyConversation}>
-                <ClipboardCopy aria-hidden className="size-4" />
+              <MenuGlassItem
+                icon={<ClipboardCopy aria-hidden className="size-4" />}
+                onClick={onCopyConversation}
+              >
                 Copy conversation
               </MenuGlassItem>
             ) : null}
             {onDownloadConversation && canDownloadConversation ? (
-              <MenuGlassItem onClick={onDownloadConversation}>
-                <Download aria-hidden className="size-4" />
+              <MenuGlassItem
+                icon={<Download aria-hidden className="size-4" />}
+                onClick={onDownloadConversation}
+              >
                 Download Markdown
               </MenuGlassItem>
             ) : null}
             {onDownloadDocx && canDownloadConversation ? (
-              <MenuGlassItem onClick={onDownloadDocx}>
-                <FileText aria-hidden className="size-4" />
+              <MenuGlassItem
+                icon={<FileText aria-hidden className="size-4" />}
+                onClick={onDownloadDocx}
+              >
                 Download Word (.docx)
               </MenuGlassItem>
             ) : null}
             {onPrintConversation && canDownloadConversation ? (
-              <MenuGlassItem onClick={onPrintConversation}>
-                <Printer aria-hidden className="size-4" />
+              <MenuGlassItem
+                icon={<Printer aria-hidden className="size-4" />}
+                onClick={onPrintConversation}
+              >
                 Save as PDF
               </MenuGlassItem>
             ) : null}
             {onShareConversation && canShareConversation && phone ? (
-              <MenuGlassItem onClick={onShareConversation}>
-                <Share aria-hidden className="size-4" />
+              <MenuGlassItem
+                icon={<Share aria-hidden className="size-4" />}
+                onClick={onShareConversation}
+              >
                 Share chat
               </MenuGlassItem>
             ) : null}

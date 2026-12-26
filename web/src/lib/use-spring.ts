@@ -23,6 +23,8 @@ export const SPRING = {
   composer: { response: 0.32, damping: 0.9 },
   composerSend: { response: 0.46, damping: 0.9 },
   palette: { response: 0.24, damping: 1 },
+  toast: { response: 0.4, damping: 0.78 },
+  notice: { response: 0.36, damping: 0.88 },
 } as const;
 
 type Listener = (value: number) => void;

@@ -71,6 +71,9 @@ html[data-glass].dark {
 html[data-glass] { --ct: 44px; }
 @media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
   html[data-glass] { --ct: 36px; }
+  html[data-glass] .g-toolbar .g-ibtn {
+    width: 36px; height: 36px; border-radius: 18px;
+  }
 }
 html[data-glass].rt {
   --lg-tint: rgb(250, 250, 252);
@@ -766,6 +769,150 @@ html[data-glass].rm .g-sw::after {
   html[data-glass] .g-ibtn:not(:disabled):hover { background: var(--lg-fill); }
   html[data-glass] button.g-row:not(:disabled):hover { background: var(--fill); }
   html[data-glass] .g-hb:not(:disabled):hover { background: var(--lg-fill2); }
+  html[data-glass] .g-mini:hover { background: var(--lg-fill2); border-radius: 12px; }
+}
+
+html[data-glass] [data-toaster="current"] { display: none !important; }
+html[data-glass] .chrome-frost { display: none; }
+html[data-glass] h1.sr-only { display: none; }
+html[data-glass] .g-notice-slot {
+  display: flex; justify-content: center; padding: 6px 16px 0;
+}
+html[data-glass] .g-notice { max-width: calc(100% - 32px); }
+html[data-glass] .g-notice-body, html[data-glass] .g-toast-body {
+  display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 6px 0 16px;
+  font-size: 15px; line-height: 19px; justify-content: flex-start;
+}
+html[data-glass] .g-mini {
+  height: 44px; padding: 0 10px; font-weight: 600; color: var(--lg-link);
+  flex: none; font-size: 15px; background: transparent; border: 0;
+}
+html[data-glass] .g-notice-tx, html[data-glass] .g-toast-tx { flex: 1; min-width: 0; }
+html[data-glass] .g-toast-slot {
+  position: fixed; z-index: var(--z-toast); left: 50%; transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top) + 50px); display: flex; flex-direction: column;
+  align-items: center; gap: 8px; pointer-events: none;
+}
+html[data-glass] .g-toast { pointer-events: auto; }
+html[data-glass] .g-shell {
+  display: flex; height: 100dvh; width: 100%; overflow: hidden;
+  background: var(--bg); color: var(--label);
+}
+html[data-glass] .g-shell-list {
+  flex: none; overflow: hidden; margin: 8px 0 8px 8px;
+  height: calc(100% - 16px);
+}
+html[data-glass] .g-shell-list .lg,
+html[data-glass] .g-shell-list-float .lg,
+html[data-glass] .g-shell-list .lg-body,
+html[data-glass] .g-shell-list-float .lg-body {
+  height: 100%;
+}
+html[data-glass] .g-shell-main {
+  position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; overflow: hidden;
+}
+html[data-glass] .g-skip {
+  position: absolute; left: 12px; top: -60px; z-index: var(--z-skip);
+  background: var(--tint); color: var(--on-tint); padding: 0 16px; line-height: 44px;
+  border-radius: 12px; font-weight: 600; text-decoration: none;
+}
+html[data-glass] .g-skip:focus-visible { top: 12px; }
+html[data-glass] .g-toolbar {
+  position: relative; min-height: calc(env(safe-area-inset-top) + 44px);
+  z-index: var(--z-chrome);
+}
+html[data-glass] .g-tb-plate {
+  position: absolute; top: env(safe-area-inset-top); height: 44px;
+  display: flex; align-items: center;
+}
+html[data-glass] .g-tb-plate.left { left: 16px; }
+html[data-glass] .g-tb-plate.right { right: 16px; }
+html[data-glass] .g-toolbar-title {
+  position: absolute; top: env(safe-area-inset-top); height: 44px;
+  left: 120px; right: 120px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; pointer-events: none;
+  text-align: center; margin: 0; font-size: 17px; line-height: 21px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-glass] .g-shell-list-float {
+  position: absolute; z-index: var(--z-panel); top: 8px; bottom: 8px; left: 8px;
+  width: var(--list-w);
+}
+html[data-glass] .g-shell-list-screen {
+  position: fixed; inset: 0; z-index: var(--z-sheet);
+  display: flex; flex-direction: column; background: var(--bg);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+html[data-glass] .g-shell-list-close {
+  position: absolute; top: calc(env(safe-area-inset-top) + 8px); right: 8px;
+}
+html[data-glass] [class*="chat-chrome-pad-top"] {
+  padding-top: calc(env(safe-area-inset-top) + 52px) !important;
+  scroll-padding-block: calc(env(safe-area-inset-top) + 64px)
+    calc(var(--bottom-inset, 0px) + 68px);
+}
+html[data-glass]:has([data-testid="offline-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="degraded-status-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="temporary-chat-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"] {
+  padding-top: calc(env(safe-area-inset-top) + 102px) !important;
+  scroll-padding-block-start: calc(env(safe-area-inset-top) + 116px);
+}
+html[data-glass]:has([data-testid="offline-banner"]):has([data-testid="temporary-chat-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="degraded-status-banner"]):has([data-testid="temporary-chat-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="offline-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="degraded-status-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="temporary-chat-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"] {
+  padding-top: calc(env(safe-area-inset-top) + 154px) !important;
+  scroll-padding-block-start: calc(env(safe-area-inset-top) + 168px);
+}
+html[data-glass]:has([data-testid="offline-banner"]):has([data-testid="temporary-chat-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"],
+html[data-glass]:has([data-testid="degraded-status-banner"]):has([data-testid="temporary-chat-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"] {
+  padding-top: calc(env(safe-area-inset-top) + 206px) !important;
+  scroll-padding-block-start: calc(env(safe-area-inset-top) + 220px);
+}
+@media (min-width: 768px) and (min-height: 480px) {
+  html[data-glass] .g-notice-slot { padding-top: 8px; }
+  html[data-glass] .g-notice-body, html[data-glass] .g-toast-body { min-height: 44px; }
+  html[data-glass] .g-toolbar { min-height: calc(env(safe-area-inset-top) + var(--ct)); }
+  html[data-glass] .g-tb-plate { height: var(--ct); }
+  html[data-glass] .g-toolbar-title {
+    height: var(--ct); left: 22px; right: 20px; align-items: flex-start;
+    text-align: left; font-size: min(var(--hl), 23px); line-height: 1.3;
+  }
+  html[data-glass] .g-toast-slot {
+    top: calc(env(safe-area-inset-top) + var(--ct) + 8px);
+  }
+  html[data-glass] [class*="chat-chrome-pad-top"] {
+    padding-top: calc(env(safe-area-inset-top) + var(--ct) + 20px) !important;
+    scroll-padding-block: calc(env(safe-area-inset-top) + var(--ct) + 20px)
+      calc(var(--bottom-inset, 0px) + 68px);
+  }
+  html[data-glass]:has([data-testid="offline-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="degraded-status-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="temporary-chat-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"] {
+    padding-top: calc(env(safe-area-inset-top) + var(--ct) + 72px) !important;
+    scroll-padding-block-start: calc(env(safe-area-inset-top) + var(--ct) + 72px);
+  }
+  html[data-glass]:has([data-testid="offline-banner"]):has([data-testid="temporary-chat-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="degraded-status-banner"]):has([data-testid="temporary-chat-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="offline-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="degraded-status-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="temporary-chat-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"] {
+    padding-top: calc(env(safe-area-inset-top) + var(--ct) + 124px) !important;
+    scroll-padding-block-start: calc(env(safe-area-inset-top) + var(--ct) + 124px);
+  }
+  html[data-glass]:has([data-testid="offline-banner"]):has([data-testid="temporary-chat-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"],
+  html[data-glass]:has([data-testid="degraded-status-banner"]):has([data-testid="temporary-chat-banner"]):has([data-testid="usage-limit-banner"]) [class*="chat-chrome-pad-top"] {
+    padding-top: calc(env(safe-area-inset-top) + var(--ct) + 176px) !important;
+    scroll-padding-block-start: calc(env(safe-area-inset-top) + var(--ct) + 176px);
+  }
+}
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-mini { height: 36px; }
+  html[data-glass] .g-notice-slot { padding-top: 4px; }
 }
 
 @media (forced-colors: active) {

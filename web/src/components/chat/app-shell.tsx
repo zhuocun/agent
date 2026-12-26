@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { GlassSeam } from "@/lib/glass-seam";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,23 @@ export interface AppShellProps {
   children: React.ReactNode; // the chat column
 }
 
-export function AppShell({
+function loadAppShellGlass() {
+  return import("@/components/chat/app-shell-glass").then(
+    (mod) => mod.AppShellGlass,
+  );
+}
+
+export function AppShell(props: AppShellProps): React.JSX.Element {
+  return (
+    <GlassSeam
+      load={loadAppShellGlass}
+      Current={AppShellCurrent}
+      props={props}
+    />
+  );
+}
+
+function AppShellCurrent({
   sidebar,
   sidebarOpen,
   mobileNavOpen,

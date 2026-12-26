@@ -5,6 +5,7 @@ import { Gauge } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { UsageLimitNotice } from "@/components/chat/usage-presentation";
+import { GlassSeam } from "@/lib/glass-seam";
 import { cn } from "@/lib/utils";
 
 export interface UsageLimitBannerProps {
@@ -19,7 +20,23 @@ export interface UsageLimitBannerProps {
 // Working-surface limit notice. Same pill geometry as the offline, degraded
 // and temporary banners so a stack keeps one height and never covers the
 // thread (UI-STATE-4, UI-CRAFT-10, UI-CRAFT-11).
-export function UsageLimitBanner({
+function loadUsageLimitBannerGlass() {
+  return import("@/components/chat/usage-limit-banner-glass").then(
+    (mod) => mod.UsageLimitBannerGlass,
+  );
+}
+
+export function UsageLimitBanner(props: UsageLimitBannerProps): JSX.Element {
+  return (
+    <GlassSeam
+      load={loadUsageLimitBannerGlass}
+      Current={UsageLimitBannerCurrent}
+      props={props}
+    />
+  );
+}
+
+function UsageLimitBannerCurrent({
   notice,
   cheaperTierLabel,
   onViewUsage,

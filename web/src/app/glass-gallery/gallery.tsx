@@ -13,6 +13,8 @@ import { SPRING, useSpring } from "@/lib/use-spring";
 
 export function GlassGallery() {
   const [text, setText] = useState<TypeStep>("L");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const spring = useSpring(0, SPRING.panel);
   const [springValue, setSpringValue] = useState(0);
 
@@ -37,7 +39,7 @@ export function GlassGallery() {
   }, [spring.valueRef]);
 
   const glassOn = useGlass();
-  const layout = useLayout();
+  const layout = useLayout({ detailsOpen, compareOpen });
 
   return (
     <main
@@ -55,8 +57,19 @@ export function GlassGallery() {
       <h1 className="t-t1">Glass foundation gallery</h1>
       <p className="t-sh">
         Flag {glassOn ? "on" : "off"}. Layout {layout.mode} / {layout.input}.
-        Compare with the prototype side by side.
+        List {layout.list}. Details {layout.details}. Compare with the prototype
+        side by side.
       </p>
+      <p data-testid="layout-probe">
+        {layout.mode} {layout.input} {layout.list} {layout.details}{" "}
+        {layout.controlSize}
+      </p>
+      <button type="button" onClick={() => setDetailsOpen((value) => !value)}>
+        Toggle details
+      </button>
+      <button type="button" onClick={() => setCompareOpen((value) => !value)}>
+        Toggle compare
+      </button>
       <button type="button" onClick={() => persistGlassFlag(!glassOn)}>
         Toggle flag
       </button>

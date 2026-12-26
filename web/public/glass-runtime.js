@@ -98,6 +98,20 @@
     document.documentElement.classList.toggle("pic", visible);
   }
 
+  var seen = typeof WeakSet === "function" ? new WeakSet() : null;
+  var picIo = new IntersectionObserver(function () {
+    pictures();
+  });
+  function watchImages() {
+    var imgs = document.querySelectorAll(".md img, .chat-md img");
+    for (var i = 0; i < imgs.length; i += 1) {
+      if (seen && seen.has(imgs[i])) continue;
+      if (seen) seen.add(imgs[i]);
+      picIo.observe(imgs[i]);
+    }
+    pictures();
+  }
+
   var queries = [
     "(prefers-color-scheme: dark)",
     "(prefers-reduced-transparency: reduce)",
@@ -112,9 +126,10 @@
     query.addEventListener("change", applyLook);
   });
   window.addEventListener("resize", applyLook);
-  var observer = new MutationObserver(pictures);
+  var observer = new MutationObserver(watchImages);
   observer.observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener("scroll", pictures, true);
+  document.addEventListener("load", watchImages, true);
   var dark = document.documentElement.classList.contains("dark");
   var darkObserver = new MutationObserver(function () {
     var next = document.documentElement.classList.contains("dark");
@@ -126,6 +141,6 @@
     attributes: true,
     attributeFilter: ["class"],
   });
-  pictures();
+  watchImages();
   applyLook();
 })();

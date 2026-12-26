@@ -226,11 +226,8 @@ test.describe("glass flag on", () => {
     });
     expect(touch).toBe("34px/41px");
     await page.setViewportSize({ width: 1280, height: 800 });
-    const mouse = await page.locator(".t-lt").evaluate((el) => {
-      const style = getComputedStyle(el);
-      return `${style.fontSize}/${style.lineHeight}`;
-    });
-    expect(mouse).toBe("26px/32px");
+    await expect(page.locator(".t-lt")).toHaveCSS("font-size", "26px");
+    await expect(page.locator(".t-lt")).toHaveCSS("line-height", "32px");
   });
 
   test("query applies before paint when storage throws", async ({ page }) => {
@@ -249,6 +246,78 @@ test.describe("glass flag on", () => {
     await page.goto("/?glass=1", { waitUntil: "domcontentloaded" });
     await expect(page.locator("html")).toHaveAttribute("data-glass", "");
     await expect(page.locator("link[data-glass-css]")).toHaveCount(1);
+  });
+
+  test("picture glass turns on when an answer image finishes loading", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.locator("html")).not.toHaveClass(/pic/);
+    await page.evaluate(() => {
+      const wrap = document.createElement("div");
+      wrap.className = "chat-md";
+      wrap.style.cssText = "position:fixed;left:24px;top:80px;z-index:20";
+      const img = document.createElement("img");
+      wrap.appendChild(img);
+      document.body.appendChild(wrap);
+      window.setTimeout(() => {
+        img.src =
+          "data:image/svg+xml," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#000"/></svg>',
+          );
+      }, 200);
+    });
+    await expect(page.locator("html")).toHaveClass(/pic/);
+  });
+
+  test("layout follows details and compare after a resize", async ({ page }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/glass-gallery");
+    await page.getByRole("button", { name: "Toggle details" }).click();
+    await expect(page.getByTestId("layout-probe")).toContainText("docked");
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect(page.getByTestId("layout-probe")).toHaveText(
+      "wide mouse docked floating 36",
+    );
+    await page.getByRole("button", { name: "Toggle details" }).click();
+    await page.getByRole("button", { name: "Toggle compare" }).click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize({ width: 960, height: 800 });
+    await expect(page.getByTestId("layout-probe")).toHaveText(
+      "wide mouse hidden hidden 36",
+    );
+  });
+
+  test("phone layout keeps touch size with a mouse", async ({ page }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    await expect(page.getByTestId("layout-probe")).toContainText(
+      "phone touch",
+    );
+    const control = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--ct").trim(),
+    );
+    expect(control).toBe("44px");
+    await page.setViewportSize({ width: 1280, height: 460 });
+    await expect(page.getByTestId("layout-probe")).toContainText(
+      "phone touch",
+    );
+    const shortControl = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--ct").trim(),
+    );
+    expect(shortControl).toBe("44px");
+  });
+
+  test("flagged stylesheet blocks the first paint", async ({ page }) => {
+    await gotoWithGlass(page, "/glass-gallery");
+    await expect(page.locator("link[data-glass-css]")).toHaveAttribute(
+      "blocking",
+      "render",
+    );
   });
 
   test("nested glass does not blur", async ({ page }) => {

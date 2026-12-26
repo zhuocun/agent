@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 // One layout reading for the flagged design. Areas must not read window width.
 
@@ -48,7 +48,7 @@ export function detailsWidthFor(width: number): number {
 export function computeLayout(input: LayoutInput): LayoutState {
   const phone =
     input.width < PHONE_MAX_WIDTH + 0.02 || input.height < PHONE_MAX_HEIGHT + 0.02;
-  const mouse = !input.hoverNone && !input.pointerCoarse;
+  const mouse = !phone && !input.hoverNone && !input.pointerCoarse;
   const listWidth = listWidthFor(input.width);
   const detailsWidth = detailsWidthFor(input.width);
   const conversationMin = input.compareOpen ? 700 : input.detailsOpen ? 560 : 480;
@@ -57,7 +57,7 @@ export function computeLayout(input: LayoutInput): LayoutState {
   if (phone) {
     return {
       mode: "phone",
-      input: mouse ? "mouse" : "touch",
+      input: "touch",
       list: "screen",
       details: input.detailsOpen ? "sheet" : "hidden",
       listWidth,
@@ -131,14 +131,7 @@ let mediaSnapshot: Media = SERVER_MEDIA;
 const mediaListeners = new Set<() => void>();
 let mediaWatching = false;
 
-function publishedKey(media: Media): string {
-  const layout = computeLayout({
-    ...media,
-    listOpen: true,
-    detailsOpen: false,
-    compareOpen: false,
-    listFloated: false,
-  });
+function layoutKey(layout: LayoutState): string {
   return [
     layout.mode,
     layout.input,
@@ -146,18 +139,14 @@ function publishedKey(media: Media): string {
     layout.details,
     layout.listWidth,
     layout.detailsWidth,
+    layout.conversationWidth,
     layout.conversationMin,
     layout.controlSize,
   ].join("|");
 }
 
 function emitMedia(): void {
-  const next = readMedia();
-  if (publishedKey(next) === publishedKey(mediaSnapshot) && mediaSnapshot !== SERVER_MEDIA) {
-    mediaSnapshot = next;
-    return;
-  }
-  mediaSnapshot = next;
+  mediaSnapshot = readMedia();
   for (const listener of mediaListeners) listener();
 }
 
@@ -197,17 +186,24 @@ export function useLayout(options: {
     compareOpen = false,
     listFloated = false,
   } = options;
-  const media = useSyncExternalStore(
-    subscribeMedia,
-    getMediaSnapshot,
-    getServerMediaSnapshot,
-  );
+  const cache = useRef<{ key: string; state: LayoutState } | null>(null);
+  const read = (media: Media): LayoutState => {
+    const state = computeLayout({
+      ...media,
+      listOpen,
+      detailsOpen,
+      compareOpen,
+      listFloated,
+    });
+    const key = layoutKey(state);
+    if (cache.current?.key === key) return cache.current.state;
+    cache.current = { key, state };
+    return state;
+  };
 
-  return computeLayout({
-    ...media,
-    listOpen,
-    detailsOpen,
-    compareOpen,
-    listFloated,
-  });
+  return useSyncExternalStore(
+    subscribeMedia,
+    () => read(getMediaSnapshot()),
+    () => read(getServerMediaSnapshot()),
+  );
 }

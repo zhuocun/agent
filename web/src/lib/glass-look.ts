@@ -65,10 +65,24 @@ export function watchGlassLook(): () => void {
     );
     document.documentElement.classList.toggle("pic", visible);
   };
+  const seen = new WeakSet<Element>();
+  const picIo = new IntersectionObserver(() => {
+    pictures();
+  });
+  const watchImages = () => {
+    for (const img of document.querySelectorAll(".md img, .chat-md img")) {
+      if (seen.has(img)) continue;
+      seen.add(img);
+      picIo.observe(img);
+    }
+    pictures();
+  };
   pictures();
-  const observer = new MutationObserver(pictures);
+  watchImages();
+  const observer = new MutationObserver(watchImages);
   observer.observe(document.body, { childList: true, subtree: true });
   window.addEventListener("scroll", pictures, true);
+  document.addEventListener("load", watchImages, true);
   applyGlassLook();
   let dark = document.documentElement.classList.contains("dark");
   const darkObserver = new MutationObserver(() => {
@@ -85,6 +99,8 @@ export function watchGlassLook(): () => void {
     for (const query of queries) query.removeEventListener("change", onChange);
     window.removeEventListener("resize", onChange);
     window.removeEventListener("scroll", pictures, true);
+    document.removeEventListener("load", watchImages, true);
+    picIo.disconnect();
     observer.disconnect();
     darkObserver.disconnect();
   };

@@ -289,7 +289,7 @@ and assert the result is empty.
 **Verify.** Playwright screenshot diff at 1280 px without `hasTouch`, before and after the change: no difference.
 
 ### UI-TOUCH-5 [must] — Touch floors are gated on pointer capability, not width
-**Assertion.** A touch tablet at ≥768 px gets the desktop layout and keeps 44 px targets.
+**Assertion.** A touch tablet at ≥768 px gets the desktop layout and keeps 44 px targets. From 768 × 480 up, input type decides the control size, not width. A window under 768 wide or 480 high is the phone layout and uses touch sizes and 44 px controls, even with a mouse.
 **Source.** `buttonVariants` in `web/src/components/ui/button.tsx`.
 **How to write it.** The dense size is the base and the floor is the override: `size-9 [@media(hover:none)]:size-11`. The inverted form, `size-11 md:size-9`, is the failure, and it looks correct until a tablet opens it.
 **Verify.** `rg -n '(size-11|min-h-11|h-11)[^"]*\b(sm|md|lg):(size-|min-h-|h-)' web/src` returns nothing. Playwright at 1024×768 with `hasTouch: true`: icon buttons measure 44 px and the two-pane shell is rendered.

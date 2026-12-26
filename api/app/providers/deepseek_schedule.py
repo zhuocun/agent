@@ -13,7 +13,8 @@ Holiday dates come from the State Council notices:
   https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm
 
 A year with no calendar is billed as if it had no holidays (never
-understates peak) and logs one warning.
+understates peak) and logs one warning. Add the next year's State
+Council notice to this file before that year begins.
 """
 
 from __future__ import annotations

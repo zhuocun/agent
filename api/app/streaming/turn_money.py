@@ -20,13 +20,15 @@ is load-bearing:
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
 from app.agentic import budget
 from app.config import Settings
 from app.providers.pricing import compute_cost_breakdown, pricing_now
-from app.providers.protocol import UsageUpdate
+from app.providers.protocol import Complete, ProviderEvent, UsageUpdate
 from app.providers.tiers import TierBinding
 from app.runtime.run_receipt import RunReceipt
 from app.schemas.message import CostBreakdown
@@ -78,9 +80,15 @@ class TurnMoney:
         self.priced_cost_usd: float = 0.0
         self._priced_usage = None
 
-    def stamp_call_start(self) -> None:
-        """Record the start of the next provider call."""
-        self.billed_at = pricing_now()
+    def stamp_call_start(self) -> datetime:
+        """Record the start of the next provider call and return that instant.
+
+        Concurrent streams share this object. The caller must price with the
+        returned instant, not by reading `billed_at` after another call starts.
+        """
+        started_at = pricing_now()
+        self.billed_at = started_at
+        return started_at
 
     def rebind(self, binding: TierBinding) -> None:
         """Point the pricers at the route a provider fallback retry switched to."""
@@ -122,6 +130,8 @@ class TurnMoney:
         `phase_image_count`). The verifier is priced by
         `verifier_cost_for_usage` instead.
         """
+        if usage.priced_cost_usd is not None:
+            return float(usage.priced_cost_usd)
         breakdown = compute_cost_breakdown(
             usage=usage,
             binding=self.binding,
@@ -136,6 +146,8 @@ class TurnMoney:
         The verifier sends ``attachments=None``; never inherit the turn's image
         attachment count into judge pricing.
         """
+        if usage.priced_cost_usd is not None:
+            return float(usage.priced_cost_usd)
         breakdown = compute_cost_breakdown(
             usage=usage,
             binding=self.binding,
@@ -151,6 +163,8 @@ class TurnMoney:
         fallback route is charged the image component exactly like the primary.
         """
         assert self.fallback_binding is not None
+        if usage.priced_cost_usd is not None:
+            return float(usage.priced_cost_usd)
         breakdown = compute_cost_breakdown(
             usage=usage,
             binding=self.fallback_binding,
@@ -288,6 +302,19 @@ class TurnMoney:
             image_count=self.image_attachment_count,
             now=self.billed_at,
         )
+        if (
+            state.usage.priced_cost_usd is not None
+            and float(state.usage.priced_cost_usd) != breakdown.subtotal_usd
+        ):
+            # Mixed call starts can make the token-total reprice disagree with
+            # the sum of per-call prices. The summed dollars are the charge.
+            # Keep the recomputed surcharge only when the two totals match.
+            breakdown = breakdown.model_copy(
+                update={
+                    "subtotal_usd": float(state.usage.priced_cost_usd),
+                    "session_surcharge_usd": 0.0,
+                }
+            )
 
         def _with_total(total: float) -> CostBreakdown:
             """Keep the token structure, show the run's own total (FL-34-b)."""
@@ -313,3 +340,43 @@ class TurnMoney:
             )
         flat = breakdown.subtotal_usd
         return breakdown, flat, max(0.0, flat - self.already_billed_floor_usd())
+
+
+async def price_provider_call(
+    stream: AsyncIterator[ProviderEvent],
+    *,
+    binding: TierBinding,
+    image_count: int,
+    started_at: datetime,
+) -> AsyncIterator[ProviderEvent]:
+    """Price one provider call's own usage at that call's start.
+
+    The agent loop later sums token counts across rounds. The dollar amount
+    travels with the usage so that sum adds the per-call prices instead of
+    repricing the token total at the latest start. A cancel after usage has
+    been observed still leaves the priced event in the fold.
+    """
+    priced: float | None = None
+    saw_usage = False
+
+    def _price(usage: UsageUpdate) -> float:
+        return compute_cost_breakdown(
+            usage=usage,
+            binding=binding,
+            image_count=image_count,
+            now=started_at,
+        ).subtotal_usd
+
+    async for event in stream:
+        if isinstance(event, UsageUpdate):
+            saw_usage = True
+            priced = _price(event)
+            yield replace(event, priced_cost_usd=priced)
+        elif isinstance(event, Complete):
+            usage = event.usage
+            if not saw_usage:
+                priced = _price(usage)
+                saw_usage = True
+            yield replace(event, usage=replace(usage, priced_cost_usd=priced))
+        else:
+            yield event

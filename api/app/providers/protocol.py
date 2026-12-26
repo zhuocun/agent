@@ -229,6 +229,10 @@ class UsageUpdate:
     reasoning_tokens: int = 0
     cached_input_tokens: int = 0
     subagent_id: str | None = None
+    # Dollars for the provider call (or the sum of calls) this usage covers.
+    # Set when the call is priced at its own start. None means "not priced
+    # yet" so a later fold can still price an estimate from the token counts.
+    priced_cost_usd: float | None = None
 
 
 @dataclass(frozen=True)

@@ -215,6 +215,22 @@ def _eventsource_response(*args: Any, **kwargs: Any) -> EventSourceResponse:
     return r
 
 
+# Pauses written before the Flash rename stored these ids. They are the same
+# DeepSeek route as the current `deepseek-flash` binding.
+_LEGACY_DEEPSEEK_MODEL_IDS = frozenset({"deepseek-v4-flash", "deepseek-v4-pro"})
+
+
+def _resume_model_matches(pinned_model: str, binding: TierBinding) -> bool:
+    """Whether a paused checkpoint still names the route that will resume it."""
+    if pinned_model == binding.model_id:
+        return True
+    return (
+        binding.provider_id == "deepseek"
+        and binding.model_id == "deepseek-flash"
+        and pinned_model in _LEGACY_DEEPSEEK_MODEL_IDS
+    )
+
+
 def _invalid_input(code: str, body: str) -> AppError:
     return AppError(
         ErrorEnvelope(
@@ -2922,7 +2938,7 @@ async def send_message(
             if (
                 isinstance(pinned_model, str)
                 and pinned_model
-                and pinned_model != expected_binding.model_id
+                and not _resume_model_matches(pinned_model, expected_binding)
             ):
                 raise _invalid_input(
                     "INVALID_INPUT",

@@ -174,6 +174,7 @@ def make_usage_folder(
                 reasoning_tokens=accumulated.reasoning_tokens,
                 cached_input_tokens=accumulated.cached_input_tokens,
                 subagent_id=event.subagent_id,
+                priced_cost_usd=accumulated.priced_cost_usd,
             )
         if isinstance(event, Complete):
             if not round_usage_folded:
@@ -292,12 +293,18 @@ def parse_tool_feedback_history(
 
 def _add_usage(left: UsageUpdate, right: UsageUpdate) -> UsageUpdate:
     """Field-wise sum of two usage snapshots (run-cost roll-up)."""
+    priced: float | None
+    if left.priced_cost_usd is None and right.priced_cost_usd is None:
+        priced = None
+    else:
+        priced = float(left.priced_cost_usd or 0.0) + float(right.priced_cost_usd or 0.0)
     return UsageUpdate(
         input_tokens=left.input_tokens + right.input_tokens,
         output_tokens=left.output_tokens + right.output_tokens,
         reasoning_tokens=left.reasoning_tokens + right.reasoning_tokens,
         cached_input_tokens=left.cached_input_tokens + right.cached_input_tokens,
         subagent_id=right.subagent_id or left.subagent_id,
+        priced_cost_usd=priced,
     )
 
 

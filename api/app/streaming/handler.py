@@ -148,7 +148,7 @@ from app.streaming.sse import (
 )
 from app.streaming.stop_registry import is_stop_requested_async
 from app.streaming.turn_lifecycle import TurnLifecycle
-from app.streaming.turn_money import TurnMoney
+from app.streaming.turn_money import TurnMoney, price_provider_call
 from app.streaming.turn_reducer import (
     ScopeState,
     TurnReducer,
@@ -1347,7 +1347,6 @@ async def stream_and_persist(
                     response_format_requested=response_format is not None
                 )
             )
-        turn_money.stamp_call_start()
         call_thinking = (
             thinking_override_for_call
             if thinking_override_for_call is not None
@@ -1366,7 +1365,7 @@ async def stream_and_persist(
                 else reasoning_effort_override
             )
         )
-        return active_provider.stream(
+        raw = active_provider.stream(
             model_id=binding.model_id,
             history=round_history,
             user_text=turn_user_text if user_text_override is None else user_text_override,
@@ -1411,6 +1410,13 @@ async def stream_and_persist(
             # and returning a blank turn.
             tools=advertised,
         )
+        started_at = turn_money.stamp_call_start()
+        return price_provider_call(
+            raw,
+            binding=binding,
+            image_count=image_attachment_count,
+            started_at=started_at,
+        )
 
     def _agentic_fresh_make_stream(
         worker_user_text: str,
@@ -1454,8 +1460,7 @@ async def stream_and_persist(
             round_history = tool_feedback_to_history(
                 tool_feedback, max_chars=tool_result_max_chars
             )
-            turn_money.stamp_call_start()
-            return active_provider.stream(
+            raw = active_provider.stream(
                 model_id=binding.model_id,
                 history=round_history,
                 user_text=worker_user_text,
@@ -1484,6 +1489,13 @@ async def stream_and_persist(
                 supports_vision=binding.supports_vision,
                 system_prefix=judge_system_prefix,
                 tools=None if suppress_tools else scoped_tools,
+            )
+            started_at = turn_money.stamp_call_start()
+            return price_provider_call(
+                raw,
+                binding=binding,
+                image_count=0,
+                started_at=started_at,
             )
 
         return _make
@@ -1609,8 +1621,7 @@ async def stream_and_persist(
                         response_format_requested=response_format is not None
                     )
                 )
-            turn_money.stamp_call_start()
-            return fb_provider.stream(
+            raw = fb_provider.stream(
                 model_id=fb_binding.model_id,
                 history=round_history,
                 user_text=worker_user_text,
@@ -1639,6 +1650,13 @@ async def stream_and_persist(
                 supports_vision=fb_binding.supports_vision,
                 system_prefix=fb_system_prefix,
                 tools=None if suppress_tools else scoped_tools,
+            )
+            started_at = turn_money.stamp_call_start()
+            return price_provider_call(
+                raw,
+                binding=fb_binding,
+                image_count=image_attachment_count,
+                started_at=started_at,
             )
 
         return _make
@@ -2283,10 +2301,16 @@ async def stream_and_persist(
                     image_count=attr_image_count,
                     now=turn_money.billed_at,
                 )
-                if acc.role == "verifier" and acc.cost_usd is not None:
+                settled_cost = acc.cost_usd
+                if settled_cost is None:
+                    settled_cost = acc.usage.priced_cost_usd
+                if (
+                    settled_cost is not None
+                    and float(settled_cost) != breakdown.subtotal_usd
+                ):
                     breakdown = breakdown.model_copy(
                         update={
-                            "subtotal_usd": float(acc.cost_usd),
+                            "subtotal_usd": float(settled_cost),
                             "session_surcharge_usd": 0.0,
                         }
                     )
@@ -3115,10 +3139,16 @@ async def stream_and_persist(
                         image_count=attr_image_count,
                         now=turn_money.billed_at,
                     )
-                    if ev.role == "verifier" and ev.cost_usd is not None:
+                    settled_cost = ev.cost_usd
+                    if settled_cost is None:
+                        settled_cost = ev.usage.priced_cost_usd
+                    if (
+                        settled_cost is not None
+                        and float(settled_cost) != breakdown.subtotal_usd
+                    ):
                         breakdown = breakdown.model_copy(
                             update={
-                                "subtotal_usd": float(ev.cost_usd),
+                                "subtotal_usd": float(settled_cost),
                                 "session_surcharge_usd": 0.0,
                             }
                         )

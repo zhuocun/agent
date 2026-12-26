@@ -103,6 +103,7 @@ export function ShareDialog({
   }));
   const [pending, setPending] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState(false);
+  const lastPendingRevokeRef = useRef(false);
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const removeLinkRef = useRef<HTMLButtonElement | null>(null);
@@ -194,6 +195,7 @@ export function ShareDialog({
   const requestRevoke = (): void => {
     if (pending || revoking || conversationId === null || !shareUrl) return;
     setRevokeError(null);
+    lastPendingRevokeRef.current = true;
     setPendingRevoke(true);
   };
 
@@ -225,6 +227,7 @@ export function ShareDialog({
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
       }
+      lastPendingRevokeRef.current = false;
       setPendingRevoke(false);
       setSession((current) =>
         current.open && current.conversationId === targetId
@@ -392,7 +395,11 @@ export function ShareDialog({
       <Dialog
         open={pendingRevoke}
         onOpenChange={(next) => {
-          if (!next) closeRevokeConfirm();
+          if (next) {
+            if (lastPendingRevokeRef.current) setPendingRevoke(true);
+            return;
+          }
+          closeRevokeConfirm();
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>

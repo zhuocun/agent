@@ -565,10 +565,10 @@ and assert the result is empty.
 **Source.** Decision 10.
 **Verify.** Playwright at 390×844 in a thread: assert the `boundingBox().y` of Send, Stop and the visible tier control is ≥ 2/3 of the viewport height, and that the drawer offers New chat.
 
-### UI-MOBILE-7 [must] — Back closes the drawer first
-**Assertion.** With the mobile navigation drawer open, Back closes it and stays on the chat.
-**Scope.** The drawer only. Sheets and dialogs have no history integration: §15 C14.
-**Verify.** Playwright at 390 px: open the drawer, `page.goBack()`, and assert the drawer is closed and the URL is unchanged.
+### UI-MOBILE-7 [must] — Back closes the topmost overlay first
+**Assertion.** With the mobile navigation drawer, a sheet, a dialog or the command palette open, Back closes the topmost overlay and stays on the chat. Nested overlays close one at a time, from the top. Closing by Back uses the same path as Escape, the close button and the backdrop, so a destructive confirmation is cancelled rather than skipped, and Settings still commits custom instructions. Closing an overlay by any of those paths leaves no stale history entry. Forward reopens the overlay that Back closed. A reload with an overlay open drops the leftover overlay entries so the next Back is not a no-op.
+**Scope.** Drawer, sheets, dialogs and the command palette. History lives in one hook shared by those surfaces, separate from styling.
+**Verify.** Playwright at 390 px: open Settings (or the palette), `page.goBack()`, and assert the overlay is closed and the URL is unchanged. Repeat with the drawer under Settings: the first Back closes Settings and leaves the drawer open. Open a delete confirmation, `page.goBack()`, and assert the item is still present. Close an overlay with Escape, then `page.goBack()`, and assert the chat URL is gone.
 
 ### UI-MOBILE-8 [should] — Unsupported platform features are hidden, not broken
 **Assertion.** On a platform where a capability is unavailable (Web Speech in an installed iOS PWA, web push in a Safari tab, haptics on iOS), the affordance is hidden or clearly labeled and the rest of the surface degrades silently.
@@ -738,7 +738,6 @@ The clause is right and the code has yet to follow.
 
 | ID | Clause | What fails |
 | --- | --- | --- |
-| C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |
 | C34 | UI-STREAM-9 | Not asserted: a failed turn is not persisted, so its partial text is gone after a reload. |
 | C60 | UI-PERF-3 | No field vitals are collected. |

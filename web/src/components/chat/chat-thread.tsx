@@ -53,6 +53,7 @@ import { OfflineBanner } from "@/components/chat/offline-banner";
 import { UsageLimitBanner } from "@/components/chat/usage-limit-banner";
 import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { useOnlineStatus } from "@/lib/use-online-status";
+import { reloadAfterIdentityChange } from "@/lib/use-overlay-history";
 import {
   SettingsDialog,
   type SettingsTab,
@@ -731,6 +732,7 @@ export function ChatThread() {
   const [paletteCreate, setPaletteCreate] = useState<
     null | "project" | "tag"
   >(null);
+  const lastPaletteCreateRef = useRef<"project" | "tag" | null>(null);
   const [paletteCreateDraft, setPaletteCreateDraft] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -756,6 +758,7 @@ export function ChatThread() {
   // this confirm — never delete without it (data-loss guard).
   const [pendingDeleteConversationId, setPendingDeleteConversationId] =
     useState<string | null>(null);
+  const lastPendingDeleteConversationIdRef = useRef<string | null>(null);
   const [branchingMessageId, setBranchingMessageId] = useState<string | null>(
     null,
   );
@@ -2951,10 +2954,12 @@ export function ChatThread() {
   // `handleCreateTag` handlers on submit (no logic duplicated).
   const handlePaletteNewProject = () => {
     setPaletteCreateDraft("");
+    lastPaletteCreateRef.current = "project";
     setPaletteCreate("project");
   };
   const handlePaletteNewTag = () => {
     setPaletteCreateDraft("");
+    lastPaletteCreateRef.current = "tag";
     setPaletteCreate("tag");
   };
   const handlePaletteCreateSubmit = () => {
@@ -3508,7 +3513,7 @@ export function ChatThread() {
     void postAuthSignout()
       .then(() => {
         setLiveMessage("Signed out");
-        if (typeof window !== "undefined") window.location.reload();
+        reloadAfterIdentityChange();
       })
       .catch((cause) => {
         const title =
@@ -3563,7 +3568,7 @@ export function ChatThread() {
     void deleteAccount(confirmation)
       .then(() => {
         setLiveMessage("Account deleted");
-        if (typeof window !== "undefined") window.location.reload();
+        reloadAfterIdentityChange();
       })
       .catch((cause) => {
         const title =
@@ -3586,9 +3591,11 @@ export function ChatThread() {
   // re-fetch would leave the sidebar showing the guest's chats. This mirrors
   // `handleSignOut` exactly, keeping both identity transitions on one path.
   const handleAuthSuccess = () => {
-    setAuthOpen(false);
     setLiveMessage("Signed in");
-    if (typeof window !== "undefined") window.location.reload();
+    // Reload without closing the dialog first: a close would history.back()
+    // in the same turn as the reload, and boot would restore the guest page
+    // from the back-forward cache.
+    reloadAfterIdentityChange();
   };
 
   const showWelcome =
@@ -4040,12 +4047,14 @@ export function ChatThread() {
   // wipe an active conversation on a single keystroke.
   const handleRequestDeleteCurrentChat = () => {
     if (!activeConversationId) return;
+    lastPendingDeleteConversationIdRef.current = activeConversationId;
     setPendingDeleteConversationId(activeConversationId);
   };
 
   const confirmPendingDelete = () => {
     if (!pendingDeleteConversationId) return;
     handleDeleteConversation(pendingDeleteConversationId);
+    lastPendingDeleteConversationIdRef.current = null;
     setPendingDeleteConversationId(null);
   };
 
@@ -4165,7 +4174,7 @@ export function ChatThread() {
     params.delete("action");
     const query = params.toString();
     window.history.replaceState(
-      null,
+      window.history.state,
       "",
       window.location.pathname +
         (query ? `?${query}` : "") +
@@ -4962,10 +4971,14 @@ export function ChatThread() {
       <Dialog
         open={paletteCreate !== null}
         onOpenChange={(next) => {
-          if (!next) {
-            setPaletteCreate(null);
-            setPaletteCreateDraft("");
+          if (next) {
+            if (lastPaletteCreateRef.current) {
+              setPaletteCreate(lastPaletteCreateRef.current);
+            }
+            return;
           }
+          setPaletteCreate(null);
+          setPaletteCreateDraft("");
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
@@ -5026,7 +5039,15 @@ export function ChatThread() {
       <Dialog
         open={pendingDeleteConversationId !== null}
         onOpenChange={(next) => {
-          if (!next) setPendingDeleteConversationId(null);
+          if (next) {
+            if (lastPendingDeleteConversationIdRef.current) {
+              setPendingDeleteConversationId(
+                lastPendingDeleteConversationIdRef.current,
+              );
+            }
+            return;
+          }
+          setPendingDeleteConversationId(null);
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>

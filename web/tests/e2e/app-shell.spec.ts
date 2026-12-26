@@ -44,8 +44,8 @@ test.describe("app shell — mobile drawer", () => {
     const drawer = page.getByRole("dialog", { name: "Navigation" });
     await expect(drawer).toBeVisible();
 
-    // Opening pushed a history entry (app-shell.tsx:69-71); the browser Back
-    // button fires popstate → onPopState → the drawer closes.
+    // Opening pushed a history entry through the shared overlay-history hook;
+    // the browser Back button fires popstate and the drawer closes.
     await page.goBack();
     await expect(drawer).toHaveCount(0);
   });

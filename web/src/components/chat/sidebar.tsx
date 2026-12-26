@@ -1304,10 +1304,12 @@ export function Sidebar({
 
   const [pendingDelete, setPendingDelete] =
     useState<ConversationSummary | null>(null);
+  const lastPendingDeleteRef = useRef<ConversationSummary | null>(null);
   // Ids waiting on the bulk-delete confirmation. Null when that dialog is closed.
   const [pendingBulkDelete, setPendingBulkDelete] = useState<string[] | null>(
     null,
   );
+  const lastPendingBulkDeleteRef = useRef<string[] | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
   const bulkDeleteTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -1320,7 +1322,11 @@ export function Sidebar({
   const [projectDialog, setProjectDialog] = useState<
     { mode: "create" } | { mode: "rename"; id: string; name: string } | null
   >(null);
+  const lastProjectDialogRef = useRef<
+    { mode: "create" } | { mode: "rename"; id: string; name: string } | null
+  >(null);
   const [projectDraft, setProjectDraft] = useState("");
+  const lastPendingProjectDeleteRef = useRef<ProjectSummary | null>(null);
   const [pendingProjectDelete, setPendingProjectDelete] =
     useState<ProjectSummary | null>(null);
 
@@ -1341,11 +1347,17 @@ export function Sidebar({
 
   const openCreateProject = () => {
     setProjectDraft("");
+    lastProjectDialogRef.current = { mode: "create" };
     setProjectDialog({ mode: "create" });
     setCollectionsOpen(true);
   };
   const openRenameProject = (project: ProjectSummary) => {
     setProjectDraft(project.name);
+    lastProjectDialogRef.current = {
+      mode: "rename",
+      id: project.id,
+      name: project.name,
+    };
     setProjectDialog({ mode: "rename", id: project.id, name: project.name });
   };
   const submitProjectDialog = () => {
@@ -1364,6 +1376,7 @@ export function Sidebar({
   const confirmProjectDelete = () => {
     if (!pendingProjectDelete) return;
     onDeleteProject?.(pendingProjectDelete.id);
+    lastPendingProjectDeleteRef.current = null;
     setPendingProjectDelete(null);
   };
 
@@ -1372,16 +1385,22 @@ export function Sidebar({
   const [tagDialog, setTagDialog] = useState<
     { mode: "create" } | { mode: "rename"; id: string; name: string } | null
   >(null);
+  const lastTagDialogRef = useRef<
+    { mode: "create" } | { mode: "rename"; id: string; name: string } | null
+  >(null);
   const [tagDraft, setTagDraft] = useState("");
   const [pendingTagDelete, setPendingTagDelete] = useState<Tag | null>(null);
+  const lastPendingTagDeleteRef = useRef<Tag | null>(null);
 
   const openCreateTag = () => {
     setTagDraft("");
+    lastTagDialogRef.current = { mode: "create" };
     setTagDialog({ mode: "create" });
     setCollectionsOpen(true);
   };
   const openRenameTag = (tag: Tag) => {
     setTagDraft(tag.name);
+    lastTagDialogRef.current = { mode: "rename", id: tag.id, name: tag.name };
     setTagDialog({ mode: "rename", id: tag.id, name: tag.name });
   };
   const submitTagDialog = () => {
@@ -1403,6 +1422,7 @@ export function Sidebar({
     // stuck showing nothing.
     if (activeTagId === pendingTagDelete.id) onSetTagFilter?.(null);
     onDeleteTag?.(pendingTagDelete.id);
+    lastPendingTagDeleteRef.current = null;
     setPendingTagDelete(null);
   };
 
@@ -1494,6 +1514,7 @@ export function Sidebar({
   const confirmDelete = () => {
     if (!pendingDelete) return;
     onDeleteConversation(pendingDelete.id);
+    lastPendingDeleteRef.current = null;
     setPendingDelete(null);
   };
 
@@ -1504,6 +1525,7 @@ export function Sidebar({
     if (!onBulkDelete || selectedIdList.length === 0 || bulkDeleting) return;
     bulkDeleteTriggerRef.current = trigger;
     setBulkDeleteError(null);
+    lastPendingBulkDeleteRef.current = selectedIdList;
     setPendingBulkDelete(selectedIdList);
   };
 
@@ -1554,6 +1576,7 @@ export function Sidebar({
         );
         return;
       }
+      lastPendingBulkDeleteRef.current = null;
       setPendingBulkDelete(null);
       exitSelection();
       focusAfterBulkConfirmClose(true);
@@ -1592,7 +1615,10 @@ export function Sidebar({
           onArchive={onArchiveConversation}
           onCopy={onCopyConversation}
           onDownload={onDownloadConversation}
-          onRequestDelete={setPendingDelete}
+          onRequestDelete={(conversation) => {
+            lastPendingDeleteRef.current = conversation;
+            setPendingDelete(conversation);
+          }}
           bulkEnabled={bulkInteractable}
           onEnterSelection={() => setSelectionActive(true)}
         />
@@ -2094,9 +2120,11 @@ export function Sidebar({
                                   <DropdownMenuItem
                                     label="Delete project"
                                     variant="destructive"
-                                    onClick={() =>
-                                      setPendingProjectDelete(project)
-                                    }
+                                    onClick={() => {
+                                      lastPendingProjectDeleteRef.current =
+                                        project;
+                                      setPendingProjectDelete(project);
+                                    }}
                                     className="gap-2"
                                   >
                                     <Trash2 className="size-4" aria-hidden />
@@ -2236,7 +2264,10 @@ export function Sidebar({
                                     <DropdownMenuItem
                                       label="Delete tag"
                                       variant="destructive"
-                                      onClick={() => setPendingTagDelete(tag)}
+                                      onClick={() => {
+                                        lastPendingTagDeleteRef.current = tag;
+                                        setPendingTagDelete(tag);
+                                      }}
                                       className="gap-2"
                                       data-testid="sidebar-tag-delete"
                                     >
@@ -2415,7 +2446,13 @@ export function Sidebar({
       <Dialog
         open={pendingBulkDelete !== null}
         onOpenChange={(next) => {
-          if (!next) closeBulkDeleteConfirm();
+          if (next) {
+            if (lastPendingBulkDeleteRef.current) {
+              setPendingBulkDelete(lastPendingBulkDeleteRef.current);
+            }
+            return;
+          }
+          closeBulkDeleteConfirm();
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
@@ -2473,7 +2510,13 @@ export function Sidebar({
       <Dialog
         open={pendingDelete !== null}
         onOpenChange={(next) => {
-          if (!next) setPendingDelete(null);
+          if (next) {
+            if (lastPendingDeleteRef.current) {
+              setPendingDelete(lastPendingDeleteRef.current);
+            }
+            return;
+          }
+          setPendingDelete(null);
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
@@ -2513,7 +2556,13 @@ export function Sidebar({
       <Dialog
         open={projectDialog !== null}
         onOpenChange={(next) => {
-          if (!next) setProjectDialog(null);
+          if (next) {
+            if (lastProjectDialogRef.current) {
+              setProjectDialog(lastProjectDialogRef.current);
+            }
+            return;
+          }
+          setProjectDialog(null);
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
@@ -2571,7 +2620,13 @@ export function Sidebar({
       <Dialog
         open={pendingProjectDelete !== null}
         onOpenChange={(next) => {
-          if (!next) setPendingProjectDelete(null);
+          if (next) {
+            if (lastPendingProjectDeleteRef.current) {
+              setPendingProjectDelete(lastPendingProjectDeleteRef.current);
+            }
+            return;
+          }
+          setPendingProjectDelete(null);
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
@@ -2609,7 +2664,11 @@ export function Sidebar({
       <Dialog
         open={tagDialog !== null}
         onOpenChange={(next) => {
-          if (!next) setTagDialog(null);
+          if (next) {
+            if (lastTagDialogRef.current) setTagDialog(lastTagDialogRef.current);
+            return;
+          }
+          setTagDialog(null);
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>
@@ -2667,7 +2726,13 @@ export function Sidebar({
       <Dialog
         open={pendingTagDelete !== null}
         onOpenChange={(next) => {
-          if (!next) setPendingTagDelete(null);
+          if (next) {
+            if (lastPendingTagDeleteRef.current) {
+              setPendingTagDelete(lastPendingTagDeleteRef.current);
+            }
+            return;
+          }
+          setPendingTagDelete(null);
         }}
       >
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>

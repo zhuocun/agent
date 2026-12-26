@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { searchConversations, searchHistory } from "@/lib/apiClient";
+import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { useSwipeDismiss } from "@/lib/use-swipe-dismiss";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { KeyCaps } from "@/components/chat/key-caps";
@@ -419,6 +420,13 @@ export function CommandPalette({
     }
     onOpenChange(next);
   };
+
+  const overlayHistoryId = useId();
+  useOverlayHistory({
+    id: overlayHistoryId,
+    open,
+    setOpen: handleOpenChange,
+  });
 
   // Enter filter mode: keep the typed query (so a started search carries over),
   // re-focus the input. Exit: drop the filters and return to the listbox.

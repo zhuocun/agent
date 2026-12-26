@@ -8,3 +8,8 @@ export {
   DialogGlassTrigger as SheetGlassTrigger,
   SheetGlassContent,
 } from "@/components/ui/dialog-glass";
+export {
+  SheetGlassPage,
+  SheetGlassPages,
+  useSheetGlassPages,
+} from "@/components/ui/sheet-pages-glass";

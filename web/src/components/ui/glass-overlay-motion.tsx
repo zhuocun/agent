@@ -68,6 +68,7 @@ interface GlassMotionContextValue {
   bindNode: (node: HTMLElement | null) => void;
   bindScrim: (node: HTMLElement | null) => void;
   onOpenChange: (open: boolean, details: object) => void;
+  remeasure: () => void;
   sheet: GlassSheetHandle;
   springRef: RefObject<Spring | null>;
   scrimRef: RefObject<HTMLElement | null>;
@@ -93,7 +94,64 @@ interface SheetGeom {
 }
 
 const phoneMenuGeom = new WeakMap<HTMLElement, PhoneMenuGeom>();
+const phoneMenuHeight = new WeakMap<HTMLElement, Spring>();
 const sheetGeom = new WeakMap<HTMLElement, SheetGeom>();
+
+interface PhoneLift {
+  src: HTMLElement;
+  clone: HTMLElement;
+  dim: HTMLElement;
+  host: HTMLElement;
+  r: { x: number; y: number; w: number; h: number };
+  y: number;
+}
+
+let phoneLift: PhoneLift | null = null;
+let contextLiftSrc: HTMLElement | null = null;
+
+export function setContextLiftSrc(node: HTMLElement | null): void {
+  contextLiftSrc = node;
+}
+
+export function startPhoneLift(src: HTMLElement): void {
+  stopPhoneLift();
+  const box = src.getBoundingClientRect();
+  const r = { x: box.left, y: box.top, w: box.width, h: box.height };
+  if (r.w > window.innerWidth - 20) {
+    r.x += 8;
+    r.w -= 16;
+  }
+  const clone = src.cloneNode(true) as HTMLElement;
+  clone.removeAttribute("data-act");
+  clone.setAttribute("aria-hidden", "true");
+  clone.tabIndex = -1;
+  clone.classList.add("g-lifted");
+  Object.assign(clone.style, {
+    left: `${r.x}px`,
+    top: `${r.y}px`,
+    width: `${r.w}px`,
+    height: `${r.h}px`,
+  });
+  const dim = document.createElement("div");
+  dim.className = "g-mdim";
+  const host = document.createElement("div");
+  host.className = "g-lift-host";
+  host.append(dim, clone);
+  document.body.append(host);
+  src.style.visibility = "hidden";
+  phoneLift = { src, clone, dim, host, r, y: r.y };
+}
+
+export function stopPhoneLift(): void {
+  if (!phoneLift) return;
+  phoneLift.src.style.visibility = "";
+  phoneLift.host.remove();
+  phoneLift = null;
+}
+
+export function contextLiftSource(): HTMLElement | null {
+  return contextLiftSrc;
+}
 
 function lerp(from: number, to: number, t: number): number {
   return from + (to - from) * t;
@@ -121,6 +179,7 @@ function findTrigger(node: HTMLElement): HTMLElement | null {
       '[data-slot="context-menu-trigger"][data-popup-open]',
       '[data-slot="popover-trigger"][aria-expanded="true"]',
       '[data-slot="dialog-trigger"][aria-expanded="true"]',
+      '[data-slot="confirm-trigger"][aria-expanded="true"]',
     ].join(","),
   );
   return open instanceof HTMLElement ? open : null;
@@ -142,7 +201,53 @@ function neutralizePositioner(node: HTMLElement): void {
   node.style.pointerEvents = "auto";
 }
 
-function measurePhoneMenu(node: HTMLElement): PhoneMenuGeom {
+function listHeight(node: HTMLElement): number {
+  const list = node.querySelector(".lg-body");
+  return list instanceof HTMLElement ? list.scrollHeight : node.scrollHeight;
+}
+
+function measureLiftMenu(node: HTMLElement): PhoneMenuGeom {
+  const lift = phoneLift;
+  const W = window.innerWidth;
+  const H = viewHeight();
+  const safe = readSafeArea();
+  const top = safe.top + 4;
+  const bot = H - safe.bottom - 8;
+  const asked = Number(node.dataset.menuWidth);
+  const w = Number.isFinite(asked) && asked > 0 ? asked : 258;
+  const h = Math.min(listHeight(node), bot - top, H - 24);
+  if (!lift) {
+    return measurePhoneMenuFromTrigger(node);
+  }
+  const gap = 10;
+  const room = Math.max(80, bot - top - h - gap);
+  if (lift.r.h > room) {
+    lift.r.h = room;
+    lift.clone.style.height = `${room}px`;
+    lift.clone.classList.add("cut");
+  }
+  const below = lift.r.y + lift.r.h + gap + h <= bot;
+  const above = lift.r.y - gap - h >= top;
+  const up = !below && above;
+  lift.y = clamp(
+    lift.r.y,
+    top,
+    Math.max(top, below || above ? bot - lift.r.h : bot - h - gap - lift.r.h),
+  );
+  const right = lift.r.x + lift.r.w / 2 > W / 2 + 1;
+  const a = {
+    x: right ? lift.r.x + lift.r.w - 80 : lift.r.x + 16,
+    y: up ? lift.y - gap - 40 : lift.y + lift.r.h + gap,
+    w: 80,
+    h: 40,
+    r: 20,
+  };
+  const fx = clamp(right ? a.x + a.w - w : a.x, 12, W - 12 - w);
+  const end = up && a.y + a.h > bot ? bot : a.y + a.h;
+  return { a, w, h, fx, right, up, end };
+}
+
+function measurePhoneMenuFromTrigger(node: HTMLElement): PhoneMenuGeom {
   const trigger = findTrigger(node);
   const host = node.parentElement;
   const box =
@@ -168,15 +273,13 @@ function measurePhoneMenu(node: HTMLElement): PhoneMenuGeom {
   }
   const W = window.innerWidth;
   const H = viewHeight();
-  const list = node.querySelector(".lg-body");
-  const scrollH =
-    list instanceof HTMLElement ? list.scrollHeight : node.scrollHeight;
   const safe = readSafeArea();
   const top = safe.top + 4;
   const bot = H - safe.bottom - 8;
-  const h = Math.min(scrollH, bot - top, H - 24);
+  const h = Math.min(listHeight(node), bot - top, H - 24);
   const asked = Number(node.dataset.menuWidth);
-  const w = Number.isFinite(asked) && asked > 0 ? asked : 258;
+  const fallback = node.dataset.confirm === "1" ? Math.min(300, W - 32) : 258;
+  const w = Number.isFinite(asked) && asked > 0 ? asked : fallback;
   const up = a.y + a.h / 2 > H * 0.5;
   const right = a.x + a.w / 2 > W / 2;
   const fx = clamp(right ? a.x + a.w - w : a.x, 12, W - 12 - w);
@@ -186,6 +289,11 @@ function measurePhoneMenu(node: HTMLElement): PhoneMenuGeom {
   a.y = ay;
   const end = up && a.y + a.h > bot ? bot : a.y + a.h;
   return { a, w, h, fx, right, up, end };
+}
+
+function measurePhoneMenu(node: HTMLElement): PhoneMenuGeom {
+  if (node.dataset.lift === "1" && phoneLift) return measureLiftMenu(node);
+  return measurePhoneMenuFromTrigger(node);
 }
 
 function placePhoneMenu(node: HTMLElement, value: number): void {
@@ -232,6 +340,13 @@ function placePhoneMenu(node: HTMLElement, value: number): void {
     list.style.overflow = "auto";
     list.style.transform = `scale(${lerp(0.86, 1, clamp(v, 0, 1))})`;
     list.style.transformOrigin = `${geom.right ? "right" : "left"} ${geom.up ? "bottom" : "top"}`;
+  }
+  if (phoneLift && node.dataset.lift === "1") {
+    const t = clamp(v, 0, 1);
+    phoneLift.dim.style.opacity = String(t);
+    phoneLift.clone.style.transform = `translateY(${(phoneLift.y - phoneLift.r.y) * v}px) scale(${1 + 0.015 * v})`;
+    phoneLift.clone.style.setProperty("--lift", String(t));
+    node.style.opacity = String(smoothstep(v, 0, 0.3));
   }
 }
 
@@ -340,7 +455,9 @@ function paneContentHeight(pane: HTMLElement): number {
 }
 
 export function sheetWant(node: HTMLElement): number {
-  const pane = node.querySelector(".g-pane");
+  const pane =
+    node.querySelector('.g-pane[data-current="true"]') ??
+    node.querySelector(".g-pane");
   const H = viewHeight();
   const scroll =
     pane instanceof HTMLElement ? paneContentHeight(pane) : node.scrollHeight;
@@ -543,10 +660,59 @@ export function useGlassMotionController(
     if (node) node.style.opacity = "0";
   }, []);
 
+  const remeasure = useCallback(() => {
+    const node = nodeRef.current;
+    if (!node || kindRef.current !== "menu" || !phoneRef.current) return;
+    const next = measurePhoneMenu(node);
+    const geom = phoneMenuGeom.get(node) ?? next;
+    geom.a = next.a;
+    geom.w = next.w;
+    geom.fx = next.fx;
+    geom.right = next.right;
+    geom.up = next.up;
+    geom.end = next.end;
+    phoneMenuGeom.set(node, geom);
+    const paintHeight = (height: number) => {
+      geom.h = height;
+      const spring = springRef.current;
+      applyGlassMotion(
+        node,
+        "menu",
+        spring?.v ?? 1,
+        true,
+        scrimRef.current,
+      );
+    };
+    let heightSpring = phoneMenuHeight.get(node);
+    if (!heightSpring) {
+      heightSpring = new Spring(geom.h, paintHeight, {
+        response: 0.3,
+        damping: 0.95,
+      });
+      phoneMenuHeight.set(node, heightSpring);
+    }
+    if (prefersReducedMotion() || (springRef.current?.v ?? 1) < 0.95) {
+      heightSpring.set(next.h);
+      return;
+    }
+    heightSpring.to(next.h);
+  }, []);
+
   const bindNode = useCallback(
     (node: HTMLElement | null) => {
       if (!node) return;
-      if (nodeRef.current === node) return;
+      if (nodeRef.current === node) {
+        if (
+          kindRef.current === "menu" &&
+          phoneRef.current &&
+          node.dataset.lift === "1" &&
+          contextLiftSrc &&
+          !phoneLift
+        ) {
+          startPhoneLift(contextLiftSrc);
+        }
+        return;
+      }
       nodeRef.current = node;
       const sheet = isSheetNode(node, kindRef.current);
       if (sheet) {
@@ -559,6 +725,9 @@ export function useGlassMotionController(
         });
       }
       if (kindRef.current === "menu" && phoneRef.current) {
+        if (node.dataset.lift === "1" && contextLiftSrc) {
+          startPhoneLift(contextLiftSrc);
+        }
         phoneMenuGeom.set(node, measurePhoneMenu(node));
       }
       const spring = ensureSpring();
@@ -643,6 +812,7 @@ export function useGlassMotionController(
           scrimRef.current.style.opacity = "0";
           scrimRef.current.style.pointerEvents = "none";
         }
+        stopPhoneLift();
         // Base UI stores preventUnmountOnClose after this handler returns.
         // Unmount on the next frame so Reduce Motion still removes the layer.
         requestAnimationFrame(() => {
@@ -656,7 +826,10 @@ export function useGlassMotionController(
       );
       spring.tune(close.response ?? 0.2, close.damping ?? 1);
       spring.eps = close.eps ?? 0.0008;
-      spring.done = finish;
+      spring.done = () => {
+        stopPhoneLift();
+        finish();
+      };
       spring.to(sheet ? sheetCloseY() : 0);
     },
     [ensureSpring],
@@ -824,12 +997,13 @@ export function useGlassMotionController(
       bindNode,
       bindScrim,
       onOpenChange,
+      remeasure,
       sheet: sheetHandle,
       springRef,
       scrimRef,
       nodeRef,
     }),
-    [bindNode, bindScrim, kind, onOpenChange, phone, sheetHandle],
+    [bindNode, bindScrim, kind, onOpenChange, phone, remeasure, sheetHandle],
   );
 }
 
@@ -879,6 +1053,7 @@ const GLASS_OVERLAY_LAYER = [
   '[data-slot="popover-content"]',
   '[data-slot="menu-content"]',
   '[data-slot="menu-sub-content"]',
+  '[data-slot="confirm-content"]',
 ].join(",");
 
 export function topGlassOverlay(): HTMLElement | null {

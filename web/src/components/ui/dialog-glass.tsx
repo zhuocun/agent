@@ -35,6 +35,10 @@ import {
   useGlassMotionNode,
   useGlassMotionScrim,
 } from "@/components/ui/glass-overlay-motion";
+import {
+  SheetPagesHostContext,
+  type SheetPagesHandle,
+} from "@/components/ui/sheet-pages-glass";
 import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { cn } from "@/lib/utils";
@@ -218,6 +222,15 @@ export function DialogGlassContent({
   const grabRef = useRef<HTMLButtonElement | null>(null);
   const [popupNode, setPopupNode] = useState<HTMLDivElement | null>(null);
   const [titleHost, setTitleHost] = useState<HTMLElement | null>(null);
+  const [pages, setPages] = useState<SheetPagesHandle | null>(null);
+  const pagesBack = Boolean(pages && pages.depth > 1);
+  const headerBack = pagesBack
+    ? `Back to ${pages?.previousTitle ?? ""}`
+    : back;
+  const headerOnBack = pagesBack ? pages?.pop : onBack;
+  const headerDone = pages?.done ?? done;
+  const headerDoneDisabled = pages?.doneDisabled ?? doneDisabled;
+  const headerOnDone = pages?.onDone ?? onDone;
   const dragRef = useRef<{
     y0: number;
     pointer: number;
@@ -246,16 +259,25 @@ export function DialogGlassContent({
 
   useLayoutEffect(() => {
     if (!popupNode) return;
-    const pane = paneRef.current;
+    const pane =
+      popupNode.querySelector('.g-pane[data-current="true"]') ??
+      paneRef.current;
     const edge = edgeRef.current;
-    if (!pane || !edge) return;
+    if (!(pane instanceof HTMLElement) || !edge) return;
     const paint = () => {
       edge.style.opacity = String(smoothstep(pane.scrollTop, 2, 20));
     };
     paint();
     pane.addEventListener("scroll", paint, { passive: true });
     return () => pane.removeEventListener("scroll", paint);
-  }, [popupNode]);
+  }, [pages?.title, popupNode]);
+
+  useLayoutEffect(() => {
+    if (!popupNode || !pages) return;
+    motion?.remeasure();
+    const spring = motion?.springRef.current;
+    if (asSheet && spring) spring.to(sheetTop(popupNode));
+  }, [asSheet, motion, pages, pages?.title, popupNode]);
 
   useLayoutEffect(() => {
     if (!popupNode) return;
@@ -268,6 +290,12 @@ export function DialogGlassContent({
     }
     const onKey = (event: KeyboardEvent) => {
       if (topGlassOverlay() !== popupNode) return;
+      if (event.key === "Escape" && pages && pages.depth > 1) {
+        event.preventDefault();
+        event.stopPropagation();
+        pages.pop();
+        return;
+      }
       trapTab(event, popupNode);
     };
     const onFocus = (event: FocusEvent) => {
@@ -283,7 +311,7 @@ export function DialogGlassContent({
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("focusin", onFocus, true);
     };
-  }, [asSheet, motion, popupNode, size]);
+  }, [asSheet, motion, pages, popupNode, size]);
 
   const setRefs = useCallback(
     (node: HTMLDivElement | null) => {
@@ -461,6 +489,7 @@ export function DialogGlassContent({
         {...props}
       >
         <TitleHostContext.Provider value={titleHost}>
+          <SheetPagesHostContext.Provider value={{ register: setPages }}>
           {asSheet ? <div className="g-solid" aria-hidden="true" /> : null}
           <Glass
             level={asSheet ? "thick" : "opaque"}
@@ -484,12 +513,14 @@ export function DialogGlassContent({
             ) : null}
             <div className="g-shh">
               {asSheet ? (
-                back ? (
+                headerBack ? (
                   <button
                     type="button"
                     className="g-hb"
-                    aria-label={typeof back === "string" ? back : "Back"}
-                    onClick={onBack}
+                    aria-label={
+                      typeof headerBack === "string" ? headerBack : "Back"
+                    }
+                    onClick={headerOnBack}
                   >
                     <ChevronLeft aria-hidden="true" size={20} />
                   </button>
@@ -504,17 +535,24 @@ export function DialogGlassContent({
                     <X aria-hidden="true" size={20} />
                   </DialogPrimitive.Close>
                 )
-              ) : back ? (
+              ) : headerBack ? (
                 <button
                   type="button"
                   className="g-hb"
-                  aria-label={typeof back === "string" ? back : "Back"}
-                  onClick={onBack}
+                  aria-label={
+                    typeof headerBack === "string" ? headerBack : "Back"
+                  }
+                  onClick={headerOnBack}
                 >
                   <ChevronLeft aria-hidden="true" size={18} />
                 </button>
               ) : null}
               <div className="g-shh-title" ref={setTitleHost} />
+              {pages?.title ? (
+                <DialogPrimitive.Title data-slot="dialog-title" className="g-ti">
+                  {pages.title}
+                </DialogPrimitive.Title>
+              ) : null}
               {!asSheet ? (
                 <DialogPrimitive.Close
                   ref={closeRef}
@@ -525,13 +563,13 @@ export function DialogGlassContent({
                 >
                   <X aria-hidden="true" size={18} />
                 </DialogPrimitive.Close>
-              ) : done ? (
+              ) : headerDone ? (
                 <button
                   type="button"
                   className="g-hb pri"
-                  aria-label={done}
-                  disabled={doneDisabled}
-                  onClick={onDone}
+                  aria-label={headerDone}
+                  disabled={headerDoneDisabled}
+                  onClick={headerOnDone}
                 >
                   <Check aria-hidden="true" size={20} />
                 </button>
@@ -549,10 +587,14 @@ export function DialogGlassContent({
               )}
             </div>
             <div className="g-shedge" ref={edgeRef} aria-hidden="true" />
-            <div className="g-pane" ref={paneRef}>
+            <div
+              className={pages ? "g-panes-host" : "g-pane"}
+              ref={pages ? undefined : paneRef}
+            >
               {children}
             </div>
           </Glass>
+          </SheetPagesHostContext.Provider>
         </TitleHostContext.Provider>
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>

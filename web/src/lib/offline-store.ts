@@ -25,7 +25,9 @@ const DB_VERSION = 1;
 const DRAFTS_STORE = "drafts";
 const QUEUE_STORE = "queue";
 const OWNER_STORAGE_KEY = "olune.draftOwner";
+const USER_ID_STORAGE_KEY = "olune.draftUserId";
 const MIGRATE_GUEST_KEY = "olune.migrateGuestDrafts";
+const ADOPT_GUEST_NEW_CHAT_KEY = "olune.adoptGuestNewChat";
 const KEY_SEP = "::";
 
 // Draft key used for the composer before a conversation row exists (the very
@@ -191,8 +193,18 @@ function newGuestOwner(): string {
   return `guest:${id}`;
 }
 
-function accountOwner(email: string): string {
-  return `account:${email.trim().toLowerCase()}`;
+function accountOwner(account: AccountInfo): string {
+  if (account.id && account.id.trim().length > 0) {
+    return `account:${account.id.trim()}`;
+  }
+  return `account:${account.email.trim().toLowerCase()}`;
+}
+
+function guestOwner(account: AccountInfo): string | null {
+  if (account.id && account.id.trim().length > 0) {
+    return `guest:${account.id.trim()}`;
+  }
+  return null;
 }
 
 export function getDraftOwner(): string | null {
@@ -207,10 +219,18 @@ export function markGuestDraftMigration(): void {
   }
 }
 
-function takeGuestDraftMigration(): boolean {
+export function markGuestNewChatAdoption(): void {
   try {
-    const flagged = window.sessionStorage.getItem(MIGRATE_GUEST_KEY) === "1";
-    window.sessionStorage.removeItem(MIGRATE_GUEST_KEY);
+    window.sessionStorage.setItem(ADOPT_GUEST_NEW_CHAT_KEY, "1");
+  } catch {
+    // Ignore.
+  }
+}
+
+function takeFlag(key: string): boolean {
+  try {
+    const flagged = window.sessionStorage.getItem(key) === "1";
+    window.sessionStorage.removeItem(key);
     return flagged;
   } catch {
     return false;
@@ -221,11 +241,22 @@ function takeGuestDraftMigration(): boolean {
 // or a new guest on the same browser gets a different owner, so drafts never
 // appear across identities. Creating an account upgrades the same person, so
 // the caller may migrate the guest drafts after setting the flag.
-export async function bindDraftOwner(account: AccountInfo): Promise<string> {
+export interface DraftBindResult {
+  owner: string;
+  keptAccountDraft: boolean;
+}
+
+export async function bindDraftOwner(
+  account: AccountInfo,
+): Promise<DraftBindResult> {
   const previous = readLocal(OWNER_STORAGE_KEY);
+  const previousUserId = readLocal(USER_ID_STORAGE_KEY);
+  const serverGuest = guestOwner(account);
   let next: string;
   if (!account.isAnonymous && account.email.trim().length > 0) {
-    next = accountOwner(account.email);
+    next = accountOwner(account);
+  } else if (serverGuest) {
+    next = serverGuest;
   } else if (previous?.startsWith("guest:")) {
     next = previous;
   } else {
@@ -233,16 +264,44 @@ export async function bindDraftOwner(account: AccountInfo): Promise<string> {
   }
   draftOwner = next;
   writeLocal(OWNER_STORAGE_KEY, next);
+  if (account.id && account.id.trim().length > 0) {
+    writeLocal(USER_ID_STORAGE_KEY, account.id.trim());
+  }
 
   await migrateLegacyDrafts(next);
-  if (
-    takeGuestDraftMigration() &&
-    previous?.startsWith("guest:") &&
-    next.startsWith("account:")
-  ) {
-    await migrateOwnerDrafts(previous, next);
+  if (previous && previous !== next) {
+    const sameUser =
+      Boolean(account.id) &&
+      Boolean(previousUserId) &&
+      previousUserId === account.id;
+    const emailOwner =
+      !account.isAnonymous && account.email.trim().length > 0
+        ? `account:${account.email.trim().toLowerCase()}`
+        : null;
+    const firstServerGuestBind =
+      !previousUserId &&
+      previous.startsWith("guest:") &&
+      next.startsWith("guest:");
+    if (sameUser || previous === emailOwner || firstServerGuestBind) {
+      await migrateOwnerDrafts(previous, next);
+    }
   }
-  return next;
+
+  let keptAccountDraft = false;
+  const migrateAll = takeFlag(MIGRATE_GUEST_KEY);
+  const adoptNewChat = takeFlag(ADOPT_GUEST_NEW_CHAT_KEY);
+  if (
+    previous?.startsWith("guest:") &&
+    next.startsWith("account:") &&
+    previous !== next
+  ) {
+    if (migrateAll) {
+      await migrateOwnerDrafts(previous, next);
+    } else if (adoptNewChat) {
+      keptAccountDraft = await adoptGuestNewChatDraft(previous, next);
+    }
+  }
+  return { owner: next, keptAccountDraft };
 }
 
 export function draftHasContent(draft: ComposerDraft | null | undefined): boolean {
@@ -361,6 +420,21 @@ async function migrateLegacyDrafts(owner: string): Promise<void> {
   }
 }
 
+async function adoptGuestNewChatDraft(
+  from: string,
+  to: string,
+): Promise<boolean> {
+  const source = `${from}${KEY_SEP}${NEW_CHAT_DRAFT_KEY}`;
+  const target = `${to}${KEY_SEP}${NEW_CHAT_DRAFT_KEY}`;
+  const guestDraft = parseStoredDraft(await readRaw(source));
+  if (!guestDraft) return false;
+  const accountDraft = parseStoredDraft(await readRaw(target));
+  await deleteRaw(source);
+  if (accountDraft) return true;
+  await writeRaw(target, guestDraft);
+  return false;
+}
+
 async function migrateOwnerDrafts(from: string, to: string): Promise<void> {
   const prefix = `${from}${KEY_SEP}`;
   const keys = await listRawKeys();
@@ -395,6 +469,7 @@ export async function saveDraft(
       : cloneDraft(draft);
 
   if (persistence === "off") return "unavailable";
+  if (isDraftSlotBlocked(conversationId)) return "deleted";
 
   if (persistence === "memory") {
     const key = memoryKey(conversationId);
@@ -464,6 +539,43 @@ export async function loadNewChatDraft(): Promise<ComposerDraft | null> {
 
 export function clearMemoryDrafts(): void {
   memoryDrafts.clear();
+}
+
+const blockedSlots = new Set<string>();
+
+export function blockDraftSlot(conversationId: string | null | undefined): void {
+  blockedSlots.add(conversationSlot(conversationId));
+}
+
+export function unblockDraftSlot(
+  conversationId: string | null | undefined,
+): void {
+  blockedSlots.delete(conversationSlot(conversationId));
+}
+
+export function isDraftSlotBlocked(
+  conversationId: string | null | undefined,
+): boolean {
+  return blockedSlots.has(conversationSlot(conversationId));
+}
+
+export async function deleteOwnerDrafts(
+  extraOwners: string[] = [],
+): Promise<void> {
+  const owners = [draftOwner, ...extraOwners].filter(
+    (owner): owner is string => Boolean(owner),
+  );
+  if (owners.length === 0) return;
+  const keys = await listRawKeys();
+  for (const key of keys) {
+    const owned = owners.some(
+      (owner) => key === owner || key.startsWith(`${owner}${KEY_SEP}`),
+    );
+    if (owned || !key.includes(KEY_SEP)) {
+      await deleteRaw(key);
+    }
+  }
+  blockedSlots.clear();
 }
 
 // Ask the browser to mark our origin's storage as persistent so the offline

@@ -1,0 +1,531 @@
+// Review findings for per-chat drafts. Each case is written so it fails on
+// 30cc388 and passes after the accepted fixes.
+
+import { expect, test, type Page } from "./coverage-fixture";
+
+import { BE_URL, modelModeTrigger, waitForBootstrap } from "./helpers";
+
+function uniqueEmail(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}@example.com`;
+}
+
+async function readStoredDrafts(
+  page: Page,
+): Promise<Array<{ key: string; value: unknown }>> {
+  return page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const req = indexedDB.open("olune-offline", 1);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            const tx = db.transaction("drafts", "readonly");
+            const values = tx.objectStore("drafts").getAll();
+            const keys = tx.objectStore("drafts").getAllKeys();
+            tx.oncomplete = () => {
+              const rows = (keys.result as unknown[]).map((key, index) => ({
+                key: String(key),
+                value: (values.result as unknown[])[index],
+              }));
+              resolve(rows);
+            };
+            tx.onerror = () => resolve([]);
+          } catch {
+            resolve([]);
+          }
+        };
+        req.onerror = () => resolve([]);
+      }),
+  );
+}
+
+function draftText(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "text" in value &&
+    typeof (value as { text: unknown }).text === "string"
+  ) {
+    return (value as { text: string }).text;
+  }
+  return null;
+}
+
+async function waitForDraftText(page: Page, text: string): Promise<void> {
+  await expect
+    .poll(async () => {
+      const rows = await readStoredDrafts(page);
+      return rows.some((row) => draftText(row.value) === text);
+    })
+    .toBe(true);
+}
+
+async function createChat(page: Page, title: string): Promise<string> {
+  await page.request.get(`${BE_URL}/api/bootstrap`);
+  const created = await page.request.post(`${BE_URL}/api/conversations`, {
+    data: { selectedTierId: "smart", isTemporary: false },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const patched = await page.request.patch(`${BE_URL}/api/conversations/${id}`, {
+    data: { title },
+  });
+  expect(patched.status()).toBe(200);
+  return id;
+}
+
+async function openChat(page: Page, id: string): Promise<void> {
+  await page
+    .locator(`[data-conversation-id="${id}"]`)
+    .getByTestId("sidebar-conversation-link")
+    .click();
+}
+
+async function deleteChat(page: Page, id: string): Promise<void> {
+  const row = page.locator(`[data-conversation-id="${id}"]`);
+  await row.getByRole("button", { name: "Conversation actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+}
+
+async function waitForSignedIn(page: Page): Promise<void> {
+  await waitForBootstrap(page);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  await page.keyboard.press("Escape");
+}
+
+async function waitForGuest(page: Page): Promise<void> {
+  await waitForBootstrap(page);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign in" })).toBeVisible();
+  await page.keyboard.press("Escape");
+}
+
+async function signUp(page: Page, email: string, password: string): Promise<void> {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.getByRole("button", { name: "Create account", exact: true }).click(),
+  ]);
+  await waitForSignedIn(page);
+}
+
+async function signIn(page: Page, email: string, password: string): Promise<void> {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign in" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.getByRole("button", { name: "Sign in", exact: true }).click(),
+  ]);
+  await waitForSignedIn(page);
+}
+
+async function signOut(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.getByRole("menuitem", { name: "Sign out" }).click(),
+  ]);
+  await waitForGuest(page);
+}
+
+test.describe("draft review findings", () => {
+  test("F1 typing during draft load keeps the stored chat draft", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const scope = window as Window & { __draftGetDelayMs?: number };
+      scope.__draftGetDelayMs = 0;
+      const original = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function get(
+        query: IDBValidKey | IDBKeyRange,
+      ) {
+        const request = original.call(this, query);
+        const delay = scope.__draftGetDelayMs ?? 0;
+        if (this.name !== "drafts" || delay <= 0) return request;
+        const delayed = {
+          result: undefined as unknown,
+          error: null as DOMException | null,
+          onsuccess: null as ((event: Event) => void) | null,
+          onerror: null as ((event: Event) => void) | null,
+        };
+        request.onsuccess = () => {
+          window.setTimeout(() => {
+            delayed.result = request.result;
+            delayed.onsuccess?.call(delayed, new Event("success"));
+          }, delay);
+        };
+        request.onerror = () => {
+          delayed.error = request.error;
+          delayed.onerror?.call(delayed, new Event("error"));
+        };
+        return delayed as unknown as IDBRequest;
+      };
+    });
+
+    const chatA = await createChat(page, "Chat A");
+    const chatB = await createChat(page, "Chat B");
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await openChat(page, chatB);
+    await page.getByTestId("composer-textarea").fill("DRAFT-B");
+    await waitForDraftText(page, "DRAFT-B");
+
+    await page.evaluate(() => {
+      (window as Window & { __draftGetDelayMs?: number }).__draftGetDelayMs =
+        800;
+    });
+    await openChat(page, chatA);
+    await openChat(page, chatB);
+    await page.getByTestId("composer-textarea").fill("TYPED-BEFORE-LOAD");
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "TYPED-BEFORE-LOAD",
+    );
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("DRAFT-B", {
+      timeout: 5000,
+    });
+    await openChat(page, chatA);
+    await openChat(page, chatB);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("DRAFT-B");
+    const rows = await readStoredDrafts(page);
+    expect(rows.some((row) => draftText(row.value) === "DRAFT-B")).toBe(true);
+    expect(rows.some((row) => draftText(row.value) === "TYPED-BEFORE-LOAD")).toBe(
+      false,
+    );
+  });
+
+  test("F2 clearing the session cookie hides the previous guest draft", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("SECRET-GUEST-DRAFT");
+    await waitForDraftText(page, "SECRET-GUEST-DRAFT");
+
+    await context.clearCookies();
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
+  });
+
+  test("F3 deleting an account removes its drafts so the same email cannot restore them", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-delete");
+    const password = "draft-delete-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("ACCOUNT-DRAFT");
+    await waitForDraftText(page, "ACCOUNT-DRAFT");
+
+    await openSettings(page);
+    await page.getByTestId("delete-account-button").click();
+    await page.getByTestId("delete-account-confirm-input").fill(email);
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByTestId("confirm-delete-account").click(),
+    ]);
+    await waitForGuest(page);
+
+    const leftover = await readStoredDrafts(page);
+    expect(leftover.some((row) => draftText(row.value) === "ACCOUNT-DRAFT")).toBe(
+      false,
+    );
+
+    await signUp(page, email, password);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
+  });
+
+  test("F4 deleting a chat removes that chat draft from storage", async ({
+    page,
+  }) => {
+    const id = await createChat(page, "Delete me");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openChat(page, id);
+    await page.getByTestId("composer-textarea").fill("DRAFT-ON-DELETED");
+    await waitForDraftText(page, "DRAFT-ON-DELETED");
+
+    await deleteChat(page, id);
+    await expect(page.locator(`[data-conversation-id="${id}"]`)).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const rows = await readStoredDrafts(page);
+        return rows.some(
+          (row) =>
+            row.key.includes(id) || draftText(row.value) === "DRAFT-ON-DELETED",
+        );
+      })
+      .toBe(false);
+  });
+
+  test("F4 bulk delete removes drafts for every deleted chat", async ({
+    page,
+  }) => {
+    const first = await createChat(page, "Bulk one");
+    const second = await createChat(page, "Bulk two");
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await openChat(page, first);
+    await page.getByTestId("composer-textarea").fill("BULK-DRAFT");
+    await waitForDraftText(page, "BULK-DRAFT");
+
+    await page.getByTestId("sidebar-select-toggle").click();
+    await page
+      .locator(`[data-conversation-id="${first}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+    await page
+      .locator(`[data-conversation-id="${second}"]`)
+      .getByTestId("sidebar-conversation-checkbox")
+      .click();
+    await page.getByTestId("sidebar-bulk-delete").click();
+    await page.getByTestId("sidebar-bulk-delete-confirm").click();
+    await expect(page.locator(`[data-conversation-id="${first}"]`)).toHaveCount(0);
+
+    await expect
+      .poll(async () => {
+        const rows = await readStoredDrafts(page);
+        return rows.some((row) => draftText(row.value) === "BULK-DRAFT");
+      })
+      .toBe(false);
+  });
+
+  test("F5 a failed chat delete does not copy that draft onto a new chat", async ({
+    page,
+  }) => {
+    const id = await createChat(page, "Keep after fail");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openChat(page, id);
+    await page.getByTestId("composer-textarea").fill("KEEP-IF-DELETE-FAILS");
+    await waitForDraftText(page, "KEEP-IF-DELETE-FAILS");
+
+    await page.route(`**/api/conversations/${id}`, async (route) => {
+      if (route.request().method() === "DELETE") {
+        await route.fulfill({ status: 500, body: "nope" });
+        return;
+      }
+      await route.continue();
+    });
+    await deleteChat(page, id);
+    await expect(page.locator(`[data-conversation-id="${id}"]`)).toBeVisible();
+
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
+    await openChat(page, id);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "KEEP-IF-DELETE-FAILS",
+    );
+  });
+
+  test("F6 a chat with no draft starts from the saved tool defaults", async ({
+    page,
+  }) => {
+    const chatA = await createChat(page, "Tools A");
+    const chatB = await createChat(page, "Tools B");
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await page.route("**/api/preferences", async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 500, body: "blocked" });
+        return;
+      }
+      await route.continue();
+    });
+
+    await openChat(page, chatA);
+    await modelModeTrigger(page).click();
+    await page.getByTestId("json-mode-toggle").click();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("composer-textarea").fill("A-TEXT");
+    await waitForDraftText(page, "A-TEXT");
+
+    await openChat(page, chatB);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await modelModeTrigger(page).click();
+    await expect(page.getByTestId("json-mode-toggle")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  });
+
+  test("F8 unsaved per-conversation caps ask before Settings closes", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await page.getByTestId("conversation-cap-input").fill("1.23");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Discard Changes?" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(page.getByTestId("conversation-cap-input")).toHaveValue("1.23");
+  });
+
+  test("F8 unsaved project caps ask before Settings closes", async ({
+    page,
+  }) => {
+    await page.request.get(`${BE_URL}/api/bootstrap`);
+    const created = await page.request.post(`${BE_URL}/api/projects`, {
+      data: { name: "Cap project" },
+    });
+    expect(created.status()).toBe(201);
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await page.getByTestId("project-defaults-toggle").click();
+    await page.getByTestId("project-cap-input").fill("4.56");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Discard Changes?" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(page.getByTestId("project-cap-input")).toHaveValue("4.56");
+  });
+
+  test("F9 Sign in to upgrade asks before discarding dirty Settings", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await page.getByTestId("custom-instructions-toggle").click();
+    await page.getByLabel("Custom instructions").fill("UNSAVED-SIGNIN");
+    await page.getByRole("button", { name: "Sign in to upgrade" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Discard Changes?" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(page.getByLabel("Custom instructions")).toHaveValue(
+      "UNSAVED-SIGNIN",
+    );
+  });
+
+  test("F10 a temporary draft asks before the tab unloads", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await page.getByTestId("composer-textarea").fill("TEMP-LEAVE");
+
+    const prompted = await page.evaluate(() => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(prompted).toBe(true);
+
+    const stored = await readStoredDrafts(page);
+    expect(stored.some((row) => draftText(row.value) === "TEMP-LEAVE")).toBe(
+      false,
+    );
+  });
+
+  test("F11 signing in keeps the guest new-chat draft unless the account already has one", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-login");
+    const password = "draft-login-password";
+    await signUp(page, email, password);
+    await signOut(page);
+
+    await page.getByTestId("composer-textarea").fill("GUEST-THEN-SIGNIN");
+    await waitForDraftText(page, "GUEST-THEN-SIGNIN");
+    await signIn(page, email, password);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "GUEST-THEN-SIGNIN",
+    );
+    await expect(page.getByTestId("sidebar-draft-row")).toBeVisible();
+
+    await signOut(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
+  });
+
+  test("F11 signing in keeps the account draft when both sides have one", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-login-keep");
+    const password = "draft-login-keep-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("ACCOUNT-KEEPS");
+    await waitForDraftText(page, "ACCOUNT-KEEPS");
+    await signOut(page);
+
+    await page.getByTestId("composer-textarea").fill("GUEST-LOSES");
+    await waitForDraftText(page, "GUEST-LOSES");
+    await signIn(page, email, password);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "ACCOUNT-KEEPS",
+    );
+    await expect(page.getByText("Kept your saved draft")).toBeVisible();
+  });
+
+  test("pagehide flushes a pending persisted draft and never writes a temporary draft", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("RELOAD-TOO-SOON");
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    await expect
+      .poll(
+        async () => {
+          const rows = await readStoredDrafts(page);
+          return rows.some((row) => draftText(row.value) === "RELOAD-TOO-SOON");
+        },
+        { timeout: 250 },
+      )
+      .toBe(true);
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "RELOAD-TOO-SOON",
+    );
+
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+    await page.getByTestId("composer-textarea").fill("TEMP-PAGEHIDE");
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    const stored = await readStoredDrafts(page);
+    expect(stored.some((row) => draftText(row.value) === "TEMP-PAGEHIDE")).toBe(
+      false,
+    );
+  });
+});

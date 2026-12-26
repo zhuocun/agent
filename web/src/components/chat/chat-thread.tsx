@@ -64,13 +64,15 @@ import { ShareDialog } from "@/components/chat/share-dialog";
 import { Composer, type ComposerHandle } from "@/components/chat/composer";
 import {
   bindDraftOwner,
+  blockDraftSlot,
   clearMemoryDrafts,
-  deleteDraft,
+  deleteOwnerDrafts,
   draftHasContent,
   draftPreview,
   loadNewChatDraft,
   type ComposerDraft,
 } from "@/lib/offline-store";
+import { discardDraft } from "@/lib/draft-session";
 import {
   CompareTierBar,
   CompareView,
@@ -628,6 +630,14 @@ export function ChatThread() {
   // Not tier-gated (any tier can orchestrate), so no clearing-on-tier-switch
   // effect. Ephemeral session state, mirroring `jsonModeEnabled`.
   const [deepResearchEnabled, setDeepResearchEnabled] = useState(false);
+  const draftTools = useMemo(
+    () => ({
+      webSearch: searchEnabled,
+      jsonMode: jsonModeEnabled,
+      deepResearch: deepResearchEnabled,
+    }),
+    [deepResearchEnabled, jsonModeEnabled, searchEnabled],
+  );
   // Captured at send-time so a mid-stream toggle can't retroactively change
   // what this turn requested (mirrors `searchAtSendRef`).
   const deepResearchAtSendRef = useRef(false);
@@ -848,8 +858,15 @@ export function ChatThread() {
       try {
         const result = await fetchBootstrap(controller.signal);
         if (controller.signal.aborted) return;
-        await bindDraftOwner(result.account);
+        const bound = await bindDraftOwner(result.account);
         if (controller.signal.aborted) return;
+        if (bound.keptAccountDraft) {
+          showToast({
+            severity: "info",
+            title: "Kept your saved draft",
+            body: "This account already had an unsent draft, so the guest draft was not used.",
+          });
+        }
         const storedNewChatDraft = await loadNewChatDraft();
         if (controller.signal.aborted) return;
         setNewChatDraft(storedNewChatDraft);
@@ -2656,6 +2673,17 @@ export function ChatThread() {
     return text.trim().length > 0 || files.length > 0;
   };
 
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!isTemporary) return;
+      if (!composerHasTemporaryDraft()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isTemporary]);
+
   const requestLeaveTemporary = (go: () => void): void => {
     if (!isTemporary) {
       go();
@@ -2825,6 +2853,14 @@ export function ChatThread() {
     setActiveConversationId(id);
     setIsTemporary(false);
     setMobileNavOpen(false);
+    // A chat with no draft starts from the saved tool defaults. If that chat
+    // has a draft, the composer restore overwrites these with the draft tools.
+    const savedTools = preferencesConfirmedRef.current ?? preferences;
+    if (savedTools) {
+      setSearchEnabled(savedTools.webSearchDefault ?? false);
+      setJsonModeEnabled(savedTools.jsonModeDefault ?? false);
+      setDeepResearchEnabled(savedTools.deepResearchDefault ?? false);
+    }
     // Show empty until the server payload lands; then populate. A faster
     // subsequent selection will overwrite `selectConversationToken`, and the
     // in-flight response below checks it before committing — late responses
@@ -2896,43 +2932,29 @@ export function ChatThread() {
 
   const handleDeleteConversation = (id: string) => {
     const previous = conversations;
-    const restoreOpenThread = id === activeConversationId;
-    const threadMessages = messages;
-    const threadId = activeConversationId;
-    // A later New chat or select bumps this. The catch must not write the
-    // click-time transcript over the chat the user opened while DELETE was in
-    // flight.
-    const deleteGeneration = turnGenerationRef.current;
     setConversations((prev) => prev.filter((c) => c.id !== id));
-    if (id === activeConversationId) {
-      // Cancel any in-flight welcome→thread seam — same data-corruption guard
-      // as handleSelectConversation / handleNewChat, since we're nulling
-      // activeConversationId here too.
-      cancelWelcomeTimers();
-      setWelcomeExiting(false);
-      setWelcomeSeamLanding(false);
-      if (isStreaming) reset();
-      setMessages([]);
-      setPendingId(null);
-      assistantIdRef.current = null;
-      pendingUserIdRef.current = null;
-      cutSnapshotRef.current = null;
-      setLiveMessage("");
-      reset();
-      setCarryDraftToKey(false);
-      setActiveConversationId(null);
-    }
-    void deleteDraft(id);
-    void deleteConversation(id).catch((cause) => {
+    void deleteConversation(id)
+      .then(async () => {
+        blockDraftSlot(id);
+        await discardDraft(id, "persist");
+        if (id !== activeConversationIdRef.current) return;
+        cancelWelcomeTimers();
+        setWelcomeExiting(false);
+        setWelcomeSeamLanding(false);
+        if (isStreaming) reset();
+        setMessages([]);
+        setPendingId(null);
+        assistantIdRef.current = null;
+        pendingUserIdRef.current = null;
+        cutSnapshotRef.current = null;
+        setLiveMessage("");
+        reset();
+        setCarryDraftToKey(false);
+        composerRef.current?.clearComposer();
+        setActiveConversationId(null);
+      })
+      .catch((cause) => {
       setConversations(previous);
-      if (
-        restoreOpenThread &&
-        deleteGeneration === turnGenerationRef.current &&
-        activeConversationIdRef.current === null
-      ) {
-        setMessages(threadMessages);
-        setActiveConversationId(threadId);
-      }
       if (cause instanceof ApiError) setLiveMessage(cause.title);
       showToast({
         severity: "error",
@@ -3312,8 +3334,14 @@ export function ChatThread() {
       // A chat opened while this request was in flight is not one of the
       // deleted ids anymore. Only the still-open deleted chat becomes a
       // new chat.
+      const deletedIds = ids.filter((id) => !remaining.includes(id));
+      for (const deletedId of deletedIds) {
+        blockDraftSlot(deletedId);
+        await discardDraft(deletedId, "persist");
+      }
       const currentId = activeConversationIdRef.current;
       if (currentId && idSet.has(currentId) && !remaining.includes(currentId)) {
+        composerRef.current?.clearComposer();
         handleNewChat();
       }
       return remaining;
@@ -3654,7 +3682,11 @@ export function ChatThread() {
   // bootstraps as a fresh anonymous user (identical pattern to sign-out).
   const handleDeleteAccount = (confirmation: string) => {
     void deleteAccount(confirmation)
-      .then(() => {
+      .then(async () => {
+        const emailOwner = account?.email.trim()
+          ? `account:${account.email.trim().toLowerCase()}`
+          : null;
+        await deleteOwnerDrafts(emailOwner ? [emailOwner] : []);
         setLiveMessage("Account deleted");
         reloadAfterIdentityChange();
       })
@@ -4925,11 +4957,7 @@ export function ChatThread() {
                 draftPersistence={
                   compareMode ? "off" : isTemporary ? "memory" : "persist"
                 }
-                draftTools={{
-                  webSearch: searchEnabled,
-                  jsonMode: jsonModeEnabled,
-                  deepResearch: deepResearchEnabled,
-                }}
+                draftTools={draftTools}
                 onRestoreDraftTools={(tools) => {
                   setSearchEnabled(tools.webSearch);
                   setJsonModeEnabled(tools.jsonMode);
@@ -5241,7 +5269,7 @@ export function ChatThread() {
               className="rounded-full"
               data-testid="confirm-delete-draft"
               onClick={() => {
-                void deleteDraft(null);
+                void discardDraft(null, "persist");
                 setNewChatDraft(null);
                 if (activeConversationId === null && !isTemporary) {
                   composerRef.current?.clearComposer();

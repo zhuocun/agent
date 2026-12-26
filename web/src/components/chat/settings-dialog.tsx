@@ -456,9 +456,11 @@ function BudgetEditor({
 function PerConversationBudgetEditor({
   value,
   onSave,
+  onDirtyChange,
 }: {
   value: number | null;
   onSave: (value: number | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
   const inputId = useId();
   const [draft, setDraft] = useState<string>(
@@ -497,7 +499,12 @@ function PerConversationBudgetEditor({
             step="0.01"
             value={draft}
             placeholder="No cap"
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setDraft(next);
+              const saved = value != null ? String(value) : "";
+              onDirtyChange?.(next !== saved);
+            }}
             data-testid="conversation-cap-input"
             className="pl-6 pr-3 tabular-nums focus-visible:shadow-none focus:border-ring focus:ring-2 focus:ring-ring/25"
           />
@@ -506,7 +513,10 @@ function PerConversationBudgetEditor({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={save}
+          onClick={() => {
+            save();
+            onDirtyChange?.(false);
+          }}
           data-testid="conversation-cap-save"
         >
           Save
@@ -557,6 +567,11 @@ function ProjectSettingsPanel({
   // Keep a valid selection as the project list changes (create/delete).
   const selected =
     projects.find((p) => p.id === selectedId) ?? projects[0] ?? null;
+  const instructionsDirtyRef = useRef(false);
+  const capDirtyRef = useRef(false);
+  const reportProjectDirty = (): void => {
+    onDirtyChange?.(instructionsDirtyRef.current || capDirtyRef.current);
+  };
 
   if (projects.length === 0) {
     return (
@@ -668,6 +683,10 @@ function ProjectSettingsPanel({
         onSave={(value) =>
           onUpdate(selected.id, { perConversationBudgetUsd: value })
         }
+        onDirtyChange={(dirty) => {
+          capDirtyRef.current = dirty;
+          reportProjectDirty();
+        }}
       />
 
       <div className="space-y-2">
@@ -681,7 +700,10 @@ function ProjectSettingsPanel({
               customInstructions: value.trim().length > 0 ? value : null,
             })
           }
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={(dirty) => {
+            instructionsDirtyRef.current = dirty;
+            reportProjectDirty();
+          }}
         />
         <p className="ui-caption leading-snug text-muted-foreground">
           Appended to your global custom instructions for every chat in this
@@ -751,9 +773,11 @@ function ProjectInstructionsEditor({
 function ProjectBudgetEditor({
   value,
   onSave,
+  onDirtyChange,
 }: {
   value: number | null;
   onSave: (value: number | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
   const inputId = useId();
   const [draft, setDraft] = useState<string>(
@@ -792,7 +816,12 @@ function ProjectBudgetEditor({
             step="0.01"
             value={draft}
             placeholder="Inherit"
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setDraft(next);
+              const saved = value != null ? String(value) : "";
+              onDirtyChange?.(next !== saved);
+            }}
             data-testid="project-cap-input"
             className="pl-6 pr-3 tabular-nums focus-visible:shadow-none focus:border-ring focus:ring-2 focus:ring-ring/25"
           />
@@ -801,7 +830,10 @@ function ProjectBudgetEditor({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={save}
+          onClick={() => {
+            save();
+            onDirtyChange?.(false);
+          }}
           data-testid="project-cap-save"
         >
           Save
@@ -830,6 +862,13 @@ function UsageDetails({
   onSavePerConversationBudget: (value: number | null) => void;
   onBudgetDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
+  const monthlyDirtyRef = useRef(false);
+  const conversationDirtyRef = useRef(false);
+  const reportBudgetDirty = (): void => {
+    onBudgetDirtyChange?.(
+      monthlyDirtyRef.current || conversationDirtyRef.current,
+    );
+  };
   if (usage.isByok) {
     return (
       <div className="glass-clear space-y-4 rounded-2xl px-3.5 py-3">
@@ -911,11 +950,18 @@ function UsageDetails({
         <BudgetEditor
           usage={usage}
           onSaveBudget={onSaveBudget}
-          onDirtyChange={onBudgetDirtyChange}
+          onDirtyChange={(dirty) => {
+            monthlyDirtyRef.current = dirty;
+            reportBudgetDirty();
+          }}
         />
         <PerConversationBudgetEditor
           value={perConversationBudgetUsd}
           onSave={onSavePerConversationBudget}
+          onDirtyChange={(dirty) => {
+            conversationDirtyRef.current = dirty;
+            reportBudgetDirty();
+          }}
         />
       </div>
       <div className="border-t border-border/50 pt-3">
@@ -1297,7 +1343,7 @@ export function SettingsDialog({
                 <Button
                   type="button"
                   size="sm"
-                  onClick={onRequestSignIn}
+                  onClick={() => requestLeave(onRequestSignIn)}
                 >
                   <CreditCard aria-hidden className="size-3.5" />
                   <span>Sign in to upgrade</span>
@@ -1389,7 +1435,7 @@ export function SettingsDialog({
                 account={account}
                 preferences={preferences}
                 onAccountChange={onAccountChange}
-                onRequestSignIn={onRequestSignIn}
+                onRequestSignIn={() => requestLeave(onRequestSignIn)}
                 onDirtyChange={(dirty) => {
                   dirtyFormsRef.current.byok = dirty;
                 }}

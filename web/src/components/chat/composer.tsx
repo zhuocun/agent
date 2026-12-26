@@ -61,15 +61,20 @@ import {
 import {
   EMPTY_DRAFT_TOOLS,
   NEW_CHAT_DRAFT_KEY,
-  deleteDraft,
   draftHasContent,
-  loadDraft,
   requestPersistentStorage,
-  saveDraft,
   type ComposerDraft,
   type DraftPersistence,
   type DraftTools,
 } from "@/lib/offline-store";
+import {
+  currentDraftGeneration,
+  discardDraft,
+  openDraftTarget,
+  scheduleDraftSave,
+  setDraftSaveIssueHandler,
+  snapshotAndFlushPersist,
+} from "@/lib/draft-session";
 import type {
   AttachmentPart,
   ModelTier,
@@ -391,6 +396,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // so a conversation switch cannot write the previous chat's text under the
     // new key before its own draft loads.
     const restoredKeyRef = useRef<string | null>(null);
+    const lastNotifiedDraftRef = useRef<ComposerDraft | null>(null);
     const onDraftChangeRef = useRef(onDraftChange);
     const onRestoreDraftToolsRef = useRef(onRestoreDraftTools);
     const onDraftSaveIssueRef = useRef(onDraftSaveIssue);
@@ -754,19 +760,21 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     ): void => {
       const mode = persistenceRef.current;
       if (mode === "off") return;
-      void saveDraft(key, draft, mode).then((result) => {
-        if (
-          result === "quota" ||
-          result === "quota-text-only" ||
-          result === "unavailable"
-        ) {
-          onDraftSaveIssueRef.current?.(result);
-        }
-        const stored = draftHasContent(draft) ? draft : null;
-        if ((key ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
+      scheduleDraftSave(key, draft, mode, currentDraftGeneration());
+      const stored = draftHasContent(draft) ? draft : null;
+      if ((key ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
+        const previous = lastNotifiedDraftRef.current;
+        const same =
+          (previous === null && stored === null) ||
+          (previous !== null &&
+            stored !== null &&
+            previous.text === stored.text &&
+            previous.attachments.length === stored.attachments.length);
+        if (!same) {
+          lastNotifiedDraftRef.current = stored;
           onDraftChangeRef.current?.(stored);
         }
-      });
+      }
     };
 
     // One-time: ask the browser to persist our origin's storage so offline
@@ -775,6 +783,28 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (persistence !== "persist") return;
       void requestPersistentStorage();
     }, [persistence]);
+
+    useEffect(() => {
+      setDraftSaveIssueHandler((result) => {
+        if (
+          result === "quota" ||
+          result === "quota-text-only" ||
+          result === "unavailable"
+        ) {
+          onDraftSaveIssueRef.current?.(result);
+        }
+      });
+      const onPageHide = () => {
+        if (persistenceRef.current !== "persist") return;
+        if (restoredKeyRef.current === null) return;
+        snapshotAndFlushPersist(snapshotDraft());
+      };
+      window.addEventListener("pagehide", onPageHide);
+      return () => {
+        window.removeEventListener("pagehide", onPageHide);
+        setDraftSaveIssueHandler(null);
+      };
+    }, []);
 
     // Restore / re-key the offline draft when the conversation changes (T02).
     // Setting state happens inside async `.then` callbacks (never synchronously
@@ -786,15 +816,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       prevDraftKeyRef.current = currentKey;
       prevPersistenceRef.current = persistence;
       restoredKeyRef.current = null;
-
-      // Leaving persisted storage (temporary chat or compare) must flush the
-      // live draft first. The later restore can clear the composer, and an
-      // empty persist write would delete the saved draft.
-      if (prevPersistence === "persist" && persistence !== "persist") {
-        void saveDraft(prevKey ?? currentKey, snapshotDraft(), "persist");
-      }
-
-      if (persistence === "off") return;
 
       const restore = (stored: ComposerDraft | null) => {
         const next = stored?.text ?? "";
@@ -808,47 +829,87 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         requestAnimationFrame(autoGrow);
       };
 
-      // A new chat (no id yet) that just gained a real conversation id is the
-      // SAME logical draft context — carry any in-progress text across instead
-      // of clobbering it, and clear the new-chat slot. Only on a genuine
-      // transition (prevKey is a real prior value, not first-mount/undefined).
-      if (
-        carryDraftToKey &&
-        prevKey !== undefined &&
-        prevKey === NEW_CHAT_DRAFT_KEY &&
-        currentKey !== NEW_CHAT_DRAFT_KEY
-      ) {
-        const current = snapshotDraft();
-        void deleteDraft(NEW_CHAT_DRAFT_KEY, persistence);
-        onDraftChangeRef.current?.(null);
-        if (draftHasContent(current)) {
-          persistSnapshot(currentKey, current);
-          restoredKeyRef.current = currentKey;
-          return;
-        }
-      } else if (prevKey !== undefined && prevKey !== currentKey) {
-        persistSnapshot(prevKey, snapshotDraft());
-      }
-
-      // Load the draft for the current key. Scheduled on first mount, on a key
-      // switch, AND on a React StrictMode dev re-run (where `prevKey` already
-      // equals `currentKey` because the prior pass set the ref) — the load is
-      // what RESTORES an in-progress message after a reload, so it must never
-      // be skipped on a same-key re-run. Cancellable so a rapid key change
-      // can't restore a stale value over a newer one.
       let cancelled = false;
       const valueAtLoadStart = valueRef.current;
       const attachmentsAtLoadStart = attachmentsRef.current.length;
-      void loadDraft(currentKey, persistence).then((stored) => {
-        if (cancelled) return;
+      void (async () => {
+        // Leaving persisted storage must flush the live draft first. The later
+        // restore can clear the composer, and an empty persist write would
+        // delete the saved draft.
+        if (prevPersistence === "persist" && persistence !== "persist") {
+          scheduleDraftSave(
+            prevKey === NEW_CHAT_DRAFT_KEY || prevKey === undefined
+              ? null
+              : prevKey,
+            snapshotDraft(),
+            "persist",
+            currentDraftGeneration(),
+          );
+        } else if (
+          prevKey !== undefined &&
+          prevKey !== currentKey &&
+          prevPersistence === "persist"
+        ) {
+          scheduleDraftSave(
+            prevKey === NEW_CHAT_DRAFT_KEY ? null : prevKey,
+            snapshotDraft(),
+            "persist",
+            currentDraftGeneration(),
+          );
+        }
+
+        const opened = await openDraftTarget(
+          draftKey ?? null,
+          persistence,
+        );
+        if (cancelled || opened.generation !== currentDraftGeneration()) return;
+        const applyIfCurrent = (stored: ComposerDraft | null) => {
+          if (cancelled || opened.generation !== currentDraftGeneration()) {
+            return;
+          }
+          restore(stored);
+        };
+
+        // A new chat that just gained a real conversation id is the SAME
+        // logical draft context — carry any in-progress text across instead of
+        // clobbering it, and clear the new-chat slot.
         if (
+          carryDraftToKey &&
+          prevKey !== undefined &&
+          prevKey === NEW_CHAT_DRAFT_KEY &&
+          currentKey !== NEW_CHAT_DRAFT_KEY
+        ) {
+          const current = snapshotDraft();
+          void discardDraft(null, persistence);
+          onDraftChangeRef.current?.(null);
+          if (draftHasContent(current)) {
+            persistSnapshot(draftKey ?? null, current);
+            restoredKeyRef.current = currentKey;
+            return;
+          }
+        }
+
+        if (persistence === "off") {
+          restoredKeyRef.current = currentKey;
+          return;
+        }
+
+        // A stored draft wins even if the user typed while the load was in
+        // flight. Saving the typed text would replace the chat's own draft.
+        // With no stored draft, keep text typed during this load; otherwise
+        // clear the previous chat's text.
+        if (opened.stored) {
+          applyIfCurrent(opened.stored);
+        } else if (
           valueRef.current === valueAtLoadStart &&
           attachmentsRef.current.length === attachmentsAtLoadStart
         ) {
-          restore(stored);
+          applyIfCurrent(null);
         }
-        restoredKeyRef.current = currentKey;
-      });
+        if (!cancelled && opened.generation === currentDraftGeneration()) {
+          restoredKeyRef.current = currentKey;
+        }
+      })();
       return () => {
         cancelled = true;
       };
@@ -859,15 +920,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     useEffect(() => {
       if (persistence === "off") return;
       const key = draftKey ?? NEW_CHAT_DRAFT_KEY;
-      const handle = window.setTimeout(() => {
-        if (restoredKeyRef.current !== key) return;
-        persistSnapshot(key, {
-          text: value,
-          attachments,
-          tools: draftTools,
-        });
-      }, 500);
-      return () => window.clearTimeout(handle);
+      if (restoredKeyRef.current !== key) return;
+      persistSnapshot(key, {
+        text: value,
+        attachments,
+        tools: draftTools,
+      });
     }, [value, attachments, draftTools, draftKey, persistence]);
 
     useImperativeHandle(forwardedRef, () => ({
@@ -939,7 +997,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       setAttachmentNotice(null);
       // The turn is being sent — drop the persisted draft for this key.
       if (persistence !== "off") {
-        void deleteDraft(draftKey ?? NEW_CHAT_DRAFT_KEY, persistence);
+        void discardDraft(draftKey ?? null, persistence);
         if ((draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
           onDraftChangeRef.current?.(null);
         }

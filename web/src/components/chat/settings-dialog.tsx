@@ -951,6 +951,9 @@ export function SettingsDialog({
   const [mobileShowList, setMobileShowList] = useState(
     initialTab === "general" && !initialFocus,
   );
+  // Mobile opens on the section list. Keep the General panel unmounted until
+  // that tab is chosen, then keep it mounted so Back does not drop local drafts.
+  const [generalMounted, setGeneralMounted] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -989,6 +992,14 @@ export function SettingsDialog({
   }
 
   const tablistId = useId();
+  const desktopViewport =
+    isDesktop ||
+    (typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 768px)").matches);
+  const generalNeeded = generalMounted || desktopViewport || !mobileShowList;
+  if (generalNeeded && !generalMounted) {
+    setGeneralMounted(true);
+  }
 
   function mergePreferenceDraft(
     patch: Partial<UserPreferences> = {},
@@ -1133,7 +1144,11 @@ export function SettingsDialog({
         </TabsList>
         ) : null}
 
-        {/* General tab — the existing scrollable settings panel. */}
+        {/* General tab — the existing scrollable settings panel.
+            On the mobile section list this panel stays unmounted until the
+            user opens General, so the first Settings paint does not also
+            build the hidden account form. */}
+        {generalNeeded ? (
         <TabsContent
           value="general"
           keepMounted
@@ -1543,6 +1558,7 @@ export function SettingsDialog({
           </section>
           </div>
         </TabsContent>
+        ) : null}
 
         {/* Folded-in surfaces. Each panel is mounted only while its tab is
             active so the body's fetch-on-open lifecycle fires exactly as it did

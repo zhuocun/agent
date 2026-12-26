@@ -65,15 +65,18 @@ function startLoad<T>(loader: Loader<T>): void {
 }
 
 export function requestOverlays(): void {
+  const firstRequest = !overlaysRequested;
   overlaysRequested = true;
-  startLoad(loadDialogImpl);
-  startLoad(loadDrawerImpl);
-  startLoad(loadMenuImpl);
-  startLoad(loadPopoverImpl);
-  startLoad(loadSettingsDialog);
+  // Palette and menus are the first surfaces a person opens. Start those
+  // downloads before the heavier Settings and compare chunks.
   startLoad(loadCommandPalette);
+  startLoad(loadMenuImpl);
+  startLoad(loadDialogImpl);
+  startLoad(loadSettingsDialog);
+  startLoad(loadPopoverImpl);
+  startLoad(loadDrawerImpl);
   startLoad(loadCompareView);
-  notify();
+  if (firstRequest) notify();
 }
 
 export function overlaysAreRequested(): boolean {
@@ -121,7 +124,7 @@ export function useLazyModule<T>(
     });
   }, [loader]);
 
-  return mod;
+  return mod ?? peekModule(loader);
 }
 
 function scheduleIdle(go: () => void): () => void {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PlatformStatusView } from "@/components/status/platform-status-view";
+import { GLASSBELL_RELEASED, PRODUCT_NAME, pageTitleFor } from "@/lib/brand";
 
 // Public platform-status route: `/status`. A server-component shell that owns
 // metadata; the live `/api/status` fetch + rendering happen client-side in
@@ -10,8 +11,8 @@ import { PlatformStatusView } from "@/components/status/platform-status-view";
 // it out of search indexes since it's an operational surface, not content.
 
 export const metadata: Metadata = {
-  title: "Platform status · Olune",
-  description: "Live operational status for Olune.",
+  title: pageTitleFor(GLASSBELL_RELEASED, "Platform status"),
+  description: `Live operational status for ${PRODUCT_NAME}.`,
   robots: { index: false, follow: false },
 };
 

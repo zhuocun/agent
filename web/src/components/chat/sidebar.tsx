@@ -67,6 +67,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { InstallAppRow } from "@/components/chat/install-app-row";
+import { Brand } from "@/components/brand";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/context";
 import { prefersReducedMotion } from "@/lib/motion";
@@ -1757,9 +1758,10 @@ export function Sidebar({
               Distinctiveness lives in the empty/welcome state, not here — so the
               brand recedes to a small, muted, normal-weight cap-tracked label
               that reads as orientation, not as a logo asking to be looked at. */}
-          <span className="ui-eyebrow font-normal uppercase tracking-wide text-muted-foreground">
-            Olune
-          </span>
+          <Brand
+            variant="name"
+            className="ui-eyebrow font-normal uppercase tracking-wide text-muted-foreground"
+          />
         </div>
         {onCollapse ? (
           <Button

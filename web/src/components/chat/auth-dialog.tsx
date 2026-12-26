@@ -19,6 +19,10 @@ import {
   postAuthLogin,
   postAuthUpgrade,
 } from "@/lib/apiClient";
+import {
+  markGuestDraftMigration,
+  markGuestNewChatAdoption,
+} from "@/lib/offline-store";
 import type { AccountInfo } from "@/lib/types";
 
 type AuthMode = "signin" | "signup";
@@ -135,6 +139,8 @@ export function AuthDialog({
         mode === "signin"
           ? await postAuthLogin(trimmedEmail, password)
           : await postAuthUpgrade({ email: trimmedEmail, password });
+      if (mode === "signup") markGuestDraftMigration();
+      else markGuestNewChatAdoption();
       onSuccess(account);
     } catch (cause) {
       setError(messageForError(cause, mode));

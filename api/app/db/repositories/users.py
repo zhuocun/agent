@@ -122,6 +122,7 @@ def to_account_info(
     suppressed below for safety even if the caller forgot.
     """
     return AccountInfo(
+        id=str(user.id),
         name=user.name or "Guest",
         email=user.email or "",
         is_anonymous=user.is_anonymous,

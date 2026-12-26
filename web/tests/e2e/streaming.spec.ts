@@ -209,7 +209,9 @@ test.describe("streaming", () => {
     await page.keyboard.press("Escape");
 
     const composer = page.getByTestId("composer-textarea");
-    await composer.fill("What is the latest on Playwright?");
+    // Hold the fake search so the live label stays up until this assertion
+    // runs. The default fake turn can finish before a slow coverage paint.
+    await composer.fill("HOLD_SEARCH: What is the latest on Playwright?");
     await page.getByTestId("composer-send").click();
 
     const assistant = page.getByTestId("assistant-message").last();

@@ -29,7 +29,7 @@ function Switch({ className, onCheckedChange, ...props }: SwitchPrimitive.Root.P
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
-        className="pointer-events-none block size-4 translate-x-0.5 rounded-full bg-card shadow-glass-ambient transition-transform duration-[250ms] ease-ios-spring group-active:scale-95 motion-reduce:ease-out motion-reduce:duration-150 motion-reduce:group-active:scale-100 data-[checked]:translate-x-4"
+        className="pointer-events-none block size-4 translate-x-0.5 rounded-full bg-card shadow-glass-ambient transition-transform duration-[250ms] ease-ios-spring group-active:scale-95 motion-reduce:ease-ios-smooth motion-reduce:duration-150 motion-reduce:group-active:scale-100 data-[checked]:translate-x-4"
       />
     </SwitchPrimitive.Root>
   )

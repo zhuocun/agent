@@ -302,7 +302,7 @@ export function ModelModePicker({
             >
               <ChevronRight
                 aria-hidden
-                className="size-3.5 shrink-0 transition-transform motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
+                className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
               />
               Advanced
             </CollapsibleTrigger>
@@ -452,7 +452,7 @@ export function ModelModePicker({
               >
                 <ChevronRight
                   aria-hidden
-                  className="size-3.5 shrink-0 transition-transform motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
+                  className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                 />
                 Advanced
               </CollapsibleTrigger>
@@ -744,7 +744,7 @@ function SheetToggleRow({
         >
           <span
             data-checked={checked ? "" : undefined}
-            className="block size-4 translate-x-0.5 rounded-full bg-card shadow-glass-ambient transition-transform duration-[250ms] ease-ios-spring motion-reduce:duration-150 motion-reduce:ease-out data-[checked]:translate-x-4"
+            className="block size-4 translate-x-0.5 rounded-full bg-card shadow-glass-ambient transition-transform duration-[250ms] ease-ios-spring motion-reduce:duration-150 motion-reduce:ease-ios-smooth data-[checked]:translate-x-4"
           />
         </span>
       </button>

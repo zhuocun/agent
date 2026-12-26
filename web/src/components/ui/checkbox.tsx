@@ -13,7 +13,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-control-border bg-card text-card outline-none transition-colors hover:border-foreground focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50 data-[checked]:border-brand data-[checked]:bg-brand data-[checked]:text-primary-foreground data-[checked]:hover:border-foreground",
+        "peer relative flex size-4 shrink-0 items-center justify-center rounded-sm border border-control-border bg-card text-card outline-none transition-colors hover:border-foreground focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50 data-[checked]:border-brand data-[checked]:bg-brand data-[checked]:text-primary-foreground data-[checked]:hover:border-foreground",
         "[@media(hover:none)]:before:absolute [@media(hover:none)]:before:top-1/2 [@media(hover:none)]:before:left-1/2 [@media(hover:none)]:before:h-11 [@media(hover:none)]:before:w-11 [@media(hover:none)]:before:-translate-x-1/2 [@media(hover:none)]:before:-translate-y-1/2 [@media(hover:none)]:before:content-['']",
         className
       )}

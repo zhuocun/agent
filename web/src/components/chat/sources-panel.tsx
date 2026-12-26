@@ -215,7 +215,7 @@ function SourceCard({
     <>
       <span
         aria-hidden
-        className="mt-0.5 flex size-5 shrink-0 items-center justify-center overflow-hidden rounded text-muted-foreground"
+        className="mt-0.5 flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-sm text-muted-foreground"
       >
         {faviconUrl ? (
           // A bare <img> (not next/image) is deliberate: the favicon comes from
@@ -229,7 +229,7 @@ function SourceCard({
             width={20}
             height={20}
             loading="lazy"
-            className="size-5 rounded"
+            className="size-5 rounded-sm"
             onError={(e) => {
               // Hide a broken favicon so the lucide Globe behind it (sibling)
               // shows through cleanly rather than a broken-image glyph.

@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -21,6 +22,18 @@ import {
   defaultRehypePlugins,
 } from "streamdown";
 import { useTheme } from "next-themes";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Loader2,
+  Maximize2,
+  RotateCcw,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 
 import { messageNeedsCodeHighlight } from "@/lib/code-highlight-detect";
 import { cn } from "@/lib/utils";
@@ -28,6 +41,21 @@ import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import { CITATION_TAG, createCitationRehypePlugin } from "./citation-rehype";
 import { MarkdownLink, sanitizeMarkdownHref } from "./markdown-link";
+
+const STREAMDOWN_ICONS: NonNullable<
+  ComponentProps<typeof Streamdown>["icons"]
+> = {
+  CheckIcon: Check,
+  CopyIcon: Copy,
+  DownloadIcon: Download,
+  ExternalLinkIcon: ExternalLink,
+  Loader2Icon: Loader2,
+  Maximize2Icon: Maximize2,
+  RotateCcwIcon: RotateCcw,
+  XIcon: X,
+  ZoomInIcon: ZoomIn,
+  ZoomOutIcon: ZoomOut,
+};
 
 // Streamdown's default turns every answer link into a button plus a
 // confirmation modal. Real anchors restore middle-click, open-in-new-tab and
@@ -144,7 +172,7 @@ function CitationChip({
       }}
       aria-label={`Jump to source ${id}`}
       className={cn(
-        "inline-flex items-baseline align-baseline rounded px-0.5 text-[0.85em] font-medium leading-none",
+        "inline-flex items-baseline align-baseline rounded-sm px-0.5 text-[0.85em] font-medium leading-none",
         // Hit-slop: the painted chip is ~22x13 px. An invisible ::before grows
         // the clickable region to the 24 px pointer floor (UI-TOUCH-2) and, on
         // touch, to 44 px wide without changing the type size or the line box.
@@ -159,7 +187,7 @@ function CitationChip({
         // `[1][2]`, so a tap on the right of [1] opened source 2
         // (UI-TOUCH-3). On touch, a marker that follows another is pushed
         // clear of its neighbour's slop.
-        adjacent && "[@media(hover:none)]:ml-[22px]",
+        adjacent && "[@media(hover:none)]:ml-6",
         "text-primary bg-primary/[0.08] hover:bg-primary/15",
         "cursor-pointer transition-colors",
         "outline-none focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
@@ -388,6 +416,7 @@ export function MarkdownRenderer({
       <Streamdown
         parseIncompleteMarkdown
         controls={{ code: { download: false } }}
+        icons={STREAMDOWN_ICONS}
         mermaid={mermaid}
         plugins={plugins}
         {...(codeThemes ? { shikiTheme: codeThemes } : {})}

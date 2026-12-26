@@ -67,7 +67,7 @@ export function PlatformStatusView() {
 
 function StatusHeader() {
   return (
-    <header className="fixed inset-x-0 top-0 z-40 flex h-[46px] items-center gap-2 bg-gradient-to-b from-background/70 via-background/30 to-background/0 px-[max(env(safe-area-inset-left),1.25rem)] pr-[max(env(safe-area-inset-right),1.25rem)] pt-[env(safe-area-inset-top)] md:h-16">
+    <header className="fixed inset-x-0 top-0 z-30 flex h-[46px] items-center gap-2 bg-gradient-to-b from-background/70 via-background/30 to-background/0 px-[max(env(safe-area-inset-left),1.25rem)] pr-[max(env(safe-area-inset-right),1.25rem)] pt-[env(safe-area-inset-top)] md:h-16">
       <div
         aria-hidden
         className="chrome-frost pointer-events-none absolute inset-0 -z-10"

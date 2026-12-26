@@ -386,7 +386,7 @@ export function MessageList({
           // visible status pill (offline, degraded, temporary) adds 3rem so the
           // first message clears the stack, including the usage-limit notice.
           className={cn(
-            "mx-auto w-full max-w-3xl list-none px-4 pb-[calc(var(--bottom-inset)+12rem)]",
+            "chat-column mx-auto w-full list-none px-4 pb-[calc(var(--bottom-inset)+12rem)]",
             CHAT_CHROME_PAD_CLASS,
           )}
           style={topChromePaddingStyle("thread", {

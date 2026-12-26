@@ -150,7 +150,7 @@ function DialogContent({
           // Kept mounted even when hidden: swipe-to-dismiss clicks this ref.
           className={cn(
             showCloseButton
-              ? "absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-sm opacity-70 transition-[opacity,transform] hover:opacity-100 active:scale-[0.96] active:duration-[70ms] motion-reduce:active:scale-100 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+              ? "absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-sm opacity-70 transition-[opacity,transform] ease-ios-spring hover:opacity-100 active:scale-[0.96] active:duration-[70ms] motion-reduce:active:scale-100 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
               : "sr-only"
           )}
         >

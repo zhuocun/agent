@@ -329,7 +329,7 @@ function RetentionPicker({
             className={cn(
               "min-w-0 rounded-full px-3 py-1.5 ui-list-row font-medium outline-none transition-colors [@media(hover:none)]:min-h-11 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
               selected
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-background text-foreground shadow-glass-ambient"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -595,7 +595,7 @@ function ProjectSettingsPanel({
                   className={cn(
                     "rounded-full px-3 py-1.5 ui-list-row font-medium transition-colors [@media(hover:none)]:min-h-11",
                     active
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-background text-foreground shadow-glass-ambient"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -629,7 +629,7 @@ function ProjectSettingsPanel({
                   className={cn(
                     "min-w-0 rounded-full px-3 py-1.5 ui-list-row font-medium outline-none transition-colors [@media(hover:none)]:min-h-11 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
                     active
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-background text-foreground shadow-glass-ambient"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -1073,7 +1073,7 @@ export function SettingsDialog({
                     data-testid={tab.testId}
                     onClick={() => selectTab(tab.id)}
                     className={cn(
-                      "flex w-full items-center gap-3 px-4 py-2.5 text-left ui-list-row font-medium text-foreground transition-[transform,background-color,color] active:bg-secondary/60 active:scale-[0.98] active:duration-[70ms] motion-reduce:active:scale-100 md:py-3",
+                      "flex w-full items-center gap-3 px-4 py-2.5 text-left ui-list-row font-medium text-foreground transition-[transform,background-color,color] ease-ios-spring active:bg-secondary/60 active:scale-[0.98] active:duration-[70ms] motion-reduce:active:scale-100 md:py-3",
                       tabIndex > 0 && "border-t border-border/40",
                     )}
                   >
@@ -1119,9 +1119,9 @@ export function SettingsDialog({
                 id={`${tablistId}-${tab.id}`}
                 data-testid={tab.testId}
                 className={cn(
-                  "inline-flex h-11 flex-none items-center gap-1.5 rounded-full border-0 px-3.5 ui-list-row font-medium whitespace-nowrap transition-[transform,background-color,color] active:scale-[0.96] active:duration-[70ms] motion-reduce:active:scale-100 focus-visible:border-transparent focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none data-active:bg-secondary data-active:text-foreground dark:data-active:bg-secondary",
+                  "inline-flex h-11 flex-none items-center gap-1.5 rounded-full border-0 px-3.5 ui-list-row font-medium whitespace-nowrap transition-[transform,background-color,color] ease-ios-spring active:scale-[0.96] active:duration-[70ms] motion-reduce:active:scale-100 focus-visible:border-transparent focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none data-active:bg-secondary data-active:text-foreground dark:data-active:bg-secondary",
                   selected
-                    ? "bg-secondary text-foreground shadow-sm ring-1 ring-ring/30"
+                    ? "bg-secondary text-foreground shadow-glass-ambient ring-1 ring-ring/30"
                     : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
                 )}
               >
@@ -1273,7 +1273,7 @@ export function SettingsDialog({
             >
               <ChevronRight
                 aria-hidden
-                className="size-3.5 shrink-0 transition-transform motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
+                className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
               />
               Bring your own key
             </CollapsibleTrigger>
@@ -1357,7 +1357,7 @@ export function SettingsDialog({
               >
                 <ChevronRight
                   aria-hidden
-                  className="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
+                  className="size-3.5 shrink-0 text-muted-foreground transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                 />
                 Custom instructions
               </CollapsibleTrigger>
@@ -1398,7 +1398,7 @@ export function SettingsDialog({
                   >
                     <ChevronRight
                       aria-hidden
-                      className="size-3.5 shrink-0 transition-transform motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
+                      className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                     />
                     Project defaults
                   </CollapsibleTrigger>
@@ -1454,7 +1454,7 @@ export function SettingsDialog({
               >
                 <ChevronRight
                   aria-hidden
-                  className="size-3.5 shrink-0 transition-transform motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
+                  className="size-3.5 shrink-0 transition-transform ease-ios-spring motion-reduce:transition-none [[data-panel-open]_&]:rotate-90"
                 />
                 Advanced privacy
               </CollapsibleTrigger>

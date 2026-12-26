@@ -67,7 +67,7 @@ export function UsageMeter({ usage }: UsageMeterProps) {
             "shadow-[inset_0_0_0_1px_var(--border)] forced-colors:border forced-colors:border-[CanvasText]",
             "[&_[data-slot=progress-track]]:h-full [&_[data-slot=progress-track]]:bg-transparent",
             "[&_[data-slot=progress-indicator]]:relative [&_[data-slot=progress-indicator]]:rounded-full",
-            "[&_[data-slot=progress-indicator]]:transition-[width] [&_[data-slot=progress-indicator]]:duration-300 [&_[data-slot=progress-indicator]]:ease-out",
+            "[&_[data-slot=progress-indicator]]:transition-[width] [&_[data-slot=progress-indicator]]:duration-300 [&_[data-slot=progress-indicator]]:ease-ios-smooth",
             "[&_[data-slot=progress-indicator]]:motion-reduce:transition-none [&_[data-slot=progress-indicator]]:forced-colors:bg-[Highlight]",
             // Nominal fill uses the brand tint — iOS capacity bars colour
             // normal fill with the tint, not gray (gray reads inert/

@@ -654,7 +654,7 @@ html[data-glass].rm .g-sw::after {
   html[data-glass] .g-pop .g-ti { font-size: 17px; line-height: 23px; }
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
   html[data-glass] .g-btn:not(:disabled):hover { filter: brightness(.93); }
   html[data-glass].dark .g-btn:not(:disabled):hover { filter: brightness(1.12); }
   html[data-glass] .g-ibtn:not(:disabled):hover { background: var(--lg-fill); }

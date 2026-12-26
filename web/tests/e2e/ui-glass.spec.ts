@@ -134,6 +134,7 @@ test.describe("glass shared UI", () => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
     await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
     const moveTo = page.getByRole("menuitem", { name: "Move to" });
     await expect(moveTo).toBeVisible();
     await moveTo.click();
@@ -188,6 +189,48 @@ test.describe("glass shared UI", () => {
     await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+  });
+
+  test("phone layout keeps 44 px controls and touch type with a mouse", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    const phone = await page.evaluate(() => {
+      const button = document.querySelector(".g-btn");
+      const icon = document.querySelector(".g-ibtn");
+      const row = document.querySelector(".g-row");
+      const buttonStyle = button ? getComputedStyle(button) : null;
+      const iconStyle = icon ? getComputedStyle(icon) : null;
+      const rowStyle = row ? getComputedStyle(row) : null;
+      return {
+        buttonMin: buttonStyle?.minHeight,
+        icon: iconStyle ? `${iconStyle.width} ${iconStyle.height}` : null,
+        rowType: rowStyle ? `${rowStyle.fontSize}/${rowStyle.lineHeight}` : null,
+      };
+    });
+    expect(phone.buttonMin).toBe("50px");
+    expect(phone.icon).toBe("44px 44px");
+    expect(phone.rowType).toBe("17px/22px");
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const mouse = await page.evaluate(() => {
+      const button = document.querySelector(".g-btn");
+      const icon = document.querySelector(".g-ibtn");
+      const row = document.querySelector(".g-row");
+      const buttonStyle = button ? getComputedStyle(button) : null;
+      const iconStyle = icon ? getComputedStyle(icon) : null;
+      const rowStyle = row ? getComputedStyle(row) : null;
+      return {
+        buttonMin: buttonStyle?.minHeight,
+        icon: iconStyle ? `${iconStyle.width} ${iconStyle.height}` : null,
+        rowType: rowStyle ? `${rowStyle.fontSize}/${rowStyle.lineHeight}` : null,
+      };
+    });
+    expect(mouse.buttonMin).toBe("38px");
+    expect(mouse.icon).toBe("36px 36px");
+    expect(mouse.rowType).toBe("15px/22px");
   });
 
   test("phone sheet sits 8 px in with thick glass", async ({ page }) => {

@@ -40,9 +40,10 @@ pending and blocks the merge.
 **Playwright runs in four shards.** `web-e2e-shard` and `web-coverage-shard`
 each split the suite with `--shard=N/4`. The jobs named `web-e2e` and
 `web-coverage` wait for every shard and fail if any shard fails, times out, or
-is cancelled. Coverage shards upload istanbul JSON; `web-coverage` merges those
-files, then runs `nyc check-coverage` and uploads the lcov artifact. Keep the
-required check names `api`, `web-e2e` and `web-coverage`.
+is cancelled. Coverage shards upload istanbul JSON; `web-coverage` fails unless all four
+shard reports are present and non-empty, then merges those files, runs
+`nyc check-coverage`, and uploads the lcov artifact. Keep the required check
+names `api`, `web-e2e` and `web-coverage`.
 
 No manual deploy is required for normal merges. The FE proxies `/api/*` through
 Next.js to the BE (see `web/next.config.ts`) so the BE's `Set-Cookie` is

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 // One layout reading for the flagged design. Areas must not read window width.
 
@@ -48,23 +48,23 @@ export function detailsWidthFor(width: number): number {
 export function computeLayout(input: LayoutInput): LayoutState {
   const phone =
     input.width < PHONE_MAX_WIDTH + 0.02 || input.height < PHONE_MAX_HEIGHT + 0.02;
-  const mouse =
-    !phone && !input.hoverNone && !input.pointerCoarse;
+  const mouse = !input.hoverNone && !input.pointerCoarse;
   const listWidth = listWidthFor(input.width);
   const detailsWidth = detailsWidthFor(input.width);
   const conversationMin = input.compareOpen ? 700 : input.detailsOpen ? 560 : 480;
+  const controlSize = mouse ? 36 : 44;
 
   if (phone) {
     return {
       mode: "phone",
-      input: "touch",
+      input: mouse ? "mouse" : "touch",
       list: "screen",
       details: input.detailsOpen ? "sheet" : "hidden",
       listWidth,
       detailsWidth,
       conversationWidth: input.width,
       conversationMin,
-      controlSize: 44,
+      controlSize,
     };
   }
 
@@ -102,7 +102,7 @@ export function computeLayout(input: LayoutInput): LayoutState {
     detailsWidth,
     conversationWidth: input.width - dockedList - dockedDetails,
     conversationMin,
-    controlSize: mouse ? 36 : 44,
+    controlSize,
   };
 }
 
@@ -118,6 +118,73 @@ function readMedia(): Pick<LayoutInput, "width" | "height" | "hoverNone" | "poin
   };
 }
 
+type Media = ReturnType<typeof readMedia>;
+
+const SERVER_MEDIA: Media = {
+  width: 1280,
+  height: 800,
+  hoverNone: false,
+  pointerCoarse: false,
+};
+
+let mediaSnapshot: Media = SERVER_MEDIA;
+const mediaListeners = new Set<() => void>();
+let mediaWatching = false;
+
+function publishedKey(media: Media): string {
+  const layout = computeLayout({
+    ...media,
+    listOpen: true,
+    detailsOpen: false,
+    compareOpen: false,
+    listFloated: false,
+  });
+  return [
+    layout.mode,
+    layout.input,
+    layout.list,
+    layout.details,
+    layout.listWidth,
+    layout.detailsWidth,
+    layout.conversationMin,
+    layout.controlSize,
+  ].join("|");
+}
+
+function emitMedia(): void {
+  const next = readMedia();
+  if (publishedKey(next) === publishedKey(mediaSnapshot) && mediaSnapshot !== SERVER_MEDIA) {
+    mediaSnapshot = next;
+    return;
+  }
+  mediaSnapshot = next;
+  for (const listener of mediaListeners) listener();
+}
+
+function subscribeMedia(onStoreChange: () => void): () => void {
+  mediaListeners.add(onStoreChange);
+  if (!mediaWatching && typeof window !== "undefined") {
+    mediaWatching = true;
+    mediaSnapshot = readMedia();
+    window.addEventListener("resize", emitMedia);
+    window.matchMedia("(hover: none)").addEventListener("change", emitMedia);
+    window.matchMedia("(pointer: coarse)").addEventListener("change", emitMedia);
+  }
+  return () => {
+    mediaListeners.delete(onStoreChange);
+  };
+}
+
+function getMediaSnapshot(): Media {
+  if (typeof window === "undefined") return SERVER_MEDIA;
+  if (mediaSnapshot === SERVER_MEDIA) mediaSnapshot = readMedia();
+  return mediaSnapshot;
+}
+
+function getServerMediaSnapshot(): Media {
+  return SERVER_MEDIA;
+}
+
 export function useLayout(options: {
   listOpen?: boolean;
   detailsOpen?: boolean;
@@ -130,22 +197,11 @@ export function useLayout(options: {
     compareOpen = false,
     listFloated = false,
   } = options;
-  const [media, setMedia] = useState(readMedia);
-
-  useEffect(() => {
-    const update = () => setMedia(readMedia());
-    update();
-    window.addEventListener("resize", update);
-    const hover = window.matchMedia("(hover: none)");
-    const pointer = window.matchMedia("(pointer: coarse)");
-    hover.addEventListener("change", update);
-    pointer.addEventListener("change", update);
-    return () => {
-      window.removeEventListener("resize", update);
-      hover.removeEventListener("change", update);
-      pointer.removeEventListener("change", update);
-    };
-  }, []);
+  const media = useSyncExternalStore(
+    subscribeMedia,
+    getMediaSnapshot,
+    getServerMediaSnapshot,
+  );
 
   return computeLayout({
     ...media,

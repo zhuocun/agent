@@ -106,13 +106,15 @@ test.describe("glass flag on", () => {
     const surface = page.locator("[data-glass-surface='control']").first();
     await expect(surface).not.toHaveClass(/lens/);
     const blur = await surface.locator(".a").evaluate((el) => {
-      const style = getComputedStyle(el);
-      return `${style.backdropFilter} ${style.webkitBackdropFilter}`;
+      const style = getComputedStyle(el) as CSSStyleDeclaration & {
+        webkitBackdropFilter?: string;
+      };
+      return `${style.backdropFilter} ${style.webkitBackdropFilter ?? ""}`;
     });
     expect(blur).not.toContain("blur(");
   });
 
-  test("text fields keep the caret and filters keep the ring", async ({
+  test("text fields keep the caret and filters ring only when focused", async ({
     page,
   }) => {
     await enableGlass(page);
@@ -129,17 +131,28 @@ test.describe("glass flag on", () => {
     });
     expect(fieldStyle.outline).toBe("none");
     expect(fieldStyle.caret).toBe(fieldStyle.color);
-    const filterOutline = await page
-      .locator(".g-fld")
-      .first()
-      .evaluate((el) => {
-        const style = getComputedStyle(el);
-        return { outline: style.outline, shadow: style.boxShadow };
-      });
-    expect(filterOutline.outline).toContain("3px");
-    expect(filterOutline.shadow === "none" || filterOutline.shadow === "").toBe(
-      true,
-    );
+    const filter = page.locator(".g-fld").first();
+    const rest = await filter.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        outline: style.outlineStyle,
+        height: style.height,
+        radius: style.borderRadius,
+        padding: style.padding,
+        fontSize: style.fontSize,
+      };
+    });
+    expect(rest.outline).toBe("none");
+    expect(rest.height === "44px" || rest.height === "36px").toBe(true);
+    expect(parseFloat(rest.radius)).toBeGreaterThanOrEqual(18);
+    expect(rest.padding).toBe("0px 4px 0px 12px");
+    await filter.locator("input").focus();
+    const focused = await filter.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { outline: style.outline, offset: style.outlineOffset };
+    });
+    expect(focused.outline).toContain("3px");
+    expect(focused.offset).toBe("0px");
   });
 
   test("increase contrast and forced colours outline text fields", async ({
@@ -201,5 +214,52 @@ test.describe("glass flag on", () => {
     expect(motion.transform === "none" || motion.transform === "matrix(1, 0, 0, 1, 0, 0)").toBe(
       true,
     );
+  });
+
+  test("type stays on the large step outside iPhone", async ({ page }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    const touch = await page.locator(".t-lt").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return `${style.fontSize}/${style.lineHeight}`;
+    });
+    expect(touch).toBe("34px/41px");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const mouse = await page.locator(".t-lt").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return `${style.fontSize}/${style.lineHeight}`;
+    });
+    expect(mouse).toBe("26px/32px");
+  });
+
+  test("query applies before paint when storage throws", async ({ page }) => {
+    await page.addInitScript(() => {
+      const blocked = () => {
+        throw new Error("blocked");
+      };
+      Object.defineProperty(window, "localStorage", {
+        value: {
+          getItem: blocked,
+          setItem: blocked,
+          removeItem: blocked,
+        },
+      });
+    });
+    await page.goto("/?glass=1", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("html")).toHaveAttribute("data-glass", "");
+    await expect(page.locator("link[data-glass-css]")).toHaveCount(1);
+  });
+
+  test("nested glass does not blur", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const inner = page.getByTestId("nested-glass").locator("xpath=ancestor::*[@data-glass-surface][1]");
+    const blur = await inner.locator(".a").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return `${style.backdropFilter} ${style.getPropertyValue("-webkit-backdrop-filter")}`;
+    });
+    expect(blur).not.toContain("blur(");
+    expect(blur).not.toContain("url(");
   });
 });

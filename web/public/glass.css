@@ -68,9 +68,14 @@ html[data-glass].dark {
   --lg-label2: #dcdce4; --lg-red: #ff9d98; --lg-link: #f7e7b8; --lg-tinted: 88%;
 }
 
+html[data-glass] { --ct: 44px; }
+@media (hover: hover) and (pointer: fine) {
+  html[data-glass] { --ct: 36px; }
+}
 html[data-glass].rt {
   --lg-tint: rgb(250, 250, 252);
   --lg-tint-thick: rgb(248, 248, 251);
+  --lg-tinted: 100%;
   --lg-blur-fallback: 0px;
   --lg-blur-fallback-thick: 0px;
 }
@@ -86,7 +91,6 @@ html[data-glass].rt .fx .e {
 }
 html[data-glass].rt .lg.lens > .fx .l { opacity: 0; }
 html[data-glass].rt .lg.lens > .fx .a { opacity: 1; }
-html[data-glass].rt .fx .e { display: none; }
 
 html[data-glass].pic:not(.rt):not(.ic) {
   --lg-tint: rgba(255, 255, 255, .78);
@@ -111,6 +115,14 @@ html[data-glass].ic.dark {
   --lg-tint: rgba(10, 10, 12, .96); --lg-tint-thick: rgba(12, 12, 14, .98);
   --lg-rim-a: #fff; --lg-rim-b: #fff;
 }
+html[data-glass].rt.ic {
+  --lg-tint: #fff;
+  --lg-tint-thick: #fff;
+}
+html[data-glass].rt.ic.dark {
+  --lg-tint: rgb(10, 10, 12);
+  --lg-tint-thick: rgb(12, 12, 14);
+}
 
 html[data-glass] :focus { outline: none; }
 html[data-glass] :focus-visible {
@@ -134,13 +146,23 @@ html[data-glass].ic input:not([type="checkbox"]):not([type="radio"]):focus-visib
 }
 html[data-glass] .g-fld {
   display: inline-flex; align-items: center; gap: 7px;
-  outline: 3px solid var(--tint);
-  outline-offset: 2px;
+  font-size: var(--sh); color: var(--label2);
+  height: var(--ct); padding: 0 4px 0 12px;
+  background: var(--lg-fill); border-radius: calc(var(--ct) / 2);
+  outline: none;
   box-shadow: none;
+}
+html[data-glass] .g-fld:focus-within {
+  outline: 3px solid var(--tint);
+  outline-offset: 0;
 }
 html[data-glass] .g-fld input {
   caret-color: currentColor;
+  color: var(--label);
+  width: 64px;
+  height: 100%;
 }
+html[data-glass] .g-fld input[type="date"] { width: 128px; }
 html[data-glass] .g-fld input:focus-visible {
   outline: none;
 }
@@ -196,6 +218,8 @@ html[data-glass].nolens .fx .e {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 html[data-glass].nolens .fx .a { inset: 4.5px; border-radius: calc(var(--r) - 4.5px); }
+html[data-glass].rt .fx .a { inset: 0; border-radius: inherit; }
+html[data-glass].rt .fx .e { display: none; }
 html[data-glass] .lg.warm > .fx .l { opacity: .01; }
 html[data-glass] .fx .n { box-shadow: var(--lg-inner); }
 html[data-glass] .fx .r {
@@ -243,7 +267,10 @@ html[data-glass].ic .fx .n,
 html[data-glass].ic .fx .g { display: none; }
 html[data-glass] .lg[data-glass-stacked] > .fx .a,
 html[data-glass] .lg[data-glass-stacked] > .fx .l,
-html[data-glass] .lg[data-glass-stacked] > .fx .e {
+html[data-glass] .lg[data-glass-stacked] > .fx .e,
+html[data-glass] .lg .lg > .fx .a,
+html[data-glass] .lg .lg > .fx .l,
+html[data-glass] .lg .lg > .fx .e {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -275,10 +302,22 @@ html[data-glass].rm .g-activity .spin {
   50% { opacity: .35; }
 }
 
-html[data-glass] .lg.thick > .fx .s,
-html[data-glass] .g-palette,
-html[data-glass] .g-composer-grown {
-  box-shadow: var(--lg-shadow-thick), 0 0 0 .5px var(--lg-edge);
+html[data-glass].rm *,
+html[data-glass].rm *::before,
+html[data-glass].rm *::after {
+  transition-duration: .01s !important;
+  animation: none !important;
+}
+html[data-glass].rm .g-activity .spin {
+  animation: glass-activity-fade 1.6s ease-in-out infinite !important;
+  transform: none;
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  html[data-glass] .fx .e {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -293,11 +332,17 @@ html[data-glass] .g-composer-grown {
   html[data-glass] {
     --lg-tint: rgb(250, 250, 252);
     --lg-tint-thick: rgb(248, 248, 251);
+    --lg-tinted: 100%;
   }
   html[data-glass].dark {
     --lg-tint: rgb(36, 37, 42);
     --lg-tint-thick: rgb(32, 33, 37);
   }
+  html[data-glass] .fx .a {
+    inset: 0;
+    border-radius: inherit;
+  }
+  html[data-glass] .fx .e { display: none; }
   html[data-glass] .fx .a,
   html[data-glass] .fx .l,
   html[data-glass] .fx .e {
@@ -318,9 +363,9 @@ html[data-glass] .g-composer-grown {
     outline: 3px solid Highlight !important;
     outline-offset: 2px;
   }
-  html[data-glass] .g-fld {
+  html[data-glass] .g-fld:focus-within {
     outline: 3px solid Highlight;
-    outline-offset: 2px;
+    outline-offset: 0;
   }
   html[data-glass] :disabled,
   html[data-glass] :disabled * { color: GrayText !important; }

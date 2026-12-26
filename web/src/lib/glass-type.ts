@@ -60,6 +60,9 @@ export function applyGlassType(step: TypeStep, pointer: boolean): void {
 
 export function readIosBodyTextStep(): TypeStep | null {
   if (typeof document === "undefined") return null;
+  // Prototype: follow the system text size only on iPhone and iPod. Other
+  // browsers reject -apple-system-body and would otherwise read 16 px as M.
+  if (!/iP(hone|od)/.test(navigator.userAgent)) return null;
   const probe = document.createElement("span");
   probe.textContent = "x";
   probe.style.cssText = "font:-apple-system-body;position:absolute;visibility:hidden";

@@ -5,9 +5,10 @@ import { useEffect, useState } from "react";
 import { ActivityGlass } from "@/components/glass/activity-glass";
 import { Glass } from "@/components/glass/glass";
 import { persistGlassFlag, syncGlassFlagFromLocation } from "@/lib/glass-flag";
-import { applyGlassLook } from "@/lib/glass-look";
+import { applyGlassLook, watchGlassLook } from "@/lib/glass-look";
+import { useGlass } from "@/lib/use-glass";
+import { useLayout } from "@/lib/use-layout";
 import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
-import { computeLayout } from "@/lib/use-layout";
 import { SPRING, useSpring } from "@/lib/use-spring";
 
 export function GlassGallery() {
@@ -18,6 +19,10 @@ export function GlassGallery() {
   useEffect(() => {
     persistGlassFlag(true);
     syncGlassFlagFromLocation();
+    return watchGlassLook();
+  }, []);
+
+  useEffect(() => {
     applyGlassLook({ text });
   }, [text]);
 
@@ -31,16 +36,8 @@ export function GlassGallery() {
     return () => cancelAnimationFrame(frame);
   }, [spring.valueRef]);
 
-  const layout = computeLayout({
-    width: typeof window === "undefined" ? 1280 : window.innerWidth,
-    height: typeof window === "undefined" ? 800 : window.innerHeight,
-    hoverNone: false,
-    pointerCoarse: false,
-    listOpen: true,
-    detailsOpen: false,
-    compareOpen: false,
-    listFloated: false,
-  });
+  const glassOn = useGlass();
+  const layout = useLayout();
 
   return (
     <main
@@ -57,9 +54,12 @@ export function GlassGallery() {
     >
       <h1 className="t-t1">Glass foundation gallery</h1>
       <p className="t-sh">
-        Flag on. Layout {layout.mode} / {layout.input}. Compare with the
-        prototype side by side.
+        Flag {glassOn ? "on" : "off"}. Layout {layout.mode} / {layout.input}.
+        Compare with the prototype side by side.
       </p>
+      <button type="button" onClick={() => persistGlassFlag(!glassOn)}>
+        Toggle flag
+      </button>
       <label className="t-fn">
         Text size{" "}
         <select
@@ -94,6 +94,13 @@ export function GlassGallery() {
           <div className="t-bd" style={{ padding: "10px 16px" }}>
             Tinted
           </div>
+        </Glass>
+        <Glass level="thick" radius={22} style={{ width: 220, height: 88, padding: 12 }}>
+          <Glass level="control" radius={16} style={{ height: 44 }}>
+            <div className="t-bd" style={{ padding: "10px 16px" }} data-testid="nested-glass">
+              Nested
+            </div>
+          </Glass>
         </Glass>
       </section>
 

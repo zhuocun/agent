@@ -19,11 +19,14 @@ export function applyGlassLook(options: {
   root.classList.toggle("rm", media("(prefers-reduced-motion: reduce)"));
   const params = new URLSearchParams(window.location.search);
   const queryText = params.get("text");
+  const kept = root.dataset.glassText ?? null;
   const step =
     options.text ??
     (isTypeStep(queryText) ? queryText : null) ??
+    (isTypeStep(kept) ? kept : null) ??
     readIosBodyTextStep() ??
     "L";
+  root.dataset.glassText = step;
   const pointer =
     options.pointer ??
     (window.innerWidth >= 768 &&
@@ -48,10 +51,18 @@ export function watchGlassLook(): () => void {
   for (const query of queries) query.addEventListener("change", onChange);
   window.addEventListener("resize", onChange);
   const pictures = () => {
-    const visible = [...document.querySelectorAll("img")].some((img) => {
-      const box = img.getBoundingClientRect();
-      return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
-    });
+    // Denser glass only while a picture in an answer is on screen.
+    const visible = [...document.querySelectorAll(".md img, .chat-md img")].some(
+      (img) => {
+        const box = img.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          box.height > 0 &&
+          box.bottom > 0 &&
+          box.top < window.innerHeight
+        );
+      },
+    );
     document.documentElement.classList.toggle("pic", visible);
   };
   pictures();
@@ -59,10 +70,22 @@ export function watchGlassLook(): () => void {
   observer.observe(document.body, { childList: true, subtree: true });
   window.addEventListener("scroll", pictures, true);
   applyGlassLook();
+  let dark = document.documentElement.classList.contains("dark");
+  const darkObserver = new MutationObserver(() => {
+    const next = document.documentElement.classList.contains("dark");
+    if (next === dark) return;
+    dark = next;
+    applyGlassLook();
+  });
+  darkObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
   return () => {
     for (const query of queries) query.removeEventListener("change", onChange);
     window.removeEventListener("resize", onChange);
     window.removeEventListener("scroll", pictures, true);
     observer.disconnect();
+    darkObserver.disconnect();
   };
 }

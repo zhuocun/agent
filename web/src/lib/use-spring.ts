@@ -36,13 +36,38 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function hidden(): boolean {
+  return typeof document !== "undefined" && document.hidden;
+}
+
+function startLoop(): void {
+  if (ticking || hidden() || live.size === 0) return;
+  ticking = first = true;
+  lastT = performance.now();
+  requestAnimationFrame(tick);
+}
+
 function tick(now: number): void {
+  if (hidden()) {
+    ticking = false;
+    return;
+  }
   const dt = clamp((now - lastT) / 1000, 0.001, first ? 0.034 : 0.3);
   lastT = now;
   first = false;
   for (const spring of [...live]) spring.step(dt);
-  if (live.size) requestAnimationFrame(tick);
+  if (live.size && !hidden()) requestAnimationFrame(tick);
   else ticking = false;
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      ticking = false;
+      return;
+    }
+    startLoop();
+  });
 }
 
 export class Spring {
@@ -83,11 +108,7 @@ export class Spring {
       return;
     }
     live.add(this);
-    if (!ticking) {
-      ticking = first = true;
-      lastT = performance.now();
-      requestAnimationFrame(tick);
-    }
+    startLoop();
   }
 
   set(value: number): void {

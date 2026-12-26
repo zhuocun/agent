@@ -5,6 +5,23 @@
 export const GLASS_STORAGE_KEY = "olune.glass";
 export const GLASS_QUERY_KEY = "glass";
 export const GLASS_ATTR = "data-glass";
+export const GLASS_FLAG_EVENT = "olune-glass-flag";
+
+const listeners = new Set<() => void>();
+
+export function subscribeGlassFlag(onStoreChange: () => void): () => void {
+  listeners.add(onStoreChange);
+  return () => {
+    listeners.delete(onStoreChange);
+  };
+}
+
+function notifyGlassFlag(): void {
+  for (const listener of listeners) listener();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(GLASS_FLAG_EVENT));
+  }
+}
 
 export function readGlassQuery(
   search: string = typeof window === "undefined" ? "" : window.location.search,
@@ -22,7 +39,7 @@ export function isGlassEnabled(): boolean {
   try {
     return window.localStorage.getItem(GLASS_STORAGE_KEY) === "1";
   } catch {
-    return false;
+    return document.documentElement.hasAttribute(GLASS_ATTR);
   }
 }
 
@@ -33,6 +50,8 @@ export function persistGlassFlag(on: boolean): void {
   } catch {
     // Private mode can block storage. The query string still works for review.
   }
+  applyGlassFlag(on);
+  notifyGlassFlag();
 }
 
 export function applyGlassFlag(on: boolean): void {
@@ -47,5 +66,6 @@ export function syncGlassFlagFromLocation(): boolean {
   if (query === "0") persistGlassFlag(false);
   const on = isGlassEnabled();
   applyGlassFlag(on);
+  notifyGlassFlag();
   return on;
 }

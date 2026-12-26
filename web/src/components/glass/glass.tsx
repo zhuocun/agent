@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -10,6 +11,7 @@ import {
 } from "react";
 
 import { canRefract, displacementMap } from "@/components/glass/glass-lens";
+import { Spring } from "@/lib/use-spring";
 import { cn } from "@/lib/utils";
 
 export type GlassLevel = "control" | "thick" | "opaque";
@@ -41,6 +43,14 @@ export function Glass({
   const filterId = useId().replace(/:/g, "");
   const stacked = useRef(false);
   const [look, setLook] = useState(0);
+  const hostRef = (node: HTMLDivElement | null) => {
+    ref.current = node;
+    if (!node) return;
+    const nested = nestedInGlass(node);
+    stacked.current = nested;
+    if (nested) node.setAttribute("data-glass-stacked", "");
+    else node.removeAttribute("data-glass-stacked");
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -51,7 +61,7 @@ export function Glass({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     stacked.current = nestedInGlass(el);
@@ -136,27 +146,65 @@ export function Glass({
   useEffect(() => {
     const el = ref.current;
     if (!el || !pressable) return;
+    let press = 0;
+    let leanX = 0;
+    let leanY = 0;
+    const reduced = () =>
+      document.documentElement.classList.contains("rm") ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const place = () => {
+      const amount = reduced() ? 0 : press;
+      const width = el.offsetWidth || 1;
+      const scale = 1 + amount * Math.min(0.09, 7 / width);
+      el.style.transform = `translate(${leanX}px, ${leanY}px) scale(${scale})`;
+    };
+    const spring = new Spring(0, (value) => {
+      press = value;
+      place();
+    }, { response: 0.3, damping: 0.55 });
+    const lean = (delta: number) =>
+      Math.sign(delta) * Math.min(7, Math.sqrt(Math.abs(delta)) * 0.9);
     const down = (event: PointerEvent) => {
+      if ((event.target as Element | null)?.closest(":disabled")) return;
       const box = el.getBoundingClientRect();
       el.style.setProperty("--gx", `${event.clientX - box.left}px`);
       el.style.setProperty("--gy", `${event.clientY - box.top}px`);
       el.classList.add("pressed");
+      spring.to(1);
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const move = (next: PointerEvent) => {
+        if (reduced()) return;
+        leanX = lean(next.clientX - startX);
+        leanY = lean(next.clientY - startY);
+        place();
+      };
+      const up = () => {
+        el.classList.remove("pressed");
+        leanX = 0;
+        leanY = 0;
+        spring.to(0);
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
     };
-    const up = () => el.classList.remove("pressed");
     el.addEventListener("pointerdown", down);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
     return () => {
       el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
+      spring.set(0);
+      el.style.transform = "";
     };
   }, [pressable]);
 
   return (
     <div
-      ref={ref}
+      ref={hostRef}
       data-glass-surface={level}
+      data-press={pressable ? "" : undefined}
       className={cn(
         "lg",
         level === "thick" && "thick",

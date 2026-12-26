@@ -70,6 +70,12 @@ import {
   type DraftTools,
 } from "@/lib/offline-store";
 import {
+  clearPrebootDraft,
+  getPrebootText,
+  hasPrebootSend,
+  prebootDraftConsumed,
+} from "@/lib/preboot-draft";
+import {
   currentDraftGeneration,
   discardDraft,
   flushDraftSave,
@@ -940,11 +946,25 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           return;
         }
 
-        // A stored draft wins even if the user typed while the load was in
-        // flight. Saving the typed text would replace the chat's own draft.
-        // With no stored draft, keep text typed during this load; otherwise
-        // clear the previous chat's text.
-        if (opened.stored) {
+        // Text typed on the server-rendered composer wins over a stored
+        // new-chat draft. The reader typed it on this visit, before send
+        // was ready.
+        const preboot = currentKey === NEW_CHAT_DRAFT_KEY ? getPrebootText() : "";
+        if (
+          currentKey === NEW_CHAT_DRAFT_KEY &&
+          (hasPrebootSend() || prebootDraftConsumed())
+        ) {
+          // A send is already queued or already taken. Leave the composer
+          // empty so the queued send does not put the same text back.
+          applyIfCurrent(null);
+        } else if (preboot) {
+          applyIfCurrent({
+            text: preboot,
+            attachments: opened.stored?.attachments ?? [],
+            tools: opened.stored?.tools ?? toolsRef.current,
+          });
+          clearPrebootDraft();
+        } else if (opened.stored) {
           applyIfCurrent(opened.stored);
         } else if (
           valueRef.current === valueAtLoadStart &&

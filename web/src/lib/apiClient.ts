@@ -264,8 +264,56 @@ export default apiClient;
 
 // --- Typed endpoint wrappers ------------------------------------------------
 
-export function fetchBootstrap(signal?: AbortSignal): Promise<BootstrapResponse> {
+type EarlyBootstrapWindow = Window & {
+  __oluneBootstrap?: Promise<Response>;
+};
+
+let bootstrapInflight: Promise<BootstrapResponse> | null = null;
+
+function takeEarlyBootstrap(): Promise<Response> | null {
+  if (typeof window === "undefined") return null;
+  const host = window as EarlyBootstrapWindow;
+  const pending = host.__oluneBootstrap;
+  if (!pending) return null;
+  delete host.__oluneBootstrap;
+  return pending;
+}
+
+async function readEarlyBootstrap(
+  pending: Promise<Response>,
+): Promise<BootstrapResponse> {
+  try {
+    const response = await pending;
+    return await readResponse<BootstrapResponse>(
+      response,
+      "GET",
+      "/api/bootstrap",
+    );
+  } catch (cause) {
+    if (cause instanceof ApiError || cause instanceof ApiNetworkError) {
+      throw cause;
+    }
+    throw new ApiNetworkError(
+      "Network request to GET /api/bootstrap failed",
+      cause,
+    );
+  }
+}
+
+async function startBootstrap(
+  signal?: AbortSignal,
+): Promise<BootstrapResponse> {
+  const early = takeEarlyBootstrap();
+  if (early) return readEarlyBootstrap(early);
   return apiClient.get<BootstrapResponse>("/api/bootstrap", signal);
+}
+
+export function fetchBootstrap(signal?: AbortSignal): Promise<BootstrapResponse> {
+  if (bootstrapInflight) return bootstrapInflight;
+  bootstrapInflight = startBootstrap(signal).finally(() => {
+    bootstrapInflight = null;
+  });
+  return bootstrapInflight;
 }
 
 // Download a full account export — account, preferences, usage, and every

@@ -21,7 +21,6 @@ import {
   FileText,
   FolderPlus,
   KeyRound,
-  LoaderCircle,
   MessageSquarePlus,
   Mic,
   PanelLeft,
@@ -54,6 +53,7 @@ import {
   ChatListSidebar,
 } from "@/components/chat/chat-list-area";
 import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
+import { PrebootShell } from "@/components/chat/preboot-shell";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
@@ -98,6 +98,7 @@ import {
   publishNewChatDraft,
   readNewChatDraft,
 } from "@/lib/new-chat-draft-store";
+import { consumePrebootDraft, hasPrebootSend } from "@/lib/preboot-draft";
 import {
   discardDraft,
   dropPendingDraftWrites,
@@ -948,14 +949,30 @@ export function ChatThread() {
     let timedOut = false;
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
-      controller.abort();
+      // Show retry, but do not abort the shared bootstrap. A late success
+      // still belongs to this visit, and a second request could mint another
+      // guest account.
+      setBootstrapError(
+        new ApiError(
+          {
+            code: "TIMEOUT",
+            severity: "error",
+            title: "Taking longer than usual",
+            body:
+              "The server is taking a while to respond — this can happen on the first visit after a quiet spell. Try again.",
+          },
+          0,
+        ),
+      );
     }, BOOTSTRAP_TIMEOUT_MS);
     void (async () => {
       try {
-        const result = await fetchBootstrap(controller.signal);
-        if (controller.signal.aborted) return;
+        // Reuse the document's in-flight bootstrap. Do not pass the abort
+        // signal into that request: a timeout or StrictMode cleanup must not
+        // cancel the one guest-creating call and start a second.
+        const result = await fetchBootstrap();
         const bound = await bindDraftOwner(result.account);
-        if (controller.signal.aborted) return;
+        if (bootstrapControllerRef.current !== controller) return;
         if (bound.keptAccountDraft) {
           showToast({
             severity: "info",
@@ -964,7 +981,7 @@ export function ChatThread() {
           });
         }
         const storedNewChatDraft = await loadNewChatDraft();
-        if (controller.signal.aborted) return;
+        if (bootstrapControllerRef.current !== controller) return;
         publishNewChatDraft(storedNewChatDraft);
         setBootstrap(result);
         setBootstrapError(null);
@@ -994,23 +1011,8 @@ export function ChatThread() {
         // Aborted: either our timeout fired (surface the retry UI) or the effect
         // was torn down / superseded by an explicit retry (stay silent — the
         // re-run owns the next fetch).
-        if (controller.signal.aborted) {
-          if (timedOut) {
-            setBootstrapError(
-              new ApiError(
-                {
-                  code: "TIMEOUT",
-                  severity: "error",
-                  title: "Taking longer than usual",
-                  body:
-                    "The server is taking a while to respond — this can happen on the first visit after a quiet spell. Try again.",
-                },
-                0,
-              ),
-            );
-          }
-          return;
-        }
+        if (bootstrapControllerRef.current !== controller) return;
+        if (timedOut) return;
         if (cause instanceof ApiError) {
           setBootstrapError(cause);
         } else if (cause instanceof ApiNetworkError) {
@@ -1041,9 +1043,17 @@ export function ChatThread() {
     })();
     return () => {
       window.clearTimeout(timeoutId);
-      controller.abort();
     };
   }, [bootstrapAttempt, seedFromPreferences]);
+
+  useEffect(() => {
+    if (!bootstrap) return;
+    if (!hasPrebootSend()) return;
+    const text = consumePrebootDraft().trim();
+    composerRef.current?.clearComposer();
+    if (!text) return;
+    handleSendRef.current?.(text, []);
+  }, [bootstrap]);
 
   // Stable derived bootstrap views — read once per render with `null` fallbacks
   // so the rest of the handler graph stays simple. The render guards below
@@ -4752,7 +4762,6 @@ export function ChatThread() {
               // Abort any genuinely in-flight bootstrap and clear the latch so
               // the re-run actually fetches instead of short-circuiting on a
               // stale `inFlight === true`. (P1-5)
-              bootstrapControllerRef.current?.abort();
               bootstrapControllerRef.current = null;
               bootstrapInFlightRef.current = false;
               setBootstrapError(null);
@@ -4768,19 +4777,7 @@ export function ChatThread() {
   }
 
   if (!bootstrap || !account || !preferences || !usage) {
-    return (
-      <div
-        role="status"
-        aria-busy="true"
-        className="flex h-full min-h-svh items-center justify-center"
-      >
-        <LoaderCircle
-          aria-hidden
-          className="size-6 text-muted-foreground motion-safe:animate-spin"
-        />
-        <span className="sr-only">Loading {PRODUCT_NAME}…</span>
-      </div>
-    );
+    return <PrebootShell />;
   }
 
   const suggestions = bootstrap.suggestions;

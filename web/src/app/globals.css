@@ -4,6 +4,7 @@
 
 /* Let Tailwind v4 scan Streamdown's compiled classes (streaming markdown renderer). */
 @source "../../node_modules/streamdown/dist/index.js";
+@source "../../node_modules/@streamdown/math/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -861,6 +862,19 @@
     @apply block max-w-full overflow-x-auto;
     overscroll-behavior-x: contain;
   }
+  /* Display math can be wider than the reading column. Scroll inside the
+     formula box so a phone does not grow a page-level horizontal bar. */
+  .chat-md .katex,
+  .chat-md .katex-display {
+    overflow-wrap: normal;
+  }
+  .chat-md .katex-display {
+    @apply max-w-full overflow-x-auto;
+    overscroll-behavior-x: contain;
+  }
+  .chat-md .katex-error {
+    @apply font-mono text-[0.875em];
+  }
   /* `.chat-md`'s `overflow-wrap: anywhere` shrinks a cell's min-content width
      to one character, so auto table layout squeezes every column to fit and
      breaks words mid-letter instead of letting the table scroll. Cells wrap at
@@ -936,6 +950,18 @@
   .ui-secondary { @apply text-[0.9375rem] md:text-[0.8125rem]; } /* 15 → 13 */
   .ui-caption   { @apply text-[0.8125rem] md:text-xs; }          /* 13 → 12 */
   .ui-eyebrow   { @apply text-[0.8125rem] md:text-2xs; }         /* 13 → 11 */
+}
+
+/* KaTeX CSS is unlayered, so these overflow rules sit outside @layer
+   components and keep a wide display formula scrolling in its own box. */
+.chat-md .katex,
+.chat-md .katex-display {
+  overflow-wrap: normal;
+}
+.chat-md .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 /* ===== Glass fallbacks ===== */
@@ -1280,6 +1306,12 @@ input[type="search"]::-webkit-search-decoration {
   [data-testid="user-message-edit"],
   [data-testid="public-user-message"] {
     border: 1px solid CanvasText;
+  }
+
+  .chat-md .katex,
+  .chat-md .katex * {
+    color: CanvasText;
+    background: transparent;
   }
 
   /* Keyboard focus is a box-shadow ring plus outline-none. Forced colors

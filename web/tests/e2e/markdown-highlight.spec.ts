@@ -1,7 +1,6 @@
 // Lazy syntax highlighting for fenced code. The highlighter must stay off the
 // initial load, leave source readable while it loads or if it fails, keep
-// layout still when tokens arrive, and meet 4.5:1 in both themes. Math stays
-// literal: this change does not add a math renderer.
+// layout still when tokens arrive, and meet 4.5:1 in both themes.
 
 import { expect, test, type Page } from "./coverage-fixture";
 
@@ -233,21 +232,13 @@ test.describe("code highlighting", () => {
       .toBeGreaterThan(0);
   });
 
-  test("an unsupported language stays unhighlighted and math stays literal", async ({
-    page,
-  }) => {
-    await rewriteAnswer(
-      page,
-      "HL_PLAIN",
-      "```brainfuck\n+++\n```\n\nThe formula $$E=mc^2$$ stays.",
-    );
+  test("an unsupported language stays unhighlighted", async ({ page }) => {
+    await rewriteAnswer(page, "HL_PLAIN", "```brainfuck\n+++\n```");
     await page.goto("/");
     await waitForBootstrap(page);
     const assistant = await sendAndSettle(page, "HL_PLAIN: no highlight");
     const answer = assistant.getByTestId("assistant-answer");
     await expect(answer).toContainText("+++");
-    await expect(answer).toContainText("$$E=mc^2$$");
-    await expect(page.locator(".katex")).toHaveCount(0);
     expect(await highlightedTokenCount(page)).toBe(0);
   });
 

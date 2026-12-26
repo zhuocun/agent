@@ -17,6 +17,7 @@ import {
   type ThemeInput,
   type DiagramPlugin,
   type MermaidErrorComponentProps,
+  type MathPlugin,
   type PluginConfig,
   type StreamdownProps,
   Streamdown,
@@ -38,6 +39,7 @@ import {
 } from "lucide-react";
 
 import { messageNeedsCodeHighlight } from "@/lib/code-highlight-detect";
+import { messageNeedsMath, rewriteMathDelimiters } from "@/lib/math-detect";
 import { cn } from "@/lib/utils";
 import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
@@ -226,7 +228,7 @@ function CitationChip({
 // role. The marking tracks overflow, so a block that fits stays out of the
 // Tab order.
 const SCROLL_CANDIDATES =
-  'pre, table, [data-streamdown="code-block-body"], div:has(> table)';
+  'pre, table, .katex-display, [data-streamdown="code-block-body"], div:has(> table)';
 const SCROLL_MARK = "data-scroll-region";
 const SYNC_DEBOUNCE_MS = 150;
 
@@ -254,7 +256,13 @@ function syncScrollRegions(root: HTMLElement): void {
     if (el.tagName !== "TABLE") el.setAttribute("role", "region");
     el.setAttribute(
       "aria-label",
-      isTable ? "Scrollable table" : lang ? `Scrollable ${lang} code` : "Scrollable code",
+      el.classList.contains("katex-display")
+        ? "Scrollable formula"
+        : isTable
+          ? "Scrollable table"
+          : lang
+            ? `Scrollable ${lang} code`
+            : "Scrollable code",
     );
   }
 }
@@ -319,12 +327,16 @@ export function MarkdownRenderer({
   const [codeThemes, setCodeThemes] = useState<
     [ThemeInput, ThemeInput] | null
   >(null);
+  const [mathPlugin, setMathPlugin] = useState<MathPlugin | null>(null);
   useScrollRegions(rootRef);
 
   // Final render-time net: drop any leaked tool-call markup (mirrors the BE
   // sanitizer) so persisted/edge-case leaks never display raw. Display-only —
   // streaming and persistence are untouched.
-  const safeChildren = stripToolMarkup(children);
+  const stripped = stripToolMarkup(children);
+  // Keep `$x$` / `\(...\)` as written until KaTeX is ready, so a closed
+  // formula does not flash rewritten `$$` source while the chunk loads.
+  const rewritten = rewriteMathDelimiters(stripped);
 
   // Memoize so the config object identity only changes with the theme, avoiding
   // needless mermaid re-inits / re-renders on unrelated re-renders.
@@ -338,7 +350,9 @@ export function MarkdownRenderer({
     [resolvedTheme],
   );
 
-  const needsHighlight = messageNeedsCodeHighlight(safeChildren);
+  const needsHighlight = messageNeedsCodeHighlight(stripped);
+  const needsMath = messageNeedsMath(rewritten);
+  const safeChildren = mathPlugin ? rewritten : stripped;
 
   useEffect(() => {
     if (!needsHighlight || codePlugin) return;
@@ -360,13 +374,28 @@ export function MarkdownRenderer({
     };
   }, [needsHighlight, codePlugin]);
 
-  const plugins = useMemo<PluginConfig>(
-    () =>
-      codePlugin
-        ? { mermaid: mermaidPlugin, code: codePlugin }
-        : { mermaid: mermaidPlugin },
-    [codePlugin],
-  );
+  useEffect(() => {
+    if (!needsMath || mathPlugin) return;
+    let cancelled = false;
+    void import("@/lib/math-plugin")
+      .then(async (mod) => {
+        const plugin = await mod.loadMathPlugin();
+        if (!cancelled) setMathPlugin(plugin);
+      })
+      .catch(() => {
+        // Keep the source. A failed chunk must not blank the formula.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsMath, mathPlugin]);
+
+  const plugins = useMemo<PluginConfig>(() => {
+    const next: PluginConfig = { mermaid: mermaidPlugin };
+    if (codePlugin) next.code = codePlugin;
+    if (mathPlugin) next.math = mathPlugin;
+    return next;
+  }, [codePlugin, mathPlugin]);
 
   // Citation wiring is opt-in: only active when the caller supplies both a
   // non-empty source list and a click handler. Keyed on the sorted id list so
@@ -433,7 +462,9 @@ export function MarkdownRenderer({
     // Streamdown root keeps its place in the parent's layout.
     <div ref={rootRef} className="contents">
       <Streamdown
+        key={mathPlugin ? "math-ready" : "math-pending"}
         parseIncompleteMarkdown
+        remend={{ katex: false }}
         controls={{ code: { download: false } }}
         icons={STREAMDOWN_ICONS}
         mermaid={mermaid}

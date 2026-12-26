@@ -6,6 +6,10 @@ export interface GlassShellApi {
   listFloated: boolean;
   floatList: () => void;
   closeFloat: () => void;
+  detailsOpen: boolean;
+  compareOpen: boolean;
+  setDetailsOpen: (open: boolean) => void;
+  setCompareOpen: (open: boolean) => void;
 }
 
 const GlassShellContext = createContext<GlassShellApi | null>(null);

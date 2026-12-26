@@ -23,22 +23,14 @@ export interface AppShellProps {
   sidebarOpen: boolean; // desktop: persistent rail shown?
   mobileNavOpen: boolean; // mobile: drawer open?
   onMobileNavOpenChange: (open: boolean) => void;
+  detailsOpen?: boolean; // area D: details pane open
+  compareOpen?: boolean; // area F: compare pane open
   children: React.ReactNode; // the chat column
-}
-
-function loadAppShellGlass() {
-  return import("@/components/chat/app-shell-glass").then(
-    (mod) => mod.AppShellGlass,
-  );
 }
 
 export function AppShell(props: AppShellProps): React.JSX.Element {
   return (
-    <GlassSeam
-      load={loadAppShellGlass}
-      Current={AppShellCurrent}
-      props={props}
-    />
+    <GlassSeam surface="shell" Current={AppShellCurrent} props={props} />
   );
 }
 

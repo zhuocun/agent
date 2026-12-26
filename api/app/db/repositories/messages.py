@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Message, Vote
+from app.messages.continue_in_place import find_continue_attempt
 from app.messages.projection import parts_to_provider_history
 from app.providers.protocol import ChatMessage as ProviderChatMessage
 from app.schemas.message import AttachmentPart
@@ -81,6 +82,28 @@ async def get_assistant_by_client_message_id(
         Message.role == "assistant",
     )
     return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def find_continue_in_place_attempt(
+    db: AsyncSession,
+    conversation_id: UUID,
+    client_message_id: UUID,
+) -> tuple[Message, dict[str, Any]] | None:
+    """Find a Continue-in-place attempt stored on the grown assistant row."""
+    stmt = (
+        select(Message)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.role == "assistant",
+        )
+        .order_by(Message.created_at.asc(), Message.id.asc())
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+    for row in rows:
+        attempt = find_continue_attempt(row.server_state, client_message_id)
+        if attempt is not None:
+            return row, attempt
+    return None
 
 
 async def get_assistant_for_user_message(

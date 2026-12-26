@@ -29,7 +29,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from app.agentic import (
@@ -89,6 +89,12 @@ from app.guest_limits import (
     count_guest_messages,
     count_guest_premium_messages,
     is_premium_tier,
+)
+from app.messages.continue_in_place import (
+    clear_in_flight_continue,
+    continue_base,
+    mark_continue_attempt_in_flight,
+    snapshot_continue_base,
 )
 from app.messages.projection import parts_to_provider_history, parts_to_semantic_replay
 from app.middleware.ratelimit import limiter
@@ -564,6 +570,40 @@ async def _abandon_unstarted_stream_claim(
             await db.commit()
 
 
+async def _clear_unfinished_continue_in_place(
+    session_factory: async_sessionmaker[AsyncSession],
+    message_id: UUID,
+    client_message_id: UUID,
+) -> None:
+    """Restore a stopped answer when Continue never finished writing it."""
+    async with session_factory() as session:
+        row = await messages_repo.get_by_id(session, message_id)
+        if row is None or continue_base(row.server_state) is None:
+            return
+        base = continue_base(row.server_state)
+        if base is None:
+            return
+        if isinstance(base.get("parts"), list):
+            row.parts = list(base["parts"])
+        if isinstance(base.get("status"), str):
+            row.status = str(base["status"])
+        row.attribution = (
+            dict(base["attribution"])
+            if isinstance(base.get("attribution"), dict)
+            else None
+        )
+        row.cost_usd = (
+            float(base["costUsd"])
+            if isinstance(base.get("costUsd"), (int, float))
+            else None
+        )
+        row.server_state = clear_in_flight_continue(
+            row.server_state if isinstance(row.server_state, dict) else None,
+            client_message_id,
+        )
+        await session.commit()
+
+
 async def _refuse_unreserved_platform_hold(
     db: AsyncSession,
     *,
@@ -860,6 +900,7 @@ def _request_fingerprint(
         "webSearch": bool(body.web_search),
         "regenerate": bool(body.regenerate),
         "continueTurn": bool(body.continue_turn),
+        "continueInPlace": bool(body.continue_in_place),
         "editMessageId": body.edit_message_id,
         "agenticMode": body.agentic_mode,
         "reasoningEffort": body.reasoning_effort,
@@ -1647,40 +1688,55 @@ def _failed_turn_envelope(assistant_row: Message) -> ErrorEnvelope:
     )
 
 
+def _replay_persisted_assistant_payload(
+    *,
+    parts: object,
+    attribution: dict[str, Any] | None,
+    status: str,
+    assistant_message_id: UUID,
+    user_message_id: UUID,
+    error_envelope: ErrorEnvelope | None = None,
+) -> EventSourceResponse | None:
+    """Replay stored assistant parts. Writes nothing."""
+    if status == "error":
+        return _semantic_replay_response(
+            parts_to_semantic_replay(
+                parts,
+                attribution,
+                user_message_id=user_message_id,
+                assistant_message_id=assistant_message_id,
+                error_envelope=error_envelope,
+            )
+        )
+    if attribution is None:
+        return None
+    return _semantic_replay_response(
+        parts_to_semantic_replay(
+            parts,
+            attribution,
+            user_message_id=user_message_id,
+            assistant_message_id=assistant_message_id,
+        )
+    )
+
+
 def _replay_persisted_assistant(
     assistant_row: Message,
     *,
     user_message_id: UUID,
 ) -> EventSourceResponse | None:
     """Replay a finished, stopped, or failed assistant row. Writes nothing."""
-    if assistant_row.status == "error":
-        return _semantic_replay_response(
-            parts_to_semantic_replay(
-                assistant_row.parts,
-                assistant_row.attribution,
-                user_message_id=user_message_id,
-                assistant_message_id=assistant_row.id,
-                error_envelope=_failed_turn_envelope(assistant_row),
-            )
-        )
-    # Defensive: `attribution` is a nullable column. A done/stopped row with
-    # `attribution IS NULL` (manually-seeded or partially-migrated) has no
-    # terminal to project and would raise inside the projection's
-    # `ModelAttribution.model_validate(...)` → generic 500. Fall through to a
-    # fresh insert instead of replaying.
-    if assistant_row.attribution is None:
-        return None
-    # AC-05: the row's own semantics decide what replays. The projection
-    # groups persisted sections, keeps planner/worker prose inside its own
-    # subagent section, and replays the durable lifecycle + run receipt; the
-    # route only streams what it returns and writes nothing.
-    return _semantic_replay_response(
-        parts_to_semantic_replay(
-            assistant_row.parts,
-            assistant_row.attribution,
-            user_message_id=user_message_id,
-            assistant_message_id=assistant_row.id,
-        )
+    return _replay_persisted_assistant_payload(
+        parts=assistant_row.parts,
+        attribution=assistant_row.attribution,
+        status=str(assistant_row.status or ""),
+        assistant_message_id=assistant_row.id,
+        user_message_id=user_message_id,
+        error_envelope=(
+            _failed_turn_envelope(assistant_row)
+            if assistant_row.status == "error"
+            else None
+        ),
     )
 
 
@@ -1843,20 +1899,63 @@ async def _maybe_replay_controlled_attempt(
         conversation_id,
         client_uuid,
     )
+    in_place_attempt: dict[str, object] | None = None
+    if assistant is None:
+        found = await messages_repo.find_continue_in_place_attempt(
+            db,
+            conversation_id,
+            client_uuid,
+        )
+        if found is not None:
+            assistant, in_place_attempt = found
     if assistant is None:
         return None
+    stored_fingerprint = assistant.request_fingerprint
+    if in_place_attempt is not None:
+        raw_fingerprint = in_place_attempt.get("fingerprint")
+        stored_fingerprint = (
+            raw_fingerprint if isinstance(raw_fingerprint, dict) else None
+        )
     if (
         request_fingerprint is not None
-        and assistant.request_fingerprint is not None
+        and stored_fingerprint is not None
         and not _request_fingerprints_match(
-            assistant.request_fingerprint,
+            stored_fingerprint,
             request_fingerprint,
         )
     ):
         raise _idempotency_mismatch()
 
     user_message_id = assistant.responds_to_message_id
-    if assistant.status in ("done", "stopped", "error"):
+    if in_place_attempt is not None:
+        attempt_status = in_place_attempt.get("status")
+        if attempt_status in ("done", "stopped"):
+            replay_parts = in_place_attempt.get("replayParts")
+            replay_attribution = in_place_attempt.get("replayAttribution")
+            if user_message_id is None:
+                raise _duplicate_in_flight()
+            replay_row_parts = (
+                replay_parts if isinstance(replay_parts, list) else assistant.parts
+            )
+            replay_row_attribution = (
+                replay_attribution
+                if isinstance(replay_attribution, dict)
+                else assistant.attribution
+            )
+            replay = _replay_persisted_assistant_payload(
+                parts=replay_row_parts,
+                attribution=replay_row_attribution,
+                status=str(attempt_status),
+                assistant_message_id=assistant.id,
+                user_message_id=user_message_id,
+            )
+            if replay is not None:
+                return replay
+        elif attempt_status == "in_flight":
+            pass
+        else:
+            return None
+    elif assistant.status in ("done", "stopped", "error"):
         if user_message_id is None:
             raise _duplicate_in_flight()
         replay = _replay_persisted_assistant(
@@ -2343,6 +2442,7 @@ async def send_message(
     # the provider call. The handler fills that same row. The unique constraint
     # is the race backstop; a later post of the id replays it.
     precreated_assistant_id: UUID | None = None
+    continue_target_id: UUID | None = None
     retrying_failed_turn = False
     try:
         if body.regenerate:
@@ -2425,7 +2525,53 @@ async def send_message(
                 raise _duplicate_in_flight() from None
             user_message_id = user_msg_row.id
             provider_user_text = body.text
-        if body.regenerate or body.continue_turn:
+        if body.continue_turn and body.continue_in_place:
+            last_assistant = await messages_repo.get_last_assistant_message(
+                db, conversation_id
+            )
+            if last_assistant is None or last_assistant.status != "stopped":
+                raise _nothing_to_continue()
+            stale_base = continue_base(last_assistant.server_state)
+            if stale_base is not None:
+                if isinstance(stale_base.get("parts"), list):
+                    last_assistant.parts = list(stale_base["parts"])
+                if isinstance(stale_base.get("status"), str):
+                    last_assistant.status = str(stale_base["status"])
+                last_assistant.attribution = (
+                    dict(stale_base["attribution"])
+                    if isinstance(stale_base.get("attribution"), dict)
+                    else None
+                )
+                last_assistant.cost_usd = (
+                    float(stale_base["costUsd"])
+                    if isinstance(stale_base.get("costUsd"), (int, float))
+                    else None
+                )
+                restored_state = (
+                    dict(stale_base["serverState"])
+                    if isinstance(stale_base.get("serverState"), dict)
+                    else None
+                )
+                last_assistant.server_state = restored_state
+            snapshot = snapshot_continue_base(
+                parts=last_assistant.parts,
+                status=last_assistant.status,
+                attribution=last_assistant.attribution,
+                cost_usd=last_assistant.cost_usd,
+                server_state=last_assistant.server_state,
+            )
+            last_assistant.server_state = mark_continue_attempt_in_flight(
+                last_assistant.server_state
+                if isinstance(last_assistant.server_state, dict)
+                else None,
+                client_message_id=client_uuid,
+                fingerprint=request_fingerprint
+                if isinstance(request_fingerprint, dict)
+                else None,
+                base=snapshot,
+            )
+            continue_target_id = last_assistant.id
+        elif body.regenerate or body.continue_turn:
             try:
                 attempt_row = await messages_repo.create_assistant_message(
                     db=db,
@@ -3154,6 +3300,13 @@ async def send_message(
                     requested_agentic_mode=body.agentic_mode,
                     agentic_coercion_reason=agentic_coercion_reason,
                     precreated_assistant_id=precreated_assistant_id,
+                    continue_target_id=continue_target_id,
+                    continue_client_message_id=client_uuid
+                    if continue_target_id is not None
+                    else None,
+                    continue_fingerprint=request_fingerprint
+                    if continue_target_id is not None
+                    else None,
                 )
 
                 async def _subscriber_stream() -> AsyncIterator[ServerSentEvent]:
@@ -3216,6 +3369,13 @@ async def send_message(
                     requested_agentic_mode=body.agentic_mode,
                     agentic_coercion_reason=agentic_coercion_reason,
                     precreated_assistant_id=precreated_assistant_id,
+                    continue_target_id=continue_target_id,
+                    continue_client_message_id=client_uuid
+                    if continue_target_id is not None
+                    else None,
+                    continue_fingerprint=request_fingerprint
+                    if continue_target_id is not None
+                    else None,
                 ):
                     yield sse_event
 
@@ -3233,6 +3393,12 @@ async def send_message(
                 derive_session_factory(db),
                 precreated_assistant_id,
                 request_session=db,
+            )
+        if resume_seed is None and continue_target_id is not None:
+            await _clear_unfinished_continue_in_place(
+                derive_session_factory(db),
+                continue_target_id,
+                client_uuid,
             )
         raise
 

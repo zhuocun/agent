@@ -177,6 +177,9 @@ export interface ModelAttribution {
   // the "Memory used here" chip from this turn-level count. Mirrors the new
   // optional field on the BE `terminal` frame's attribution.
   memoryApplied?: number;
+  // Present after Continue when the message total covers more than one
+  // provider call. Each entry is that call's own receipt.
+  callBreakdowns?: CostBreakdown[];
 }
 
 // A single web-search result surfaced as a source card under a grounded

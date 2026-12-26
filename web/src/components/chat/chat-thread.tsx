@@ -58,8 +58,13 @@ import {
   SettingsAccountShare,
 } from "@/components/chat/settings-account-area";
 import { useComposerTools } from "@/components/chat/use-composer-tools";
-import { resolveContinueTurnTools } from "@/components/chat/use-continue-turn";
+import {
+  resolveContinueTurnTools,
+  toolsFromStoppedAnswer,
+} from "@/components/chat/use-continue-turn";
 import { useQuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { useGlass } from "@/lib/use-glass";
 import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosure";
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
 import { DegradedStatusBanner } from "@/components/chat/degraded-status-banner";
@@ -355,7 +360,13 @@ function hydrateConversationMessages(
         error: new ApiError(message.error, 0),
       };
     }
-    return { ...message, error: undefined };
+    return {
+      ...message,
+      error: undefined,
+      ...(message.role === "assistant"
+        ? { turnTools: toolsFromStoppedAnswer(message) }
+        : {}),
+    };
   });
 }
 
@@ -413,7 +424,7 @@ function friendlyBootstrapCopy(error: ApiError): { title: string; body: string }
   ) {
     return {
       title: "Couldn't start your session",
-      body: "Something went wrong loading Olune. Please try again in a moment.",
+      body: `Something went wrong loading ${PRODUCT_NAME}. Please try again in a moment.`,
     };
   }
   return { title: error.title, body: error.body };
@@ -614,9 +625,9 @@ export function ChatThread() {
   );
   const [selectedReasoningEffortId, setSelectedReasoningEffortId] =
     useState<ReasoningEffortId>("auto");
-  // Composer tool flags live in a hook ChatThread owns. Toggle still writes
-  // the saved default. A later flagged change can reset them after send
-  // without changing that default.
+  // Composer tool flags live in a hook ChatThread owns. A toggle writes the
+  // saved default. After a send, the glass flag clears the session flags
+  // without writing that off state back as the saved default.
   const {
     searchEnabled,
     jsonModeEnabled,
@@ -628,9 +639,22 @@ export function ChatThread() {
     applyTools,
     seedFromPreferences,
     clearSearchIfUnsupported,
+    resetAfterSend,
   } = useComposerTools();
-  const { policy: questionScrollPolicy, pinnedQuestionId } =
-    useQuestionScrollPolicy();
+  const glass = useGlass();
+  const {
+    policy: questionScrollPolicy,
+    pinnedQuestionId,
+    pinQuestion,
+  } = useQuestionScrollPolicy(glass);
+  useEffect(() => {
+    if (!glass || !pinnedQuestionId) return;
+    if (messages.some((message) => message.id === pinnedQuestionId)) return;
+    const lastUser = [...messages]
+      .reverse()
+      .find((message) => message.role === "user");
+    pinQuestion(lastUser?.id ?? null);
+  }, [glass, messages, pinQuestion, pinnedQuestionId]);
   // Captured at send-time alongside the tier so a mid-stream toggle can't
   // retroactively change what this turn requested.
   const searchAtSendRef = useRef(false);
@@ -1419,6 +1443,11 @@ export function ChatThread() {
       ...(result.agenticCoercion
         ? { agenticCoercion: result.agenticCoercion }
         : {}),
+      turnTools: {
+        webSearch: searchAtSendRef.current,
+        jsonMode: jsonModeAtSendRef.current,
+        deepResearch: deepResearchAtSendRef.current,
+      },
     };
 
     const optimisticUserId = pendingUserIdRef.current;
@@ -2053,6 +2082,10 @@ export function ChatThread() {
           sendAttachments: [...attachments],
         },
       ]);
+      if (glass) {
+        resetAfterSend();
+        pinQuestion(userBubbleId);
+      }
       setPendingId(assistantPlaceholderId);
       setLiveMessage("Generating response");
       void beginTurn({
@@ -2498,6 +2531,7 @@ export function ChatThread() {
         deepResearch: effectiveDeepResearch,
       },
       stoppedAnswer: stopped,
+      reuseStoppedAnswer: glass,
     });
     searchAtSendRef.current = continueTools.webSearch;
     effortAtSendRef.current = effectiveReasoningEffort;
@@ -4657,7 +4691,7 @@ export function ChatThread() {
           aria-hidden
           className="size-6 text-muted-foreground motion-safe:animate-spin"
         />
-        <span className="sr-only">Loading Olune…</span>
+        <span className="sr-only">Loading {PRODUCT_NAME}…</span>
       </div>
     );
   }
@@ -4827,7 +4861,7 @@ export function ChatThread() {
                         welcomeExiting ? "opacity-0" : "opacity-100",
                       )}
                     >
-                      Olune
+                      {PRODUCT_NAME}
                     </span>
                   ) : undefined
                 }
@@ -5039,6 +5073,7 @@ export function ChatThread() {
                 showDeepResearch={agenticEnabled}
                 deepResearchEnabled={deepResearchEnabled}
                 onToggleDeepResearch={handleToggleDeepResearch}
+                resetToolsAfterSend={glass}
               />
             </div>
           </div>

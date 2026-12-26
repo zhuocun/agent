@@ -23,6 +23,7 @@ import {
 } from "@/lib/chat-chrome-padding";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
+import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
 
 // Pull the stable message id off a rendered child. UserMessage/AssistantMessage
 // both take a `message` prop (see chat-thread.tsx) — that id is what we track
@@ -111,6 +112,7 @@ function MessageRow({
       ref={rowRef}
       role="listitem"
       data-message-role={item.role ?? undefined}
+      data-message-id={item.id ?? undefined}
       data-testid="message-list-row"
       aria-posinset={index + 1}
       aria-setsize={total}
@@ -135,17 +137,23 @@ export function MessageList({
   statusBannerActive = false,
   offline = false,
   usageLimit = false,
+  scrollPolicy = "follow-bottom",
+  pinnedQuestionId = null,
 }: {
   children: React.ReactNode;
   isTemporary?: boolean;
   statusBannerActive?: boolean;
   offline?: boolean;
   usageLimit?: boolean;
+  scrollPolicy?: QuestionScrollPolicy;
+  pinnedQuestionId?: string | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLOListElement>(null);
   const atBottomRef = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
+  const pinQuestion = scrollPolicy === "pin-question";
+  const [pinSpacerPx, setPinSpacerPx] = useState(0);
 
   // Per-message entrance: only messages *appended while the list is already
   // showing* animate. Existing history (initial mount, conversation open, and
@@ -251,9 +259,27 @@ export function MessageList({
     refreshVirtualViewport();
   }, [refreshVirtualViewport]);
 
+  const scrollPinnedQuestion = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || !pinnedQuestionId) return;
+    const row = el.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(pinnedQuestionId)}"]`,
+    );
+    if (!row) return;
+    const rowTop = row.getBoundingClientRect().top;
+    const scrollerTop = el.getBoundingClientRect().top;
+    el.scrollTop += rowTop - scrollerTop;
+    refreshVirtualViewport();
+  }, [pinnedQuestionId, refreshVirtualViewport]);
+
   const pinScrollForContent = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    if (pinQuestion) {
+      setPinSpacerPx(el.clientHeight);
+      window.requestAnimationFrame(scrollPinnedQuestion);
+      return;
+    }
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToBottom(false);
@@ -263,7 +289,7 @@ export function MessageList({
     atBottomRef.current = true;
     setAtBottom(true);
     refreshVirtualViewport();
-  }, [scrollToBottom, refreshVirtualViewport]);
+  }, [pinQuestion, scrollPinnedQuestion, scrollToBottom, refreshVirtualViewport]);
 
   // Detect genuine appends AFTER paint (useEffect, not useLayoutEffect, so the
   // just-applied entrance class is allowed to paint before any bookkeeping).
@@ -345,6 +371,10 @@ export function MessageList({
     const ro = new ResizeObserver(() => {
       const el = scrollRef.current;
       if (!el) return;
+      if (pinQuestion) {
+        setPinSpacerPx(el.clientHeight);
+        return;
+      }
       const overflows = el.scrollHeight > el.clientHeight + 1;
       if (!overflows) {
         el.scrollTop = 0;
@@ -357,7 +387,14 @@ export function MessageList({
     });
     ro.observe(content);
     return () => ro.disconnect();
-  }, [scrollToBottom, refreshVirtualViewport]);
+  }, [pinQuestion, scrollToBottom, refreshVirtualViewport]);
+
+  useEffect(() => {
+    if (!pinQuestion || !pinnedQuestionId) return;
+    const el = scrollRef.current;
+    if (el) setPinSpacerPx(el.clientHeight);
+    window.requestAnimationFrame(scrollPinnedQuestion);
+  }, [pinQuestion, pinnedQuestionId, idsKey, scrollPinnedQuestion]);
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden">
@@ -421,6 +458,14 @@ export function MessageList({
               aria-hidden
               className="list-none"
               style={{ height: virtualWindow.paddingBottom }}
+            />
+          ) : null}
+          {pinQuestion && pinSpacerPx > 0 ? (
+            <li
+              aria-hidden
+              className="list-none"
+              data-testid="pin-question-spacer"
+              style={{ height: pinSpacerPx }}
             />
           ) : null}
         </ol>

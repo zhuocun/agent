@@ -1,11 +1,13 @@
 import type { MetadataRoute } from "next";
 
+import { GLASSBELL_RELEASED, PRODUCT_NAME, PRODUCT_TITLE } from "@/lib/brand";
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     // Stable app identity so reinstalls/updates map to the same installed app.
     id: "/",
-    name: "Olune — multi-model AI chat",
-    short_name: "Olune",
+    name: PRODUCT_TITLE,
+    short_name: PRODUCT_NAME,
     description: "Chat that respects your time.",
     start_url: "/",
     scope: "/",
@@ -61,6 +63,16 @@ export default function manifest(): MetadataRoute.Manifest {
         type: "image/png",
         purpose: "maskable",
       },
+      ...(GLASSBELL_RELEASED
+        ? [
+            {
+              src: "/icon-512-monochrome.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "monochrome" as const,
+            },
+          ]
+        : []),
     ],
   };
 }

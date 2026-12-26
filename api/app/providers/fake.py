@@ -108,6 +108,8 @@ Math: when `user_text` starts with `MATH:`, the provider emits a closed
 `$$E=mc^2$$` formula so the share page can persist and re-render math.
 `MATH_STREAM:` holds an unclosed `$$` long enough for an e2e to see source
 before the closer arrives.
+`MATH_MIX_STREAM:` holds a price and a later unclosed `$x` on one line, then
+closes the formula, so an e2e can see that the price never becomes math.
 
 No reasoning: when `user_text` starts with `NO_REASONING:`, the provider skips
 the reasoning block entirely and streams only answer deltas. Every other marker
@@ -871,6 +873,21 @@ class FakeProvider:
             yield AnswerDelta(text='print("hello")\n```\n\n')
             await asyncio.sleep(self._delay)
             yield AnswerDelta(text="![](https://example.invalid/pixel.png)")
+            usage = UsageUpdate(
+                input_tokens=50,
+                output_tokens=100,
+                reasoning_tokens=10,
+                cached_input_tokens=0,
+            )
+            yield usage
+            yield Complete(usage=usage)
+            return
+
+        if user_text.startswith("MATH_MIX_STREAM:"):
+            await asyncio.sleep(self._delay)
+            yield AnswerDelta(text="价格是$5\uff0c公式是$x")
+            await asyncio.sleep(1.2)
+            yield AnswerDelta(text="$ 。It costs $5. The formula ($x$) follows")
             usage = UsageUpdate(
                 input_tokens=50,
                 output_tokens=100,

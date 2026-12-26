@@ -67,18 +67,25 @@ test.describe("math rendering", () => {
         "Raised $5M last year.",
         "Echo $HOME and $PATH.",
         "The fee is $5 and the slope is $m$.",
+        "价格是$5，公式是$x$。",
+        "这件$5的商品满足$E=mc^2$。",
+        "It costs $5. The formula ($x$) follows",
+        "Pay $5. Then solve $2x+1$.",
+        "预算$10，不等式是$0 < x < 1$。",
+        "Speed $3 \\times 10^8$ m/s and cost $5.",
+        "Mass $5\\text{ kg}$ and price $5.",
       ].join("\n\n"),
     );
     const answer = assistant.getByTestId("assistant-answer");
     await expect(answer.locator(".katex").first()).toBeVisible({
       timeout: 15_000,
     });
-    await expect(answer.locator(".katex")).toHaveCount(10);
+    await expect(answer.locator(".katex")).toHaveCount(17);
     await expect(answer.locator(".katex-display")).toHaveCount(1);
     const inlineFlags = await answer.locator(".katex").evaluateAll((nodes) =>
       nodes.map((node) => node.closest(".katex-display") === null),
     );
-    expect(inlineFlags.filter(Boolean).length).toBe(9);
+    expect(inlineFlags.filter(Boolean).length).toBe(16);
     await expect(answer).toContainText("This costs $5 and $10 today.");
     await expect(answer).toContainText("这件商品价格是 $5 和 $10，请确认。");
     await expect(answer).toContainText("Budget $5-$10 per item.");
@@ -88,6 +95,13 @@ test.describe("math rendering", () => {
     await expect(answer).toContainText("Raised $5M last year.");
     await expect(answer).toContainText("Echo $HOME and $PATH.");
     await expect(answer).toContainText("The fee is $5 and the slope is");
+    await expect(answer).toContainText("价格是$5，公式是");
+    await expect(answer).toContainText("这件$5的商品满足");
+    await expect(answer).toContainText("It costs $5. The formula (");
+    await expect(answer).toContainText("Pay $5. Then solve");
+    await expect(answer).toContainText("预算$10，不等式是");
+    await expect(answer).toContainText("m/s and cost $5.");
+    await expect(answer).toContainText("and price $5.");
     await expect(answer.locator("math")).not.toHaveCount(0);
   });
 
@@ -104,6 +118,19 @@ test.describe("math rendering", () => {
         "Use `$x$` and `$$E=mc^2$$`.",
         "Price is \\$5 and \\$10.",
         "See [id](https://ex.com/$HOME/path).",
+        "See https://ex.com/$id$/path now.",
+        "See <https://ex.com/$id$/path> now.",
+        "~~~",
+        "$x$",
+        "~~~",
+        "````",
+        "$z$",
+        "````",
+        "Use ``$q$`` here.",
+        "",
+        "    indented $y$",
+        "- parent",
+        "    - nested $n$",
       ].join("\n\n"),
     );
     const answer = assistant.getByTestId("assistant-answer");
@@ -111,11 +138,20 @@ test.describe("math rendering", () => {
     await expect(answer).toContainText("$x$");
     await expect(answer).toContainText("\\(y\\)");
     await expect(answer).toContainText("Price is $5 and $10.");
-    await expect(answer.locator("a")).toHaveAttribute(
+    await expect(answer).toContainText("$z$");
+    await expect(answer).toContainText("$q$");
+    await expect(answer).toContainText("indented $y$");
+    await expect(answer.getByRole("link", { name: "id (ex.com)" })).toHaveAttribute(
       "href",
       "https://ex.com/$HOME/path",
     );
-    await expect(answer.locator(".katex")).toHaveCount(0);
+    const hrefs = await answer.locator("a").evaluateAll((nodes) =>
+      nodes.map((node) => (node as HTMLAnchorElement).getAttribute("href")),
+    );
+    expect(hrefs.filter((href) => href === "https://ex.com/$id$/path")).toHaveLength(
+      2,
+    );
+    await expect(answer.locator(".katex")).toHaveCount(1);
   });
 
   test("table cells render formulas", async ({ page }) => {
@@ -165,6 +201,26 @@ test.describe("math rendering", () => {
     await expect(answer.locator(".katex").first()).toBeVisible({
       timeout: 15_000,
     });
+  });
+
+  test("streaming keeps a price as text and renders the later formula", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("MATH_MIX_STREAM: mixed");
+    await page.getByTestId("composer-send").click();
+    const assistant = page.getByTestId("assistant-message").last();
+    const answer = assistant.getByTestId("assistant-answer");
+    await expect(answer).toContainText("价格是$5，公式是$x", { timeout: 15_000 });
+    await expect(answer).not.toContainText("公式是x");
+    await expect(answer.locator(".katex")).toHaveCount(0);
+    await expect(assistant).toHaveAttribute("data-status", "done", {
+      timeout: 20_000,
+    });
+    await expect(answer).toContainText("价格是$5，公式是");
+    await expect(answer).toContainText("It costs $5. The formula (");
+    await expect(answer.locator(".katex")).toHaveCount(2, { timeout: 15_000 });
   });
 
   test("invalid LaTeX stays readable source and trust stays off", async ({

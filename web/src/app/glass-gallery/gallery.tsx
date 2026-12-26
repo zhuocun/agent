@@ -8,6 +8,11 @@ import { Glass } from "@/components/glass/glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
 import {
+  ConfirmGlass,
+  ConfirmGlassContent,
+  ConfirmGlassTrigger,
+} from "@/components/ui/confirm-glass";
+import {
   DialogGlass,
   DialogGlassContent,
   DialogGlassTitle,
@@ -35,6 +40,14 @@ import {
   PopoverGlassTrigger,
 } from "@/components/ui/popover-glass";
 import { SegmentGlass } from "@/components/ui/segment-glass";
+import {
+  SheetGlass,
+  SheetGlassContent,
+  SheetGlassPage,
+  SheetGlassPages,
+  SheetGlassTrigger,
+  useSheetGlassPages,
+} from "@/components/ui/sheet-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { SwitchGlass } from "@/components/ui/switch-glass";
 import {
@@ -49,6 +62,26 @@ import { useGlass } from "@/lib/use-glass";
 import { useLayout } from "@/lib/use-layout";
 import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
 import { SPRING, useSpring } from "@/lib/use-spring";
+
+function PagedSheetRoot() {
+  const pages = useSheetGlassPages();
+  return (
+    <CardGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Usage">
+              <p className="t-bd">Usage page</p>
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Usage
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
 
 export function GlassGallery() {
   const [text, setText] = useState<TypeStep>("L");
@@ -484,6 +517,28 @@ export function GlassGallery() {
             <MenuGlassItem destructive>Delete</MenuGlassItem>
           </MenuGlassContent>
         </ContextMenuGlass>
+        <ConfirmGlass>
+          <ConfirmGlassTrigger className="g-btn sm">
+            Delete chat
+          </ConfirmGlassTrigger>
+          <ConfirmGlassContent
+            title="Delete conversation?"
+            body="This will delete this chat permanently."
+            action="Delete"
+          />
+        </ConfirmGlass>
+        <SheetGlass>
+          <SheetGlassTrigger className="g-btn sm">
+            Open paged sheet
+          </SheetGlassTrigger>
+          <SheetGlassContent>
+            <SheetGlassPages>
+              <SheetGlassPage title="Settings">
+                <PagedSheetRoot />
+              </SheetGlassPage>
+            </SheetGlassPages>
+          </SheetGlassContent>
+        </SheetGlass>
         <DialogGlass>
           <DialogGlassTrigger className="g-btn sm">
             Open sheet card

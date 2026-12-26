@@ -797,3 +797,70 @@ html[data-glass].rm .g-sw::after {
 html[data-glass].ic .g-mi:focus {
   box-shadow: inset 0 0 0 2px var(--label);
 }
+
+html[data-glass] .g-lift-host {
+  position: fixed; inset: 0; z-index: calc(var(--z-menu) - 1);
+  pointer-events: none;
+}
+html[data-glass] .g-mdim {
+  position: absolute; inset: 0; background: var(--lg-scrim); opacity: 0;
+  pointer-events: none;
+}
+html[data-glass] .g-lifted {
+  position: absolute !important; pointer-events: none; transform-origin: 50% 0;
+  z-index: 0;
+  box-shadow: 0 calc(var(--lift, 0) * 10px) 40px rgba(0, 0, 0, calc(var(--lift, 0) * .22));
+}
+html[data-glass] .g-lifted.cut {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+html[data-glass] .g-btn.g-lifted {
+  background: var(--cell); border-radius: 26px;
+}
+html[data-glass] .g-lifted:not(.g-btn) {
+  background: var(--cell); border-radius: 26px; padding-inline: 12px; margin: 0;
+}
+
+html[data-glass] .g-conf { padding: 20px 16px 16px; display: grid; gap: 10px; }
+html[data-glass] .g-conf h2 {
+  font-size: var(--hl); line-height: var(--hl-l); font-weight: 650;
+  padding: 0 6px; margin: 0;
+}
+html[data-glass] .g-conf p {
+  font-size: var(--sh); line-height: var(--sh-l); color: var(--label2);
+  padding: 0 6px 8px; overflow-wrap: anywhere; margin: 0;
+}
+html[data-glass] .g-conf-empty { padding: 0; }
+html[data-glass] .g-conf .g-btn,
+html[data-glass] .g-conf-btn { background: var(--lg-fill2); width: 100%; }
+html[data-glass].dark .g-conf .g-btn,
+html[data-glass].dark .g-conf-btn { background: var(--lg-fill); }
+html[data-glass] .g-menu-wide .g-conf { padding: 18px 16px 14px; gap: 6px; }
+html[data-glass] .g-menu-wide .g-conf h2,
+html[data-glass] .g-menu-wide .g-conf p { padding-inline: 4px; }
+html[data-glass] .g-menu-wide .g-conf p { padding-bottom: 12px; }
+html[data-glass] .g-conf-actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+}
+html[data-glass] .g-conf-popup[data-menu-width] .g-menu-phone,
+html[data-glass] .g-conf-popup[data-menu-width] .g-menu-wide { min-width: 0; }
+
+html[data-glass] .g-panes-host,
+html[data-glass] .g-panes {
+  position: relative; flex: 1; min-height: 0; overflow: hidden;
+}
+html[data-glass] .g-panes-host {
+  display: flex; flex-direction: column;
+}
+html[data-glass] .g-panes {
+  height: 100%;
+}
+html[data-glass] .g-panes .g-pane {
+  position: absolute; inset: 0;
+}
+html[data-glass] .g-sheet .g-panes-host,
+html[data-glass] .g-dlg .g-panes-host {
+  flex: 1; min-height: 0;
+}

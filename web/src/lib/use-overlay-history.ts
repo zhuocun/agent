@@ -29,7 +29,7 @@ let listening = false;
 let booted = false;
 let ignorePop = 0;
 let discardingForReload = false;
-let queued: Array<() => void> = [];
+const queued: Array<() => void> = [];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -70,10 +70,14 @@ function enqueue(op: () => void): void {
 }
 
 function flushQueue(): void {
-  if (ignorePop > 0) return;
-  const pending = queued;
-  queued = [];
-  for (const op of pending) op();
+  // history.back() is asynchronous. Run one queued operation at a time and
+  // stop when that operation starts another back(), leaving the rest queued
+  // for the matching popstate. Draining the whole queue in one loop would
+  // let a later pushState land before the pending back() and then be popped.
+  while (queued.length > 0 && ignorePop === 0) {
+    const op = queued.shift();
+    op?.();
+  }
 }
 
 function goBack(): void {

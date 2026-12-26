@@ -332,4 +332,68 @@ test.describe("overlay history — close paths, Forward, reload, navigation", ()
     await page.goBack();
     await expect(page).not.toHaveURL(chatUrl);
   });
+
+  test("closing two overlays and opening another leaves no stale history entry", async ({
+    page,
+  }) => {
+    // No current product flow closes two overlays and opens another in one
+    // turn. This harness drives the shared hook through the same Dialog
+    // wiring the app uses. Overlay B is declared first so its close starts
+    // history.back() before A closes and C opens.
+    await page.goto("/overlay-history-harness");
+    const harnessUrl = page.url();
+
+    await page.getByRole("button", { name: "Open A", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Overlay A" })).toBeVisible();
+    await page.getByRole("button", { name: "Open B" }).click();
+    await expect(page.getByRole("dialog", { name: "Overlay B" })).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const state = window.history.state as
+            | { oluneOverlays?: unknown }
+            | null;
+          return Array.isArray(state?.oluneOverlays)
+            ? state.oluneOverlays.length
+            : 0;
+        }),
+      )
+      .toBe(2);
+
+    await page.getByRole("button", { name: "Close B and A, open C" }).click();
+    await expect(page.getByRole("dialog", { name: "Overlay C" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Overlay A" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Overlay B" })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const state = window.history.state as
+            | { oluneOverlays?: unknown }
+            | null;
+          return Array.isArray(state?.oluneOverlays)
+            ? state.oluneOverlays.length
+            : 0;
+        }),
+      )
+      .toBe(1);
+
+    await page
+      .getByRole("dialog", { name: "Overlay C" })
+      .getByRole("button", { name: "Close" })
+      .click();
+    await expect(page.getByRole("dialog", { name: "Overlay C" })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const state = window.history.state as
+            | { oluneOverlays?: unknown }
+            | null;
+          return state?.oluneOverlays ?? null;
+        }),
+      )
+      .toBeNull();
+
+    await page.goBack();
+    await expect(page).not.toHaveURL(harnessUrl);
+  });
 });

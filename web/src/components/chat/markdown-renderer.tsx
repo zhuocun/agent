@@ -43,7 +43,7 @@ import { messageNeedsMath, rewriteMathDelimiters } from "@/lib/math-detect";
 import { cn } from "@/lib/utils";
 import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
-import { CITATION_TAG, createCitationRehypePlugin } from "./citation-rehype";
+import { CITATION_TAG, rehypeCitationMarkers } from "./citation-rehype";
 import { MarkdownLink, sanitizeMarkdownHref } from "./markdown-link";
 
 // Streamdown's default glyphs ignore the `size={14}` it passes and stay 16 px,
@@ -414,7 +414,7 @@ export function MarkdownRenderer({
     // scrubbed by the defaults that run first).
     return [
       ...Object.values(defaultRehypePlugins),
-      createCitationRehypePlugin(ids),
+      [rehypeCitationMarkers, { sourceIds: ids }],
     ];
   }, [citationsEnabled, idsKey]);
 
@@ -462,7 +462,11 @@ export function MarkdownRenderer({
     // Streamdown root keeps its place in the parent's layout.
     <div ref={rootRef} className="contents">
       <Streamdown
-        key={mathPlugin ? "math-ready" : "math-pending"}
+        // Remount only when math readiness or the citation id list changes.
+        // Streamdown's memo ignores `rehypePlugins`, so a sources-only update
+        // would otherwise keep the previous chip set. Token-by-token text
+        // updates keep the same key and do not remount the answer.
+        key={`${mathPlugin ? "math-ready" : "math-pending"}:${idsKey}`}
         parseIncompleteMarkdown
         remend={{ katex: false }}
         controls={{ code: { download: false } }}

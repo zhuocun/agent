@@ -1423,7 +1423,26 @@ export function ChatThread() {
         .then((conversation) => {
           if (turnGenerationRef.current !== generation) return;
           if (activeConversationIdRef.current !== conversationId) return;
-          setMessages(hydrateConversationMessages(conversation.messages));
+          const hydrated = hydrateConversationMessages(conversation.messages);
+          setMessages((prev) => {
+            const local = [...prev]
+              .reverse()
+              .find((message) => message.role === "assistant");
+            const fetched = [...hydrated]
+              .reverse()
+              .find((message) => message.role === "assistant");
+            // Stop can deliver the terminal frame before persist finishes.
+            // A GET in that window still returns the pre-Continue answer, and
+            // applying it would drop the grown text and the new source ids.
+            if (
+              local &&
+              fetched &&
+              firstTextPart(local.parts).length > firstTextPart(fetched.parts).length
+            ) {
+              return prev;
+            }
+            return hydrated;
+          });
         })
         .catch(() => {
           // The merged answer stays on screen if reload fails.

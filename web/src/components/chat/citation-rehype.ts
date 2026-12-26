@@ -70,40 +70,44 @@ function splitCitations(text: string, ids: ReadonlySet<number>): HastNode[] {
   return out;
 }
 
-// Build a rehype plugin bound to the active source ids. Returns a unified
-// plugin: `() => (tree) => void`.
-export function createCitationRehypePlugin(
-  sourceIds: readonly number[],
-): () => (tree: HastNode) => void {
-  const ids = new Set(sourceIds);
-  return function rehypeInlineCitations() {
-    return (tree: HastNode): void => {
-      walk(tree, false);
-    };
+export type CitationRehypeOptions = {
+  sourceIds: readonly number[];
+};
 
-    function walk(node: HastNode, insideCode: boolean): void {
-      const children = node.children;
-      if (!children || children.length === 0) return;
-      const isCodeContainer =
-        node.type === "element" &&
-        (node.tagName === "code" || node.tagName === "pre");
-      const skip = insideCode || isCodeContainer;
-
-      const next: HastNode[] = [];
-      for (const child of children) {
-        if (
-          !skip &&
-          child.type === "text" &&
-          typeof child.value === "string" &&
-          child.value.includes("[")
-        ) {
-          next.push(...splitCitations(child.value, ids));
-        } else {
-          if (child.type === "element") walk(child, skip);
-          next.push(child);
-        }
-      }
-      node.children = next;
-    }
+// Unified attacher. Streamdown caches the markdown processor by plugin
+// function name, and for a `[plugin, options]` tuple it also hashes the
+// options. Passing `sourceIds` here makes a later source list (Continue
+// adding ids 4–6) miss the processor that was built for ids 1–3.
+export function rehypeCitationMarkers(
+  options: CitationRehypeOptions = { sourceIds: [] },
+): (tree: HastNode) => void {
+  const ids = new Set(options.sourceIds);
+  return (tree: HastNode): void => {
+    walk(tree, false);
   };
+
+  function walk(node: HastNode, insideCode: boolean): void {
+    const children = node.children;
+    if (!children || children.length === 0) return;
+    const isCodeContainer =
+      node.type === "element" &&
+      (node.tagName === "code" || node.tagName === "pre");
+    const skip = insideCode || isCodeContainer;
+
+    const next: HastNode[] = [];
+    for (const child of children) {
+      if (
+        !skip &&
+        child.type === "text" &&
+        typeof child.value === "string" &&
+        child.value.includes("[")
+      ) {
+        next.push(...splitCitations(child.value, ids));
+      } else {
+        if (child.type === "element") walk(child, skip);
+        next.push(child);
+      }
+    }
+    node.children = next;
+  }
 }

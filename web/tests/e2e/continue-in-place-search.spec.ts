@@ -27,6 +27,84 @@ async function citationIds(page: Page): Promise<string[]> {
     );
 }
 
+async function sourceHref(page: Page, id: string): Promise<string> {
+  const assistant = page.getByTestId("assistant-message").last();
+  const sourcesPanel = assistant.getByTestId("sources-panel");
+  const card = assistant.locator(`[data-source-id="${id}"]`).first();
+  if (!(await card.isVisible().catch(() => false))) {
+    await sourcesPanel.getByRole("button").first().click();
+  }
+  await expect(card).toBeVisible();
+  return (await card.getAttribute("href")) ?? "";
+}
+
+async function expectChipOpensSource(
+  page: Page,
+  id: string,
+  expectedHref?: string,
+): Promise<string> {
+  const assistant = page.getByTestId("assistant-message").last();
+  const chip = assistant
+    .locator(`[data-testid="citation-marker"][data-citation-id="${id}"]`)
+    .first();
+  await expect(chip).toBeVisible();
+  const href = await sourceHref(page, id);
+  expect(href.length).toBeGreaterThan(0);
+  if (expectedHref) expect(href).toBe(expectedHref);
+  await chip.click();
+  const card = assistant.locator(`[data-source-id="${id}"]`).first();
+  await expect(card).toBeVisible();
+  await expect
+    .poll(async () =>
+      card.evaluate((el) => getComputedStyle(el).boxShadow),
+    )
+    .not.toBe("none");
+  expect(await card.getAttribute("href")).toBe(href);
+  return href;
+}
+
+async function expectCitationIds(
+  page: Page,
+  ids: string[],
+): Promise<void> {
+  await expect.poll(() => citationIds(page), { timeout: 10_000 }).toEqual(ids);
+}
+
+async function continueStoppedTurn(page: Page): Promise<void> {
+  const stopped = page.getByTestId("assistant-message").last();
+  await stopped.getByTestId("message-actions-overflow").click();
+  await page.getByTestId("continue-turn").click();
+}
+
+async function waitForContinuation(page: Page, count: number): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const texts = await page
+          .getByTestId("assistant-message")
+          .getByTestId("assistant-answer")
+          .allInnerTexts();
+        return texts.some(
+          (text) => text.split("See continuation").length - 1 >= count,
+        );
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
+async function stopIfStreaming(page: Page): Promise<void> {
+  const stop = page.getByRole("button", { name: "Stop generating" });
+  if (await stop.isVisible().catch(() => false)) {
+    await stop.click();
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "stopped",
+      { timeout: 10_000 },
+    );
+  }
+}
+
 async function visibleAnswerText(page: Page): Promise<string> {
   return (
     (await page
@@ -124,42 +202,67 @@ test.describe("continue-in-place search citations", () => {
     }
     expect(stopped, "the BE never persisted a stopped search turn").toBe(true);
 
-    const stoppedMessage = page.getByTestId("assistant-message").last();
-    await stoppedMessage.getByTestId("message-actions-overflow").click();
-    await page.getByTestId("continue-turn").click();
-    await expect
-      .poll(
-        async () => {
-          const texts = await page
-            .getByTestId("assistant-message")
-            .getByTestId("assistant-answer")
-            .allInnerTexts();
-          return texts.some((text) => text.includes("See continuation"));
-        },
-        { timeout: 15_000 },
-      )
-      .toBe(true);
+    await continueStoppedTurn(page);
+    await waitForContinuation(page, 1);
+    await expectCitationIds(page, ["1", "2", "4", "5", "4"]);
+    const href1 = await expectChipOpensSource(page, "1");
+    const href4 = await expectChipOpensSource(page, "4");
+    const href5 = await expectChipOpensSource(page, "5");
+    expect(href4).not.toBe(href1);
 
     const streamedVisible = await visibleAnswerText(page);
     expect(streamedVisible).toContain("[4][5]");
     expect(streamedVisible).toContain("See continuation [4]");
     expect(streamedVisible).not.toContain("[1][5]");
 
+    await stopIfStreaming(page);
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "stopped",
+      { timeout: 10_000 },
+    );
+    await expect(page.getByTestId("assistant-answer").last()).toContainText(
+      "See continuation [4]",
+    );
+
     const saved = await savedAnswerText(page, capturedConvId!);
     expect(saved).toContain("[4][5]");
     expect(saved).toContain("See continuation [4].");
     expect(saved).not.toContain("[1][5]");
+    await expectCitationIds(page, ["1", "2", "4", "5", "4"]);
+    await expectChipOpensSource(page, "4", href4);
+    await expectChipOpensSource(page, "5", href5);
+
+    await continueStoppedTurn(page);
+    await waitForContinuation(page, 2);
+    const secondIds = ["1", "2", "4", "5", "4", "4", "5", "4"];
+    await expectCitationIds(page, secondIds);
+    await expectChipOpensSource(page, "1", href1);
+    await expectChipOpensSource(page, "4", href4);
+    await expectChipOpensSource(page, "5", href5);
+    await stopIfStreaming(page);
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      /stopped|done/,
+      { timeout: 10_000 },
+    );
+    await expect
+      .poll(async () => savedAnswerText(page, capturedConvId!), {
+        timeout: 10_000,
+      })
+      .toContain("See continuation [4].");
 
     await reloadIntoConversation(page, capturedConvId!);
     const reloadedVisible = await visibleAnswerText(page);
     const reloadedSaved = await savedAnswerText(page, capturedConvId!);
-    expect(reloadedSaved).toBe(saved);
     expect(reloadedVisible).toContain("[4][5]");
     expect(reloadedVisible).toContain("See continuation [4]");
     expect(reloadedVisible).not.toContain("[1][5]");
-    const reloadedIds = await citationIds(page);
-    expect(reloadedIds).toContain("4");
-    expect(reloadedIds).toContain("5");
-    expect(reloadedIds.filter((id) => id === "1")).toHaveLength(1);
+    await expectCitationIds(page, secondIds);
+    await expectChipOpensSource(page, "1", href1);
+    await expectChipOpensSource(page, "4", href4);
+    await expectChipOpensSource(page, "5", href5);
+    expect(reloadedSaved).toContain("See continuation [4].");
+    expect(reloadedSaved.split("See continuation").length - 1).toBe(2);
   });
 });

@@ -802,6 +802,13 @@ class FakeProvider:
             if web_search and search_items:
                 await asyncio.sleep(self._delay)
                 yield AnswerDelta(text="See continuation [1].")
+                # The default Continue finishes in well under a second, which
+                # is too fast for an e2e Stop. When the original user turn was
+                # SLOW:, hold the stream open after the continuation text so
+                # the test can Stop and Continue the same answer again.
+                if prior_user_text.startswith("SLOW:"):
+                    for _ in range(40):
+                        await asyncio.sleep(0.05)
                 usage = UsageUpdate(
                     input_tokens=50,
                     output_tokens=100,

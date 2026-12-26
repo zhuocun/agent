@@ -135,12 +135,14 @@ export function MessageList({
   statusBannerActive = false,
   offline = false,
   usageLimit = false,
+  followBottom = true,
 }: {
   children: React.ReactNode;
   isTemporary?: boolean;
   statusBannerActive?: boolean;
   offline?: boolean;
   usageLimit?: boolean;
+  followBottom?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLOListElement>(null);
@@ -254,9 +256,9 @@ export function MessageList({
   const pinScrollForContent = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    // Flag on holds this path until the pin list loads, so the first send
-    // cannot follow the answer and then jump back to the question.
-    if (document.documentElement.hasAttribute("data-glass")) return;
+    // Hold this path until the pin list loads, so the first send cannot
+    // follow the answer and then jump back to the question.
+    if (!followBottom) return;
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToBottom(false);
@@ -266,7 +268,7 @@ export function MessageList({
     atBottomRef.current = true;
     setAtBottom(true);
     refreshVirtualViewport();
-  }, [scrollToBottom, refreshVirtualViewport]);
+  }, [followBottom, scrollToBottom, refreshVirtualViewport]);
 
   // Detect genuine appends AFTER paint (useEffect, not useLayoutEffect, so the
   // just-applied entrance class is allowed to paint before any bookkeeping).
@@ -348,7 +350,7 @@ export function MessageList({
     const ro = new ResizeObserver(() => {
       const el = scrollRef.current;
       if (!el) return;
-      if (document.documentElement.hasAttribute("data-glass")) return;
+      if (!followBottom) return;
       const overflows = el.scrollHeight > el.clientHeight + 1;
       if (!overflows) {
         el.scrollTop = 0;
@@ -361,7 +363,7 @@ export function MessageList({
     });
     ro.observe(content);
     return () => ro.disconnect();
-  }, [scrollToBottom, refreshVirtualViewport]);
+  }, [followBottom, scrollToBottom, refreshVirtualViewport]);
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden">

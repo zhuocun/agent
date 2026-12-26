@@ -162,4 +162,178 @@ test.describe("thread behaviour with the glass flag on", () => {
     expect(body.webSearch).toBe(true);
     expect(body.continueInPlace).toBe(true);
   });
+
+  test("opening an existing chat follows the latest answer", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+
+    await send(page, "SLOW: write a long answer");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+    const firstChat = page.locator("[data-conversation-id]").first();
+    await expect(firstChat).toBeVisible();
+    const firstId = await firstChat.getAttribute("data-conversation-id");
+    expect(firstId).toBeTruthy();
+
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await send(page, "A later chat");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+
+    await page
+      .locator(`[data-conversation-id="${firstId}"]`)
+      .getByTestId("sidebar-conversation-link")
+      .click();
+    await expect(page.getByTestId("assistant-message").last()).toBeVisible();
+    await expect(page.getByTestId("pin-question-spacer")).toHaveCount(0);
+    const scroller = page.getByRole("region", { name: "Messages" });
+    await expect
+      .poll(async () =>
+        scroller.evaluate(
+          (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+        ),
+      )
+      .toBeLessThan(8);
+  });
+
+  test("switching chats while a reply is streaming still opens at the latest answer", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+
+    await send(page, "SLOW: write a long answer");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+    const firstChat = page.locator("[data-conversation-id]").first();
+    const firstId = await firstChat.getAttribute("data-conversation-id");
+    expect(firstId).toBeTruthy();
+
+    await page.getByTestId("sidebar-new-chat").click();
+    await send(page, "SLOW: write a long answer");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "streaming",
+      { timeout: 15_000 },
+    );
+
+    await page
+      .locator(`[data-conversation-id="${firstId}"]`)
+      .getByTestId("sidebar-conversation-link")
+      .click();
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+    );
+    await expect(page.getByTestId("pin-question-spacer")).toHaveCount(0);
+    const scroller = page.getByRole("region", { name: "Messages" });
+    await expect
+      .poll(async () =>
+        scroller.evaluate(
+          (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+        ),
+      )
+      .toBeLessThan(8);
+  });
+
+  test("Edit keeps the edited question at the top", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+
+    await send(page, "SLOW: write a long answer");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByTestId("user-message-edit").locator("textarea").fill(
+      "SLOW: write a long edited answer",
+    );
+    await page.getByRole("button", { name: "Save and resubmit" }).click();
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "streaming",
+      { timeout: 15_000 },
+    );
+    await expect(page.getByTestId("pin-question-spacer")).toBeVisible();
+    const top = await userRowTop(page);
+    expect(Math.abs(top)).toBeLessThan(8);
+  });
+
+  test("Edit stays unavailable while the answer is still streaming", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+
+    await send(page, "SLOW: write a long answer");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "streaming",
+      { timeout: 15_000 },
+    );
+    await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  });
+
+  test("Retry after a failed first send reuses that send's web search", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await setWebSearch(page, true);
+
+    await send(page, "FORCE_ERROR: keep search on retry");
+    const assistant = page.getByTestId("assistant-message").last();
+    await expect(assistant).toHaveAttribute("data-status", "error", {
+      timeout: 15_000,
+    });
+    expect(await searchIsOn(page)).toBe(false);
+
+    const retried = page.waitForRequest((request) => {
+      if (request.method() !== "POST") return false;
+      return /\/api\/conversations\/[^/]+\/messages$/.test(request.url());
+    });
+    await assistant.getByTestId("assistant-error-retry").click();
+    const request = await retried;
+    const body = request.postDataJSON() as { webSearch?: boolean };
+    expect(body.webSearch).toBe(true);
+  });
+
+  test("Retry is unavailable while the first answer is still streaming", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+
+    await send(page, "SLOW: write a long answer");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "streaming",
+      { timeout: 15_000 },
+    );
+    await expect(page.getByTestId("assistant-error-retry")).toHaveCount(0);
+  });
 });

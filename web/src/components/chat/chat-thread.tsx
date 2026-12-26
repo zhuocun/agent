@@ -687,7 +687,14 @@ export function ChatThread() {
   } = useQuestionScrollPolicy(glass);
   useEffect(() => {
     if (!glass || !pinnedQuestionId) return;
+    if (messages.length === 0) return;
     if (messages.some((message) => message.id === pinnedQuestionId)) return;
+    // Only remap a local send id onto the server id. A missing pin after a
+    // chat switch must not pin the opened chat's last question.
+    if (!pinnedQuestionId.startsWith("local-")) {
+      pinQuestion(null);
+      return;
+    }
     const lastUser = [...messages]
       .reverse()
       .find((message) => message.role === "user");
@@ -2454,10 +2461,15 @@ export function ChatThread() {
     pendingUserIsNewRef.current = false;
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
-    searchAtSendRef.current = effectiveSearchEnabled;
+    const lastAssistant = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant");
+    const reusedTools = glass ? lastAssistant?.turnTools : undefined;
+    searchAtSendRef.current = reusedTools?.webSearch ?? effectiveSearchEnabled;
     effortAtSendRef.current = effectiveReasoningEffort;
-    jsonModeAtSendRef.current = jsonModeEnabled;
-    deepResearchAtSendRef.current = effectiveDeepResearch;
+    jsonModeAtSendRef.current = reusedTools?.jsonMode ?? jsonModeEnabled;
+    deepResearchAtSendRef.current =
+      reusedTools?.deepResearch ?? effectiveDeepResearch;
     setPendingId(regenId);
     setLiveMessage("Regenerating response");
     // Regenerate keeps the trailing user message verbatim — send its text
@@ -2752,6 +2764,9 @@ export function ChatThread() {
         parts: [{ type: "text", text: newText }],
       },
     ]);
+    if (glass) {
+      pinQuestion(userBubbleId);
+    }
     setPendingId(assistantPlaceholderId);
     setLiveMessage("Generating response");
     void beginTurn({
@@ -2808,12 +2823,20 @@ export function ChatThread() {
       return prev.slice(0, idx);
     });
     const assistantPlaceholderId = localId();
+    const failedAssistant = messages[assistantIndex];
+    const reusedTools = glass ? failedAssistant?.turnTools : undefined;
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
-    searchAtSendRef.current = effectiveSearchEnabled;
+    if (reusedTools) {
+      searchAtSendRef.current = reusedTools.webSearch;
+      jsonModeAtSendRef.current = reusedTools.jsonMode;
+      deepResearchAtSendRef.current = reusedTools.deepResearch;
+    } else if (!glass) {
+      searchAtSendRef.current = effectiveSearchEnabled;
+      jsonModeAtSendRef.current = jsonModeEnabled;
+      deepResearchAtSendRef.current = effectiveDeepResearch;
+    }
     effortAtSendRef.current = effectiveReasoningEffort;
-    jsonModeAtSendRef.current = jsonModeEnabled;
-    deepResearchAtSendRef.current = effectiveDeepResearch;
     assistantIdRef.current = assistantPlaceholderId;
     pendingUserIdRef.current = userId;
     pendingUserIsNewRef.current = false;
@@ -2968,6 +2991,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    pinQuestion(null);
     setCarryDraftToKey(false);
     setActiveConversationId(null);
     if (preferences) {
@@ -3033,6 +3057,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    pinQuestion(null);
     setCarryDraftToKey(false);
     setActiveConversationId(null);
     if (preferences) {
@@ -3083,6 +3108,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    pinQuestion(null);
     setCarryDraftToKey(false);
     setActiveConversationId(id);
     setIsTemporary(false);

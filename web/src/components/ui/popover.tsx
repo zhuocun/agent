@@ -1,92 +1,134 @@
 "use client";
 
 import * as React from "react";
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 
-import { cn } from "@/lib/utils";
+import { PassthroughTrigger } from "@/components/ui/lazy-trigger";
+import {
+  loadPopoverImpl,
+  overlaysAreRequested,
+  requestOverlays,
+  useLazyModule,
+} from "@/lib/lazy-overlay";
+import type {
+  Popover as PopoverImplRoot,
+  PopoverContent as PopoverImplContent,
+  PopoverDescription as PopoverImplDescription,
+  PopoverTitle as PopoverImplTitle,
+  PopoverTrigger as PopoverImplTrigger,
+} from "./popover-impl";
 
-function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+type PopoverLazyContextValue = {
+  requestOpen: () => void;
+};
+
+const PopoverLazyContext = React.createContext<PopoverLazyContextValue | null>(
+  null,
+);
+
+function usePopoverImpl(needed: boolean) {
+  return useLazyModule(loadPopoverImpl, needed || overlaysAreRequested());
 }
 
-function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
-}
+function Popover(props: React.ComponentProps<typeof PopoverImplRoot>) {
+  const { open, defaultOpen, onOpenChange, ...rest } = props;
+  const children = props.children;
+  const isControlled = open !== undefined;
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(
+    defaultOpen === true,
+  );
+  const resolvedOpen = isControlled ? open === true : uncontrolledOpen;
+  const impl = usePopoverImpl(resolvedOpen);
 
-function PopoverContent({
-  className,
-  anchor,
-  align = "center",
-  alignOffset = 0,
-  side = "bottom",
-  sideOffset = 4,
-  collisionPadding = 5,
-  ...props
-}: PopoverPrimitive.Popup.Props &
-  Pick<
-    PopoverPrimitive.Positioner.Props,
-    | "align"
-    | "alignOffset"
-    | "anchor"
-    | "collisionPadding"
-    | "side"
-    | "sideOffset"
-  >) {
+  const setOpen = React.useCallback(
+    (next: boolean, eventDetails?: unknown) => {
+      if (!isControlled) setUncontrolledOpen(next);
+      (
+        onOpenChange as
+          | ((nextOpen: boolean, details?: unknown) => void)
+          | undefined
+      )?.(next, eventDetails);
+    },
+    [isControlled, onOpenChange],
+  );
+
+  const requestOpen = React.useCallback(() => {
+    requestOverlays();
+    setOpen(true);
+  }, [setOpen]);
+
+  React.useEffect(() => {
+    if (resolvedOpen) requestOverlays();
+  }, [resolvedOpen]);
+
+  if (!impl) {
+    return (
+      <PopoverLazyContext.Provider value={{ requestOpen }}>
+        {typeof children === "function" ? null : children}
+      </PopoverLazyContext.Provider>
+    );
+  }
+
   return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner
-        anchor={anchor}
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
-        className="isolate z-[60] outline-none"
-      >
-        <PopoverPrimitive.Popup
-          data-slot="popover-content"
-          className={cn(
-            "glass-strong z-[60] flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg p-2.5 text-sm text-popover-foreground outline-none duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-            className
-          )}
-          {...props}
-        />
-      </PopoverPrimitive.Positioner>
-      </PopoverPrimitive.Portal>
+    <impl.Popover
+      open={resolvedOpen}
+      onOpenChange={setOpen as typeof onOpenChange}
+      {...rest}
+    >
+      {typeof children === "function" ? null : children}
+    </impl.Popover>
   );
 }
 
-function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="popover-header"
-      className={cn("flex flex-col gap-0.5 text-sm", className)}
-      {...props}
-    />
-  );
+function PopoverTrigger(
+  props: React.ComponentProps<typeof PopoverImplTrigger>,
+) {
+  const impl = usePopoverImpl(false);
+  const lazy = React.useContext(PopoverLazyContext);
+  if (!impl) {
+    return (
+      <PassthroughTrigger
+        props={props as never}
+        openOnArrow
+        onIntent={() => {
+          lazy?.requestOpen();
+          requestOverlays();
+        }}
+      />
+    );
+  }
+  return <impl.PopoverTrigger {...props} />;
 }
 
-function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
-  return (
-    <PopoverPrimitive.Title
-      data-slot="popover-title"
-      className={cn("font-medium", className)}
-      {...props}
-    />
-  );
+function PopoverContent(
+  props: React.ComponentProps<typeof PopoverImplContent>,
+) {
+  const impl = usePopoverImpl(false);
+  if (!impl) return null;
+  return <impl.PopoverContent {...props} />;
 }
 
-function PopoverDescription({
-  className,
-  ...props
-}: PopoverPrimitive.Description.Props) {
-  return (
-    <PopoverPrimitive.Description
-      data-slot="popover-description"
-      className={cn("text-muted-foreground", className)}
-      {...props}
-    />
-  );
+function PopoverHeader(props: React.ComponentProps<"div">) {
+  const impl = usePopoverImpl(false);
+  if (!impl) return <div {...props} />;
+  return <impl.PopoverHeader {...props} />;
+}
+
+function PopoverTitle(props: React.ComponentProps<typeof PopoverImplTitle>) {
+  const impl = usePopoverImpl(false);
+  if (!impl) {
+    return <h2 {...(props as React.HTMLAttributes<HTMLHeadingElement>)} />;
+  }
+  return <impl.PopoverTitle {...props} />;
+}
+
+function PopoverDescription(
+  props: React.ComponentProps<typeof PopoverImplDescription>,
+) {
+  const impl = usePopoverImpl(false);
+  if (!impl) {
+    return <p {...(props as React.HTMLAttributes<HTMLParagraphElement>)} />;
+  }
+  return <impl.PopoverDescription {...props} />;
 }
 
 export {

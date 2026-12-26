@@ -2,33 +2,34 @@
 //
 //   pnpm build && pnpm check:bundle
 //
-// Fails the build when the JavaScript the browser must download for the FIRST
-// paint of a route ("initial route JS") exceeds a budget. Bundle creep is silent
-// — every dependency bump or stray client import nudges it up — so we gate it in
-// CI rather than catching it after a regression ships to Vercel.
+// First-load JS and CSS are every script and stylesheet in the built HTML of
+// `/`, not the six-file Turbopack shell. The home route is server-rendered, so
+// this script starts `next start` just long enough to fetch that HTML.
 //
-// What "initial route JS" means here: the union of the entry chunks the app
-// loads up-front. We support both bundlers Next can emit:
+// Budgets (gzip unless noted):
+//   JS  ≤ 430 KB gzip and ≤ 365 KB brotli
+//   CSS ≤ 26.2 KB gzip
+//   Streamdown must be absent from those first-load scripts
 //
-//   * Turbopack (current default) — there is no per-route client manifest, so we
-//     measure the shared app-shell entry: `rootMainFiles` + `polyfillFiles` from
-//     `.next/build-manifest.json`. These load on first paint for every app-router
-//     route, so they are the floor every route pays.
-//   * Webpack — `.next/app-build-manifest.json` lists the JS per route; we budget
-//     each route's full initial set independently and report the worst offender.
-//
-// Budget: gzipped bytes (what users actually download over the wire). The default
-// is 200 KB gzip; override with BUNDLE_BUDGET_GZIP_KB. An uncompressed ceiling is
-// also enforced (BUNDLE_BUDGET_RAW_KB, default 700 KB) as a documented secondary
-// guard — gzip ratios vary, and a huge raw bundle still costs parse/exec time.
+// The previous shell gate (rootMainFiles + polyfillFiles) is still printed so
+// a shell regression stays visible, but it is no longer the first-load budget.
 
-import { readFileSync, existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 
 const NEXT_DIR = resolve(process.cwd(), ".next");
-const BUDGET_GZIP_KB = Number(process.env.BUNDLE_BUDGET_GZIP_KB ?? 200);
-const BUDGET_RAW_KB = Number(process.env.BUNDLE_BUDGET_RAW_KB ?? 700);
+const FIRST_LOAD_JS_GZIP_KB = Number(process.env.BUNDLE_BUDGET_GZIP_KB ?? 430);
+const FIRST_LOAD_JS_BROTLI_KB = Number(
+  process.env.BUNDLE_BUDGET_BROTLI_KB ?? 365,
+);
+const FIRST_LOAD_CSS_GZIP_KB = Number(
+  process.env.BUNDLE_CSS_BUDGET_GZIP_KB ?? 26.2,
+);
+const SHELL_BUDGET_GZIP_KB = Number(process.env.BUNDLE_SHELL_BUDGET_GZIP_KB ?? 200);
+const SHELL_BUDGET_RAW_KB = Number(process.env.BUNDLE_BUDGET_RAW_KB ?? 700);
 
 const KB = 1024;
 
@@ -41,99 +42,223 @@ function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-// Sum the on-disk (raw) and gzipped sizes of a set of chunk paths, which are
-// stored in the manifest relative to `.next/`. Missing files are a hard error:
-// a manifest that points at a chunk the build didn't emit means the build is
-// inconsistent, and silently skipping it would under-count the budget.
-function measure(files) {
-  let raw = 0;
-  let gzip = 0;
-  const perFile = [];
-  for (const file of files) {
-    const abs = join(NEXT_DIR, file);
-    if (!existsSync(abs)) {
-      fail(`manifest references missing chunk: ${file}`);
-    }
-    const buf = readFileSync(abs);
-    const g = gzipSync(buf).length;
-    raw += buf.length;
-    gzip += g;
-    perFile.push({ file, raw: buf.length, gzip: g });
-  }
-  return { raw, gzip, perFile };
+function measureBuffer(buf) {
+  return {
+    raw: buf.length,
+    gzip: gzipSync(buf).length,
+    brotli: brotliCompressSync(buf).length,
+  };
 }
 
-// Build a { label -> [chunk, ...] } map of every initial-JS set to budget.
-// Prefer the webpack per-route manifest (richer); fall back to the Turbopack
-// shared app-shell entry.
-function collectEntries() {
-  const appBuildManifest = join(NEXT_DIR, "app-build-manifest.json");
-  if (existsSync(appBuildManifest)) {
-    const manifest = readJson(appBuildManifest);
-    const pages = manifest.pages ?? {};
-    const entries = Object.entries(pages)
-      .map(([route, files]) => [route, (files ?? []).filter((f) => f.endsWith(".js"))])
-      .filter(([, files]) => files.length > 0);
-    if (entries.length > 0) {
-      return { mode: "per-route (webpack app-build-manifest)", entries };
+function assetPath(urlPath) {
+  const clean = urlPath.split("?")[0].replace(/^\/_next\//, "");
+  return join(NEXT_DIR, clean);
+}
+
+function parseHtml(html) {
+  const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(
+    (m) => m[1],
+  );
+  const css = [...html.matchAll(/<link[^>]+href="([^"]+\.css[^"]*)"/g)].map(
+    (m) => m[1],
+  );
+  return { scripts, css };
+}
+
+function measureUrls(urls) {
+  let raw = 0;
+  let gzip = 0;
+  let brotli = 0;
+  const perFile = [];
+  for (const url of urls) {
+    const abs = assetPath(url);
+    if (!existsSync(abs)) {
+      fail(`HTML references missing asset: ${url}`);
     }
+    const buf = readFileSync(abs);
+    const sizes = measureBuffer(buf);
+    raw += sizes.raw;
+    gzip += sizes.gzip;
+    brotli += sizes.brotli;
+    perFile.push({ file: url, ...sizes, text: buf.toString("utf8") });
+  }
+  return { raw, gzip, brotli, perFile };
+}
+
+function freePort() {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      server.close((error) => {
+        if (error) reject(error);
+        else resolvePort(port);
+      });
+    });
+    server.on("error", reject);
+  });
+}
+
+async function waitForHtml(origin, timeoutMs = 30000) {
+  const start = Date.now();
+  let lastError = "no response";
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(origin + "/");
+      if (res.ok) return await res.text();
+      lastError = `HTTP ${res.status}`;
+    } catch (error) {
+      lastError = String(error);
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  fail(`timed out waiting for ${origin}/ (${lastError})`);
+}
+
+async function fetchHomeHtml() {
+  const origin = process.env.BUNDLE_HTML_ORIGIN;
+  if (origin) {
+    const res = await fetch(origin.replace(/\/$/, "") + "/");
+    if (!res.ok) fail(`BUNDLE_HTML_ORIGIN ${origin} returned ${res.status}`);
+    return { html: await res.text(), stop: async () => {} };
   }
 
+  const port = await freePort();
+  const child = spawn(
+    process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+    ["exec", "next", "start", "--port", String(port), "--hostname", "127.0.0.1"],
+    {
+      cwd: process.cwd(),
+      env: { ...process.env, NEXT_PUBLIC_API_BASE_URL: "" },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let stderr = "";
+  child.stderr.on("data", (chunk) => {
+    stderr += String(chunk);
+  });
+  const stop = async () => {
+    if (!child.killed) child.kill("SIGTERM");
+    await new Promise((resolveStop) => {
+      const timer = setTimeout(() => {
+        if (!child.killed) child.kill("SIGKILL");
+        resolveStop();
+      }, 3000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        resolveStop();
+      });
+    });
+  };
+  try {
+    const html = await waitForHtml(`http://127.0.0.1:${port}`);
+    return { html, stop };
+  } catch (error) {
+    await stop();
+    fail(`could not read built HTML of /: ${error}\n${stderr}`);
+  }
+}
+
+function currentCiShell() {
   const buildManifest = join(NEXT_DIR, "build-manifest.json");
   if (!existsSync(buildManifest)) {
     fail(`no build manifest found in ${NEXT_DIR}. Did you run \`next build\` first?`);
   }
   const manifest = readJson(buildManifest);
-  const shell = [...(manifest.rootMainFiles ?? []), ...(manifest.polyfillFiles ?? [])].filter(
+  const files = [...(manifest.rootMainFiles ?? []), ...(manifest.polyfillFiles ?? [])].filter(
     (f) => f.endsWith(".js"),
   );
-  if (shell.length === 0) {
-    fail("build manifest had no rootMainFiles/polyfillFiles to measure.");
+  let raw = 0;
+  let gzip = 0;
+  for (const file of files) {
+    const abs = join(NEXT_DIR, file);
+    if (!existsSync(abs)) fail(`manifest references missing chunk: ${file}`);
+    const sizes = measureBuffer(readFileSync(abs));
+    raw += sizes.raw;
+    gzip += sizes.gzip;
   }
-  return { mode: "shared app shell (turbopack build-manifest)", entries: [["app shell", shell]] };
+  return { files: files.length, raw, gzip };
 }
 
-const { mode, entries } = collectEntries();
+if (!existsSync(NEXT_DIR)) {
+  fail(`no .next directory at ${NEXT_DIR}. Did you run \`next build\` first?`);
+}
 
-console.log(`Bundle-size gate — measuring: ${mode}`);
-console.log(`Budget: ${BUDGET_GZIP_KB} KB gzip / ${BUDGET_RAW_KB} KB raw (initial route JS)\n`);
+const { html, stop } = await fetchHomeHtml();
+const { scripts, css } = parseHtml(html);
+if (scripts.length === 0) {
+  await stop();
+  fail("built HTML of / listed no script tags");
+}
 
-let worstGzip = 0;
+const js = measureUrls(scripts);
+const styles = measureUrls(css);
+const streamdownHits = js.perFile.filter((file) =>
+  file.text.toLowerCase().includes("streamdown"),
+);
+const shell = currentCiShell();
+await stop();
+
+const jsGzipKb = js.gzip / KB;
+const jsBrotliKb = js.brotli / KB;
+const cssGzipKb = styles.gzip / KB;
+const shellGzipKb = shell.gzip / KB;
+const shellRawKb = shell.raw / KB;
+
+console.log("Bundle-size gate — first load of / from built HTML");
+console.log(
+  `  JS   ${jsGzipKb.toFixed(1)} KB gzip / ${jsBrotliKb.toFixed(1)} KB brotli` +
+    ` (${(js.raw / KB).toFixed(1)} KB raw, ${scripts.length} scripts)`,
+);
+console.log(
+  `  CSS  ${cssGzipKb.toFixed(1)} KB gzip` +
+    ` (${(styles.raw / KB).toFixed(1)} KB raw, ${css.length} stylesheets)`,
+);
+console.log(
+  `  Shell (informational) ${shellGzipKb.toFixed(1)} KB gzip / ${shellRawKb.toFixed(1)} KB raw` +
+    ` (${shell.files} files; old budget ${SHELL_BUDGET_GZIP_KB} KB gzip / ${SHELL_BUDGET_RAW_KB} KB raw)`,
+);
+console.log(
+  `  Streamdown in first-load scripts: ${streamdownHits.length === 0 ? "absent" : "PRESENT"}`,
+);
+console.log(
+  `Budget: JS ≤ ${FIRST_LOAD_JS_GZIP_KB} KB gzip / ${FIRST_LOAD_JS_BROTLI_KB} KB brotli;` +
+    ` CSS ≤ ${FIRST_LOAD_CSS_GZIP_KB} KB gzip; Streamdown absent\n`,
+);
+
 const violations = [];
-
-for (const [label, files] of entries) {
-  const { raw, gzip } = measure(files);
-  worstGzip = Math.max(worstGzip, gzip);
-  const gzipKb = gzip / KB;
-  const rawKb = raw / KB;
-  const over = gzipKb > BUDGET_GZIP_KB || rawKb > BUDGET_RAW_KB;
-  const flag = over ? "\u001b[31mOVER\u001b[0m" : "\u001b[32mok\u001b[0m";
-  console.log(
-    `  ${flag}  ${label.padEnd(28)} ${gzipKb.toFixed(1)} KB gzip  (${rawKb.toFixed(1)} KB raw, ${files.length} chunks)`,
+if (jsGzipKb > FIRST_LOAD_JS_GZIP_KB) {
+  violations.push(
+    `first-load JS ${jsGzipKb.toFixed(1)} KB gzip exceeds ${FIRST_LOAD_JS_GZIP_KB} KB`,
   );
-  if (over) {
-    violations.push({ label, gzipKb, rawKb });
-  }
 }
-
-console.log();
+if (jsBrotliKb > FIRST_LOAD_JS_BROTLI_KB) {
+  violations.push(
+    `first-load JS ${jsBrotliKb.toFixed(1)} KB brotli exceeds ${FIRST_LOAD_JS_BROTLI_KB} KB`,
+  );
+}
+if (cssGzipKb > FIRST_LOAD_CSS_GZIP_KB) {
+  violations.push(
+    `first-load CSS ${cssGzipKb.toFixed(1)} KB gzip exceeds ${FIRST_LOAD_CSS_GZIP_KB} KB`,
+  );
+}
+if (streamdownHits.length > 0) {
+  violations.push(
+    `Streamdown is present in first-load scripts: ${streamdownHits
+      .map((hit) => hit.file)
+      .join(", ")}`,
+  );
+}
 
 if (violations.length > 0) {
-  const lines = violations
-    .map(
-      (v) =>
-        `  - ${v.label}: ${v.gzipKb.toFixed(1)} KB gzip / ${v.rawKb.toFixed(1)} KB raw` +
-        ` (budget ${BUDGET_GZIP_KB} KB gzip / ${BUDGET_RAW_KB} KB raw)`,
-    )
-    .join("\n");
   fail(
-    `initial route JS over budget:\n${lines}\n\n` +
-      `  Trim the bundle (dynamic import heavy/client-only deps, drop unused imports)\n` +
-      `  or, if the growth is justified, raise BUNDLE_BUDGET_GZIP_KB in web/package.json's\n` +
-      `  check:bundle script and explain why in the PR.`,
+    `first load of / over budget:\n${violations.map((line) => `  - ${line}`).join("\n")}\n\n` +
+      `  Keep Streamdown, overlays, Settings, the command palette and compare off the welcome load.\n` +
+      `  If a budget must rise, set it in this script and explain why in the PR.`,
   );
 }
 
 console.log(
-  `\u001b[32m✓ bundle-size gate passed\u001b[0m — worst initial route JS ${(worstGzip / KB).toFixed(1)} KB gzip (budget ${BUDGET_GZIP_KB} KB).`,
+  `\u001b[32m✓ bundle-size gate passed\u001b[0m — first-load JS ${jsGzipKb.toFixed(1)} KB gzip / ${jsBrotliKb.toFixed(1)} KB brotli, CSS ${cssGzipKb.toFixed(1)} KB gzip.`,
 );

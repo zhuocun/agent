@@ -4,6 +4,7 @@ import Script from "next/script";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { OverlayBoot } from "@/components/overlay-boot";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
@@ -137,6 +138,7 @@ export default async function RootLayout({
         >
           <I18nProvider dir={dir}>
             <TooltipProvider delay={200}>
+              <OverlayBoot />
               {children}
               <Toaster />
             </TooltipProvider>

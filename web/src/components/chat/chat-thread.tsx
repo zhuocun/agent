@@ -54,10 +54,8 @@ import { UsageLimitBanner } from "@/components/chat/usage-limit-banner";
 import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import { reloadAfterIdentityChange } from "@/lib/use-overlay-history";
-import {
-  SettingsDialog,
-  type SettingsTab,
-} from "@/components/chat/settings-dialog";
+import { SettingsDialog } from "@/components/chat/lazy-chat-surfaces";
+import type { SettingsTab } from "@/components/chat/settings-dialog";
 import { getUsageLimitNotice } from "@/components/chat/usage-presentation";
 import { AuthDialog } from "@/components/chat/auth-dialog";
 import { ShareDialog } from "@/components/chat/share-dialog";
@@ -65,8 +63,10 @@ import { Composer, type ComposerHandle } from "@/components/chat/composer";
 import {
   CompareTierBar,
   CompareView,
-  type CompareTurn,
-  type CompareViewHandle,
+} from "@/components/chat/lazy-chat-surfaces";
+import type {
+  CompareTurn,
+  CompareViewHandle,
 } from "@/components/chat/compare-view";
 import { LiveRegion } from "@/components/chat/live-region";
 import { showToast } from "@/components/ui/toast";
@@ -75,10 +75,9 @@ import {
   topChromePaddingStyle,
 } from "@/lib/chat-chrome-padding";
 import { cn } from "@/lib/utils";
-import {
-  CommandPalette,
-  type CommandAction,
-} from "@/components/chat/command-palette";
+import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
+import { preloadMarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
+import type { CommandAction } from "@/components/chat/command-palette";
 import type { ShortcutSection } from "@/components/chat/shortcuts-dialog";
 import {
   useKeyboardShortcuts,
@@ -591,6 +590,9 @@ export function ChatThread() {
   // frame, or the same envelope restored from private GET after a reload —
   // so the bubble can render the inline chip + Details + Retry.
   const [messages, setMessages] = useState<LocalChatMessage[]>([]);
+  useEffect(() => {
+    if (messages.length > 0) void preloadMarkdownRenderer();
+  }, [messages.length]);
   const [selectedTierId, setSelectedTierId] =
     useState<ModelTierId>(DEFAULT_TIER_ID);
   const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(
@@ -1833,6 +1835,10 @@ export function ChatThread() {
     attachments: AttachmentPart[],
     capturedTurnGeneration?: number,
   ) => {
+    // Load Streamdown after this turn so the typing indicator can paint first.
+    window.setTimeout(() => {
+      void preloadMarkdownRenderer();
+    }, 0);
     // submit() records the generation before yieldToMain. New chat leaves the
     // id null, and turning temporary off keeps the same id, so the id alone
     // cannot tell that this send was abandoned. Do not call beginTurn.
@@ -2727,6 +2733,7 @@ export function ChatThread() {
   };
 
   const handleSelectConversation = (id: string) => {
+    void preloadMarkdownRenderer();
     markAiDisclosureShownIfDisplayed();
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;

@@ -18,7 +18,7 @@
     "audit:ui:nobuild": "playwright test -c tests/audit/audit.config.ts"
   },
   "dependencies": {
-    "@base-ui/react": "^1.5.0",
+    "@base-ui/react": "^1.10.0",
     "@streamdown/math": "1.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

@@ -528,4 +528,96 @@ test.describe("draft review findings", () => {
       false,
     );
   });
+
+  test("F12 a real reload inside the debounce keeps the latest draft", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("SETTLED-THEN-RELOAD");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "SETTLED-THEN-RELOAD",
+    );
+    await expect(page.getByTestId("sidebar-draft-row")).toContainText(
+      "SETTLED-THEN-RELOAD",
+    );
+  });
+
+  test("F12 a temporary draft stays empty after a real reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+    await page.getByTestId("composer-textarea").fill("TEMP-RELOAD");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    const stored = await readStoredDrafts(page);
+    expect(stored.some((row) => draftText(row.value) === "TEMP-RELOAD")).toBe(
+      false,
+    );
+  });
+
+  test("F12 deleting a draft does not revive it from the reload fallback", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("DELETE-FALLBACK");
+    await expect(page.getByTestId("sidebar-draft-row")).toBeVisible();
+    await page.getByTestId("sidebar-draft-delete").click();
+    await page.getByTestId("confirm-delete-draft").click();
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
+  });
+
+  test("F12 sign-out does not show the account fallback to the next guest", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const email = uniqueEmail("draft-fallback-out");
+    const password = "draft-fallback-out-password";
+    await signUp(page, email, password);
+    await page.getByTestId("composer-textarea").fill("ACCOUNT-FALLBACK");
+    await signOut(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
+    await signIn(page, email, password);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "ACCOUNT-FALLBACK",
+    );
+  });
+
+  test("F14 a guest bootstrap without id does not restore a draft after cookie clear", async ({
+    page,
+    context,
+  }) => {
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        account?: { id?: string };
+      };
+      if (body.account) delete body.account.id;
+      await route.fulfill({
+        response,
+        json: body,
+      });
+    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("NO-ID-GUEST-DRAFT");
+    await page.waitForTimeout(700);
+    await context.clearCookies();
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.getByTestId("sidebar-draft-row")).toHaveCount(0);
+  });
 });

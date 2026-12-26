@@ -5,12 +5,14 @@
 // the chat was deleted, so a late save cannot recreate another draft.
 
 import {
+  clearDraftFallback,
   deleteDraft,
   getDraftOwner,
   isDraftSlotBlocked,
   loadDraft,
   NEW_CHAT_DRAFT_KEY,
   saveDraft,
+  writeDraftFallback,
   type ComposerDraft,
   type DraftPersistence,
   type DraftSaveResult,
@@ -109,6 +111,7 @@ export function scheduleDraftSave(
     persistence,
     draft,
   };
+  if (persistence === "persist") writeDraftFallback(conversationId, draft);
   clearTimer();
   timer = window.setTimeout(() => {
     timer = null;
@@ -147,6 +150,7 @@ export async function discardDraft(
     pending = null;
     clearTimer();
   }
+  clearDraftFallback(conversationId);
   await deleteDraft(conversationId, persistence);
 }
 
@@ -167,6 +171,9 @@ function onPageHide(): void {
   if (!save || save.persistence !== "persist") return;
   pending = null;
   clearTimer();
+  // localStorage is synchronous, so a reload can finish this write. IndexedDB
+  // stays best-effort and is reconciled from the fallback on the next load.
+  writeDraftFallback(save.conversationId, save.draft);
   void writeSave(save);
 }
 

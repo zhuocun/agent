@@ -68,10 +68,12 @@ import {
   clearMemoryDrafts,
   deleteOwnerDrafts,
   draftHasContent,
-  draftPreview,
   loadNewChatDraft,
-  type ComposerDraft,
 } from "@/lib/offline-store";
+import {
+  publishNewChatDraft,
+  readNewChatDraft,
+} from "@/lib/new-chat-draft-store";
 import { discardDraft } from "@/lib/draft-session";
 import {
   CompareTierBar,
@@ -769,7 +771,6 @@ export function ChatThread() {
   const [authOpen, setAuthOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
-  const [newChatDraft, setNewChatDraft] = useState<ComposerDraft | null>(null);
   const [discardTemporaryOpen, setDiscardTemporaryOpen] = useState(false);
   const pendingTemporaryLeaveRef = useRef<(() => void) | null>(null);
   const [pendingDeleteDraft, setPendingDeleteDraft] = useState(false);
@@ -869,7 +870,7 @@ export function ChatThread() {
         }
         const storedNewChatDraft = await loadNewChatDraft();
         if (controller.signal.aborted) return;
-        setNewChatDraft(storedNewChatDraft);
+        publishNewChatDraft(storedNewChatDraft);
         setBootstrap(result);
         setBootstrapError(null);
         setSelectedTierId(result.preferences.defaultTierId);
@@ -2749,6 +2750,7 @@ export function ChatThread() {
       setSelectedReasoningEffortId(preferences.defaultReasoningEffortId ?? "auto");
       // Returning to an unsent new chat keeps that draft's tools. A blank new
       // chat seeds tools from the saved defaults.
+      const newChatDraft = readNewChatDraft();
       if (newChatDraft && draftHasContent(newChatDraft)) {
         setSearchEnabled(newChatDraft.tools.webSearch);
         setJsonModeEnabled(newChatDraft.tools.jsonMode);
@@ -4540,14 +4542,7 @@ export function ChatThread() {
             }}
             onSelect={handleSelectConversation}
             onNewChat={handleNewChat}
-            newChatDraftPreview={
-              !isTemporary &&
-              !compareMode &&
-              newChatDraft &&
-              draftHasContent(newChatDraft)
-                ? draftPreview(newChatDraft)
-                : null
-            }
+            showNewChatDraft={!isTemporary && !compareMode}
             newChatDraftActive={activeConversationId === null && !isTemporary}
             onOpenNewChatDraft={handleNewChat}
             onDeleteNewChatDraft={() => setPendingDeleteDraft(true)}
@@ -4965,7 +4960,7 @@ export function ChatThread() {
                 }}
                 onDraftChange={(draft) => {
                   if (activeConversationId === null && !isTemporary) {
-                    setNewChatDraft(draft);
+                    publishNewChatDraft(draft);
                   }
                 }}
                 onDraftSaveIssue={(result) => {
@@ -5270,7 +5265,7 @@ export function ChatThread() {
               data-testid="confirm-delete-draft"
               onClick={() => {
                 void discardDraft(null, "persist");
-                setNewChatDraft(null);
+                publishNewChatDraft(null);
                 if (activeConversationId === null && !isTemporary) {
                   composerRef.current?.clearComposer();
                 }

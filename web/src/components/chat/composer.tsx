@@ -75,6 +75,7 @@ import {
   setDraftSaveIssueHandler,
   snapshotAndFlushPersist,
 } from "@/lib/draft-session";
+import { publishNewChatDraft } from "@/lib/new-chat-draft-store";
 import type {
   AttachmentPart,
   ModelTier,
@@ -762,7 +763,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (mode === "off") return;
       scheduleDraftSave(key, draft, mode, currentDraftGeneration());
       const stored = draftHasContent(draft) ? draft : null;
-      if ((key ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
+      if (
+        mode === "persist" &&
+        (key ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
+      ) {
+        publishNewChatDraft(stored);
         const previous = lastNotifiedDraftRef.current;
         const same =
           (previous === null && stored === null) ||
@@ -881,6 +886,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         ) {
           const current = snapshotDraft();
           void discardDraft(null, persistence);
+          publishNewChatDraft(null);
           onDraftChangeRef.current?.(null);
           if (draftHasContent(current)) {
             persistSnapshot(draftKey ?? null, current);
@@ -999,6 +1005,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (persistence !== "off") {
         void discardDraft(draftKey ?? null, persistence);
         if ((draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
+          publishNewChatDraft(null);
           onDraftChangeRef.current?.(null);
         }
       }

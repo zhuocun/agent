@@ -1,11 +1,15 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
 import { Glass } from "@/components/glass/glass";
+import { AppHeaderGlass } from "@/components/chat/app-header-glass";
+import { OfflineBannerGlass } from "@/components/chat/offline-banner-glass";
+import { TemporaryChatBannerGlass } from "@/components/chat/temporary-chat-banner-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
+import { showToast } from "@/components/ui/toast";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
 import {
   CollapsibleGlass,
@@ -134,6 +138,11 @@ export function GlassGallery() {
 
   const glassOn = useGlass();
   const layout = useLayout({ detailsOpen, compareOpen });
+  const chromeReady = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
 
   return (
     <main
@@ -643,6 +652,36 @@ export function GlassGallery() {
       <section>
         <SkeletonGlass width={180} label="Loading chat" />
         <SkeletonGlass width={140} announce={false} />
+      </section>
+
+      <section>
+        {chromeReady ? (
+          <>
+            <AppHeaderGlass title="Glass foundation gallery" />
+            <OfflineBannerGlass />
+            <TemporaryChatBannerGlass onTurnOff={() => undefined} />
+            <ButtonGlass
+              size="sm"
+              onClick={() =>
+                showToast({ severity: "info", title: "Saved on this device" })
+              }
+            >
+              Show toast
+            </ButtonGlass>
+            <ButtonGlass
+              size="sm"
+              onClick={() =>
+                showToast({
+                  severity: "info",
+                  title: "Could not save",
+                  actions: [{ label: "Retry", onClick: () => undefined }],
+                })
+              }
+            >
+              Show action toast
+            </ButtonGlass>
+          </>
+        ) : null}
       </section>
     </main>
   );

@@ -3,12 +3,29 @@
 import type { JSX } from "react";
 import { CloudOff } from "lucide-react";
 
+import { GlassSeam } from "@/lib/glass-seam";
 import { cn } from "@/lib/utils";
 
 // Calm connectivity pill for the top status slot. Shares the degraded and
 // temporary banners' shape so stacked pills keep one height. Temporary mode
 // keeps its own banner beside this one, so this pill does not restate it.
-export function OfflineBanner({
+function loadOfflineBannerGlass() {
+  return import("@/components/chat/offline-banner-glass").then(
+    (mod) => mod.OfflineBannerGlass,
+  );
+}
+
+export function OfflineBanner(props: { className?: string }): JSX.Element {
+  return (
+    <GlassSeam
+      load={loadOfflineBannerGlass}
+      Current={OfflineBannerCurrent}
+      props={props}
+    />
+  );
+}
+
+function OfflineBannerCurrent({
   className,
 }: {
   className?: string;

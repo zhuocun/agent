@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 
+import { GlassSeam } from "@/lib/glass-seam";
 import { cn } from "@/lib/utils";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 
@@ -46,7 +47,7 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: Listener): () => void {
+export function subscribeToasts(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
     // The Toaster mounts once at the app root and never unmounts, so this
@@ -56,8 +57,16 @@ function subscribe(listener: Listener): () => void {
   };
 }
 
-function getSnapshot(): readonly ToastRecord[] {
+function subscribe(listener: Listener): () => void {
+  return subscribeToasts(listener);
+}
+
+export function getToastSnapshot(): readonly ToastRecord[] {
   return queue;
+}
+
+function getSnapshot(): readonly ToastRecord[] {
+  return getToastSnapshot();
 }
 
 // useSyncExternalStore requires a stable empty reference on the server pass —
@@ -65,6 +74,10 @@ function getSnapshot(): readonly ToastRecord[] {
 // enqueued before hydration completes.
 function getServerSnapshot(): readonly ToastRecord[] {
   return EMPTY_QUEUE;
+}
+
+export function dismissToast(id: number): void {
+  dismiss(id);
 }
 
 function dismiss(id: number): void {
@@ -271,7 +284,17 @@ function ToastItem({ toast }: { toast: ToastRecord }) {
   );
 }
 
+function loadToasterGlass() {
+  return import("@/components/ui/toast-glass").then((mod) => mod.ToasterGlass);
+}
+
 export function Toaster() {
+  return (
+    <GlassSeam load={loadToasterGlass} Current={ToasterCurrent} props={{}} />
+  );
+}
+
+function ToasterCurrent() {
   // SSR-safe subscription: the server snapshot is a stable empty list so the
   // first render matches whether or not anything has been queued before
   // hydration, and the client subscription takes over after mount.
@@ -296,6 +319,7 @@ export function Toaster() {
 
   return (
     <div
+      data-toaster="current"
       style={mobileKeyboardStyle}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] flex flex-col items-center gap-2 px-4 pb-[calc(var(--bottom-inset)+5rem)] pr-[max(env(safe-area-inset-right),1rem)] pl-[max(env(safe-area-inset-left),1rem)] md:inset-x-auto md:bottom-auto md:top-0 md:right-0 md:items-end md:pt-[max(env(safe-area-inset-top),1rem)] md:pb-0"
     >

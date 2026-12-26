@@ -6,6 +6,7 @@ import { TriangleAlert, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { fetchPlatformStatus } from "@/lib/apiClient";
+import { GlassSeam } from "@/lib/glass-seam";
 import { cn } from "@/lib/utils";
 
 export interface DegradedStatusBannerProps {
@@ -25,7 +26,25 @@ const POLL_INTERVAL_MS = 60_000;
 // nothing unless the platform is `degraded` (and the user hasn't dismissed it).
 // Links to the full `/status` page. Dismissal is per-mount — a fresh load
 // re-checks — so a user is never permanently blind to an ongoing incident.
-export function DegradedStatusBanner({
+function loadDegradedStatusBannerGlass() {
+  return import("@/components/chat/degraded-status-banner-glass").then(
+    (mod) => mod.DegradedStatusBannerGlass,
+  );
+}
+
+export function DegradedStatusBanner(
+  props: DegradedStatusBannerProps,
+): JSX.Element | null {
+  return (
+    <GlassSeam
+      load={loadDegradedStatusBannerGlass}
+      Current={DegradedStatusBannerCurrent}
+      props={props}
+    />
+  );
+}
+
+function DegradedStatusBannerCurrent({
   className,
   onActiveChange,
 }: DegradedStatusBannerProps): JSX.Element | null {

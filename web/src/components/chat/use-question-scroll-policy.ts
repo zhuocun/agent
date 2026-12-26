@@ -17,10 +17,10 @@ export function useQuestionScrollPolicy(glass: boolean): {
     setPinnedQuestionId(id);
   }, []);
 
-  if (!glass) {
+  if (!glass || !pinnedQuestionId) {
     return {
       policy: "follow-bottom",
-      pinnedQuestionId: null,
+      pinnedQuestionId: glass ? pinnedQuestionId : null,
       pinQuestion,
     };
   }

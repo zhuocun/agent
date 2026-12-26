@@ -152,7 +152,8 @@ export function MessageListGlass({
   const contentRef = useRef<HTMLOListElement>(null);
   const atBottomRef = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
-  const pinQuestion = scrollPolicy === "pin-question";
+  const pinQuestion =
+    scrollPolicy === "pin-question" && pinnedQuestionId != null;
   const [pinSpacerPx, setPinSpacerPx] = useState(0);
 
   // Per-message entrance: only messages *appended while the list is already

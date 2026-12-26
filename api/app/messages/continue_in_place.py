@@ -34,6 +34,28 @@ def _text_of(parts: list[dict[str, Any]], part_type: str) -> str:
 
 
 _MARKER = re.compile(r"\[(\d{1,4})\]")
+_IDENT = re.compile(r"[A-Za-z0-9_]")
+_CITATION_LABEL = re.compile(r"\d{1,4}")
+
+
+def _preceded_by_ident(text: str, index: int) -> bool:
+    return index > 0 and _IDENT.fullmatch(text[index - 1]) is not None
+
+
+def _skip_non_citation_marker(text: str, end: int) -> bool:
+    """Leave links, reference labels, definitions, and unfinished pairs alone."""
+    if end >= len(text):
+        return False
+    nxt = text[end]
+    if nxt in {"(", ":"}:
+        return True
+    if nxt != "[":
+        return False
+    rest = text[end + 1 :]
+    close = rest.find("]")
+    if close < 0:
+        return True
+    return _CITATION_LABEL.fullmatch(rest[:close]) is None
 
 
 def _source_items(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -107,9 +129,11 @@ def _assign_continue_sources(
 def rewrite_continuation_markers(text: str, id_map: dict[int, int]) -> str:
     """Point continuation `[n]` markers at the merged source ids.
 
-    Markers inside fenced code, inline code, or markdown links stay unchanged.
-    An unfinished trailing `[` or `[12` stays literal so a split stream chunk
-    can finish the marker on the next pass.
+    Each real citation rewrites once. Adjacent `[1][2]` markers both rewrite.
+    Markers inside fenced code, inline code, markdown links, reference links,
+    reference definitions, or array indexing stay unchanged. An id with no
+    matching source stays unchanged. An unfinished trailing `[`, `[12`, or
+    `[1][` stays literal so a split stream chunk can finish on the next pass.
     """
     if not text or not id_map:
         return text
@@ -135,14 +159,17 @@ def rewrite_continuation_markers(text: str, id_map: dict[int, int]) -> str:
             i += 1
             continue
         if ch == "[":
+            if _preceded_by_ident(text, i):
+                out.append(ch)
+                i += 1
+                continue
             match = _MARKER.match(text, i)
             if match is None:
                 out.append(ch)
                 i += 1
                 continue
             end = match.end()
-            nxt = text[end] if end < n else ""
-            if nxt in {"(", "["}:
+            if _skip_non_citation_marker(text, end):
                 out.append(match.group(0))
                 i = end
                 continue

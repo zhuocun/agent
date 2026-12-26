@@ -21,17 +21,41 @@ type MergeCase = {
   runSummarySubtotalUsd?: number;
 };
 
-const cases = (
-  JSON.parse(
-    readFileSync(
-      path.resolve(
-        __dirname,
-        "../../../api/tests/fixtures/continue_in_place_merge_cases.json",
-      ),
-      "utf8",
+type RewriteCase = {
+  name: string;
+  text: string;
+  idMap: Record<string, number>;
+  expected: string;
+};
+
+type ChunkCase = {
+  name: string;
+  idMap: Record<string, number>;
+  chunks: string[];
+  expectedAfterEach: string[];
+};
+
+const fixture = JSON.parse(
+  readFileSync(
+    path.resolve(
+      __dirname,
+      "../../../api/tests/fixtures/continue_in_place_merge_cases.json",
     ),
-  ) as { cases: MergeCase[] }
-).cases;
+    "utf8",
+  ),
+) as {
+  cases: MergeCase[];
+  rewriteCases: RewriteCase[];
+  chunkCases: ChunkCase[];
+};
+
+const cases = fixture.cases;
+
+function idMapFrom(raw: Record<string, number>): Map<number, number> {
+  return new Map(
+    Object.entries(raw).map(([key, value]) => [Number(key), value]),
+  );
+}
 
 function mainText(parts: MessagePart[]): string {
   return parts
@@ -76,10 +100,27 @@ test.describe("continue-in-place merge shared cases", () => {
     });
   }
 
-  test("a marker split across two chunks rewrites after the closing bracket", () => {
-    const idMap = new Map<number, number>([[1, 4]]);
-    expect(rewriteContinuationMarkers("See [", idMap)).toBe("See [");
-    expect(rewriteContinuationMarkers("See [1", idMap)).toBe("See [1");
-    expect(rewriteContinuationMarkers("See [1].", idMap)).toBe("See [4].");
-  });
+  for (const rewriteCase of fixture.rewriteCases) {
+    test(rewriteCase.name, () => {
+      expect(
+        rewriteContinuationMarkers(
+          rewriteCase.text,
+          idMapFrom(rewriteCase.idMap),
+        ),
+      ).toBe(rewriteCase.expected);
+    });
+  }
+
+  for (const chunkCase of fixture.chunkCases) {
+    test(chunkCase.name, () => {
+      let accumulated = "";
+      const idMap = idMapFrom(chunkCase.idMap);
+      chunkCase.chunks.forEach((chunk, index) => {
+        accumulated += chunk;
+        expect(rewriteContinuationMarkers(accumulated, idMap)).toBe(
+          chunkCase.expectedAfterEach[index],
+        );
+      });
+    });
+  }
 });

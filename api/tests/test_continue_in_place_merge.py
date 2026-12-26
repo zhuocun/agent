@@ -5,11 +5,21 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from app.messages.continue_in_place import merge_continue_parts
+from app.messages.continue_in_place import (
+    merge_continue_parts,
+    rewrite_continuation_markers,
+)
 
-_CASES = json.loads(
+_FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures" / "continue_in_place_merge_cases.json").read_text()
-)["cases"]
+)
+_CASES = _FIXTURE["cases"]
+_REWRITE_CASES = _FIXTURE["rewriteCases"]
+_CHUNK_CASES = _FIXTURE["chunkCases"]
+
+
+def _id_map(raw: dict[str, int]) -> dict[int, int]:
+    return {int(key): int(value) for key, value in raw.items()}
 
 
 def _main_text(parts: list[dict[str, object]]) -> str:
@@ -81,3 +91,21 @@ def test_shared_merge_cases_match_the_web_helper() -> None:
             assert summaries[0]["subtotalUsd"] == case["runSummarySubtotalUsd"], case[
                 "name"
             ]
+
+
+def test_shared_rewrite_cases_match_the_web_helper() -> None:
+    for case in _REWRITE_CASES:
+        rewritten = rewrite_continuation_markers(case["text"], _id_map(case["idMap"]))
+        assert rewritten == case["expected"], case["name"]
+
+
+def test_shared_chunk_cases_rewrite_after_each_stream_piece() -> None:
+    for case in _CHUNK_CASES:
+        accumulated = ""
+        id_map = _id_map(case["idMap"])
+        for chunk, expected in zip(
+            case["chunks"], case["expectedAfterEach"], strict=True
+        ):
+            accumulated += chunk
+            rewritten = rewrite_continuation_markers(accumulated, id_map)
+            assert rewritten == expected, case["name"]

@@ -12,8 +12,34 @@ function textOf(parts: MessagePart[], type: "text" | "reasoning"): string {
 }
 
 const MARKER = /\[(\d{1,4})\]/y;
+const IDENT = /[A-Za-z0-9_]/;
+const CITATION_LABEL = /^\d{1,4}$/;
 
-/** Point continuation `[n]` markers at the merged source ids. */
+function precededByIdent(text: string, index: number): boolean {
+  return index > 0 && IDENT.test(text[index - 1]!);
+}
+
+/** Leave links, reference labels, definitions, and unfinished pairs alone. */
+function skipNonCitationMarker(text: string, end: number): boolean {
+  if (end >= text.length) return false;
+  const next = text[end]!;
+  if (next === "(" || next === ":") return true;
+  if (next !== "[") return false;
+  const rest = text.slice(end + 1);
+  const close = rest.indexOf("]");
+  if (close < 0) return true;
+  return !CITATION_LABEL.test(rest.slice(0, close));
+}
+
+/**
+ * Point continuation `[n]` markers at the merged source ids.
+ *
+ * Each real citation rewrites once. Adjacent `[1][2]` markers both rewrite.
+ * Markers inside fenced code, inline code, markdown links, reference links,
+ * reference definitions, or array indexing stay unchanged. An id with no
+ * matching source stays unchanged. An unfinished trailing `[`, `[12`, or
+ * `[1][` stays literal so a split stream chunk can finish on the next pass.
+ */
 export function rewriteContinuationMarkers(
   text: string,
   idMap: ReadonlyMap<number, number>,
@@ -41,6 +67,11 @@ export function rewriteContinuationMarkers(
       i += 1;
       continue;
     }
+    if (precededByIdent(text, i)) {
+      out += ch;
+      i += 1;
+      continue;
+    }
     MARKER.lastIndex = i;
     const match = MARKER.exec(text);
     if (!match) {
@@ -49,8 +80,7 @@ export function rewriteContinuationMarkers(
       continue;
     }
     const end = match.index + match[0].length;
-    const next = text[end] ?? "";
-    if (next === "(" || next === "[") {
+    if (skipNonCitationMarker(text, end)) {
       out += match[0];
       i = end;
       continue;

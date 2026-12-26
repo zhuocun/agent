@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
 from app.db.models import Message, UsageRollup
+from app.messages.continue_in_place import merge_continue_parts
 from app.providers.pricing import set_pricing_clock
 from app.runtime.answer_policy import EMPTY_REPLY_FALLBACK
 from tests.test_messages_stream import (
@@ -257,8 +258,132 @@ async def test_search_continue_gives_each_source_a_unique_id(
         item["id"] for item in sources["items"] if item["url"] == continuation_url
     )
     text = _main_text(grown.parts)
+    original_text = _main_text(original.parts)
+    continuation_text = text[len(original_text) :]
+    remapped_pair = f"[{continuation_id}][{continuation_id + 1}]"
     assert f"See continuation [{continuation_id}]." in text
     assert "See continuation [1]." not in text or continuation_id == 1
+    assert remapped_pair in continuation_text
+    assert "[1][2]" not in continuation_text
+    assert "[1][5]" not in continuation_text
+
+
+def _stream_addition(
+    frames: list[tuple[str, dict[str, object]]],
+) -> list[dict[str, object]]:
+    text = "".join(
+        str(payload.get("text", ""))
+        for name, payload in frames
+        if name == "answer_delta" and payload.get("subagentId") is None
+    )
+    sources = next((payload for name, payload in frames if name == "sources"), None)
+    parts: list[dict[str, object]] = []
+    if text:
+        parts.append({"type": "text", "text": text})
+    if sources is not None:
+        parts.append(
+            {
+                "type": "sources",
+                "items": sources.get("items", []),
+                "requested": True,
+            }
+        )
+    return parts
+
+
+async def test_search_continue_stream_save_and_reload_agree(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    _user_id, conv_id, _stopped_id, original = await _stop_after(
+        client,
+        session_factory,
+        text="search then continue",
+        extra={"webSearch": True},
+    )
+    original_text = _main_text(original.parts)
+    continued = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "ignored on continue",
+            "continueTurn": True,
+            "continueInPlace": True,
+            "webSearch": True,
+        },
+    )
+    streamed_addition = _stream_addition(continued)
+    streamed_raw = next(
+        str(part["text"]) for part in streamed_addition if part["type"] == "text"
+    )
+    assert "[1][2]" in streamed_raw
+    streamed = _main_text(merge_continue_parts(original.parts, streamed_addition))
+    grown = (await _assistant_rows(session_factory, conv_id))[0]
+    saved = _main_text(grown.parts)
+    listed = await client.get(f"/api/conversations/{conv_id}")
+    reloaded = _main_text(
+        next(m for m in listed.json()["messages"] if m["role"] == "assistant")["parts"]
+    )
+    assert streamed == saved == reloaded
+    assert saved.startswith(original_text)
+    continuation = saved[len(original_text) :]
+    assert "[4][5]" in continuation
+    assert "[1][2]" not in continuation
+    assert "[1][5]" not in continuation
+
+    await _mark_trailing_assistant_stopped(session_factory, conv_id)
+    after_first = (await _assistant_rows(session_factory, conv_id))[0]
+    second = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "ignored on continue",
+            "continueTurn": True,
+            "continueInPlace": True,
+            "webSearch": True,
+        },
+    )
+    second_streamed = _main_text(
+        merge_continue_parts(after_first.parts, _stream_addition(second))
+    )
+    grown_again = (await _assistant_rows(session_factory, conv_id))[0]
+    saved_again = _main_text(grown_again.parts)
+    listed_again = await client.get(f"/api/conversations/{conv_id}")
+    reloaded_again = _main_text(
+        next(m for m in listed_again.json()["messages"] if m["role"] == "assistant")[
+            "parts"
+        ]
+    )
+    assert second_streamed == saved_again == reloaded_again
+    assert saved_again.startswith(saved)
+    second_continuation = saved_again[len(saved) :]
+    sources_again = next(
+        part
+        for part in grown_again.parts
+        if isinstance(part, dict) and part.get("type") == "sources"
+    )
+    first_urls = {
+        item["url"]
+        for item in next(
+            part
+            for part in original.parts
+            if isinstance(part, dict) and part.get("type") == "sources"
+        )["items"]
+    }
+    second_ids = [
+        item["id"]
+        for item in sources_again["items"]
+        if item["url"] not in first_urls
+    ]
+    remapped_pair = f"[{second_ids[0]}][{second_ids[1]}]"
+    assert remapped_pair in second_continuation
+    assert "[1][2]" not in second_continuation
+    assert "[1][5]" not in second_continuation
+    assert saved[len(original_text) :].count("[4][5]") == 1
 
 
 async def test_continue_receipt_tokens_and_rates_explain_the_total(

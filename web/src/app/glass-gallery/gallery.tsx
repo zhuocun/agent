@@ -290,6 +290,9 @@ export function GlassGallery() {
           <MenuGlassTrigger className="g-btn sm">Open menu</MenuGlassTrigger>
           <MenuGlassContent>
             <MenuGlassItem>Rename</MenuGlassItem>
+            <MenuGlassItem disabled subtitle="Needs a signed-in account">
+              Unavailable
+            </MenuGlassItem>
             <MenuGlassSub>
               <MenuGlassSubTrigger>Move to</MenuGlassSubTrigger>
               <MenuGlassSubContent>
@@ -340,6 +343,15 @@ export function GlassGallery() {
           <DialogGlassContent sheet>
             <DialogGlassTitle>Share Chat</DialogGlassTitle>
             <p className="t-bd">Phone sheet chrome.</p>
+          </DialogGlassContent>
+        </DialogGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open large sheet
+          </DialogGlassTrigger>
+          <DialogGlassContent sheet size="l">
+            <DialogGlassTitle>Large sheet</DialogGlassTitle>
+            <p className="t-bd">Opens at full height.</p>
           </DialogGlassContent>
         </DialogGlass>
         <DialogGlass>

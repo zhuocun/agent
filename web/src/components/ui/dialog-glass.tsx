@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Check, ChevronLeft, X } from "lucide-react";
 import {
   createContext,
+  useCallback,
   useContext,
   useId,
   useLayoutEffect,
@@ -219,7 +220,10 @@ export function DialogGlassContent({
     lastY: number;
     lastT: number;
     moved: boolean;
+    fromPane: boolean;
+    fromGrab: boolean;
   } | null>(null);
+  const skipGrabClick = useRef(false);
 
   useLayoutEffect(() => {
     if (!popupNode || asSheet) return;
@@ -251,6 +255,10 @@ export function DialogGlassContent({
     if (!popupNode) return;
     if (asSheet && size === "l") {
       motion?.sheet.setSize("l");
+      const grab = grabRef.current;
+      if (grab) grab.setAttribute("aria-label", "Make sheet smaller");
+      const spring = motion?.springRef.current;
+      if (spring && popupNode) spring.to(sheetTop(popupNode));
     }
     const onKey = (event: KeyboardEvent) => {
       if (topGlassOverlay() !== popupNode) return;
@@ -271,12 +279,15 @@ export function DialogGlassContent({
     };
   }, [asSheet, motion, popupNode, size]);
 
-  const setRefs = (node: HTMLDivElement | null) => {
-    popupRef.current = node;
-    bindNode(node);
-    setPopupNode(node);
-    if (node && !asSheet) placeDialog(node);
-  };
+  const setRefs = useCallback(
+    (node: HTMLDivElement | null) => {
+      popupRef.current = node;
+      bindNode(node);
+      setPopupNode(node);
+      if (node && !asSheet) placeDialog(node);
+    },
+    [asSheet, bindNode],
+  );
 
   const onSheetPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (!asSheet || !popupRef.current || !motion) return;
@@ -286,22 +297,39 @@ export function DialogGlassContent({
     const pane = target.closest(".g-pane");
     const spring = motion.springRef.current;
     if (!spring) return;
-    if (
-      pane instanceof HTMLElement &&
-      motion.sheet.size() === "l" &&
-      pane.scrollTop > 0
-    ) {
+    const large = motion.sheet.size() === "l" || motion.sheet.onlyLarge();
+    if (pane instanceof HTMLElement && large && pane.scrollTop > 0) {
       return;
     }
-    const y = spring.v;
+    if (
+      large &&
+      pane instanceof HTMLElement &&
+      !target.closest(".g-grab,.g-shh")
+    ) {
+      dragRef.current = {
+        y0: spring.v,
+        pointer: event.clientY,
+        lastY: event.clientY,
+        lastT: event.timeStamp,
+        moved: false,
+        fromPane: true,
+        fromGrab: false,
+      };
+      return;
+    }
+    const fromGrab = Boolean(target.closest(".g-grab"));
     dragRef.current = {
-      y0: y,
+      y0: spring.v,
       pointer: event.clientY,
       lastY: event.clientY,
       lastT: event.timeStamp,
       moved: false,
+      fromPane: false,
+      fromGrab,
     };
-    spring.set(y);
+    if (fromGrab || !target.closest("button,a,input,textarea,.g-seg")) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
   };
 
   const onSheetPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -309,9 +337,16 @@ export function DialogGlassContent({
     const node = popupRef.current;
     const spring = motion?.springRef.current;
     if (!drag || !node || !spring) return;
+    if (event.clientY === 0 && event.pointerType === "touch") return;
     const dy = event.clientY - drag.pointer;
-    if (Math.abs(dy) > 3) {
+    if (drag.fromPane && dy <= 0) {
+      dragRef.current = null;
+      return;
+    }
+    if (Math.abs(dy) < 7 && !drag.moved) return;
+    if (!drag.moved) {
       drag.moved = true;
+      spring.set(spring.v);
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.setPointerCapture(event.pointerId);
       }
@@ -325,16 +360,11 @@ export function DialogGlassContent({
     drag.lastT = event.timeStamp;
   };
 
-  const onSheetPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
-    const drag = dragRef.current;
+  const settleSheet = (velocity: number) => {
     const node = popupRef.current;
     const spring = motion?.springRef.current;
-    dragRef.current = null;
-    if (!drag || !node || !spring || !motion) return;
-    if (!drag.moved) return;
-    const dt = Math.max(1, event.timeStamp - drag.lastT);
-    const vy = ((event.clientY - drag.lastY) / dt) * 1000;
-    const p = spring.v + vy * 0.16;
+    if (!node || !spring || !motion) return;
+    const p = spring.v + velocity * 0.16;
     const want = sheetWant(node);
     const m = sheetTopM(want);
     const l = sheetTopL();
@@ -357,7 +387,32 @@ export function DialogGlassContent({
             : "Expand sheet",
       );
     }
-    spring.to(sheetTop(node), vy);
+    spring.to(sheetTop(node), velocity);
+  };
+
+  const onSheetPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    const node = popupRef.current;
+    const spring = motion?.springRef.current;
+    dragRef.current = null;
+    if (!drag || !node || !spring || !motion) return;
+    if (drag.fromGrab) skipGrabClick.current = true;
+    if (!drag.moved) {
+      spring.to(sheetTop(node));
+      if (drag.fromGrab) motion.sheet.toggleSize();
+      return;
+    }
+    const dt = Math.max(1, event.timeStamp - drag.lastT);
+    const vy = ((event.clientY - drag.lastY) / dt) * 1000;
+    settleSheet(vy);
+  };
+
+  const onSheetPointerCancel = () => {
+    const node = popupRef.current;
+    const spring = motion?.springRef.current;
+    dragRef.current = null;
+    if (!node || !spring) return;
+    spring.to(sheetTop(node));
   };
 
   const sheetHandlers = asSheet
@@ -365,7 +420,7 @@ export function DialogGlassContent({
         onPointerDown: onSheetPointerDown,
         onPointerMove: onSheetPointerMove,
         onPointerUp: onSheetPointerUp,
-        onPointerCancel: onSheetPointerUp,
+        onPointerCancel: onSheetPointerCancel,
       }
     : {};
 
@@ -376,6 +431,7 @@ export function DialogGlassContent({
         data-slot="dialog-content"
         className={cn(asSheet ? "g-sheet" : "g-dlg", className)}
         aria-modal="true"
+        data-sheet-size={asSheet && size === "l" ? "l" : undefined}
         ref={setRefs}
         tabIndex={-1}
         onKeyDown={(event) => {
@@ -397,7 +453,13 @@ export function DialogGlassContent({
                 className="g-grab"
                 aria-label="Expand sheet"
                 ref={grabRef}
-                onClick={() => motion?.sheet.toggleSize()}
+                onClick={() => {
+                  if (skipGrabClick.current) {
+                    skipGrabClick.current = false;
+                    return;
+                  }
+                  motion?.sheet.toggleSize();
+                }}
               />
             ) : null}
             <div className="g-shh">

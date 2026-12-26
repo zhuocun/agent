@@ -488,6 +488,7 @@ html[data-glass] .g-sheet {
 }
 html[data-glass] .g-menu-popup {
   max-height: calc(100dvh - 24px);
+  overflow: visible;
 }
 html[data-glass] .g-menu-phone-host {
   position: fixed !important;
@@ -525,8 +526,10 @@ html[data-glass] .g-menu-wide .g-mi {
   border-radius: 9px; gap: 10px; padding: 8px 12px; min-height: 44px;
 }
 html[data-glass] .g-mi.des { color: var(--red); }
-html[data-glass] .g-mi:disabled { color: var(--label3); }
-html[data-glass] .g-mi:disabled small { color: var(--label2); }
+html[data-glass] .g-mi:disabled,
+html[data-glass] .g-mi[data-disabled] { color: var(--label3); }
+html[data-glass] .g-mi:disabled small,
+html[data-glass] .g-mi[data-disabled] small { color: var(--label2); }
 html[data-glass] .g-mi:active,
 html[data-glass] .g-mi[data-highlighted] { background: var(--lg-fill); }
 html[data-glass] .g-ck1 {
@@ -587,6 +590,7 @@ html[data-glass] .g-sheet {
   max-height: 62dvh; overflow: hidden; border-radius: 36px;
   display: flex; flex-direction: column;
 }
+html[data-glass] .g-sheet:not(.large) { touch-action: none; }
 html[data-glass] .g-sheet.large {
   left: 0; right: 0; bottom: 0;
   max-height: none;
@@ -644,6 +648,7 @@ html[data-glass].dark .g-sheet.large .g-card {
 html[data-glass] .g-grab {
   position: absolute; top: 0; left: 50%; width: 88px; height: 44px;
   margin-left: -44px; z-index: 3; border: 0; background: transparent; padding: 0;
+  touch-action: none;
 }
 html[data-glass] .g-grab::after {
   content: ""; position: absolute; top: 6px; left: 26px;

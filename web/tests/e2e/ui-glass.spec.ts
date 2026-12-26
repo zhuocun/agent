@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./coverage-fixture";
 
 import { enableGlass, expectGlassOff } from "./glass-helpers";
@@ -570,5 +572,304 @@ test.describe("glass shared UI", () => {
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+  });
+});
+
+async function waitOverlayGone(page: Page) {
+  await expect(
+    page.locator(".g-scrim, .g-menu-popup, .g-pop-popup, .g-dlg, .g-sheet"),
+  ).toHaveCount(0);
+}
+
+async function sheetTop(page: Page) {
+  return page.locator(".g-sheet").evaluate((el) => el.getBoundingClientRect().top);
+}
+
+async function waitSheetSettled(page: Page) {
+  await expect
+    .poll(async () => {
+      const first = await sheetTop(page);
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      const second = await sheetTop(page);
+      return Math.abs(first - second) < 0.6;
+    })
+    .toBe(true);
+}
+
+async function dragBy(
+  page: Page,
+  x: number,
+  y: number,
+  dy: number,
+  touch: boolean,
+) {
+  if (touch) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (let step = 1; step <= 8; step += 1) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y + (dy * step) / 8 }],
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await session.detach();
+    return;
+  }
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
+test.describe("glass overlay state grid", () => {
+  test.describe.configure({ timeout: 60_000 });
+
+  for (const motion of ["no-preference", "reduce"] as const) {
+    test(`open close reopen and interrupt with ${motion} motion`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await enableGlass(page);
+      await page.goto("/glass-gallery");
+      await expect(page.getByText("Flag on.")).toBeVisible();
+
+      const cases = [
+        {
+          open: "Open menu",
+          visible: page.getByRole("menuitem", { name: "Rename" }),
+        },
+        {
+          open: "Open popover",
+          visible: page.getByText("Model picker", { exact: true }),
+        },
+        {
+          open: "Open dialog",
+          visible: page.getByRole("dialog", { name: "Share Chat" }),
+        },
+        {
+          open: "Open sheet",
+          visible: page.locator(".g-sheet"),
+        },
+        {
+          open: "Open model picker",
+          visible: page.locator(".g-sheet"),
+        },
+      ] as const;
+
+      for (const item of cases) {
+        const trigger = page.getByRole("button", {
+          name: item.open,
+          exact: true,
+        });
+        await trigger.click();
+        await expect(item.visible).toBeVisible();
+        await page.keyboard.press("Escape");
+        await waitOverlayGone(page);
+
+        await trigger.click();
+        await expect(item.visible).toBeVisible();
+        await page.mouse.click(8, 8);
+        await waitOverlayGone(page);
+
+        await trigger.click();
+        await page.keyboard.press("Escape");
+        await waitOverlayGone(page);
+        await trigger.click();
+        await expect(item.visible).toBeVisible();
+        await page.keyboard.press("Escape");
+        await waitOverlayGone(page);
+      }
+
+      await page.getByRole("button", { name: "Open model picker" }).click();
+      const sheet = page.locator(".g-sheet");
+      await expect(sheet).toBeVisible();
+      await waitSheetSettled(page);
+      await sheet.getByRole("button", { name: "Close" }).click();
+      await waitOverlayGone(page);
+    });
+  }
+
+  test("sheet drag, tap during open, large size, and safe area", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    const opening = await sheet.boundingBox();
+    if (opening) {
+      await page.mouse.click(opening.x + 48, Math.min(opening.y + 120, 800));
+    }
+    await waitSheetSettled(page);
+    const rest = await sheetTop(page);
+    expect(rest).toBeGreaterThan(500);
+    expect(rest).toBeLessThan(620);
+
+    for (const touch of [false, true]) {
+      const grab = await sheet.locator(".g-grab").boundingBox();
+      expect(grab).toBeTruthy();
+      if (!grab) return;
+      await dragBy(page, grab.x + grab.width / 2, grab.y + 20, 36, touch);
+      await waitSheetSettled(page);
+      expect(await sheetTop(page)).toBeGreaterThan(rest - 8);
+      expect(await sheet.locator(".g-grab").getAttribute("aria-label")).toBe(
+        "Expand sheet",
+      );
+
+      const header = await sheet.locator(".g-shh").boundingBox();
+      expect(header).toBeTruthy();
+      if (!header) return;
+      await dragBy(
+        page,
+        header.x + header.width - 48,
+        header.y + 36,
+        -420,
+        touch,
+      );
+      await waitSheetSettled(page);
+      expect(await sheetTop(page)).toBeLessThan(40);
+      expect(await sheet.locator(".g-grab").getAttribute("aria-label")).toBe(
+        "Make sheet smaller",
+      );
+
+      const fullHeader = await sheet.locator(".g-shh").boundingBox();
+      expect(fullHeader).toBeTruthy();
+      if (!fullHeader) return;
+      await dragBy(
+        page,
+        fullHeader.x + fullHeader.width - 48,
+        fullHeader.y + 36,
+        420,
+        touch,
+      );
+      await waitSheetSettled(page);
+      expect(await sheetTop(page)).toBeGreaterThan(rest - 20);
+
+      const pane = await sheet.locator(".g-pane").boundingBox();
+      expect(pane).toBeTruthy();
+      if (!pane) return;
+      await dragBy(page, pane.x + 40, pane.y + 80, 40, touch);
+      await waitSheetSettled(page);
+      expect(await sheetTop(page)).toBeGreaterThan(rest - 20);
+    }
+
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.getByRole("button", { name: "Open large sheet" }).click();
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    expect(await sheetTop(page)).toBeLessThan(20);
+    await expect(sheet.locator(".g-grab")).toHaveAttribute(
+      "aria-label",
+      "Make sheet smaller",
+    );
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { top: 59, left: 0, bottom: 34, right: 0 },
+    });
+    await page.getByRole("button", { name: "Open large sheet" }).click();
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    expect(await sheetTop(page)).toBeGreaterThan(60);
+    const close = await sheet.getByRole("button", { name: "Close" }).boundingBox();
+    expect(close?.y ?? 0).toBeGreaterThan(59);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    const menu = page.locator(".g-menu-popup");
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(async () => menu.evaluate((el) => el.getBoundingClientRect().top))
+      .toBeGreaterThanOrEqual(63);
+    const overflow = await menu.evaluate((el) => getComputedStyle(el).overflow);
+    expect(overflow).toBe("visible");
+    const disabled = page.getByRole("menuitem", { name: /Unavailable/ });
+    const colors = await disabled.evaluate((el) => {
+      const label = getComputedStyle(el).color;
+      const small = el.querySelector("small");
+      return {
+        label,
+        small: small ? getComputedStyle(small).color : "",
+        disabled: el.hasAttribute("data-disabled"),
+      };
+    });
+    expect(colors.disabled).toBe(true);
+    expect(colors.label).toBe("rgb(138, 138, 144)");
+    expect(colors.small).toBe("rgb(60, 60, 67)");
+  });
+
+  test("resize across the phone limits while a dialog is open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 760, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    const dialog = page.getByRole("dialog", { name: "Share Chat" });
+    await expect(dialog).toBeVisible();
+    await page.setViewportSize({ width: 1100, height: 844 });
+    await expect(dialog).toBeVisible();
+    const wide = await dialog.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return { w: box.width, h: box.height };
+    });
+    expect(wide.w).toBeLessThan(500);
+    expect(wide.h).toBeLessThan(800);
+
+    await page.setViewportSize({ width: 1280, height: 460 });
+    await expect(page.locator(".g-sheet")).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(dialog).toBeVisible();
+    await expect
+      .poll(async () =>
+        dialog.evaluate((el) => el.getBoundingClientRect().width),
+      )
+      .toBeLessThan(500);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+  });
+
+  test("long sheet content scrolls without moving the sheet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open long sheet" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    const before = await sheetTop(page);
+    await sheet.locator(".g-pane").evaluate((el) => {
+      el.scrollTop = 80;
+    });
+    expect(await sheet.locator(".g-pane").evaluate((el) => el.scrollTop)).toBe(80);
+    expect(Math.abs((await sheetTop(page)) - before)).toBeLessThan(1);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
   });
 });

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   type ReactNode,
@@ -151,8 +152,9 @@ function measurePhoneMenu(node: HTMLElement): PhoneMenuGeom {
   const list = node.querySelector(".lg-body");
   const scrollH =
     list instanceof HTMLElement ? list.scrollHeight : node.scrollHeight;
-  const top = 4;
-  const bot = H - 8;
+  const safe = readSafeArea();
+  const top = safe.top + 4;
+  const bot = H - safe.bottom - 8;
   const h = Math.min(scrollH, bot - top, H - 24);
   const asked = Number(node.dataset.menuWidth);
   const w = Number.isFinite(asked) && asked > 0 ? asked : 258;
@@ -185,7 +187,7 @@ function placePhoneMenu(node: HTMLElement, value: number): void {
   node.style.minWidth = "0";
   node.style.transform = "none";
   node.style.opacity = "1";
-  node.style.overflow = "hidden";
+  node.style.overflow = "visible";
   const glass = node.querySelector(".g-menu");
   if (glass instanceof HTMLElement) {
     const radius = lerp(a.r, 30, clamp(v, 0, 1));
@@ -231,15 +233,54 @@ function originForPopover(node: HTMLElement): string {
   return `${originX * 100}% ${up ? 100 : 0}%`;
 }
 
+let safeAreaCache = { top: 0, bottom: 0 };
+let safeAreaBucket = -1;
+
+export function readSafeArea(): { top: number; bottom: number } {
+  if (typeof document === "undefined") return safeAreaCache;
+  const bucket = Math.floor(performance.now() / 250);
+  if (safeAreaBucket === bucket) return safeAreaCache;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;visibility:hidden;pointer-events:none;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);height:0;";
+  document.body.append(probe);
+  const box = probe.getBoundingClientRect();
+  probe.remove();
+  safeAreaCache = {
+    top: Math.max(0, box.top),
+    bottom: Math.max(0, window.innerHeight - box.bottom),
+  };
+  safeAreaBucket = bucket;
+  return safeAreaCache;
+}
+
+function forgetSafeArea(): void {
+  safeAreaBucket = -1;
+}
+
 export function sheetTopL(): number {
-  return 10;
+  const top = readSafeArea().top;
+  return top > 0 ? top + 6 : 10;
+}
+
+function paneContentHeight(pane: HTMLElement): number {
+  let height = 0;
+  for (const child of pane.children) {
+    if (child instanceof HTMLElement) height += child.offsetHeight;
+  }
+  const style = getComputedStyle(pane);
+  return (
+    height +
+    (Number.parseFloat(style.paddingTop) || 0) +
+    (Number.parseFloat(style.paddingBottom) || 0)
+  );
 }
 
 export function sheetWant(node: HTMLElement): number {
   const pane = node.querySelector(".g-pane");
   const H = window.innerHeight;
   const scroll =
-    pane instanceof HTMLElement ? pane.scrollHeight : node.scrollHeight;
+    pane instanceof HTMLElement ? paneContentHeight(pane) : node.scrollHeight;
   return Math.min(H * 0.62, Math.max(220, scroll + 4));
 }
 
@@ -363,7 +404,15 @@ export function closeSpringFor(
 }
 
 function isSheetNode(node: HTMLElement | null, kind: GlassMotionKind): boolean {
-  return kind === "sheet" || Boolean(node?.classList.contains("g-sheet"));
+  if (node?.classList.contains("g-sheet")) return true;
+  if (
+    node?.classList.contains("g-dlg") ||
+    node?.classList.contains("g-pop-popup") ||
+    node?.classList.contains("g-menu-popup")
+  ) {
+    return false;
+  }
+  return kind === "sheet";
 }
 
 export function useGlassMotionController(
@@ -376,7 +425,7 @@ export function useGlassMotionController(
   const springRef = useRef<Spring | null>(null);
   const kindRef = useRef(kind);
   const phoneRef = useRef(phone);
-  useEffect(() => {
+  useLayoutEffect(() => {
     kindRef.current = kind;
     phoneRef.current = phone;
   }, [kind, phone]);
@@ -408,12 +457,18 @@ export function useGlassMotionController(
 
   const bindNode = useCallback(
     (node: HTMLElement | null) => {
-      nodeRef.current = node;
       if (!node) return;
+      if (nodeRef.current === node) return;
+      nodeRef.current = node;
       const sheet = isSheetNode(node, kindRef.current);
       if (sheet) {
         const want = sheetWant(node);
-        sheetGeom.set(node, { want, size: "m", onlyLarge: false });
+        const size = node.dataset.sheetSize === "l" ? "l" : "m";
+        sheetGeom.set(node, {
+          want,
+          size,
+          onlyLarge: node.dataset.sheetOnly === "l",
+        });
       }
       if (kindRef.current === "menu" && phoneRef.current) {
         phoneMenuGeom.set(node, measurePhoneMenu(node));
@@ -561,6 +616,77 @@ export function useGlassMotionController(
     }),
     [ensureSpring],
   );
+
+  const kindReady = useRef(false);
+  useLayoutEffect(() => {
+    if (!kindReady.current) {
+      kindReady.current = true;
+      return;
+    }
+    const node = nodeRef.current;
+    const spring = springRef.current;
+    if (!node || !spring) return;
+    const sheet = isSheetNode(node, kind);
+    if (sheet) {
+      const want = sheetWant(node);
+      const geom = sheetGeom.get(node) ?? {
+        want,
+        size: node.dataset.sheetSize === "l" ? "l" : "m",
+        onlyLarge: node.dataset.sheetOnly === "l",
+      };
+      geom.want = want;
+      sheetGeom.set(node, geom);
+      const rest = sheetTop(node);
+      spring.set(rest);
+      paint(rest);
+      return;
+    }
+    node.style.left = "";
+    node.style.top = "";
+    node.style.width = "";
+    node.style.height = "";
+    node.style.maxHeight = "";
+    node.style.borderRadius = "";
+    spring.set(1);
+    paint(1);
+    if (kind === "dialog") {
+      const room = window.innerHeight;
+      const height = node.offsetHeight;
+      const width = node.offsetWidth;
+      const top = Math.max(
+        12,
+        Math.min((room - height) / 2.2, room - 12 - height),
+      );
+      node.style.top = `${top}px`;
+      node.style.left = `${(window.innerWidth - width) / 2}px`;
+    }
+  }, [kind, paint, phone]);
+
+  useEffect(() => {
+    const onResize = () => {
+      forgetSafeArea();
+      const node = nodeRef.current;
+      const spring = springRef.current;
+      if (!node || !spring) return;
+      const sheet = isSheetNode(node, kindRef.current);
+      if (sheet) {
+        const geom = sheetGeom.get(node);
+        if (geom) geom.want = sheetWant(node);
+        const rest = sheetTop(node);
+        if (Math.abs(spring.v - rest) < 2 || spring.v > window.innerHeight) {
+          spring.set(rest);
+        }
+        paint(spring.v);
+        return;
+      }
+      if (kindRef.current === "menu" && phoneRef.current) {
+        phoneMenuGeom.set(node, measurePhoneMenu(node));
+        paint(spring.v);
+      }
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [paint]);
 
   useEffect(() => {
     return () => {

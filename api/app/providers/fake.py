@@ -59,6 +59,11 @@ worker in flight for ~30s before it reports a finding (after its search
 transcript, when web search is on), so an e2e can land Stop mid fan-out on the
 first try. Same per-sub-question marker shape as `FAIL_WORKER`.
 
+Held search: when `user_text` starts with `HOLD_SEARCH:`, the single web-search
+path keeps `Searching the web…` active for several seconds. The default test
+hold is shorter than a slow first paint, so an e2e that asserts the live label
+can miss it after the turn has already finished.
+
 Leaked tool-call markup: when `user_text` starts with `LEAK_MARKUP:`, the
 provider emits clean lead-in prose then a raw DSML tool-call block as answer
 content (the shape a stubborn real provider leaks). The fake path bypasses the
@@ -235,6 +240,10 @@ def _pick_title(user_text: str) -> str:
 # How long a `HOLD_WORKER` sub-question keeps its worker in flight. Long enough
 # that nothing but a Stop ends the fan-out inside an e2e test's budget.
 _HOLD_WORKER_SECONDS = 30.0
+# How long `HOLD_SEARCH:` keeps the active search label up. Longer than a slow
+# coverage first paint, and short enough that the later `done` assertion still
+# fits its existing timeout.
+_HOLD_SEARCH_SECONDS = 8.0
 
 
 class FakeProvider:
@@ -755,12 +764,14 @@ class FakeProvider:
             yield StatusUpdate(label="Searching the web…", state="active")
             search_items = await FakeSearchProvider().search(user_text, max_results=3)
             # E2e asserts the active label mid-stream; with the default 20ms
-            # delay the turn can finish before the first paint.
-            active_hold = (
-                max(self._delay, 0.35)
-                if get_settings().env == "test"
-                else self._delay
-            )
+            # delay the turn can finish before the first paint. `HOLD_SEARCH:`
+            # keeps that label up long enough for a slow coverage paint.
+            if get_settings().env == "test" and user_text.startswith("HOLD_SEARCH:"):
+                active_hold = _HOLD_SEARCH_SECONDS
+            elif get_settings().env == "test":
+                active_hold = max(self._delay, 0.35)
+            else:
+                active_hold = self._delay
             await asyncio.sleep(active_hold)
             yield StatusUpdate(label="Searching the web…", state="done")
             yield Sources(items=search_items)

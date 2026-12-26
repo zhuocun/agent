@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -45,6 +51,10 @@ export function ToasterGlass() {
   );
   const layout = useLayout();
   const [slotStyle, setSlotStyle] = useState<{ left: number; top: number }>();
+  const [held, setHeld] = useState<(typeof toasts)[number] | null>(null);
+  if (toasts[0] && toasts[0] !== held) setHeld(toasts[0]);
+  const shown = toasts[0] ?? held;
+  const clearHeld = useCallback(() => setHeld(null), []);
 
   useEffect(() => {
     const place = () => {
@@ -54,9 +64,7 @@ export function ToasterGlass() {
       const lastNotice = notices.item(notices.length - 1);
       const main = document.getElementById("glass-main");
       const safeTop = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "env(safe-area-inset-top)",
-        ),
+        getComputedStyle(document.documentElement).getPropertyValue("--g-top"),
       );
       const yT = Number.isFinite(safeTop) ? safeTop : 0;
       const ct = layout.controlSize;
@@ -97,7 +105,7 @@ export function ToasterGlass() {
     };
   }, [layout.controlSize, layout.mode, toasts.length]);
 
-  if (toasts.length === 0) return null;
+  if (!shown) return null;
   return (
     <div
       className="g-toast-slot"
@@ -108,17 +116,17 @@ export function ToasterGlass() {
           : undefined
       }
     >
-      {toasts.map((toast) => (
-        <ToastGlassItem
-          key={toast.id}
-          id={toast.id}
-          title={toast.title}
-          body={toast.body}
-          severity={toast.severity}
-          actions={toast.actions}
-          durationMs={toast.durationMs}
-        />
-      ))}
+      <ToastGlassItem
+        key={shown.id}
+        id={shown.id}
+        title={shown.title}
+        body={shown.body}
+        severity={shown.severity}
+        actions={shown.actions}
+        durationMs={shown.durationMs}
+        leaving={toasts.length === 0}
+        onLeft={clearHeld}
+      />
     </div>
   );
 }
@@ -130,6 +138,8 @@ function ToastGlassItem({
   severity,
   actions,
   durationMs,
+  leaving,
+  onLeft,
 }: {
   id: number;
   title: string;
@@ -137,6 +147,8 @@ function ToastGlassItem({
   severity: ToastSeverity;
   actions?: ToastAction[];
   durationMs?: number;
+  leaving: boolean;
+  onLeft: () => void;
 }) {
   const layout = useLayout();
   const hasAction = Boolean(actions && actions.length > 0);
@@ -145,6 +157,7 @@ function ToastGlassItem({
   const focused = useRef(false);
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const [progress, setProgress] = useState(prefersReducedMotion() ? 1 : 0);
+  const springRef = useRef<Spring | null>(null);
   const Icon = SEVERITY_ICON[severity];
   const width = useToastWidth(
     title,
@@ -155,10 +168,26 @@ function ToastGlassItem({
   const travel = layout.mode === "phone" ? 40 : 12;
 
   useEffect(() => {
-    const spring = new Spring(prefersReducedMotion() ? 1 : 0, setProgress, SPRING.toast);
+    const spring = new Spring(
+      prefersReducedMotion() ? 1 : 0,
+      setProgress,
+      SPRING.toast,
+    );
+    springRef.current = spring;
     spring.to(1);
     return () => spring.set(spring.v);
   }, []);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const spring = springRef.current;
+    if (!spring || prefersReducedMotion()) {
+      onLeft();
+      return;
+    }
+    spring.done = onLeft;
+    spring.to(0);
+  }, [leaving, onLeft]);
 
   useEffect(() => {
     if (duration === null) return;

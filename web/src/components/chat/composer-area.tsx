@@ -119,8 +119,8 @@ export interface ComposerAreaProps {
   showDeepResearch: boolean;
   deepResearchEnabled: boolean;
   onToggleDeepResearch: (next: boolean) => void;
-  // Later flagged work can reset these tools after send. The current composer
-  // keeps them on, matching shipped behaviour.
+  // The thread owner resets the tool flags after send when the glass flag
+  // is on. This prop records that choice for the composer mount.
   resetToolsAfterSend?: boolean;
 }
 

@@ -9,6 +9,7 @@ earlier attempt without charging again.
 
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 from typing import Any
 from uuid import UUID
@@ -32,14 +33,156 @@ def _text_of(parts: list[dict[str, Any]], part_type: str) -> str:
     )
 
 
-def _source_key(item: object) -> str:
-    if not isinstance(item, dict):
-        return repr(item)
-    for field in ("url", "id", "title"):
-        value = item.get(field)
-        if isinstance(value, str) and value:
-            return f"{field}:{value}"
-    return repr(sorted(item.items()))
+_MARKER = re.compile(r"\[(\d{1,4})\]")
+
+
+def _source_items(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for part in parts:
+        if part.get("type") != "sources":
+            continue
+        raw = part.get("items")
+        if not isinstance(raw, list):
+            continue
+        items.extend(item for item in raw if isinstance(item, dict))
+    return items
+
+
+def _assign_continue_sources(
+    base_flat: list[dict[str, Any]],
+    addition_flat: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[int, int], bool, bool]:
+    """Keep original source ids and give every new URL the next free number."""
+    merged: list[dict[str, Any]] = []
+    url_to_id: dict[str, int] = {}
+    used_ids: set[int] = set()
+    requested = False
+    saw_sources = False
+    for item in _source_items(base_flat):
+        saw_sources = True
+        copied = deepcopy(item)
+        merged.append(copied)
+        item_id = copied.get("id")
+        if isinstance(item_id, int):
+            used_ids.add(item_id)
+        url = copied.get("url")
+        if isinstance(url, str) and url and isinstance(item_id, int):
+            url_to_id[url] = item_id
+    next_id = (max(used_ids) + 1) if used_ids else 1
+    id_map: dict[int, int] = {}
+    for part in addition_flat:
+        if part.get("type") != "sources":
+            continue
+        saw_sources = True
+        requested = requested or bool(part.get("requested"))
+        raw = part.get("items")
+        if not isinstance(raw, list):
+            continue
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            url = item.get("url")
+            old_id = item.get("id")
+            if isinstance(url, str) and url and url in url_to_id:
+                if isinstance(old_id, int):
+                    id_map[old_id] = url_to_id[url]
+                continue
+            copied = deepcopy(item)
+            new_id = next_id
+            next_id += 1
+            copied["id"] = new_id
+            merged.append(copied)
+            used_ids.add(new_id)
+            if isinstance(url, str) and url:
+                url_to_id[url] = new_id
+            if isinstance(old_id, int):
+                id_map[old_id] = new_id
+    for part in base_flat:
+        if part.get("type") == "sources":
+            requested = requested or bool(part.get("requested"))
+            saw_sources = True
+    return merged, id_map, requested, saw_sources
+
+
+def rewrite_continuation_markers(text: str, id_map: dict[int, int]) -> str:
+    """Point continuation `[n]` markers at the merged source ids.
+
+    Markers inside fenced code, inline code, or markdown links stay unchanged.
+    An unfinished trailing `[` or `[12` stays literal so a split stream chunk
+    can finish the marker on the next pass.
+    """
+    if not text or not id_map:
+        return text
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_fence = False
+    in_inline = False
+    while i < n:
+        if text.startswith("```", i) and not in_inline:
+            in_fence = not in_fence
+            out.append("```")
+            i += 3
+            continue
+        ch = text[i]
+        if ch == "`" and not in_fence:
+            in_inline = not in_inline
+            out.append(ch)
+            i += 1
+            continue
+        if in_fence or in_inline:
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "[":
+            match = _MARKER.match(text, i)
+            if match is None:
+                out.append(ch)
+                i += 1
+                continue
+            end = match.end()
+            nxt = text[end] if end < n else ""
+            if nxt in {"(", "["}:
+                out.append(match.group(0))
+                i = end
+                continue
+            old_id = int(match.group(1))
+            new_id = id_map.get(old_id, old_id)
+            out.append(f"[{new_id}]")
+            i = end
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _collapse_run_summaries(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    summaries = [part for part in parts if part.get("type") == "agentic_run_summary"]
+    if len(summaries) <= 1:
+        return parts
+    kept = deepcopy(summaries[-1])
+    total = 0.0
+    saw_cost = False
+    failed = 0
+    halted = False
+    for summary in summaries:
+        value = summary.get("subtotalUsd")
+        if isinstance(value, (int, float)):
+            total += float(value)
+            saw_cost = True
+        workers = summary.get("failedWorkers")
+        if isinstance(workers, int):
+            failed += workers
+        halted = halted or bool(summary.get("budgetHalted"))
+    if saw_cost:
+        kept["subtotalUsd"] = total
+    if failed:
+        kept["failedWorkers"] = failed
+    if halted:
+        kept["budgetHalted"] = True
+    collapsed = [part for part in parts if part.get("type") != "agentic_run_summary"]
+    collapsed.append(kept)
+    return collapsed
 
 
 def merge_continue_parts(
@@ -49,9 +192,11 @@ def merge_continue_parts(
     """Join a continuation onto the stopped answer.
 
     Untagged text and reasoning concatenate so a mid-word stop stays one
-    string. Tool calls stay in order. Sources union by URL. Status keeps the
-    continuation's last line when it searched. Agentic tagged parts append
-    after the original sections.
+    string. Tool calls stay in order. Sources keep original ids and give each
+    new URL the next free number. Continuation markers rewrite to those ids.
+    Status keeps the continuation's last line when it searched. Agentic tagged
+    parts append after the original sections. Run summaries collapse to one
+    receipt whose cost is the sum.
     """
     base = _dict_parts(base_parts)
     addition = _dict_parts(addition_parts)
@@ -99,28 +244,16 @@ def merge_continue_parts(
     if status_part is not None:
         merged.append(deepcopy(status_part))
 
-    text = _text_of(base_flat, "text") + _text_of(addition_flat, "text")
+    source_items, id_map, requested, saw_sources = _assign_continue_sources(
+        base_flat, addition_flat
+    )
+    addition_text = rewrite_continuation_markers(
+        _text_of(addition_flat, "text"), id_map
+    )
+    text = _text_of(base_flat, "text") + addition_text
     if text or any(part.get("type") == "text" for part in (*base_flat, *addition_flat)):
         merged.append({"type": "text", "text": text})
 
-    source_items: list[Any] = []
-    seen: set[str] = set()
-    requested = False
-    saw_sources = False
-    for part in (*base_flat, *addition_flat):
-        if part.get("type") != "sources":
-            continue
-        saw_sources = True
-        requested = requested or bool(part.get("requested"))
-        items = part.get("items")
-        if not isinstance(items, list):
-            continue
-        for item in items:
-            key = _source_key(item)
-            if key in seen:
-                continue
-            seen.add(key)
-            source_items.append(deepcopy(item))
     if saw_sources:
         merged.append(
             {"type": "sources", "items": source_items, "requested": requested}
@@ -134,9 +267,11 @@ def merge_continue_parts(
         "text",
         "sources",
     }
+    extras: list[dict[str, Any]] = []
     for part in (*base_flat, *addition_flat):
         if part.get("type") not in known:
-            merged.append(deepcopy(part))
+            extras.append(deepcopy(part))
+    merged.extend(_collapse_run_summaries(extras))
 
     merged.extend(deepcopy(base_tagged))
     merged.extend(deepcopy(addition_tagged))
@@ -315,6 +450,110 @@ def added_cost_usd(base_cost: object, call_cost: float | None) -> float:
     prior = float(base_cost) if isinstance(base_cost, (int, float)) else 0.0
     current = float(call_cost) if call_cost is not None else 0.0
     return prior + current
+
+
+def _breakdown_of(attribution: object) -> dict[str, Any] | None:
+    if not isinstance(attribution, dict):
+        return None
+    breakdown = attribution.get("breakdown")
+    return dict(breakdown) if isinstance(breakdown, dict) else None
+
+
+def call_was_billed(attribution: object, cost_usd: float | None) -> bool:
+    if isinstance(cost_usd, (int, float)) and float(cost_usd) > 0:
+        return True
+    breakdown = _breakdown_of(attribution)
+    if breakdown is None:
+        return False
+    for field in ("inputTokens", "outputTokens", "reasoningTokens", "cachedInputTokens"):
+        value = breakdown.get(field)
+        if isinstance(value, int) and value > 0:
+            return True
+    subtotal = breakdown.get("subtotalUsd")
+    return isinstance(subtotal, (int, float)) and float(subtotal) > 0
+
+
+def _prior_call_breakdowns(base_attribution: object) -> list[dict[str, Any]]:
+    if not isinstance(base_attribution, dict):
+        return []
+    stored = base_attribution.get("callBreakdowns")
+    if isinstance(stored, list):
+        calls = [dict(item) for item in stored if isinstance(item, dict)]
+        if calls:
+            return calls
+    breakdown = _breakdown_of(base_attribution)
+    return [breakdown] if breakdown is not None else []
+
+
+def _rates_agree(calls: list[dict[str, Any]]) -> bool:
+    if not calls:
+        return True
+    first = calls[0]
+    keys = (
+        "listPriceInPerM",
+        "listPriceOutPerM",
+        "currency",
+        "promoApplied",
+        "longContext",
+    )
+    return all(
+        all(call.get(key) == first.get(key) for key in keys) for call in calls[1:]
+    )
+
+
+def _summed_breakdown(calls: list[dict[str, Any]], total_cost: float) -> dict[str, Any]:
+    summed = dict(calls[0])
+    for field in (
+        "inputTokens",
+        "outputTokens",
+        "reasoningTokens",
+        "cachedInputTokens",
+    ):
+        summed[field] = sum(
+            int(call.get(field) or 0)
+            for call in calls
+            if isinstance(call.get(field), int) or call.get(field) is None
+        )
+    summed["subtotalUsd"] = total_cost
+    summed["sessionSurchargeUsd"] = sum(
+        float(call.get("sessionSurchargeUsd") or 0) for call in calls
+    )
+    return summed
+
+
+def merge_continue_attribution(
+    base_attribution: object,
+    call_attribution: dict[str, Any],
+    *,
+    total_cost: float,
+    call_cost: float | None,
+) -> dict[str, Any]:
+    """Build a receipt whose tokens, rates, and total describe every billed call.
+
+    A continuation that billed nothing keeps the original receipt. When every
+    call used the same rates, the top-level breakdown sums the tokens. When
+    the rates differ, each call's price stays beside the total.
+    """
+    if not call_was_billed(call_attribution, call_cost):
+        if isinstance(base_attribution, dict):
+            return deepcopy(base_attribution)
+        return dict(call_attribution)
+
+    calls = _prior_call_breakdowns(base_attribution)
+    call_breakdown = _breakdown_of(call_attribution)
+    if call_breakdown is not None:
+        calls.append(call_breakdown)
+    payload = dict(call_attribution)
+    payload["costUsd"] = total_cost
+    if calls:
+        payload["callBreakdowns"] = deepcopy(calls)
+        if _rates_agree(calls):
+            payload["breakdown"] = _summed_breakdown(calls, total_cost)
+        else:
+            # One rate pair cannot describe two prices. Keep the last call's
+            # own tokens and rates, and name every call beside the total.
+            payload["breakdown"] = dict(calls[-1])
+    return payload
 
 
 def attribution_with_total_cost(

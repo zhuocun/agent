@@ -1,17 +1,140 @@
 import type { MessagePart, SourceItem } from "@/lib/types";
 
+function isTagged(part: MessagePart): boolean {
+  return "subagentId" in part && part.subagentId != null;
+}
+
 function textOf(parts: MessagePart[], type: "text" | "reasoning"): string {
   return parts
-    .filter((part) => part.type === type)
+    .filter((part) => part.type === type && !isTagged(part))
     .map((part) => ("text" in part ? part.text : ""))
     .join("");
 }
 
-function sourceKey(item: SourceItem): string {
-  if (item.url) return `url:${item.url}`;
-  if (item.id) return `id:${item.id}`;
-  if (item.title) return `title:${item.title}`;
-  return JSON.stringify(item);
+const MARKER = /\[(\d{1,4})\]/y;
+
+/** Point continuation `[n]` markers at the merged source ids. */
+export function rewriteContinuationMarkers(
+  text: string,
+  idMap: ReadonlyMap<number, number>,
+): string {
+  if (!text || idMap.size === 0) return text;
+  let out = "";
+  let inFence = false;
+  let inInline = false;
+  for (let i = 0; i < text.length; ) {
+    if (text.startsWith("```", i) && !inInline) {
+      inFence = !inFence;
+      out += "```";
+      i += 3;
+      continue;
+    }
+    const ch = text[i]!;
+    if (ch === "`" && !inFence) {
+      inInline = !inInline;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (inFence || inInline || ch !== "[") {
+      out += ch;
+      i += 1;
+      continue;
+    }
+    MARKER.lastIndex = i;
+    const match = MARKER.exec(text);
+    if (!match) {
+      out += ch;
+      i += 1;
+      continue;
+    }
+    const end = match.index + match[0].length;
+    const next = text[end] ?? "";
+    if (next === "(" || next === "[") {
+      out += match[0];
+      i = end;
+      continue;
+    }
+    const oldId = Number(match[1]);
+    out += `[${idMap.get(oldId) ?? oldId}]`;
+    i = end;
+  }
+  return out;
+}
+
+function assignContinueSources(
+  baseParts: MessagePart[],
+  additionParts: MessagePart[],
+): {
+  items: SourceItem[];
+  idMap: Map<number, number>;
+  requested: boolean;
+  sawSources: boolean;
+} {
+  const items: SourceItem[] = [];
+  const urlToId = new Map<string, number>();
+  const usedIds = new Set<number>();
+  let requested = false;
+  let sawSources = false;
+  for (const part of baseParts) {
+    if (part.type !== "sources" || isTagged(part)) continue;
+    sawSources = true;
+    requested = requested || Boolean(part.requested);
+    for (const item of part.items) {
+      items.push(item);
+      usedIds.add(item.id);
+      if (item.url) urlToId.set(item.url, item.id);
+    }
+  }
+  let nextId = usedIds.size > 0 ? Math.max(...usedIds) + 1 : 1;
+  const idMap = new Map<number, number>();
+  for (const part of additionParts) {
+    if (part.type !== "sources" || isTagged(part)) continue;
+    sawSources = true;
+    requested = requested || Boolean(part.requested);
+    for (const item of part.items) {
+      const existing = item.url ? urlToId.get(item.url) : undefined;
+      if (existing !== undefined) {
+        idMap.set(item.id, existing);
+        continue;
+      }
+      const newId = nextId;
+      nextId += 1;
+      items.push({ ...item, id: newId });
+      usedIds.add(newId);
+      if (item.url) urlToId.set(item.url, newId);
+      idMap.set(item.id, newId);
+    }
+  }
+  return { items, idMap, requested, sawSources };
+}
+
+function collapseRunSummaries(parts: MessagePart[]): MessagePart[] {
+  const summaries = parts.filter(
+    (part): part is Extract<MessagePart, { type: "agentic_run_summary" }> =>
+      part.type === "agentic_run_summary",
+  );
+  if (summaries.length <= 1) return parts;
+  const kept = { ...summaries[summaries.length - 1]! };
+  let total = 0;
+  let sawCost = false;
+  let failed = 0;
+  let halted = false;
+  for (const summary of summaries) {
+    if (typeof summary.subtotalUsd === "number") {
+      total += summary.subtotalUsd;
+      sawCost = true;
+    }
+    failed += summary.failedWorkers ?? 0;
+    halted = halted || summary.budgetHalted === true;
+  }
+  if (sawCost) kept.subtotalUsd = total;
+  if (failed) kept.failedWorkers = failed;
+  if (halted) kept.budgetHalted = true;
+  return [
+    ...parts.filter((part) => part.type !== "agentic_run_summary"),
+    kept,
+  ];
 }
 
 /** Join a Continue stream onto the stopped answer already on screen. */
@@ -20,10 +143,12 @@ export function mergeContinueParts(
   additionParts: MessagePart[],
 ): MessagePart[] {
   if (additionParts.length === 0) return baseParts;
+  const baseFlat = baseParts.filter((part) => !isTagged(part));
+  const additionFlat = additionParts.filter((part) => !isTagged(part));
   const merged: MessagePart[] = [];
-  const reasoning = textOf(baseParts, "reasoning") + textOf(additionParts, "reasoning");
+  const reasoning = textOf(baseFlat, "reasoning") + textOf(additionFlat, "reasoning");
   if (reasoning) {
-    const durationSec = [...baseParts, ...additionParts].reduce((sum, part) => {
+    const durationSec = [...baseFlat, ...additionFlat].reduce((sum, part) => {
       if (part.type !== "reasoning" || part.durationSec === undefined) return sum;
       return sum + part.durationSec;
     }, 0);
@@ -33,44 +158,34 @@ export function mergeContinueParts(
       ...(durationSec > 0 ? { durationSec } : {}),
     });
   }
-  for (const part of baseParts) {
+  for (const part of baseFlat) {
     if (part.type === "tool_call" || part.type === "tool_result") merged.push(part);
   }
-  for (const part of additionParts) {
+  for (const part of additionFlat) {
     if (part.type === "tool_call" || part.type === "tool_result") merged.push(part);
   }
   const status =
-    [...additionParts].reverse().find((part) => part.type === "status") ??
-    [...baseParts].reverse().find((part) => part.type === "status");
+    [...additionFlat].reverse().find((part) => part.type === "status") ??
+    [...baseFlat].reverse().find((part) => part.type === "status");
   if (status) merged.push(status);
-  const text = textOf(baseParts, "text") + textOf(additionParts, "text");
+  const sources = assignContinueSources(baseFlat, additionFlat);
+  const additionText = rewriteContinuationMarkers(
+    textOf(additionFlat, "text"),
+    sources.idMap,
+  );
+  const text = textOf(baseFlat, "text") + additionText;
   if (
     text ||
-    baseParts.some((part) => part.type === "text") ||
-    additionParts.some((part) => part.type === "text")
+    baseFlat.some((part) => part.type === "text") ||
+    additionFlat.some((part) => part.type === "text")
   ) {
     merged.push({ type: "text", text });
   }
-  const items: SourceItem[] = [];
-  const seen = new Set<string>();
-  let requested = false;
-  let sawSources = false;
-  for (const part of [...baseParts, ...additionParts]) {
-    if (part.type !== "sources") continue;
-    sawSources = true;
-    requested = requested || Boolean(part.requested);
-    for (const item of part.items) {
-      const key = sourceKey(item);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      items.push(item);
-    }
-  }
-  if (sawSources) {
+  if (sources.sawSources) {
     merged.push({
       type: "sources",
-      items,
-      requested,
+      items: sources.items,
+      requested: sources.requested,
     });
   }
   const known = new Set([
@@ -81,8 +196,14 @@ export function mergeContinueParts(
     "text",
     "sources",
   ]);
-  for (const part of [...baseParts, ...additionParts]) {
-    if (!known.has(part.type)) merged.push(part);
-  }
+  const extras = [...baseFlat, ...additionFlat].filter(
+    (part) => !known.has(part.type),
+  );
+  merged.push(...collapseRunSummaries(extras));
+  merged.push(...baseParts.filter(isTagged), ...additionParts.filter(isTagged));
   return merged;
+}
+
+export function continuationAddedMainText(parts: MessagePart[]): boolean {
+  return textOf(parts, "text").trim().length > 0;
 }

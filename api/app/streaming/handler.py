@@ -75,10 +75,11 @@ from app.db.repositories import usage as usage_repo
 from app.errors import AppError, ErrorEnvelope
 from app.messages.continue_in_place import (
     added_cost_usd,
-    attribution_with_total_cost,
+    call_was_billed,
     clear_in_flight_continue,
     continue_base,
     finish_continue_attempt,
+    merge_continue_attribution,
     merge_continue_parts,
 )
 from app.prompt_assembly import build_system_prefix, build_user_turn
@@ -1065,11 +1066,18 @@ async def stream_and_persist(
                     )
                     if target is not None and base is not None:
                         persist_parts = merge_continue_parts(base.get("parts"), [])
-                        persist_cost = added_cost_usd(
-                            base.get("costUsd"), breakdown.subtotal_usd
+                        billed = call_was_billed(
+                            attribution_payload, breakdown.subtotal_usd
                         )
-                        persist_attribution = attribution_with_total_cost(
-                            attribution_payload, persist_cost
+                        persist_cost = added_cost_usd(
+                            base.get("costUsd"),
+                            breakdown.subtotal_usd if billed else 0.0,
+                        )
+                        persist_attribution = merge_continue_attribution(
+                            base.get("attribution"),
+                            attribution_payload,
+                            total_cost=persist_cost,
+                            call_cost=breakdown.subtotal_usd,
                         )
                         persist_status = "stopped"
                         persist_server_state = finish_continue_attempt(
@@ -2526,9 +2534,15 @@ async def stream_and_persist(
             base = continue_base(target.server_state) if target is not None else None
             if target is not None and base is not None:
                 persist_parts = merge_continue_parts(base.get("parts"), parts)
-                persist_cost = added_cost_usd(base.get("costUsd"), cost_usd)
-                attribution_payload = attribution_with_total_cost(
-                    attribution_payload, persist_cost
+                billed = call_was_billed(attribution_payload, cost_usd)
+                persist_cost = added_cost_usd(
+                    base.get("costUsd"), cost_usd if billed else 0.0
+                )
+                attribution_payload = merge_continue_attribution(
+                    base.get("attribution"),
+                    attribution_payload,
+                    total_cost=persist_cost,
+                    call_cost=cost_usd,
                 )
                 if persist_status == "error":
                     persist_status = "stopped"
@@ -3530,7 +3544,12 @@ async def stream_and_persist(
             memory_applied=memory_applied_count,
             memory_fact_ids=memory_fact_ids_applied,
         )
-        fallback_injected, fallback_subagent_id = _inject_empty_reply_fallback_if_needed()
+        if continue_target_id is not None:
+            fallback_injected, fallback_subagent_id = False, None
+        else:
+            fallback_injected, fallback_subagent_id = (
+                _inject_empty_reply_fallback_if_needed()
+            )
         if fallback_injected:
             if not agentic_active and state.reasoning and not emitted_reasoning_done:
                 yield encode_reasoning_done(ReasoningDoneEvent())
@@ -3574,22 +3593,35 @@ async def stream_and_persist(
             persist_cost = billable_cost
             persist_server_state = None
             persist_attribution = attribution_payload
+            persist_status = "done"
             if continue_target_id is not None:
                 target = await messages_repo.get_by_id(db, continue_target_id)
                 base = continue_base(target.server_state) if target is not None else None
                 if target is not None and base is not None:
-                    persist_parts = merge_continue_parts(base.get("parts"), parts)
-                    persist_cost = added_cost_usd(base.get("costUsd"), billable_cost)
-                    persist_attribution = attribution_with_total_cost(
-                        attribution_payload, persist_cost
+                    empty_continue = not _resolved_main_answer_text()
+                    persist_parts = (
+                        merge_continue_parts(base.get("parts"), [])
+                        if empty_continue
+                        else merge_continue_parts(base.get("parts"), parts)
                     )
+                    billed = call_was_billed(attribution_payload, billable_cost)
+                    persist_cost = added_cost_usd(
+                        base.get("costUsd"), billable_cost if billed else 0.0
+                    )
+                    persist_attribution = merge_continue_attribution(
+                        base.get("attribution"),
+                        attribution_payload,
+                        total_cost=persist_cost,
+                        call_cost=billable_cost,
+                    )
+                    persist_status = "stopped" if empty_continue else "done"
                     persist_server_state = finish_continue_attempt(
                         dict(target.server_state)
                         if isinstance(target.server_state, dict)
                         else None,
                         client_message_id=continue_client_message_id or target.id,
                         fingerprint=continue_fingerprint,
-                        status="done",
+                        status=persist_status,
                         replay_parts=parts,
                         replay_attribution=attribution_payload,
                     )
@@ -3600,7 +3632,7 @@ async def stream_and_persist(
                     db,
                     message_id=write_id,
                     parts=persist_parts,
-                    status="done",
+                    status=persist_status,
                     attribution=persist_attribution,
                     cost_usd=persist_cost,
                     server_state=persist_server_state,

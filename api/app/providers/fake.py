@@ -779,6 +779,38 @@ class FakeProvider:
                 await asyncio.sleep(self._delay)
                 yield AnswerDelta(text="…continued: ")
                 raise RuntimeError("forced provider error")
+            if prior_user_text.startswith("EMPTY_CONTINUE_FREE:"):
+                usage = UsageUpdate(
+                    input_tokens=0,
+                    output_tokens=0,
+                    reasoning_tokens=0,
+                    cached_input_tokens=0,
+                )
+                yield usage
+                yield Complete(usage=usage)
+                return
+            if prior_user_text.startswith("EMPTY_CONTINUE:"):
+                usage = UsageUpdate(
+                    input_tokens=50,
+                    output_tokens=100,
+                    reasoning_tokens=10,
+                    cached_input_tokens=0,
+                )
+                yield usage
+                yield Complete(usage=usage)
+                return
+            if web_search and search_items:
+                await asyncio.sleep(self._delay)
+                yield AnswerDelta(text="See continuation [1].")
+                usage = UsageUpdate(
+                    input_tokens=50,
+                    output_tokens=100,
+                    reasoning_tokens=10,
+                    cached_input_tokens=0,
+                )
+                yield usage
+                yield Complete(usage=usage)
+                return
             await asyncio.sleep(self._delay)
             yield AnswerDelta(text="…continued: ")
             await asyncio.sleep(self._delay)

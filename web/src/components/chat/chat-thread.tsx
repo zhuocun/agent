@@ -102,7 +102,10 @@ import {
   type TerminalResult,
 } from "@/lib/stream-client";
 import { isMainAnswerSubagent } from "@/lib/agentic-layout";
-import { mergeContinueParts } from "@/lib/continue-in-place";
+import {
+  continuationAddedMainText,
+  mergeContinueParts,
+} from "@/lib/continue-in-place";
 import {
   ApiError,
   ApiNetworkError,
@@ -1388,18 +1391,23 @@ export function ChatThread() {
           serverId !== continueTargetId;
         if (base && !oldBackendInsertedNewRow) {
           const mergedStatus =
-            result.status === "error" ? "stopped" : result.status;
+            result.status === "error" || !continuationAddedMainText(parts)
+              ? "stopped"
+              : result.status;
           return next.map((message) =>
             message.id === base.id
               ? {
                   ...base,
                   id: serverId ?? base.id,
                   status: mergedStatus,
+                  feedback: base.feedback,
                   attribution:
-                    result.status === "done"
+                    result.status === "done" && continuationAddedMainText(parts)
                       ? result.attribution
                       : base.attribution,
-                  parts: mergeContinueParts(base.parts, parts),
+                  parts: continuationAddedMainText(parts)
+                    ? mergeContinueParts(base.parts, parts)
+                    : base.parts,
                   error: undefined,
                 }
               : message,

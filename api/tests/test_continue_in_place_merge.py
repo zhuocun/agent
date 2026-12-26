@@ -1,6 +1,23 @@
 """Pure merge of a Continue stream onto a stopped answer."""
 
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
 from app.messages.continue_in_place import merge_continue_parts
+
+_CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "continue_in_place_merge_cases.json").read_text()
+)["cases"]
+
+
+def _main_text(parts: list[dict[str, object]]) -> str:
+    return "".join(
+        str(part.get("text", ""))
+        for part in parts
+        if part.get("type") == "text" and part.get("subagentId") is None
+    )
 
 
 def test_merge_continue_parts_joins_text_and_unions_sources() -> None:
@@ -34,3 +51,33 @@ def test_merge_continue_parts_joins_text_and_unions_sources() -> None:
         "https://example.com/1",
         "https://example.com/2",
     ]
+    assert [item["id"] for item in sources["items"]] == [1, 2]
+
+
+def test_shared_merge_cases_match_the_web_helper() -> None:
+    for case in _CASES:
+        merged = merge_continue_parts(case["base"], case["addition"])
+        assert _main_text(merged) == case["mainText"], case["name"]
+        if "taggedTexts" in case:
+            tagged = [
+                str(part.get("text", ""))
+                for part in merged
+                if part.get("type") == "text" and part.get("subagentId") is not None
+            ]
+            assert tagged == case["taggedTexts"], case["name"]
+        if "sourceIds" in case:
+            sources = next(part for part in merged if part["type"] == "sources")
+            assert [item["id"] for item in sources["items"]] == case["sourceIds"], case[
+                "name"
+            ]
+            assert [item["url"] for item in sources["items"]] == case["sourceUrls"], case[
+                "name"
+            ]
+        if "runSummaryCount" in case:
+            summaries = [
+                part for part in merged if part.get("type") == "agentic_run_summary"
+            ]
+            assert len(summaries) == case["runSummaryCount"], case["name"]
+            assert summaries[0]["subtotalUsd"] == case["runSummarySubtotalUsd"], case[
+                "name"
+            ]

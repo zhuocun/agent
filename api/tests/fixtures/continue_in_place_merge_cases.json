@@ -1,0 +1,141 @@
+{
+  "cases": [
+    {
+      "name": "worker text stays out of the main answer",
+      "base": [
+        { "type": "text", "text": "Main A" },
+        { "type": "text", "text": "Worker A", "subagentId": "worker-1" }
+      ],
+      "addition": [
+        { "type": "text", "text": "Main B" },
+        { "type": "text", "text": "Worker B", "subagentId": "worker-1" }
+      ],
+      "mainText": "Main AMain B",
+      "taggedTexts": ["Worker A", "Worker B"]
+    },
+    {
+      "name": "new sources get unique ids and continuation markers follow them",
+      "base": [
+        { "type": "text", "text": "See [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "One", "url": "https://example.com/1" },
+            { "id": 2, "title": "Two", "url": "https://example.com/2" },
+            { "id": 3, "title": "Three", "url": "https://example.com/3" }
+          ]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "See continuation [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [
+            { "id": 1, "title": "Four", "url": "https://example.com/4" }
+          ]
+        }
+      ],
+      "mainText": "See [1].See continuation [4].",
+      "sourceIds": [1, 2, 3, 4],
+      "sourceUrls": [
+        "https://example.com/1",
+        "https://example.com/2",
+        "https://example.com/3",
+        "https://example.com/4"
+      ]
+    },
+    {
+      "name": "an unfinished marker stays literal until the next chunk closes it",
+      "base": [
+        { "type": "text", "text": "Hello " },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "One", "url": "https://example.com/1" }]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "See [" },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "Two", "url": "https://example.com/2" }]
+        }
+      ],
+      "mainText": "Hello See ["
+    },
+    {
+      "name": "markers inside code and links stay unchanged",
+      "base": [
+        { "type": "text", "text": "Start " },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "One", "url": "https://example.com/1" }]
+        }
+      ],
+      "addition": [
+        {
+          "type": "text",
+          "text": "code `[1]` and [1](https://example.com) and [1][ref] and cite [1]."
+        },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "Two", "url": "https://example.com/2" }]
+        }
+      ],
+      "mainText": "Start code `[1]` and [1](https://example.com) and [1][ref] and cite [2]."
+    },
+    {
+      "name": "original markers stay on the original ids",
+      "base": [
+        { "type": "text", "text": "Keep [1] here." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "One", "url": "https://example.com/1" }]
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": " Next [1]." },
+        {
+          "type": "sources",
+          "requested": true,
+          "items": [{ "id": 1, "title": "Two", "url": "https://example.com/2" }]
+        }
+      ],
+      "mainText": "Keep [1] here. Next [2]."
+    },
+    {
+      "name": "run summaries collapse to one summed cost",
+      "base": [
+        { "type": "text", "text": "Main A" },
+        {
+          "type": "agentic_run_summary",
+          "outcome": "complete",
+          "subtotalUsd": 0.000074,
+          "capUsd": 1,
+          "costConfidence": "exact",
+          "costPhase": "final"
+        }
+      ],
+      "addition": [
+        { "type": "text", "text": "Main B" },
+        {
+          "type": "agentic_run_summary",
+          "outcome": "complete",
+          "subtotalUsd": 0.000074,
+          "capUsd": 1,
+          "costConfidence": "exact",
+          "costPhase": "final"
+        }
+      ],
+      "mainText": "Main AMain B",
+      "runSummaryCount": 1,
+      "runSummarySubtotalUsd": 0.000148
+    }
+  ]
+}

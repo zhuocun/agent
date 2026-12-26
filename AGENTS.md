@@ -45,6 +45,9 @@ shard reports are present and non-empty, then merges those files, runs
 `nyc check-coverage`, and uploads the lcov artifact. Keep the required check
 names `api`, `web-e2e` and `web-coverage`.
 
+A new push to a pull request cancels that pull request's older `ci` run.
+Pushes to `main` never share a concurrency group, so a later main run cannot cancel or replace an earlier pending or running main run.
+
 No manual deploy is required for normal merges. The FE proxies `/api/*` through
 Next.js to the BE (see `web/next.config.ts`) so the BE's `Set-Cookie` is
 first-party against the Vercel origin — critical for iOS Safari ITP.

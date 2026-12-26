@@ -8,6 +8,15 @@ on:
     branches:
       - main
 
+# A new pull_request run shares a group with that pull request's earlier runs
+# and cancels them. Each push to main uses its own SHA as the group, so a
+# later main run cannot cancel or replace an earlier pending or running main
+# run. cancel-in-progress is false on main for the same reason. deploy-api
+# keeps its own job-level group below.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Decides whether a pull request touches only docs, so the heavy jobs can
   # skip it with `if:`. Shard jobs skipped by `if:` report success. The
@@ -201,7 +210,10 @@ jobs:
     name: web-e2e
     needs: [changes, web-e2e-shard]
     # always() so a failed shard fails this required check instead of skipping
-    # it. Docs-only pull requests skip the shards; this job then reports success.
+    # it. !cancelled() keeps a superseded run that concurrency cancelled from
+    # reporting this required check. Required checks are per commit SHA, so a
+    # cancelled old run cannot change the new head's status.
+    # Docs-only pull requests skip the shards; this job then reports success.
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -320,6 +332,10 @@ jobs:
   web-coverage:
     name: web-coverage
     needs: [changes, web-coverage-shard]
+    # always() so a failed shard fails this required check instead of skipping
+    # it. !cancelled() keeps a superseded run that concurrency cancelled from
+    # reporting this required check. Required checks are per commit SHA, so a
+    # cancelled old run cannot change the new head's status.
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:

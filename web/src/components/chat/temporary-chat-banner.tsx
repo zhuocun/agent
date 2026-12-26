@@ -17,18 +17,12 @@ export interface TemporaryChatBannerProps {
 // the parent only mounts it when temporary mode is active, so a screen reader
 // encounters it on entry rather than as an interruption. The dedicated banner
 // tokens carry the muted "off the record" treatment in both themes.
-function loadTemporaryChatBannerGlass() {
-  return import("@/components/chat/temporary-chat-banner-glass").then(
-    (mod) => mod.TemporaryChatBannerGlass,
-  );
-}
-
 export function TemporaryChatBanner(
   props: TemporaryChatBannerProps,
 ): JSX.Element {
   return (
     <GlassSeam
-      load={loadTemporaryChatBannerGlass}
+      surface="temporary"
       Current={TemporaryChatBannerCurrent}
       props={props}
     />

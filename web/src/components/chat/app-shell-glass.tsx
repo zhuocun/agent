@@ -1,10 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import type { AppShellProps } from "@/components/chat/app-shell";
 import { Glass } from "@/components/glass/glass";
-import { IconButtonGlass } from "@/components/ui/icon-button-glass";
+import {
+  readToolbarTitle,
+  readWelcomeGreeting,
+  subscribeToolbarTitle,
+} from "@/lib/glass-chrome";
 import { GlassShellProvider } from "@/lib/glass-shell-context";
 import { haptic } from "@/lib/use-haptic";
 import { useLayout } from "@/lib/use-layout";
@@ -20,13 +31,35 @@ export function AppShellGlass({
   sidebarOpen,
   mobileNavOpen,
   onMobileNavOpenChange,
+  detailsOpen: detailsOpenProp = false,
+  compareOpen: compareOpenProp = false,
   children,
 }: AppShellProps) {
   const [listFloated, setListFloated] = useState(false);
+  const [detailsFromArea, setDetailsFromArea] = useState(false);
+  const [compareFromArea, setCompareFromArea] = useState(false);
+  const [underTop, setUnderTop] = useState(false);
+  const listScreenRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const detailsOpen = detailsOpenProp || detailsFromArea;
+  const compareOpen = compareOpenProp || compareFromArea;
   const layout = useLayout({
     listOpen: sidebarOpen,
     listFloated,
+    detailsOpen,
+    compareOpen,
   });
+  const conversationTitle = useSyncExternalStore(
+    subscribeToolbarTitle,
+    readToolbarTitle,
+    () => "",
+  );
+  const welcomeGreeting = useSyncExternalStore(
+    subscribeToolbarTitle,
+    readWelcomeGreeting,
+    () => "",
+  );
+  const pageTitle = conversationTitle || welcomeGreeting;
   const { height, offsetTop, keyboardInset } = useVisualViewport();
   const keyboardOpen = keyboardInset > 0;
   const shellStyle = keyboardOpen
@@ -93,9 +126,102 @@ export function AppShellGlass({
     return () => window.removeEventListener("keydown", onKey);
   }, [closeFloat, listFloating, phoneListOpen, setNav]);
 
+  useEffect(() => {
+    const main = document.getElementById("glass-main");
+    if (!phoneListOpen) {
+      main?.removeAttribute("inert");
+      const back = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (back?.isConnected) back.focus();
+      return;
+    }
+    returnFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    main?.setAttribute("inert", "");
+    const screen = listScreenRef.current;
+    const focusFirst = () => {
+      const first = screen?.querySelector<HTMLElement>(
+        'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      (first ?? screen)?.focus();
+    };
+    focusFirst();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !screen) return;
+      const nodes = [
+        ...screen.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((node) => node.offsetParent !== null || node === screen);
+      if (nodes.length === 0) {
+        event.preventDefault();
+        screen.focus();
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    screen?.addEventListener("keydown", onKey);
+    return () => {
+      screen?.removeEventListener("keydown", onKey);
+      main?.removeAttribute("inert");
+    };
+  }, [phoneListOpen]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const measure = () => {
+      const slots = document.querySelectorAll(".g-notice-slot");
+      let height = 0;
+      slots.forEach((slot) => {
+        height += slot.getBoundingClientRect().height;
+      });
+      root.style.setProperty("--nt", `${Math.round(height)}px`);
+    };
+    measure();
+    const observer = new MutationObserver(measure);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty("--nt");
+    };
+  }, []);
+
+  useEffect(() => {
+    const main = document.getElementById("glass-main");
+    if (!main) return;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.scrollHeight <= target.clientHeight) return;
+      setUnderTop(target.scrollTop > 3);
+    };
+    main.addEventListener("scroll", onScroll, true);
+    return () => main.removeEventListener("scroll", onScroll, true);
+  }, []);
+
   const shellApi = useMemo(
-    () => ({ listFloated, floatList, closeFloat }),
-    [closeFloat, floatList, listFloated],
+    () => ({
+      listFloated,
+      floatList,
+      closeFloat,
+      detailsOpen,
+      compareOpen,
+      setDetailsOpen: setDetailsFromArea,
+      setCompareOpen: setCompareFromArea,
+    }),
+    [closeFloat, compareOpen, detailsOpen, floatList, listFloated],
   );
 
   const onMainPointerDown = (event: React.PointerEvent<HTMLElement>) => {
@@ -120,7 +246,7 @@ export function AppShellGlass({
   return (
     <GlassShellProvider value={shellApi}>
       <div
-        className="g-shell"
+        className={underTop ? "g-shell under-t" : "g-shell"}
         data-testid="app-shell-glass"
         style={{
           ...shellStyle,
@@ -129,6 +255,9 @@ export function AppShellGlass({
           ["--toolbar" as string]: "52px",
         }}
       >
+        {pageTitle && !conversationTitle ? (
+          <h1 className="g-page-title">{pageTitle}</h1>
+        ) : null}
         <a
           className="g-skip"
           href="#composer-input"
@@ -155,18 +284,13 @@ export function AppShellGlass({
         ) : null}
         {phoneListOpen ? (
           <div
+            ref={listScreenRef}
             className="g-shell-list-screen"
             role="dialog"
             aria-modal="true"
             aria-label="Chats"
+            tabIndex={-1}
           >
-            <IconButtonGlass
-              label="Close"
-              className="g-shell-list-close"
-              onClick={() => setNav(false)}
-            >
-              ×
-            </IconButtonGlass>
             {sidebar}
           </div>
         ) : null}
@@ -186,6 +310,10 @@ export function AppShellGlass({
           onPointerCancel={edgeSwipe.onPointerCancel}
           onFocusCapture={onMainFocusCapture}
         >
+          <div className="g-edge-top" aria-hidden="true">
+            <i className="g-edge-blur" />
+            <i className="g-edge-fade" />
+          </div>
           {children}
         </main>
       </div>

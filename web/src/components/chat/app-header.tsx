@@ -91,19 +91,9 @@ const FLOAT_BUTTON_TOUCH = cn(FLOAT_BUTTON, "md:hidden");
 const PILL_HALF =
   "inline-flex h-[45px] w-[54px] select-none items-center justify-center rounded-full text-muted-foreground [@media(hover:none)]:mx-0.5 outline-none transition-[transform,background-color,color] duration-100 ease-ios-spring touch-manipulation hover:text-foreground hover:bg-foreground/5 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none active:not-aria-[haspopup]:scale-[0.97] motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100";
 
-function loadAppHeaderGlass() {
-  return import("@/components/chat/app-header-glass").then(
-    (mod) => mod.AppHeaderGlass,
-  );
-}
-
 export function AppHeader(props: AppHeaderProps) {
   return (
-    <GlassSeam
-      load={loadAppHeaderGlass}
-      Current={AppHeaderCurrent}
-      props={props}
-    />
+    <GlassSeam surface="header" Current={AppHeaderCurrent} props={props} />
   );
 }
 

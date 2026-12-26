@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityGlass } from "@/components/glass/activity-glass";
 import { Glass } from "@/components/glass/glass";
 import { AppHeaderGlass } from "@/components/chat/app-header-glass";
+import { AppShellGlass } from "@/components/chat/app-shell-glass";
+import { useGlassShell } from "@/lib/glass-shell-context";
 import { OfflineBannerGlass } from "@/components/chat/offline-banner-glass";
 import { TemporaryChatBannerGlass } from "@/components/chat/temporary-chat-banner-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
@@ -680,9 +682,42 @@ export function GlassGallery() {
             >
               Show action toast
             </ButtonGlass>
+            <GalleryShellPanes />
           </>
         ) : null}
       </section>
     </main>
+  );
+}
+
+function GalleryShellPanes() {
+  return (
+    <div
+      data-testid="shell-pane-probe"
+      style={{ height: 280, overflow: "hidden", position: "relative" }}
+    >
+      <AppShellGlass
+        sidebar={<nav aria-label="Conversation history">Chats</nav>}
+        sidebarOpen
+        mobileNavOpen={false}
+        onMobileNavOpenChange={() => undefined}
+      >
+        <GalleryShellPaneButtons />
+      </AppShellGlass>
+    </div>
+  );
+}
+
+function GalleryShellPaneButtons() {
+  const shell = useGlassShell();
+  return (
+    <div style={{ display: "flex", gap: 8, padding: 12 }}>
+      <ButtonGlass size="sm" onClick={() => shell?.setDetailsOpen(true)}>
+        Open details
+      </ButtonGlass>
+      <ButtonGlass size="sm" onClick={() => shell?.setCompareOpen(true)}>
+        Open compare
+      </ButtonGlass>
+    </div>
   );
 }

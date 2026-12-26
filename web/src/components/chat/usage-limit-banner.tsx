@@ -20,16 +20,10 @@ export interface UsageLimitBannerProps {
 // Working-surface limit notice. Same pill geometry as the offline, degraded
 // and temporary banners so a stack keeps one height and never covers the
 // thread (UI-STATE-4, UI-CRAFT-10, UI-CRAFT-11).
-function loadUsageLimitBannerGlass() {
-  return import("@/components/chat/usage-limit-banner-glass").then(
-    (mod) => mod.UsageLimitBannerGlass,
-  );
-}
-
 export function UsageLimitBanner(props: UsageLimitBannerProps): JSX.Element {
   return (
     <GlassSeam
-      load={loadUsageLimitBannerGlass}
+      surface="usage"
       Current={UsageLimitBannerCurrent}
       props={props}
     />

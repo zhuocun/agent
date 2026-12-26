@@ -146,7 +146,12 @@ function ToastGlassItem({
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const [progress, setProgress] = useState(prefersReducedMotion() ? 1 : 0);
   const Icon = SEVERITY_ICON[severity];
-  const width = useToastWidth(title, actions?.[0]?.label, layout.controlSize);
+  const width = useToastWidth(
+    title,
+    actions?.[0]?.label,
+    layout.controlSize,
+    body,
+  );
   const travel = layout.mode === "phone" ? 40 : 12;
 
   useEffect(() => {
@@ -188,16 +193,23 @@ function ToastGlassItem({
       focused.current = false;
       resume();
     };
+    const onVisibility = () => {
+      if (document.hidden) pause();
+      else resume();
+    };
     node?.addEventListener("pointerenter", onEnter);
     node?.addEventListener("pointerleave", onLeave);
     node?.addEventListener("focusin", onFocus);
     node?.addEventListener("focusout", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
+    if (document.hidden) pause();
     return () => {
       window.clearTimeout(timer);
       node?.removeEventListener("pointerenter", onEnter);
       node?.removeEventListener("pointerleave", onLeave);
       node?.removeEventListener("focusin", onFocus);
       node?.removeEventListener("focusout", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [duration, id]);
 
@@ -220,8 +232,10 @@ function ToastGlassItem({
         style={hasAction ? { paddingRight: 2 } : undefined}
       >
         <Icon aria-hidden className="size-5 shrink-0" />
-        <span className="g-toast-tx">{title}</span>
-        {body ? <span>{body}</span> : null}
+        <span className="g-toast-copy">
+          <span className="g-toast-tx">{title}</span>
+          {body ? <span className="g-toast-body-tx">{body}</span> : null}
+        </span>
         {actions?.map((action) => (
           <button
             key={action.label}

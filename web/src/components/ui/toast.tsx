@@ -92,7 +92,13 @@ function dismiss(id: number): void {
 export function showToast(input: ToastInput): ToastHandle {
   const id = nextId++;
   const record: ToastRecord = { ...input, id };
-  queue = [...queue, record];
+  // The flagged design shows one toast. A new one replaces the current,
+  // including a toast that still has an unused action (build spec: used,
+  // closed or replaced). Flag off keeps the stacked queue.
+  const glassOn =
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute("data-glass");
+  queue = glassOn ? [record] : [...queue, record];
   emit();
   return {
     // No current caller retains the ToastHandle — toasts are dismissed via the
@@ -284,13 +290,9 @@ function ToastItem({ toast }: { toast: ToastRecord }) {
   );
 }
 
-function loadToasterGlass() {
-  return import("@/components/ui/toast-glass").then((mod) => mod.ToasterGlass);
-}
-
 export function Toaster() {
   return (
-    <GlassSeam load={loadToasterGlass} Current={ToasterCurrent} props={{}} />
+    <GlassSeam surface="toast" Current={ToasterCurrent} props={{}} />
   );
 }
 

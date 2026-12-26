@@ -26,18 +26,12 @@ const POLL_INTERVAL_MS = 60_000;
 // nothing unless the platform is `degraded` (and the user hasn't dismissed it).
 // Links to the full `/status` page. Dismissal is per-mount — a fresh load
 // re-checks — so a user is never permanently blind to an ongoing incident.
-function loadDegradedStatusBannerGlass() {
-  return import("@/components/chat/degraded-status-banner-glass").then(
-    (mod) => mod.DegradedStatusBannerGlass,
-  );
-}
-
 export function DegradedStatusBanner(
   props: DegradedStatusBannerProps,
 ): JSX.Element | null {
   return (
     <GlassSeam
-      load={loadDegradedStatusBannerGlass}
+      surface="degraded"
       Current={DegradedStatusBannerCurrent}
       props={props}
     />

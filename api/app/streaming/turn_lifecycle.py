@@ -41,9 +41,10 @@ from app.streaming.stop_registry import clear_stop_async
 
 log = logging.getLogger(__name__)
 
-# A durably committed turn outcome. `error` is not here: an errored turn commits
-# no assistant row, so it is a failure the latch selects, not a result reported.
-CommittedOutcome = Literal["done", "paused", "stopped"]
+# A durably committed turn outcome. `error` is included once a failed turn
+# persists its assistant row: after that commit, a later delivery failure must
+# not rewrite status or charge usage again.
+CommittedOutcome = Literal["done", "paused", "stopped", "error"]
 TurnOutcome = Literal["done", "paused", "stopped", "error"]
 FailureStage = Literal["source", "delivery"]
 

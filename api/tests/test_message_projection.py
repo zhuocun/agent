@@ -416,6 +416,28 @@ def test_replay_terminal_carries_the_stored_attribution() -> None:
     assert _payload(frames, "submitted")["messageId"] == str(_USER_ID)
 
 
+def test_failed_row_replays_error_instead_of_terminal() -> None:
+    from app.errors import ErrorEnvelope
+
+    frames = parts_to_semantic_replay(
+        [{"type": "text", "text": "partial"}],
+        None,
+        user_message_id=_USER_ID,
+        assistant_message_id=_ASSISTANT_ID,
+        error_envelope=ErrorEnvelope(
+            code="RATE_LIMITED",
+            severity="error",
+            title="Rate limited",
+            body="Please retry shortly.",
+            retry_after_ms=4200,
+        ),
+    )
+    names = [frame.event for frame in frames]
+    assert names[-1] == "error"
+    assert "terminal" not in names
+    assert json.loads(frames[-1].data or "{}")["retryAfterMs"] == 4200
+
+
 def test_replay_rejects_an_unusable_attribution() -> None:
     """A done row with a NULL/garbage attribution has no terminal to project.
     Raising lets the route fall through to a fresh turn instead of replaying a

@@ -327,6 +327,18 @@ export interface AttachmentPart {
 
 export type MessageRole = "user" | "assistant";
 
+// Wire shape of a persisted failed-turn envelope on private GET. Matches
+// `ApiErrorEnvelope` in apiClient.ts; kept here so this module stays import-free.
+export interface MessageErrorEnvelope {
+  code: string;
+  severity: "info" | "warning" | "error" | "fatal";
+  title: string;
+  body: string;
+  actions?: { label: string; kind: "retry" | "open_settings" | "dismiss" }[];
+  retryAfterMs?: number;
+  meta?: Record<string, unknown>;
+}
+
 // Per-assistant-message stream lifecycle.
 export type StreamStatus =
   | "idle"
@@ -351,6 +363,8 @@ export interface ChatMessage {
   status?: StreamStatus;
   attribution?: ModelAttribution;
   feedback?: Feedback;
+  // Private GET only. Restores the live error envelope after a reload.
+  error?: MessageErrorEnvelope;
 }
 
 export interface UsageBudget {

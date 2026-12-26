@@ -451,6 +451,22 @@ async def test_handler_hard_cancel_closes_stream_and_clears_signal(
             await session.execute(select(Stream).where(Stream.id == stream_id))
         ).scalar_one()
         assert stream_row.status == "stopped"
+        assistants = (
+            await session.execute(
+                select(Message).where(
+                    Message.conversation_id == conv_id,
+                    Message.role == "assistant",
+                )
+            )
+        ).scalars().all()
+        assert len(assistants) == 1
+        assert assistants[0].status == "stopped"
+        text = "".join(
+            str(part.get("text", ""))
+            for part in assistants[0].parts
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+        assert "partial" in text
 
     # The live stop signal does not leak after a hard cancel.
     assert is_stop_requested(stream_id) is False

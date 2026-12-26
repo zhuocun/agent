@@ -135,8 +135,8 @@ async def reap_stale_active(
     An orphan is a turn that did NOT complete normally and was never explicitly
     stopped; the worker died under it. `"error"` is the honest terminal state
     for "this turn failed / never finished" and keeps the lifecycle observable
-    (the `error` semantics already mean "did not persist a clean assistant
-    row", which matches an orphan).
+    (the `error` semantics already mean "this turn did not finish cleanly",
+    which matches an orphan).
 
     Liveness guarantee: the cutoff is keyed on `updated_at`, which
     `mark_status` / `heartbeat` bump. A genuinely in-flight turn keeps a fresh

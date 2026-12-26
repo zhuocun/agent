@@ -162,7 +162,7 @@ async def create_assistant_message(
     client_message_id: UUID | None = None,
     request_fingerprint: dict[str, Any] | None = None,
 ) -> Message:
-    """Persist an assistant turn. `status` is `"done"` or `"stopped"`.
+    """Persist an assistant turn. `status` is `"done"`, `"stopped"`, or `"error"`.
 
     See `create_user_message` docstring — `created_at` is set Python-side
     for microsecond precision (SQLite quirk).
@@ -241,7 +241,7 @@ async def delete_assistant_if_status_null(
     """Delete one assistant row only while its status is still null.
 
     A regenerate or continue attempt is inserted before the provider runs.
-    When that attempt never reaches ``done``, ``stopped``, or
+    When that attempt never reaches ``done``, ``stopped``, ``error``, or
     ``awaiting_approval``, the claim must not stay in history. A row that
     already has a status is left in place. Returns True when a row was deleted.
     """
@@ -284,8 +284,18 @@ async def load_history(
     history: list[ProviderChatMessage] = []
     for row in rows:
         message = parts_to_provider_history(row.parts, role=row.role)
-        if message is not None:
-            history.append(message)
+        if message is None:
+            continue
+        # A failed row with no consumable text must not become an empty
+        # assistant message in the next turn's context.
+        if (
+            row.role == "assistant"
+            and row.status == "error"
+            and not message.text
+            and not message.reasoning_content
+        ):
+            continue
+        history.append(message)
     # History-window cap: keep the most-recent N messages, tail-sliced so the
     # oldest-to-newest order survives (we do NOT reverse). No-op below the cap.
     if len(history) > _HISTORY_WINDOW_MESSAGES:
@@ -533,12 +543,15 @@ async def count_assistant_messages(
 ) -> int:
     """Return the count of assistant messages for the conversation.
 
-    Used to gate title autogen: only fire on the FIRST terminal (when the
-    count is zero immediately before persisting the assistant row).
+    Used to gate title autogen: only fire on the FIRST successful or stopped
+    terminal (when the count is zero immediately before persisting that row).
+    Failed rows are ignored so a first-turn error does not freeze the title
+    at "New chat".
     """
     stmt = select(func.count(Message.id)).where(
         Message.conversation_id == conversation_id,
         Message.role == "assistant",
+        Message.status != "error",
     )
     result = (await db.execute(stmt)).scalar_one()
     return int(result or 0)

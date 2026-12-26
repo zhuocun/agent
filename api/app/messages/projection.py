@@ -29,6 +29,7 @@ from pydantic import ValidationError
 from sse_starlette import ServerSentEvent
 
 from app.agentic.continuation import sanitize_message_parts_for_api
+from app.errors import ErrorEnvelope
 from app.providers.protocol import ChatMessage as ProviderChatMessage
 from app.schemas import stream_events as events
 from app.schemas.message import AgenticRunSummaryPart, ModelAttribution, SubagentPart
@@ -255,15 +256,18 @@ def _run_cost_frame(parts: list[dict[str, Any]]) -> ServerSentEvent | None:
 
 def parts_to_semantic_replay(
     parts: object,
-    attribution: ModelAttribution | dict[str, Any],
+    attribution: ModelAttribution | dict[str, Any] | None,
     *,
     user_message_id: UUID | str,
     assistant_message_id: UUID | str,
+    error_envelope: ErrorEnvelope | None = None,
 ) -> list[ServerSentEvent]:
     """Project a stored assistant row into its canonical semantic replay.
 
     Deterministic for a given row: `submitted`, each section in stored order, the
-    stored run receipt, then `terminal` with the stored attribution. A flat
+    stored run receipt, then `terminal` with the stored attribution. A failed
+    row ends with the stored `error` envelope instead of `terminal`, so a replay
+    cannot disguise a failure as a finished turn. A flat
     non-agentic row has exactly one untagged section — a contentless row included,
     which is why an empty part list still falls back to one — so its frame sequence
     is the one clients have always replayed. `streaming.sse` stays the only owner
@@ -280,6 +284,9 @@ def parts_to_semantic_replay(
     run_cost = _run_cost_frame(parts_list)
     if run_cost is not None:
         frames.append(run_cost)
+    if error_envelope is not None:
+        frames.append(sse.encode_error(error_envelope))
+        return frames
     terminal = events.TerminalEvent(
         message_id=str(assistant_message_id),
         attribution=ModelAttribution.model_validate(attribution),

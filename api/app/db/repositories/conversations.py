@@ -31,6 +31,8 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.agentic.continuation import (
     RESERVED_CONTROL_KEYS,
+    get_error_envelope_from_server_state,
+    put_error_envelope_in_server_state,
     sanitize_message_parts_for_api,
     strip_reserved_keys,
 )
@@ -520,6 +522,17 @@ async def branch_for_user(
         new_id = uuid4()
         id_map[source_message.id] = new_id
         responds_to = source_message.responds_to_message_id
+        # Copy only the failed-turn envelope. The rest of server_state can hold
+        # HITL continuation data that must not travel with a branch.
+        copied_server_state = None
+        if source_message.status == "error":
+            envelope = get_error_envelope_from_server_state(
+                source_message.server_state
+            )
+            if envelope is not None:
+                copied_server_state = put_error_envelope_in_server_state(
+                    None, envelope
+                )
         copied = Message(
             id=new_id,
             conversation_id=branch.id,
@@ -529,6 +542,7 @@ async def branch_for_user(
             status=source_message.status,
             attribution=deepcopy(source_message.attribution),
             cost_usd=None,
+            server_state=copied_server_state,
             responds_to_message_id=id_map.get(responds_to) if responds_to else None,
             created_at=now + timedelta(microseconds=index + 1),
         )
@@ -578,16 +592,19 @@ async def get_for_user(
         # H-012: strip reserved control keys before private API projection.
         raw_parts = cast(list[MessagePart], m.parts) if m.parts is not None else []
         parts_list = sanitize_message_parts_for_api(raw_parts)
-        chat_message = ChatMessage.model_validate(
-            {
-                "id": str(m.id),
-                "role": m.role,
-                "parts": parts_list,
-                "created_at": _iso(m.created_at),
-                "status": m.status,
-                "attribution": m.attribution,
-            }
-        )
+        payload: dict[str, object] = {
+            "id": str(m.id),
+            "role": m.role,
+            "parts": parts_list,
+            "created_at": _iso(m.created_at),
+            "status": m.status,
+            "attribution": m.attribution,
+        }
+        if m.status == "error":
+            envelope = get_error_envelope_from_server_state(m.server_state)
+            if envelope is not None:
+                payload["error"] = envelope
+        chat_message = ChatMessage.model_validate(payload)
         messages.append(chat_message)
 
     tag_ids_by_conversation = await _tag_ids_by_conversation(db, [row.id])

@@ -4,9 +4,13 @@
 
 const LINK_DEST = /(!?\[[^\]]*]\()([^)]+)(\))/g;
 const AUTOLINK = /<https?:\/\/[^>\s]+>/g;
-const BARE_URL = /https?:\/\/[^\s<]+/g;
-const LIST_MARKER = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s+|$)/;
-const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})(.*)$/;
+const BARE_URL = /(?:(?:https?|ftp):\/\/|www\.)[^\s<]+/gi;
+// Five or more spaces after a marker start code inside the item, so only one
+// of them counts toward the item's content column.
+const LIST_MARKER = /^(?:[-*+]|\d{1,9}[.)])(?: {1,4}(?! )|\s|$)/;
+const FENCE_OPEN = /^(`{3,}|~{3,})/;
+const HEADING = /^#{1,6}\s/;
+const BLOCK_START = /^(?:`{3}|~{3}|#{1,6}\s|>)/;
 
 function maskProtected(markdown: string): { masked: string; held: string[] } {
   const held: string[] = [];
@@ -35,78 +39,96 @@ function maskBlocks(
   const lines = splitLines(markdown);
   const out: string[] = [];
   let i = 0;
-  let prevBlank = true;
-  let inList = false;
-  let indentedCode = false;
+  // Whether no paragraph is open, so an indented line can start code.
+  let atBlockStart = true;
+  // Content columns of the open list items, outermost first. Indentation is
+  // code only when it goes four columns past the innermost item.
+  const items: number[] = [];
+  let codeIndent = 0;
 
   while (i < lines.length) {
     const line = lines[i] ?? "";
-    const fence = FENCE_OPEN.exec(line);
+    const blank = line.trim() === "";
+    const indent = indentWidth(line);
+
+    if (codeIndent > 0) {
+      if (blank || indent >= codeIndent) {
+        out.push(hold(line));
+        i += 1;
+        continue;
+      }
+      codeIndent = 0;
+      atBlockStart = true;
+    }
+
+    if (blank) {
+      out.push(line);
+      atBlockStart = true;
+      i += 1;
+      continue;
+    }
+
+    const text = line.trimStart();
+    const marker = LIST_MARKER.exec(text);
+    // An unindented line right after a paragraph still belongs to its item.
+    if (atBlockStart || marker || BLOCK_START.test(text)) {
+      while (items.length > 0 && indent < (items[items.length - 1] ?? 0)) {
+        items.pop();
+      }
+    }
+    const base = items[items.length - 1] ?? 0;
+
+    const fence = indent < base + 4 ? FENCE_OPEN.exec(text) : null;
     if (fence) {
-      const marker = fence[2] ?? "";
-      const char = marker[0] ?? "`";
-      const size = marker.length;
+      const open = fence[1] ?? "";
       let block = line;
       i += 1;
-      let closed = false;
       while (i < lines.length) {
         const next = lines[i] ?? "";
         block += `\n${next}`;
         i += 1;
-        if (isFenceClose(next, char, size)) {
-          closed = true;
-          break;
-        }
+        if (indentWidth(next) < base + 4 && isFenceClose(next, open)) break;
       }
       out.push(hold(block));
-      prevBlank = false;
-      indentedCode = false;
-      if (!closed) break;
+      atBlockStart = true;
       continue;
     }
 
-    const blank = line.trim() === "";
-    const indented = /^(?: {4}|\t)/.test(line);
-    if (indentedCode) {
-      if (blank || indented) {
-        out.push(hold(line));
-        prevBlank = blank;
-        i += 1;
-        continue;
-      }
-      indentedCode = false;
-    }
-
-    if (
-      !inList &&
-      prevBlank &&
-      indented &&
-      !LIST_MARKER.test(line.trimStart())
-    ) {
-      indentedCode = true;
+    if (atBlockStart && indent >= base + 4) {
+      codeIndent = base + 4;
       out.push(hold(line));
-      prevBlank = false;
       i += 1;
       continue;
     }
-
-    if (LIST_MARKER.test(line)) inList = true;
-    else if (!blank && !/^\s/.test(line)) inList = false;
+    if (marker && indent < base + 4) {
+      items.push(indent + marker[0].length);
+    }
 
     out.push(line);
-    prevBlank = blank;
+    atBlockStart = HEADING.test(text) && indent < base + 4;
     i += 1;
   }
 
   return out.join("\n");
 }
 
-function isFenceClose(line: string, char: string, size: number): boolean {
-  const match = /^( {0,3})(`+|~+)(.*)$/.exec(line);
-  if (!match) return false;
-  const marker = match[2] ?? "";
-  const rest = match[3] ?? "";
-  return marker[0] === char && marker.length >= size && rest.trim() === "";
+/** Leading whitespace in columns, with tab stops every four columns. */
+function indentWidth(line: string): number {
+  let width = 0;
+  for (const char of line) {
+    if (char === " ") width += 1;
+    else if (char === "\t") width += 4 - (width % 4);
+    else break;
+  }
+  return width;
+}
+
+function isFenceClose(line: string, open: string): boolean {
+  const text = line.trim();
+  return (
+    text.length >= open.length &&
+    [...text].every((char) => char === open[0])
+  );
 }
 
 function splitLines(markdown: string): string[] {
@@ -158,10 +180,21 @@ function findClosingBackticks(src: string, from: number, n: number): number {
   return -1;
 }
 
-function restoreHeld(masked: string, held: string[]): string {
+function restoreHeld(
+  masked: string,
+  held: string[],
+  limit = held.length,
+): string {
   return masked.replace(
     /\u0000HOLD(\d+)\u0000/g,
-    (_m, i: string) => held[Number(i)] ?? "",
+    // A held address can contain code held before it. Only earlier entries
+    // resolve, so text that imitates a placeholder cannot recurse forever.
+    (match, i: string) => {
+      const index = Number(i);
+      return index < limit
+        ? restoreHeld(held[index] ?? "", held, index)
+        : match;
+    },
   );
 }
 
@@ -289,7 +322,7 @@ function digitStartLooksLikeMath(body: string): boolean {
   const withoutTex = body.replace(TEX_CHUNK, " ");
   if (/[A-Za-z]{2,}/.test(withoutTex)) return false;
   if (/^[\d\s,.$+-]+$/.test(body) && !/[+]/.test(body)) return false;
-  const hasTex = /\\[A-Za-z]+/.test(body);
+  const hasTex = /\\(?:[A-Za-z]+|%)/.test(body);
   const hasOperator = /[\^_+\-*/=<>]/.test(withoutTex);
   const hasVariable = /[A-Za-z]/.test(withoutTex);
   return hasTex || hasOperator || hasVariable;

@@ -131,6 +131,9 @@ test.describe("math rendering", () => {
         "    indented $y$",
         "- parent",
         "    - nested $n$",
+        "          echo $c$",
+        "See www.ex.com/$id$/path now.",
+        "The interval is $95\\%$.",
       ].join("\n\n"),
     );
     const answer = assistant.getByTestId("assistant-answer");
@@ -151,7 +154,9 @@ test.describe("math rendering", () => {
     expect(hrefs.filter((href) => href === "https://ex.com/$id$/path")).toHaveLength(
       2,
     );
-    await expect(answer.locator(".katex")).toHaveCount(1);
+    expect(hrefs).toContain("http://www.ex.com/$id$/path");
+    await expect(answer.locator("pre").filter({ hasText: "echo $c$" })).toHaveCount(1);
+    await expect(answer.locator(".katex")).toHaveCount(2);
   });
 
   test("table cells render formulas", async ({ page }) => {

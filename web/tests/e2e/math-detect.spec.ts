@@ -1,9 +1,14 @@
-import { rewriteMathDelimiters } from "./math-detect.ts";
+import { expect, test } from "@playwright/test";
 
-/** @typedef {{ id: string, input: string, output: string }} Case */
+import { rewriteMathDelimiters } from "../../src/lib/math-detect";
 
-/** @type {Case[]} */
-const CASES = [
+interface Case {
+  id: string;
+  input: string;
+  output: string;
+}
+
+const CASES: Case[] = [
   { id: "dd-inline", input: "The formula $$E=mc^2$$ is famous.", output: "The formula $$E=mc^2$$ is famous." },
   { id: "dd-block", input: "$$\nE = mc^2\n$$", output: "$$\nE = mc^2\n$$" },
   { id: "paren", input: "Inline \\(E=mc^2\\) here.", output: "Inline $$E=mc^2$$ here." },
@@ -172,6 +177,103 @@ const CASES = [
     input: "- item\n    continued $x$",
     output: "- item\n    continued $$x$$",
   },
+
+  // Percentages, scheme-less addresses, and code nested in list items.
+  {
+    id: "percent",
+    input: "A $5\\%$ coupon pays yearly.",
+    output: "A $$5\\%$$ coupon pays yearly.",
+  },
+  {
+    id: "percent-cn",
+    input: "置信水平取 $95\\%$。",
+    output: "置信水平取 $$95\\%$$。",
+  },
+  {
+    id: "percent-bare",
+    input: "The token $5%$ stays text.",
+    output: "The token $5%$ stays text.",
+  },
+  {
+    id: "percent-price",
+    input: "It fell $5 (10\\%) and $x$ rose.",
+    output: "It fell $5 (10\\%) and $$x$$ rose.",
+  },
+  {
+    id: "www-url",
+    input: "Mirror www.ex.com/$id$/path here.",
+    output: "Mirror www.ex.com/$id$/path here.",
+  },
+  {
+    id: "ftp-url",
+    input: "Mirror ftp://ex.com/$id$/path here.",
+    output: "Mirror ftp://ex.com/$id$/path here.",
+  },
+  {
+    id: "url-then-code",
+    input: "See https://ex.com/`$x$` here.",
+    output: "See https://ex.com/`$x$` here.",
+  },
+  {
+    id: "list-code-bullet",
+    input: "- item\n\n      echo $x$\n",
+    output: "- item\n\n      echo $x$\n",
+  },
+  {
+    id: "list-code-deep",
+    input: "- item\n\n        echo $x$\n",
+    output: "- item\n\n        echo $x$\n",
+  },
+  {
+    id: "list-code-tab",
+    input: "- item\n\n\t\techo $x$\n",
+    output: "- item\n\n\t\techo $x$\n",
+  },
+  {
+    id: "list-code-ordered",
+    input: "1. item\n\n       echo $x$\n",
+    output: "1. item\n\n       echo $x$\n",
+  },
+  {
+    id: "list-code-second-line",
+    input: "- item\n\n      a\n\n      echo $x$\n\n  then $y$",
+    output: "- item\n\n      a\n\n      echo $x$\n\n  then $$y$$",
+  },
+  {
+    id: "list-paragraph",
+    input: "- item\n\n    continued $x$",
+    output: "- item\n\n    continued $$x$$",
+  },
+  {
+    id: "ordered-paragraph",
+    input: "1. item\n\n   continued $x$",
+    output: "1. item\n\n   continued $$x$$",
+  },
+  {
+    id: "nested-list-paragraph",
+    input: "- a\n  - b\n\n      under b $x$",
+    output: "- a\n  - b\n\n      under b $$x$$",
+  },
+  {
+    id: "lazy-line-paragraph",
+    input: "- item\nstill item\n\n    continued $x$",
+    output: "- item\nstill item\n\n    continued $$x$$",
+  },
+  {
+    id: "code-after-list",
+    input: "- item\n\ntext\n\n    echo $x$",
+    output: "- item\n\ntext\n\n    echo $x$",
+  },
+  {
+    id: "placeholder-text",
+    input: "`\u0000HOLD0\u0000` and $x$",
+    output: "`\u0000HOLD0\u0000` and $$x$$",
+  },
+  {
+    id: "list-tilde-fence",
+    input: "- a\n  - b\n\n    ~~~\n    $x$\n    ~~~\n\n    $y$",
+    output: "- a\n  - b\n\n    ~~~\n    $x$\n    ~~~\n\n    $$y$$",
+  },
 ];
 
 const STREAM_CASES = [
@@ -196,54 +298,36 @@ const STREAM_CASES = [
   "- parent\n    - nested $y$",
 ];
 
-function priceBecameMath(input, got, amount) {
+function priceBecameMath(
+  input: string,
+  got: string,
+  amount: string,
+): boolean {
   if (!input.includes(`$${amount}`)) return false;
   // `$5\text{ kg}$` rewrites to `$$5\text{ kg}$$`. That is a formula, not a
   // price. A rewritten price is `$$5` followed by a closer or by prose.
   return new RegExp(`\\$\\$${amount}(?:$|[^0-9A-Za-z\\\\^_])`).test(got);
 }
 
-const wrong = [];
-for (const c of CASES) {
-  const output = rewriteMathDelimiters(c.input);
-  const ok = output === c.output;
-  console.log(
-    `${ok ? "ok" : "FAIL"} ${c.id}\n  in:  ${JSON.stringify(c.input)}\n  out: ${JSON.stringify(output)}\n  exp: ${JSON.stringify(c.output)}`,
-  );
-  if (!ok) wrong.push({ ...c, got: output });
-}
-
-for (const input of STREAM_CASES) {
-  for (let n = 1; n <= input.length; n += 1) {
-    const prefix = input.slice(0, n);
-    const got = rewriteMathDelimiters(prefix);
-    const full = rewriteMathDelimiters(input);
-    // A streaming prefix must not invent a formula that the finished line
-    // does not contain, and must not rewrite a price that the finished line
-    // leaves as text.
-    if (got.includes("$$") && !full.includes("$$") && !prefix.includes("$$")) {
-      wrong.push({
-        id: `stream:${JSON.stringify(input)}@${n}`,
-        input: prefix,
-        output: full,
-        got,
-      });
-      console.log(`FAIL stream prefix ${JSON.stringify(prefix)} -> ${JSON.stringify(got)}`);
-    }
-    if (priceBecameMath(input, got, "5") || priceBecameMath(input, got, "10")) {
-      wrong.push({
-        id: `stream-price:${JSON.stringify(input)}@${n}`,
-        input: prefix,
-        output: input,
-        got,
-      });
-      console.log(`FAIL stream price ${JSON.stringify(prefix)} -> ${JSON.stringify(got)}`);
-    }
+test.describe("math delimiter rewrite", () => {
+  for (const { id, input, output } of CASES) {
+    test(id, () => {
+      expect(rewriteMathDelimiters(input)).toBe(output);
+    });
   }
-}
 
-if (wrong.length) {
-  console.error("\nStill wrong:", wrong.map((w) => w.id).join(", "));
-  process.exit(1);
-}
-console.log(`\n${CASES.length} cases passed`);
+  test("a streaming prefix never invents a formula or rewrites a price", () => {
+    for (const input of STREAM_CASES) {
+      const full = rewriteMathDelimiters(input);
+      for (let n = 1; n <= input.length; n += 1) {
+        const prefix = input.slice(0, n);
+        const got = rewriteMathDelimiters(prefix);
+        if (!full.includes("$$") && !prefix.includes("$$")) {
+          expect(got, prefix).not.toContain("$$");
+        }
+        expect(priceBecameMath(input, got, "5"), prefix).toBe(false);
+        expect(priceBecameMath(input, got, "10"), prefix).toBe(false);
+      }
+    }
+  });
+});

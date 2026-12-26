@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 
 export interface SegmentGlassOption {
   value: string;
@@ -19,11 +19,20 @@ export function SegmentGlass({
   onChange: (value: string) => void;
 }) {
   const id = useId();
+  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const index = Math.max(
     0,
     options.findIndex((option) => option.value === value),
   );
   const width = `calc((100% - 6px) / ${options.length})`;
+
+  const moveTo = (nextIndex: number) => {
+    const next = options[nextIndex];
+    if (!next) return;
+    onChange(next.value);
+    buttons.current[nextIndex]?.focus();
+  };
+
   return (
     <div
       className="g-seg"
@@ -38,11 +47,14 @@ export function SegmentGlass({
           left: `calc(3px + (100% - 6px) / ${options.length} * ${index})`,
         }}
       />
-      {options.map((option) => {
+      {options.map((option, optionIndex) => {
         const checked = option.value === value;
         return (
           <button
             key={option.value}
+            ref={(node) => {
+              buttons.current[optionIndex] = node;
+            }}
             type="button"
             role="radio"
             id={`${id}-${option.value}`}
@@ -50,12 +62,25 @@ export function SegmentGlass({
             tabIndex={checked ? 0 : -1}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => {
-              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-              event.preventDefault();
-              const delta = event.key === "ArrowRight" ? 1 : -1;
-              const next =
-                options[(index + delta + options.length) % options.length];
-              if (next) onChange(next.value);
+              if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+                event.preventDefault();
+                moveTo((index + 1) % options.length);
+                return;
+              }
+              if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+                event.preventDefault();
+                moveTo((index - 1 + options.length) % options.length);
+                return;
+              }
+              if (event.key === "Home") {
+                event.preventDefault();
+                moveTo(0);
+                return;
+              }
+              if (event.key === "End") {
+                event.preventDefault();
+                moveTo(options.length - 1);
+              }
             }}
           >
             {option.label}

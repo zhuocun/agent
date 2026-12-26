@@ -1,5 +1,6 @@
 "use client";
 
+import { Ellipsis } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
@@ -18,6 +19,9 @@ import {
   MenuGlass,
   MenuGlassContent,
   MenuGlassItem,
+  MenuGlassSub,
+  MenuGlassSubContent,
+  MenuGlassSubTrigger,
   MenuGlassTrigger,
 } from "@/components/ui/menu-glass";
 import {
@@ -49,7 +53,6 @@ export function GlassGallery() {
   const [on, setOn] = useState(true);
   const spring = useSpring(0, SPRING.panel);
   const [springValue, setSpringValue] = useState(0);
-
   useEffect(() => {
     persistGlassFlag(true);
     syncGlassFlagFromLocation();
@@ -226,9 +229,11 @@ export function GlassGallery() {
             Delete
           </ButtonGlass>
           <ButtonGlass disabled>Disabled</ButtonGlass>
-          <IconButtonGlass label="More">···</IconButtonGlass>
+          <IconButtonGlass label="More">
+            <Ellipsis aria-hidden="true" size={20} />
+          </IconButtonGlass>
           <IconButtonGlass label="More disabled" disabled>
-            ···
+            <Ellipsis aria-hidden="true" size={20} />
           </IconButtonGlass>
           <TooltipGlass>
             <TooltipGlassTrigger className="g-btn sm">
@@ -253,8 +258,14 @@ export function GlassGallery() {
       </section>
 
       <section style={{ display: "flex", gap: 12, alignItems: "center" }}>
-        <span className="t-bd">Switch</span>
-        <SwitchGlass checked={on} onCheckedChange={setOn} />
+        <span className="t-bd" id="gallery-switch-label">
+          Switch
+        </span>
+        <SwitchGlass
+          checked={on}
+          onCheckedChange={setOn}
+          aria-labelledby="gallery-switch-label"
+        />
       </section>
 
       <section style={{ maxWidth: 360 }}>
@@ -271,6 +282,12 @@ export function GlassGallery() {
           <MenuGlassTrigger className="g-btn sm">Open menu</MenuGlassTrigger>
           <MenuGlassContent>
             <MenuGlassItem>Rename</MenuGlassItem>
+            <MenuGlassSub>
+              <MenuGlassSubTrigger>Move to</MenuGlassSubTrigger>
+              <MenuGlassSubContent>
+                <MenuGlassItem>Archive</MenuGlassItem>
+              </MenuGlassSubContent>
+            </MenuGlassSub>
             <MenuGlassItem destructive>Delete</MenuGlassItem>
           </MenuGlassContent>
         </MenuGlass>
@@ -278,7 +295,7 @@ export function GlassGallery() {
           <PopoverGlassTrigger className="g-btn sm">
             Open popover
           </PopoverGlassTrigger>
-          <PopoverGlassContent>
+          <PopoverGlassContent title="Models">
             <p className="t-bd">Model picker</p>
           </PopoverGlassContent>
         </PopoverGlass>
@@ -289,6 +306,41 @@ export function GlassGallery() {
           <DialogGlassContent>
             <DialogGlassTitle>Share Chat</DialogGlassTitle>
             <p className="t-bd">Anyone with the link can read this chat.</p>
+            <MenuGlass>
+              <MenuGlassTrigger className="g-btn sm">
+                Dialog menu
+              </MenuGlassTrigger>
+              <MenuGlassContent>
+                <MenuGlassItem>Copy Link</MenuGlassItem>
+              </MenuGlassContent>
+            </MenuGlass>
+            <DialogGlass>
+              <DialogGlassTrigger className="g-btn sm">
+                Nested dialog
+              </DialogGlassTrigger>
+              <DialogGlassContent>
+                <DialogGlassTitle>Stop Sharing?</DialogGlassTitle>
+                <p className="t-bd">The link will stop working.</p>
+              </DialogGlassContent>
+            </DialogGlass>
+          </DialogGlassContent>
+        </DialogGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open sheet
+          </DialogGlassTrigger>
+          <DialogGlassContent sheet>
+            <DialogGlassTitle>Share Chat</DialogGlassTitle>
+            <p className="t-bd">Phone sheet chrome.</p>
+          </DialogGlassContent>
+        </DialogGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open locked
+          </DialogGlassTrigger>
+          <DialogGlassContent showClose={false}>
+            <DialogGlassTitle>Keep Editing</DialogGlassTitle>
+            <p className="t-bd">Close stays available to swipe and Escape.</p>
           </DialogGlassContent>
         </DialogGlass>
       </section>

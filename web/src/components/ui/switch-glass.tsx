@@ -5,11 +5,17 @@ import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
 
+type SwitchGlassName =
+  | { "aria-label": string; "aria-labelledby"?: string }
+  | { "aria-label"?: string; "aria-labelledby": string };
+
+export type SwitchGlassProps = SwitchPrimitive.Root.Props & SwitchGlassName;
+
 export function SwitchGlass({
   className,
   onCheckedChange,
   ...props
-}: SwitchPrimitive.Root.Props) {
+}: SwitchGlassProps) {
   return (
     <SwitchPrimitive.Root
       data-slot="switch"

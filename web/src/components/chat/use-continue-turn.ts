@@ -15,7 +15,7 @@ function partHasSubagent(part: LocalChatMessage["parts"][number]): boolean {
 }
 
 export function toolsFromStoppedAnswer(
-  answer: LocalChatMessage,
+  answer: Pick<LocalChatMessage, "parts" | "attribution" | "turnTools">,
 ): ContinueTurnTools {
   if (answer.turnTools) return answer.turnTools;
 

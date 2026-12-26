@@ -255,5 +255,8 @@ export function useOverlayHistory(options: {
     record.open = open;
     if (open) pushOverlay(id);
     else closeOverlayFromUi(id);
-  }, [enabled, id, open]);
+    // No dependency list: Back can mark the record closed while the overlay
+    // refuses to close (unsaved settings). The parent `open` prop stays true,
+    // so a dep-limited effect would not re-push the history entry.
+  });
 }

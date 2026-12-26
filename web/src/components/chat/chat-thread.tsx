@@ -63,6 +63,15 @@ import { AuthDialog } from "@/components/chat/auth-dialog";
 import { ShareDialog } from "@/components/chat/share-dialog";
 import { Composer, type ComposerHandle } from "@/components/chat/composer";
 import {
+  bindDraftOwner,
+  clearMemoryDrafts,
+  deleteDraft,
+  draftHasContent,
+  draftPreview,
+  loadNewChatDraft,
+  type ComposerDraft,
+} from "@/lib/offline-store";
+import {
   CompareTierBar,
   CompareView,
   type CompareTurn,
@@ -750,6 +759,10 @@ export function ChatThread() {
   const [authOpen, setAuthOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
+  const [newChatDraft, setNewChatDraft] = useState<ComposerDraft | null>(null);
+  const [discardTemporaryOpen, setDiscardTemporaryOpen] = useState(false);
+  const pendingTemporaryLeaveRef = useRef<(() => void) | null>(null);
+  const [pendingDeleteDraft, setPendingDeleteDraft] = useState(false);
   // Lifted from DegradedStatusBanner so top padding can count the degraded
   // pill. Temporary stacks with offline or degraded instead of yielding.
   // The banner stays always-mounted and self-renders null.
@@ -758,6 +771,9 @@ export function ChatThread() {
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
+  // Set only when a send creates the conversation for the unsent new-chat
+  // draft, so the composer can move that draft onto the new id.
+  const [carryDraftToKey, setCarryDraftToKey] = useState(false);
   // Live id for handlers that resolve after an await. The closure value from
   // the click is stale if the user opens a different chat while a bulk delete
   // is still in flight.
@@ -832,6 +848,11 @@ export function ChatThread() {
       try {
         const result = await fetchBootstrap(controller.signal);
         if (controller.signal.aborted) return;
+        await bindDraftOwner(result.account);
+        if (controller.signal.aborted) return;
+        const storedNewChatDraft = await loadNewChatDraft();
+        if (controller.signal.aborted) return;
+        setNewChatDraft(storedNewChatDraft);
         setBootstrap(result);
         setBootstrapError(null);
         setSelectedTierId(result.preferences.defaultTierId);
@@ -1712,6 +1733,7 @@ export function ChatThread() {
             return;
           }
           conversationId = created.id;
+          setCarryDraftToKey(true);
           setActiveConversationId(conversationId);
           // Temporary chats get a synthetic id but bootstrap won't list them;
           // skip sidebar insertion so the rail doesn't gain a row that 404s.
@@ -2583,6 +2605,7 @@ export function ChatThread() {
         pendingUserIdRef.current = null;
         reset();
         selectConversationTokenRef.current = branched.id;
+        setCarryDraftToKey(false);
         setActiveConversationId(branched.id);
         setIsTemporary(false);
         setMessages(hydrateConversationMessages(branched.messages));
@@ -2627,7 +2650,37 @@ export function ChatThread() {
     })();
   };
 
+  const composerHasTemporaryDraft = (): boolean => {
+    const text = composerRef.current?.getDraft() ?? "";
+    const files = composerRef.current?.getAttachments() ?? [];
+    return text.trim().length > 0 || files.length > 0;
+  };
+
+  const requestLeaveTemporary = (go: () => void): void => {
+    if (!isTemporary) {
+      go();
+      return;
+    }
+    if (!composerHasTemporaryDraft()) {
+      clearMemoryDrafts();
+      go();
+      return;
+    }
+    pendingTemporaryLeaveRef.current = go;
+    setDiscardTemporaryOpen(true);
+  };
+
+  const confirmDiscardTemporary = (): void => {
+    const go = pendingTemporaryLeaveRef.current;
+    pendingTemporaryLeaveRef.current = null;
+    setDiscardTemporaryOpen(false);
+    clearMemoryDrafts();
+    composerRef.current?.clearComposer();
+    go?.();
+  };
+
   const handleNewChat = () => {
+    requestLeaveTemporary(() => {
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;
     // Cancel any in-flight welcome→thread seam (see handleSelectConversation
@@ -2649,6 +2702,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    setCarryDraftToKey(false);
     setActiveConversationId(null);
     if (preferences) {
       setSelectedTierId(preferences.defaultTierId);
@@ -2665,11 +2719,20 @@ export function ChatThread() {
       // Reset the composer popup controls to the SAVED defaults (not hardcoded
       // "auto"/off), so a fresh chat reopens in the user's persisted state.
       setSelectedReasoningEffortId(preferences.defaultReasoningEffortId ?? "auto");
-      setSearchEnabled(preferences.webSearchDefault ?? false);
-      setJsonModeEnabled(preferences.jsonModeDefault ?? false);
-      setDeepResearchEnabled(preferences.deepResearchDefault ?? false);
+      // Returning to an unsent new chat keeps that draft's tools. A blank new
+      // chat seeds tools from the saved defaults.
+      if (newChatDraft && draftHasContent(newChatDraft)) {
+        setSearchEnabled(newChatDraft.tools.webSearch);
+        setJsonModeEnabled(newChatDraft.tools.jsonMode);
+        setDeepResearchEnabled(newChatDraft.tools.deepResearch);
+      } else {
+        setSearchEnabled(preferences.webSearchDefault ?? false);
+        setJsonModeEnabled(preferences.jsonModeDefault ?? false);
+        setDeepResearchEnabled(preferences.deepResearchDefault ?? false);
+      }
     }
     setMobileNavOpen(false);
+    });
   };
 
   // Header Ghost / banner toggle. Turning Temporary ON starts a FRESH temporary
@@ -2677,15 +2740,19 @@ export function ChatThread() {
   // Turning it OFF just exits temporary mode and keeps the current messages —
   // any subsequent send creates a real (persisted) conversation lazily.
   const handleToggleTemporary = () => {
-    turnGenerationRef.current += 1;
-    cutSnapshotRef.current = null;
     if (isTemporary) {
-      // Leave the welcome-exit timer running. Cancelling it here drops the
-      // draft the composer already cleared. The timer restores that draft
-      // when the generation no longer matches.
-      setIsTemporary(false);
+      requestLeaveTemporary(() => {
+        turnGenerationRef.current += 1;
+        cutSnapshotRef.current = null;
+        // Leave the welcome-exit timer running. Cancelling it here drops the
+        // draft the composer already cleared. The timer restores that draft
+        // when the generation no longer matches.
+        setIsTemporary(false);
+      });
       return;
     }
+    turnGenerationRef.current += 1;
+    cutSnapshotRef.current = null;
     // Cancel any in-flight welcome→thread seam before nulling
     // activeConversationId — otherwise a pending exit timer could fire
     // commitTurn() into the now-temporary thread (data corruption). (P1-4)
@@ -2703,6 +2770,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    setCarryDraftToKey(false);
     setActiveConversationId(null);
     if (preferences) {
       setSelectedTierId(preferences.defaultTierId);
@@ -2722,11 +2790,14 @@ export function ChatThread() {
       setJsonModeEnabled(preferences.jsonModeDefault ?? false);
       setDeepResearchEnabled(preferences.deepResearchDefault ?? false);
     }
+    // Persistence switches to memory on the next render. Clearing here would
+    // still write the empty composer into IndexedDB and wipe the saved draft.
     setIsTemporary(true);
     setMobileNavOpen(false);
   };
 
   const handleSelectConversation = (id: string) => {
+    requestLeaveTemporary(() => {
     markAiDisclosureShownIfDisplayed();
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;
@@ -2750,6 +2821,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    setCarryDraftToKey(false);
     setActiveConversationId(id);
     setIsTemporary(false);
     setMobileNavOpen(false);
@@ -2790,6 +2862,7 @@ export function ChatThread() {
         });
       }
     })();
+    });
   };
 
   const handleRenameConversation = (id: string, newTitle: string) => {
@@ -2846,8 +2919,10 @@ export function ChatThread() {
       cutSnapshotRef.current = null;
       setLiveMessage("");
       reset();
+      setCarryDraftToKey(false);
       setActiveConversationId(null);
     }
+    void deleteDraft(id);
     void deleteConversation(id).catch((cause) => {
       setConversations(previous);
       if (
@@ -4433,6 +4508,17 @@ export function ChatThread() {
             }}
             onSelect={handleSelectConversation}
             onNewChat={handleNewChat}
+            newChatDraftPreview={
+              !isTemporary &&
+              !compareMode &&
+              newChatDraft &&
+              draftHasContent(newChatDraft)
+                ? draftPreview(newChatDraft)
+                : null
+            }
+            newChatDraftActive={activeConversationId === null && !isTemporary}
+            onOpenNewChatDraft={handleNewChat}
+            onDeleteNewChatDraft={() => setPendingDeleteDraft(true)}
             onRenameConversation={handleRenameConversation}
             onDeleteConversation={handleDeleteConversation}
             onTogglePinConversation={handleTogglePinConversation}
@@ -4834,7 +4920,46 @@ export function ChatThread() {
                 // reloads and conversation switches (T02). Temporary chats are
                 // intentionally not persisted — they're off-the-record.
                 draftKey={activeConversationId}
+                carryDraftToKey={carryDraftToKey}
                 persistDrafts={!isTemporary && !compareMode}
+                draftPersistence={
+                  compareMode ? "off" : isTemporary ? "memory" : "persist"
+                }
+                draftTools={{
+                  webSearch: searchEnabled,
+                  jsonMode: jsonModeEnabled,
+                  deepResearch: deepResearchEnabled,
+                }}
+                onRestoreDraftTools={(tools) => {
+                  setSearchEnabled(tools.webSearch);
+                  setJsonModeEnabled(tools.jsonMode);
+                  setDeepResearchEnabled(tools.deepResearch);
+                }}
+                onDraftChange={(draft) => {
+                  if (activeConversationId === null && !isTemporary) {
+                    setNewChatDraft(draft);
+                  }
+                }}
+                onDraftSaveIssue={(result) => {
+                  if (result === "quota-text-only") {
+                    showToast({
+                      severity: "warning",
+                      title: "Draft saved without files",
+                      body: "This device is out of storage for attachments. The text is still saved.",
+                    });
+                    return;
+                  }
+                  if (result === "quota" || result === "unavailable") {
+                    showToast({
+                      severity: "warning",
+                      title: "Draft could not be saved",
+                      body:
+                        result === "quota"
+                          ? "This device is out of storage. Keep this tab open so the draft is not lost."
+                          : "This browser blocked storage. Keep this tab open so the draft is not lost.",
+                    });
+                  }
+                }}
                 sendOnEnter={preferences.sendOnEnter}
                 sendBlockedReason={sendBlockedReason}
                 // Attachments aren't offered in compare mode — the compare
@@ -5046,6 +5171,87 @@ export function ChatThread() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={discardTemporaryOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            pendingTemporaryLeaveRef.current = null;
+            setDiscardTemporaryOpen(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Discard this message?</DialogTitle>
+            <DialogDescription>
+              Temporary chats don’t keep drafts.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                pendingTemporaryLeaveRef.current = null;
+                setDiscardTemporaryOpen(false);
+              }}
+              className="rounded-full"
+              autoFocus
+            >
+              Keep Editing
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={confirmDiscardTemporary}
+              className="rounded-full"
+              data-testid="discard-temporary-draft"
+            >
+              Discard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={pendingDeleteDraft}
+        onOpenChange={setPendingDeleteDraft}
+      >
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Delete this draft?</DialogTitle>
+            <DialogDescription>This can&apos;t be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setPendingDeleteDraft(false)}
+              className="rounded-full"
+              autoFocus
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="rounded-full"
+              data-testid="confirm-delete-draft"
+              onClick={() => {
+                void deleteDraft(null);
+                setNewChatDraft(null);
+                if (activeConversationId === null && !isTemporary) {
+                  composerRef.current?.clearComposer();
+                }
+                setPendingDeleteDraft(false);
+              }}
+            >
+              Delete Draft
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

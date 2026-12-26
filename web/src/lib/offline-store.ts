@@ -3,27 +3,66 @@
 // Offline-first persistence backed by the browser's native IndexedDB — no
 // third-party dependency. Drafts are the live concern here:
 //
-//   1. Composer DRAFTS, keyed by conversationId, so an in-progress message
-//      survives a reload, a tab crash, or navigating between conversations.
-//      A brand-new chat (no conversation row yet) uses the NEW_CHAT_DRAFT_KEY
-//      sentinel.
+//   1. Composer DRAFTS, keyed by owner + conversationId, so an in-progress
+//      message (text, files, and selected tools) survives a reload, a tab
+//      crash, or navigating between conversations. A brand-new chat (no
+//      conversation row yet) uses the NEW_CHAT_DRAFT_KEY sentinel.
 //   2. A reserved `queue` store (created in v1, currently unused) kept so the
 //      schema stays stable for existing installs.
+//
+// Temporary-chat drafts live only in a memory map for the current visit and
+// are never written to IndexedDB.
 //
 // All access is feature-detected and best-effort: if IndexedDB is unavailable
 // (private mode in some browsers, SSR, disabled storage) every call resolves to
 // a safe no-op / empty result rather than throwing, so the UI path never breaks
 // on a storage failure.
 
+import type { AccountInfo, AttachmentPart } from "@/lib/types";
+
 const DB_NAME = "olune-offline";
 const DB_VERSION = 1;
 const DRAFTS_STORE = "drafts";
 const QUEUE_STORE = "queue";
+const OWNER_STORAGE_KEY = "olune.draftOwner";
+const MIGRATE_GUEST_KEY = "olune.migrateGuestDrafts";
+const KEY_SEP = "::";
 
 // Draft key used for the composer before a conversation row exists (the very
 // first message of a new chat). Once the conversation is created the draft is
 // cleared on send, so this never lingers across real conversations.
 export const NEW_CHAT_DRAFT_KEY = "__new_chat__";
+
+export interface DraftTools {
+  webSearch: boolean;
+  jsonMode: boolean;
+  deepResearch: boolean;
+}
+
+export interface ComposerDraft {
+  text: string;
+  attachments: AttachmentPart[];
+  tools: DraftTools;
+}
+
+export const EMPTY_DRAFT_TOOLS: DraftTools = {
+  webSearch: false,
+  jsonMode: false,
+  deepResearch: false,
+};
+
+export type DraftPersistence = "persist" | "memory" | "off";
+
+export type DraftSaveResult =
+  | "saved"
+  | "deleted"
+  | "unavailable"
+  | "quota"
+  | "quota-text-only";
+
+const memoryDrafts = new Map<string, ComposerDraft>();
+
+let draftOwner: string | null = null;
 
 function hasIndexedDb(): boolean {
   return typeof window !== "undefined" && "indexedDB" in window && window.indexedDB !== null;
@@ -46,17 +85,14 @@ function openDb(): Promise<IDBDatabase | null> {
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(DRAFTS_STORE)) {
-        // Drafts are keyed explicitly by conversationId (out-of-line keys).
         db.createObjectStore(DRAFTS_STORE);
       }
       if (!db.objectStoreNames.contains(QUEUE_STORE)) {
-        // Queue rows carry their own `id` as the in-line key.
         db.createObjectStore(QUEUE_STORE, { keyPath: "id" });
       }
     };
     request.onsuccess = () => {
       const db = request.result;
-      // If another tab triggers a version change, close so it isn't blocked.
       db.onversionchange = () => db.close();
       resolve(db);
     };
@@ -71,83 +107,364 @@ function runTransaction<T>(
   storeName: string,
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest<T> | null,
-): Promise<T | null> {
+): Promise<{ ok: true; value: T | null } | { ok: false; quota: boolean }> {
   return openDb().then(
     (db) =>
-      new Promise<T | null>((resolve) => {
+      new Promise((resolve) => {
         if (!db) {
-          resolve(null);
+          resolve({ ok: false, quota: false });
           return;
         }
         let tx: IDBTransaction;
         try {
           tx = db.transaction(storeName, mode);
         } catch {
-          resolve(null);
+          resolve({ ok: false, quota: false });
           return;
         }
         let request: IDBRequest<T> | null = null;
+        let quota = false;
+        const fail = (error: DOMException | null | undefined) => {
+          if (error?.name === "QuotaExceededError") quota = true;
+        };
         try {
           request = work(tx.objectStore(storeName));
-        } catch {
-          resolve(null);
+        } catch (cause) {
+          fail(cause instanceof DOMException ? cause : null);
+          resolve({ ok: false, quota });
           return;
         }
+        tx.onabort = () => {
+          fail(tx.error);
+          resolve({ ok: false, quota });
+        };
         if (!request) {
-          tx.oncomplete = () => resolve(null);
-          tx.onabort = () => resolve(null);
-          tx.onerror = () => resolve(null);
+          tx.oncomplete = () => resolve({ ok: true, value: null });
+          tx.onerror = () => {
+            fail(tx.error);
+            resolve({ ok: false, quota });
+          };
           return;
         }
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => resolve(null);
-        tx.onabort = () => resolve(null);
+        request.onsuccess = () => resolve({ ok: true, value: request.result });
+        request.onerror = () => {
+          fail(request.error);
+          resolve({ ok: false, quota });
+        };
       }),
   );
 }
 
-// --- Drafts ----------------------------------------------------------------
-
-function draftKey(conversationId: string | null | undefined): string {
+function conversationSlot(conversationId: string | null | undefined): string {
   return conversationId ?? NEW_CHAT_DRAFT_KEY;
+}
+
+function scopedKey(
+  conversationId: string | null | undefined,
+  owner = draftOwner,
+): string | null {
+  if (!owner) return null;
+  return `${owner}${KEY_SEP}${conversationSlot(conversationId)}`;
+}
+
+function readLocal(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Private mode or blocked storage: owner stays in memory for this visit.
+  }
+}
+
+function newGuestOwner(): string {
+  const id =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `g-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `guest:${id}`;
+}
+
+function accountOwner(email: string): string {
+  return `account:${email.trim().toLowerCase()}`;
+}
+
+export function getDraftOwner(): string | null {
+  return draftOwner;
+}
+
+export function markGuestDraftMigration(): void {
+  try {
+    window.sessionStorage.setItem(MIGRATE_GUEST_KEY, "1");
+  } catch {
+    // Ignore.
+  }
+}
+
+function takeGuestDraftMigration(): boolean {
+  try {
+    const flagged = window.sessionStorage.getItem(MIGRATE_GUEST_KEY) === "1";
+    window.sessionStorage.removeItem(MIGRATE_GUEST_KEY);
+    return flagged;
+  } catch {
+    return false;
+  }
+}
+
+// Bind drafts to the signed-in account or the current guest. A later account
+// or a new guest on the same browser gets a different owner, so drafts never
+// appear across identities. Creating an account upgrades the same person, so
+// the caller may migrate the guest drafts after setting the flag.
+export async function bindDraftOwner(account: AccountInfo): Promise<string> {
+  const previous = readLocal(OWNER_STORAGE_KEY);
+  let next: string;
+  if (!account.isAnonymous && account.email.trim().length > 0) {
+    next = accountOwner(account.email);
+  } else if (previous?.startsWith("guest:")) {
+    next = previous;
+  } else {
+    next = newGuestOwner();
+  }
+  draftOwner = next;
+  writeLocal(OWNER_STORAGE_KEY, next);
+
+  await migrateLegacyDrafts(next);
+  if (
+    takeGuestDraftMigration() &&
+    previous?.startsWith("guest:") &&
+    next.startsWith("account:")
+  ) {
+    await migrateOwnerDrafts(previous, next);
+  }
+  return next;
+}
+
+export function draftHasContent(draft: ComposerDraft | null | undefined): boolean {
+  if (!draft) return false;
+  return draft.text.trim().length > 0 || draft.attachments.length > 0;
+}
+
+export function draftPreview(draft: ComposerDraft): string {
+  const text = draft.text.trim().replace(/\s+/g, " ");
+  if (text.length > 0) return text;
+  const count = draft.attachments.length;
+  return count === 1 ? "1 file" : `${count} files`;
+}
+
+function isAttachmentPart(value: unknown): value is AttachmentPart {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    row.type === "attachment" &&
+    typeof row.id === "string" &&
+    typeof row.name === "string" &&
+    (row.mediaType === "image" ||
+      row.mediaType === "pdf" ||
+      row.mediaType === "text") &&
+    typeof row.mimeType === "string" &&
+    typeof row.sizeBytes === "number" &&
+    (typeof row.dataUrl === "string" || typeof row.contentBase64 === "string")
+  );
+}
+
+function isDraftTools(value: unknown): value is DraftTools {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.webSearch === "boolean" &&
+    typeof row.jsonMode === "boolean" &&
+    typeof row.deepResearch === "boolean"
+  );
+}
+
+// Old installs stored a bare string. Treat that as text-only so a reload after
+// this change still restores the unsent message.
+export function parseStoredDraft(value: unknown): ComposerDraft | null {
+  if (typeof value === "string") {
+    if (value.trim().length === 0) return null;
+    return { text: value, attachments: [], tools: { ...EMPTY_DRAFT_TOOLS } };
+  }
+  if (typeof value !== "object" || value === null) return null;
+  const row = value as Record<string, unknown>;
+  if (typeof row.text !== "string") return null;
+  const attachments = Array.isArray(row.attachments)
+    ? row.attachments.filter(isAttachmentPart)
+    : [];
+  const tools = isDraftTools(row.tools) ? row.tools : { ...EMPTY_DRAFT_TOOLS };
+  const draft = { text: row.text, attachments, tools };
+  return draftHasContent(draft) ? draft : null;
+}
+
+function cloneDraft(draft: ComposerDraft): ComposerDraft {
+  return {
+    text: draft.text,
+    attachments: draft.attachments.map((attachment) => ({ ...attachment })),
+    tools: { ...draft.tools },
+  };
+}
+
+async function readRaw(key: string): Promise<unknown> {
+  const result = await runTransaction<unknown>(DRAFTS_STORE, "readonly", (store) =>
+    store.get(key) as IDBRequest<unknown>,
+  );
+  return result.ok ? result.value : null;
+}
+
+async function writeRaw(
+  key: string,
+  value: ComposerDraft | string,
+): Promise<DraftSaveResult> {
+  const result = await runTransaction<IDBValidKey>(
+    DRAFTS_STORE,
+    "readwrite",
+    (store) => store.put(value, key),
+  );
+  if (result.ok) return "saved";
+  return result.quota ? "quota" : "unavailable";
+}
+
+async function deleteRaw(key: string): Promise<void> {
+  await runTransaction<undefined>(
+    DRAFTS_STORE,
+    "readwrite",
+    (store) => store.delete(key) as IDBRequest<undefined>,
+  );
+}
+
+async function listRawKeys(): Promise<string[]> {
+  const result = await runTransaction<IDBValidKey[]>(
+    DRAFTS_STORE,
+    "readonly",
+    (store) => store.getAllKeys() as IDBRequest<IDBValidKey[]>,
+  );
+  if (!result.ok || !result.value) return [];
+  return result.value.filter((key): key is string => typeof key === "string");
+}
+
+async function migrateLegacyDrafts(owner: string): Promise<void> {
+  const keys = await listRawKeys();
+  for (const key of keys) {
+    if (key.includes(KEY_SEP)) continue;
+    const raw = await readRaw(key);
+    const parsed = parseStoredDraft(raw);
+    await deleteRaw(key);
+    if (!parsed) continue;
+    const target = `${owner}${KEY_SEP}${key}`;
+    const existing = parseStoredDraft(await readRaw(target));
+    if (!existing) await writeRaw(target, parsed);
+  }
+}
+
+async function migrateOwnerDrafts(from: string, to: string): Promise<void> {
+  const prefix = `${from}${KEY_SEP}`;
+  const keys = await listRawKeys();
+  for (const key of keys) {
+    if (!key.startsWith(prefix)) continue;
+    const slot = key.slice(prefix.length);
+    const parsed = parseStoredDraft(await readRaw(key));
+    await deleteRaw(key);
+    if (!parsed) continue;
+    const target = `${to}${KEY_SEP}${slot}`;
+    const existing = parseStoredDraft(await readRaw(target));
+    if (!existing) await writeRaw(target, parsed);
+  }
+}
+
+function memoryKey(conversationId: string | null | undefined): string {
+  return conversationSlot(conversationId);
 }
 
 export async function saveDraft(
   conversationId: string | null | undefined,
-  text: string,
-): Promise<void> {
-  const key = draftKey(conversationId);
-  // An empty draft is the same as no draft — delete so a cleared composer
-  // doesn't leave a stale row that would re-populate on the next mount.
-  if (text.trim().length === 0) {
-    await deleteDraft(conversationId);
-    return;
+  draft: ComposerDraft | string,
+  persistence: DraftPersistence = "persist",
+): Promise<DraftSaveResult> {
+  const parsed =
+    typeof draft === "string"
+      ? parseStoredDraft(draft) ?? {
+          text: draft,
+          attachments: [],
+          tools: { ...EMPTY_DRAFT_TOOLS },
+        }
+      : cloneDraft(draft);
+
+  if (persistence === "off") return "unavailable";
+
+  if (persistence === "memory") {
+    const key = memoryKey(conversationId);
+    if (!draftHasContent(parsed)) {
+      memoryDrafts.delete(key);
+      return "deleted";
+    }
+    memoryDrafts.set(key, parsed);
+    return "saved";
   }
-  await runTransaction<IDBValidKey>(DRAFTS_STORE, "readwrite", (store) =>
-    store.put(text, key),
-  );
+
+  const key = scopedKey(conversationId);
+  if (!key) return "unavailable";
+  if (!draftHasContent(parsed)) {
+    await deleteRaw(key);
+    return "deleted";
+  }
+
+  const written = await writeRaw(key, parsed);
+  if (written !== "quota" || parsed.attachments.length === 0) return written;
+
+  const textOnly: ComposerDraft = {
+    text: parsed.text,
+    attachments: [],
+    tools: parsed.tools,
+  };
+  if (!draftHasContent(textOnly) && parsed.attachments.length > 0) {
+    // Files alone could not be stored. Keep the in-memory composer as the
+    // source of truth for this visit.
+    return "quota";
+  }
+  const fallback = await writeRaw(key, textOnly);
+  return fallback === "saved" ? "quota-text-only" : fallback;
 }
 
 export async function loadDraft(
   conversationId: string | null | undefined,
-): Promise<string | null> {
-  const key = draftKey(conversationId);
-  const value = await runTransaction<unknown>(DRAFTS_STORE, "readonly", (store) =>
-    store.get(key) as IDBRequest<unknown>,
-  );
-  return typeof value === "string" ? value : null;
+  persistence: DraftPersistence = "persist",
+): Promise<ComposerDraft | null> {
+  if (persistence === "off") return null;
+  if (persistence === "memory") {
+    const stored = memoryDrafts.get(memoryKey(conversationId));
+    return stored ? cloneDraft(stored) : null;
+  }
+  const key = scopedKey(conversationId);
+  if (!key) return null;
+  return parseStoredDraft(await readRaw(key));
 }
 
 export async function deleteDraft(
   conversationId: string | null | undefined,
+  persistence: DraftPersistence = "persist",
 ): Promise<void> {
-  const key = draftKey(conversationId);
-  await runTransaction<undefined>(DRAFTS_STORE, "readwrite", (store) =>
-    store.delete(key) as IDBRequest<undefined>,
-  );
+  if (persistence === "off") return;
+  if (persistence === "memory") {
+    memoryDrafts.delete(memoryKey(conversationId));
+    return;
+  }
+  const key = scopedKey(conversationId);
+  if (!key) return;
+  await deleteRaw(key);
 }
 
-// --- Persistent storage ----------------------------------------------------
+export async function loadNewChatDraft(): Promise<ComposerDraft | null> {
+  return loadDraft(null, "persist");
+}
+
+export function clearMemoryDrafts(): void {
+  memoryDrafts.clear();
+}
 
 // Ask the browser to mark our origin's storage as persistent so the offline
 // drafts aren't silently evicted under storage pressure. Best-effort and

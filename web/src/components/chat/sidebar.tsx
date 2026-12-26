@@ -95,6 +95,10 @@ export interface SidebarProps {
   onOpenAdvancedSearch?: () => void;
   onSelect: (id: string) => void;
   onNewChat: () => void;
+  newChatDraftPreview?: string | null;
+  newChatDraftActive?: boolean;
+  onOpenNewChatDraft?: () => void;
+  onDeleteNewChatDraft?: () => void;
   onRenameConversation: (id: string, newTitle: string) => void;
   onDeleteConversation: (id: string) => void;
   onTogglePinConversation: (id: string) => void;
@@ -1197,6 +1201,10 @@ export function Sidebar({
   onOpenAdvancedSearch,
   onSelect,
   onNewChat,
+  newChatDraftPreview = null,
+  newChatDraftActive = false,
+  onOpenNewChatDraft,
+  onDeleteNewChatDraft,
   onRenameConversation,
   onDeleteConversation,
   onTogglePinConversation,
@@ -1937,7 +1945,53 @@ export function Sidebar({
                   never buried. Expanding discloses BOTH organization systems
                   with their full CRUD and the per-tag filter, one interaction
                   deep. */}
-              {displayConversations.length === 0 ? (
+              {newChatDraftPreview && !isSearching ? (
+                <div className="mb-4" role="list" aria-label="Drafts">
+                  <div
+                    className="group/draft relative overflow-hidden rounded-2xl"
+                    data-testid="sidebar-draft-row"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => (onOpenNewChatDraft ?? onNewChat)()}
+                      aria-current={newChatDraftActive ? "page" : undefined}
+                      aria-label={`New chat, draft: ${newChatDraftPreview}`}
+                      data-testid="sidebar-draft-link"
+                      className={cn(
+                        "flex min-h-11 w-full items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none focus-visible:shadow-[var(--focus-ring)]",
+                        newChatDraftActive
+                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          : "text-sidebar-foreground hover:bg-muted/60",
+                      )}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">New chat</span>
+                        <span className="mt-0.5 block truncate ui-caption text-muted-foreground">
+                          <span className="font-medium text-foreground">Draft</span>
+                          {" · "}
+                          {newChatDraftPreview}
+                        </span>
+                      </span>
+                    </button>
+                    {onDeleteNewChatDraft ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        aria-label="Delete draft"
+                        data-testid="sidebar-draft-delete"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onDeleteNewChatDraft();
+                        }}
+                        className="absolute top-1/2 right-1 size-8 -translate-y-1/2 rounded-full p-0 text-muted-foreground hover:text-foreground [@media(hover:none)]:size-11"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              {displayConversations.length === 0 && !newChatDraftPreview ? (
                 // Charged emptiness (Ma): generous headroom lets the empty state
                 // read as an intentional resting composition, not a block jammed
                 // under the search field. The two copy lines group tight

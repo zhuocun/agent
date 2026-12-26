@@ -77,6 +77,7 @@ export interface ByokFormProps {
   // Anonymous sessions can't store keys; this opens the auth dialog so the
   // guest can sign in without leaving Settings to hunt for the account menu.
   onRequestSignIn?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function ByokForm({
@@ -84,11 +85,15 @@ export function ByokForm({
   preferences,
   onAccountChange,
   onRequestSignIn,
+  onDirtyChange,
 }: ByokFormProps): JSX.Element {
   const providerId = useId();
   const keyId = useId();
   const [provider, setProvider] = useState<string>(PROVIDERS[0]!.id);
   const [apiKey, setApiKey] = useState("");
+  useEffect(() => {
+    onDirtyChange?.(apiKey.trim().length > 0);
+  }, [apiKey, onDirtyChange]);
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [saving, setSaving] = useState(false);

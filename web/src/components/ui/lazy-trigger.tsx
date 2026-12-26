@@ -23,6 +23,27 @@ function mergeHandler<E>(
   };
 }
 
+// The hold has to outlive the trigger instance. When the deferred chunk
+// finishes, React can replace the button while the pointer is still down.
+// A ref on the old instance does not stop the new instance from mounting
+// the real trigger, and the browser then drops the click because mousedown
+// and mouseup land on different nodes.
+let overlayPressHeld = false;
+const overlayPressListeners = new Set<() => void>();
+
+function setOverlayPressHeld(next: boolean): void {
+  if (overlayPressHeld === next) return;
+  overlayPressHeld = next;
+  for (const listener of overlayPressListeners) listener();
+}
+
+function subscribeOverlayPress(listener: () => void): () => void {
+  overlayPressListeners.add(listener);
+  return () => {
+    overlayPressListeners.delete(listener);
+  };
+}
+
 export function PassthroughTrigger({
   props,
   onIntent,
@@ -36,25 +57,37 @@ export function PassthroughTrigger({
   onPointerUp?: () => void;
   openOnArrow?: boolean;
 }) {
+  const finishGesture = () => {
+    setOverlayPressHeld(false);
+    onPointerUp?.();
+  };
   const releaseAfterClick = () => {
-    // Remounting on pointerup replaces the trigger before click, so the
-    // click is lost and the overlay never opens. Wait until click has run.
+    // pointerup and click can be separate tasks. Releasing on the next
+    // timer can swap the trigger before click and drop the open. Wait for
+    // the click, and only then fall back if the click never arrives.
+    const onClick = () => {
+      window.removeEventListener("click", onClick);
+      finishGesture();
+    };
+    window.addEventListener("click", onClick);
     window.setTimeout(() => {
-      onPointerUp?.();
-    }, 0);
+      window.removeEventListener("click", onClick);
+      finishGesture();
+    }, 500);
   };
   const handlePointerDown = mergeHandler(props.onPointerDown, () => {
+    setOverlayPressHeld(true);
     onPointerHold?.();
   });
   const handlePointerUp = mergeHandler(props.onPointerUp, () => {
     releaseAfterClick();
   });
   const handlePointerCancel = mergeHandler(props.onPointerCancel, () => {
-    onPointerUp?.();
+    finishGesture();
   });
   const handleClick = mergeHandler(props.onClick, () => {
     if (!props.disabled) onIntent();
-    onPointerUp?.();
+    finishGesture();
   });
   const handleKeyDown = mergeHandler(props.onKeyDown, (event) => {
     if (props.disabled) return;
@@ -73,17 +106,18 @@ export function PassthroughTrigger({
       "aria-haspopup": props["aria-haspopup"] ?? child.props["aria-haspopup"],
       "aria-expanded": props["aria-expanded"] ?? child.props["aria-expanded"],
       onPointerDown: mergeHandler(child.props.onPointerDown, () => {
+        setOverlayPressHeld(true);
         onPointerHold?.();
       }),
       onPointerUp: mergeHandler(child.props.onPointerUp, () => {
         releaseAfterClick();
       }),
       onPointerCancel: mergeHandler(child.props.onPointerCancel, () => {
-        onPointerUp?.();
+        finishGesture();
       }),
       onClick: mergeHandler(child.props.onClick, () => {
         if (!props.disabled) onIntent();
-        onPointerUp?.();
+        finishGesture();
       }),
       onKeyDown: mergeHandler(child.props.onKeyDown, (event) => {
         if (props.disabled) return;
@@ -125,7 +159,19 @@ export function useDeferredOverlayMount(implReady: boolean): {
   releasePointer: () => void;
 } {
   const pointerDownRef = React.useRef(false);
-  const [released, setReleased] = React.useState(implReady);
+  const [released, setReleased] = React.useState(
+    () => implReady && !overlayPressHeld,
+  );
+  const [, setPressEpoch] = React.useState(0);
+
+  React.useEffect(() => {
+    return subscribeOverlayPress(() => {
+      if (!overlayPressHeld && implReady && !pointerDownRef.current) {
+        setReleased(true);
+      }
+      setPressEpoch((epoch) => epoch + 1);
+    });
+  }, [implReady]);
 
   const holdForPointer = React.useCallback(() => {
     pointerDownRef.current = true;
@@ -137,11 +183,13 @@ export function useDeferredOverlayMount(implReady: boolean): {
   }, []);
 
   React.useEffect(() => {
-    if (implReady && !pointerDownRef.current) setReleased(true);
+    if (implReady && !pointerDownRef.current && !overlayPressHeld) {
+      setReleased(true);
+    }
   }, [implReady]);
 
   return {
-    mountImpl: implReady && released,
+    mountImpl: implReady && released && !overlayPressHeld,
     holdForPointer,
     releasePointer,
   };

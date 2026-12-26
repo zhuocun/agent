@@ -225,8 +225,14 @@ test.describe("continue-in-place search citations", () => {
       "See continuation [4]",
     );
 
+    // Stop can mark the bubble stopped before Continue persist finishes.
+    // Poll the saved row so a GET in that window does not fail the test.
+    await expect
+      .poll(async () => savedAnswerText(page, capturedConvId!), {
+        timeout: 10_000,
+      })
+      .toContain("[4][5]");
     const saved = await savedAnswerText(page, capturedConvId!);
-    expect(saved).toContain("[4][5]");
     expect(saved).toContain("See continuation [4].");
     expect(saved).not.toContain("[1][5]");
     await expectCitationIds(page, ["1", "2", "4", "5", "4"]);

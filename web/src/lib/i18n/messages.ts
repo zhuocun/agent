@@ -1,3 +1,9 @@
+import {
+  composerInputLabelFor,
+  composerPlaceholderFor,
+  GLASSBELL_RELEASED,
+} from "@/lib/brand";
+
 // English message catalog — the baseline locale and the source of truth for
 // every translatable key. Additional locales mirror this shape; `useT()` falls
 // back to the `en` string (and finally to the key itself) when a translation is
@@ -9,8 +15,8 @@
 
 export const en = {
   // Composer
-  "composer.placeholder": "Message Olune…",
-  "composer.inputLabel": "Message Olune",
+  "composer.placeholder": composerPlaceholderFor(GLASSBELL_RELEASED),
+  "composer.inputLabel": composerInputLabelFor(GLASSBELL_RELEASED),
   "composer.send": "Send message",
   "composer.stop": "Stop generating",
   "composer.moreActions": "More actions",

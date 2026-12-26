@@ -13,26 +13,36 @@ Four principles sit behind the clauses. When two pull apart, subtract.
 
 ## Design decisions in force
 
-Comments and clauses that say "Decision NN" resolve here.
+Comments and clauses that say "Decision NN" resolve here. "Live" and "New" are the two designs that section 0 explains.
 
-| ID | Decision |
-| --- | --- |
-| 01 | Cool-neutral low-chroma palette, hue around 250. |
-| 02 | A single iOS-blue accent. No second saturated hue, except the warm input to the welcome-only hero atmosphere (Decision 16). |
-| 03 | Color tokens are OKLCH. |
-| 04 | System font stack. No blocking font on the critical path. |
-| 05 | Lucide is the only icon family. |
-| 06 | Glass material on chrome only. Message surfaces stay flat. |
-| 07 | The composer focus glow is the only accent illumination on the working surface. Send is accent-filled on the welcome surface and neutral in a thread. |
-| 08 | Spring-derived entrance easing is the default motion curve. |
-| 09 | Reasoning collapses to "Thought for Xs". Hidden entirely when none is emitted. |
-| 10 | On mobile the composer sits in the thumb zone, and Stop is sticky in the Send slot. |
-| 11 | The welcome state owns the personality. The working thread stays calm. |
-| 12 | Transparency surfaces are first-class: attribution and substitution show without hover, BYOK is marked, and spend is one labeled control away. |
-| 13 | Reduced motion is designed as a peer of the default motion path. |
-| 14 | Generation status is announced through one separate polite live region. |
-| 15 | Message surfaces are flat and distinguished by alignment. Elevation is reserved for surfaces that float above the page. |
-| 16 | Welcome-only hero gradient, Instrument Serif, and composer glow. |
+| ID | Design | Decision |
+| --- | --- | --- |
+| 01 | Live | Cool-neutral low-chroma palette, hue around 250. |
+| 02 | Live | A single iOS-blue accent. No second saturated hue, except the warm input to the welcome-only hero atmosphere (Decision 16). |
+| 03 | Live | Color tokens are OKLCH. |
+| 04 | Both | System font stack. No blocking font on the critical path. |
+| 05 | Both | Lucide is the only icon family. |
+| 06 | Both | Glass material on chrome only. Message surfaces stay flat. |
+| 07 | Live | The composer focus glow is the only accent illumination on the working surface. Send is accent-filled on the welcome surface and neutral in a thread. |
+| 08 | Live | Spring-derived entrance easing is the default motion curve. |
+| 09 | Both | Reasoning collapses to "Thought for Xs". Hidden entirely when none is emitted. |
+| 10 | Both | On mobile the composer sits in the thumb zone, and Stop is sticky in the Send slot. |
+| 11 | Both | The welcome state owns the personality. The working thread stays calm. |
+| 12 | Both | Transparency surfaces are first-class: attribution and substitution show without hover, BYOK is marked, and spend is one labeled control away. |
+| 13 | Both | Reduced motion is designed as a peer of the default motion path. |
+| 14 | Both | Generation status is announced through one separate polite live region. |
+| 15 | Both | Message surfaces are flat and distinguished by alignment. Elevation is reserved for surfaces that float above the page. |
+| 16 | Live | Welcome-only hero gradient, Instrument Serif, and composer glow. |
+| 17 | New | Pale grey page in light, `#f3f4f8`. Pure black page in dark. Replaces 01. |
+| 18 | New | One accent: night blue `#1b4b8f` in light, moonlight `#f2dfa7` in dark. Red, green and orange carry meaning only. Amber belongs to the product mark. Replaces 02. |
+| 19 | New | Color tokens are hex and `rgba()`. Replaces 03. |
+| 20 | New | One glass material, on controls and on things that float. Glass never sits on glass. Narrows 06. |
+| 21 | New | No composer glow, hero gradient or display serif. Send and Stop are accent-filled everywhere. Replaces 07 and 16. |
+| 22 | New | Movement uses springs that can be interrupted. Replaces 08. |
+| 23 | New | A new question goes to the top of the view, and the page does not follow the answer. |
+| 24 | New | Tools chosen in the composer last for one message. Only Settings changes the saved defaults. |
+| 25 | New | The new-chat screen has no example prompts and no API-key prompt. The composer shows no running cost estimate. |
+| 26 | New | Phone, tablet and desktop switch to the new design together, and the product name and icon switch with them. |
 
 ---
 
@@ -44,6 +54,14 @@ Comments and clauses that say "Decision NN" resolve here.
 
 **Strength.** `[must]` marks a failure that costs a user access, data, trust, control or a measured budget, and it does not ship. `[should]` marks consistency and polish: a PR may deviate if its description says why, and a deviation that stays is recorded in section 15.
 
+**Two designs.** The live design is what users see today. The new design is behind a flag that is off by default, and it stays off until phone, tablet and desktop are all ready. `?glass=1` turns it on and `?glass=0` turns it off. While it is on, `<html>` has `data-glass`.
+
+- A clause with no mark governs both designs.
+- "**Applies.** Live design only." or "**Applies.** New design only." limits the whole clause.
+- A "**New design.**" paragraph applies only with the flag on. It replaces the parts of the clause it contradicts, and its checks. The rest still holds.
+
+With the flag off, only the live rules decide. Review a PR for the new design with the flag on, then confirm that the live design has not changed. A new-design rule that is not built yet is not a defect in the live design. Where a check greps component files, the new design's files end in `-glass.tsx`, and each design's rules apply to its own files.
+
 **External bar.** WCAG 2.2 Level AA. This document may be stricter than an external criterion, never looser. Where a clause goes past AA, its Source says so.
 
 **Precedence.** This document decides what passes. The code decides what the product does today. When they disagree, one of them is a defect, and section 15 lists the disagreements already known.
@@ -52,7 +70,7 @@ Comments and clauses that say "Decision NN" resolve here.
 
 **Verification environment.** The e2e suite is Chromium-only (`web/playwright.config.ts`), so no probe here proves anything about WebKit. A clause about iOS Safari behaviour is manual and needs a real device. "Mobile" in a probe means emulated touch (`hover: none`) at ≤767 px. The fake provider's prompt markers (`RICH_MARKDOWN:` and others) are defined in `api/app/providers/fake.py`.
 
-**Tokens.** They live in `web/src/app/globals.css`. A clause naming a token that no longer resolves there is stale; fix the clause.
+**Tokens.** They live in `web/src/app/globals.css`. A clause naming a token that no longer resolves there is stale; fix the clause. The new design's tokens sit under `:root[data-glass]`. Until they land, a clause that names one is not stale.
 
 ---
 
@@ -82,10 +100,16 @@ Comments and clauses that say "Decision NN" resolve here.
 **Assertion.** The `glass-*` and `chrome-frost` utilities appear only on chrome (header, composer, floating controls, drawer, dialog, sheet, popover, tooltip, toast), on cards nested in that chrome, and on the welcome surface. Nothing rendered inside a message uses them.
 **Source.** Decision 06.
 **Verify.** `rg -n 'glass-(regular|strong|clear|capsule)|chrome-frost' web/src/components` shows no hit in a message-part renderer, and `backdrop-filter` is `none` on the assistant message body. The code-block toolbar's own blur is Streamdown's and is outside this clause.
+**New design.** Only controls and things that float are glass: toolbar buttons, composer, jump button, notices, toasts, menus, popovers, the command palette and part-height sheets. Never glass: messages, code, tables, settings content, dialogs, full-height sheets, the chat list and the details panel. The last two are opaque even when they float.
 
 ### UI-LAYOUT-6 [must] — Crossing the desktop breakpoint leaves one sidebar
 **Assertion.** Resizing or rotating across 768 px swaps the navigation drawer for the sidebar rail without a reload. At any width exactly one sidebar is exposed, and no drawer or scrim outlives the layout that opened it.
 **Verify.** Playwright: open the drawer at 390 px and resize to 1280 px. Assert that no `[role="dialog"]` or `[data-slot="drawer-backdrop"]` remains and that one conversation-history `navigation` is visible. Resize back and assert the drawer is closed.
+**New design.** Below 768 px wide, or below 480 px tall, Chats is its own screen and there is no drawer. In a larger window the list sits beside the conversation, or floats over it when space is short. Crossing either limit keeps the open chat, the draft, the reading position and any open page.
+- The conversation is never squeezed below 480 px, 560 px beside the details panel, or 700 px in Compare. The list steps aside first and returns when the space does. The user's own choice to hide it is kept separately.
+- A floating list or details panel closes when the user presses or moves focus to the conversation, toolbar or composer, and that press still does its job.
+
+Check at 390, 767, 768, 1024 and 1440 px wide, and at 844×390.
 
 ### UI-LAYOUT-8 [must] — RTL renders without layout breakage
 **Assertion.** Under `dir="rtl"`, prose and user text align to the start edge, code stays LTR, icons that point along the reading direction are mirrored, no control overlaps another, and UI-LAYOUT-1 still holds.
@@ -116,14 +140,22 @@ Comments and clauses that say "Decision NN" resolve here.
 `[...document.querySelectorAll("body *")].filter(el => { if (!el.getClientRects().length) return false; const cs = getComputedStyle(el); const clipped = (cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) || (cs.webkitLineClamp !== "none" && el.scrollHeight > el.clientHeight + 1); if (!clipped) return false; const full = el.textContent.trim(); const ctl = el.closest('button, a[href], [role="button"], [role="menuitem"], [role="option"], [role="tab"]'); const titled = (el.closest("[title]")?.getAttribute("title") ?? "").includes(full); const tip = !!ctl?.matches('[data-slot="tooltip-trigger"]'); const label = ctl?.getAttribute("aria-label"); const named = !label || label.includes(full); return !((titled || tip) && named); }).map(el => el.textContent.trim().slice(0, 40))`
 and assert the result is empty.
 
+### UI-LAYOUT-16 [must] — Glass never stacks, and few layers blur
+**Applies.** New design only.
+**Assertion.** No glass surface is inside another, and no blur is inside another. No full-height surface blurs. At 768 px and wider, only the composer and the jump button blur at rest. An unused edge fade is `visibility: hidden`, because a layer at zero opacity still costs a frame.
+**Source.** Decision 20. A blur redraws whatever moves behind it, so layers and their area are the cost.
+**Verify.** Playwright: list the visible elements whose computed `backdrop-filter` is not `none`. Assert that none has an ancestor in the list that belongs to a different glass surface. At 1280 px on a resting thread, assert that each is in the composer or the jump button. Read frame times as C68 says.
+
 ## 2. Typography and measure — `UI-TYPE`
 
 ### UI-TYPE-1 [must] — No blocking font on the critical path
 **Assertion.** No `@font-face` on the critical path uses a blocking `font-display`; the UI stack resolves from `--font-sans` / `--font-mono` immediately, and `--font-heading` (Instrument Serif) loads with `display: optional` and a metric-adjusted fallback so it never swaps in late.
 **Source.** Decision 04 and Decision 16.
 **Verify.** Grep the generated CSS for `font-display`; assert every face is `optional` (or absent). Lighthouse/DevTools: no render-blocking font request before first contentful paint.
+**New design.** Neither the UI nor the greeting loads a web font.
 
 ### UI-TYPE-2 [must] — Display serif is welcome-only
+**Applies.** Live design only.
 **Assertion.** `--font-heading` is applied only to the welcome greeting at display size. The product name in the chrome is no exception: Instrument Serif is drawn for hero sizes and its hairlines break up at chrome size, so a wordmark there uses the UI sans.
 **Source.** Decision 16.
 **Verify.** `rg -n 'font-heading' web/src/components`: every hit is in `welcome-screen.tsx`.
@@ -132,16 +164,19 @@ and assert the result is empty.
 **Assertion.** No rendered text has a `px`-literal `font-size`; the type ramp is expressed in `rem` (or Tailwind utilities that resolve to `rem`) so a raised root font size scales the whole interface.
 **Source.** WCAG 2.2 SC 1.4.4 Resize Text (AA).
 **Verify.** Playwright: set `document.documentElement.style.fontSize = "24px"`, assert the composer textarea's computed `font-size` scaled proportionally (≥ 24 px) and UI-LAYOUT-1 still holds.
+**New design.** Text inside a control may stop growing at the size where the control still works, such as 23 px in the toolbar, composer and menus. Text the user reads never stops growing, and browser zoom still enlarges everything.
 
 ### UI-TYPE-4 [must] — Mobile type-role floors hold
 **Assertion.** On a mobile viewport, list-row and body text render ≥ 16 px, title-subtitle secondary text ≥ 15 px, and captions/eyebrows ≥ 13 px; no ramp is inverted (desktop must never be larger than mobile for the same role).
 **Source.** Shipped as `.ui-list-row` / `.ui-body` / `.ui-secondary` / `.ui-caption` / `.ui-eyebrow` in `web/src/app/globals.css`.
 **Verify.** Playwright at 390×844 with `hasTouch`: for every text node inside the surface under review, read computed `font-size` and assert it clears the floor for its role utility; repeat at 1280 px and assert the desktop value is ≤ the mobile value.
+**New design.** On touch at every width and at the default text size: list rows and body 17 px, secondary text at least 15 px, footnotes at least 13 px, captions at least 12 px. Captions may shrink to 11 px, and no further, when the user picks a smaller system text size (XS, S or M). With a mouse, nothing is smaller than 11 px. The decorative 11 px letters in source icons are exempt.
 
 ### UI-TYPE-5 [must] — Chat body uses the reading ramp
 **Assertion.** Streamed assistant markdown renders through `.chat-md` at 17 px on mobile and 15 px on desktop with 28 px leading. No message-body renderer shrinks it for density.
 **Source.** `.chat-md` in `web/src/app/globals.css`.
 **Verify.** Computed style on `.chat-md`: `font-size` is `17px` at ≤767 px and `15px` at ≥768 px, `line-height` is `28px`.
+**New design.** Answer text is 17 px on 26 px leading on touch, and 15 px on 23 px with a mouse. From 768 × 480 up, input type decides, not width. The phone layout uses the touch size, even with a mouse.
 
 ### UI-TYPE-6 [should] — Reading measure is capped
 **Assertion.** On a viewport wider than the column, the assistant prose column is no wider than 80 `ch`.
@@ -151,6 +186,7 @@ and assert the result is empty.
 ### UI-TYPE-7 [should] — Monospace carries code and figures
 **Assertion.** Code blocks, inline code, token counts and USD figures render in `--font-mono`, and figures that update or stack in a column also use tabular numerals. Prose never uses it.
 **Verify.** Computed `font-family` on a rendered `pre`, on inline `code` and on the usage-meter figure resolves through `--font-mono`, and the meter figure's `font-variant-numeric` contains `tabular-nums`.
+**New design.** Monospace carries code only. Token counts and prices use the UI font with tabular numerals.
 
 ### UI-TYPE-8 [must] — Text survives user spacing overrides
 **Assertion.** With line-height 1.5, paragraph spacing 2em, letter-spacing 0.12em and word-spacing 0.16em forced, no text is lost and no control overlaps another.
@@ -172,6 +208,7 @@ and assert the result is empty.
 **Assertion.** In a thread and its chrome the only saturated hue at rest is `--brand`. Semantic colors appear only in their semantic context, and the BYOK and temporary-chat roles stay low-chroma tints. The welcome atmosphere may use `--accent-warm`, through the hero tokens only.
 **Source.** Decision 02; Decision 16.
 **Verify.** `rg -n 'accent-warm' web/src/components` returns nothing. Then review a thread screenshot in both themes against the token list.
+**New design.** The accent is the one in Decision 18. The welcome surface has no exception. Amber appears only in the product mark.
 
 ### UI-COLOR-3 [must] — Body text meets 4.5:1 in both themes
 **Assertion.** Every text and background pair reaches 4.5:1 in light and in dark, or 3:1 for text of at least 24 px, or 18.66 px bold. This includes text on tinted, translucent and filled surfaces, and in hover and focus states. Disabled controls are exempt.
@@ -192,6 +229,7 @@ and assert the result is empty.
 ### UI-COLOR-6 [must] — Substitution is not an error color
 **Assertion.** The served-vs-requested callout renders in `--color-substitution-callout` / `-foreground` / `-border`, never in the destructive role; the Stop control is neutral, never red.
 **Verify.** Playwright against a forced-substitution fixture: assert `[data-testid="attribution-substitution"]` resolves its background to `var(--substitution-callout)` and does not contain `var(--destructive)`.
+**New design.** The substitution note is plain text beside the answer, with no filled callout, and never red. Stop is accent-filled and never red.
 
 ### UI-COLOR-7 [must] — Light and dark are parity, not translation
 **Assertion.** Every surface carries the same information, controls and semantics in light and in dark. Nothing is visible in one theme and invisible in the other.
@@ -207,17 +245,25 @@ and assert the result is empty.
 **Assertion.** Send, Stop, copy, regenerate, edit, thumbs, expand-reasoning, model picker, history navigation, command palette and every recovery action are reachable by Tab/Shift-Tab and operable by Enter/Space, with no keyboard trap outside a deliberate modal.
 **Source.** WCAG 2.2 SC 2.1.1 Keyboard (A) and SC 2.1.2 No Keyboard Trap (A).
 **Verify.** Playwright: walk the surface with `page.keyboard.press("Tab")`, collecting `document.activeElement`; assert the set of reached elements is a superset of the surface's interactive roles and that the walk terminates.
+**New design.** The chat list is one Tab stop, with a mouse and on touch. Arrow keys, Home and End move inside it, and Enter opens a chat.
 
 ### UI-FOCUS-2 [must] — Focus is always visible
 **Assertion.** Every focusable element shows a visible indicator on keyboard focus, in light, in dark and under `forced-colors: active`. A mouse click on a button shows none. A text field may show it on click, because `:focus-visible` always matches there.
 **Source.** WCAG 2.2 SC 2.4.7 Focus Visible (AA). `--focus-ring` is the default indicator. Another is acceptable if it meets UI-COLOR-4.
 **How to write it.** Forced colors removes every `box-shadow`, so a shadow ring alone disappears. `web/src/app/globals.css` restores a 2 px `Highlight` outline on `:focus-visible` under `@media (forced-colors: active)`, including on controls that set `outline-none`.
 **Verify.** Playwright: Tab through the surface and assert each stop's computed `box-shadow` or `outline` differs from its unfocused value. Repeat with `emulateMedia({ forcedColors: "active" })`, where only a non-`none` `outline-style` or a changed border counts.
+**New design.** The indicator is an outline: 3 px in the accent, 2 px away from the control. Inside a container that clips, it moves in to −3 px. Buttons in the composer use a 0 px offset.
+- **Text fields** show only the text caret by default. This covers the message field, search, sign-in, settings and edit fields. It is a deviation, recorded in §15 C69.
+- **Under `prefers-contrast: more` and forced colors,** every text field also shows the 3 px outline.
+- **Outlined whenever focused, in every setting, at offset 0:** the date and amount filters in search, and the answer fields in the questions before research. No outline at rest.
+
+It is an outline and not a shadow, because forced colors removes shadows. There it is drawn in `Highlight`. For a text field without an outline, check that it has focus and that its `caret-color` is not transparent, instead of comparing styles.
 
 ### UI-FOCUS-3 [must] — Focus is not obscured by sticky chrome
 **Assertion.** A keyboard-focused element in the thread is never entirely hidden behind the header, a banner or the composer.
 **Source.** WCAG 2.2 SC 2.4.11 Focus Not Obscured (Minimum) (AA), which partial overlap satisfies; the scroll margins on `.chat-message-row`.
 **Verify.** Playwright: in a long thread, Tab forward and backward through every control in the message column. After each stop assert that the focused box is not fully contained in the union of the header, banner and composer boxes.
+**New design.** No part of a focused control is under the toolbar, a notice, the jump button or the composer, in the thread or in a dialog. This is stricter than AA. Every scrolling pane sets `scroll-padding-block` from the live height of what floats over it. Assert that the boxes do not intersect. A control taller than the visible part of its pane is exempt, as a model row can be at the largest text size: it cannot fit, so its top edge must be in view.
 
 ### UI-FOCUS-4 [must] — Modals take, hold and return focus
 **Assertion.** Every surface that blocks the page behind it is a named `role="dialog"` or `alertdialog`. It covers the whole viewport with its scrim, moves focus inside on open, keeps Tab inside, closes on Escape, and returns focus to the control that opened it, or to the next logical place if that control is gone.
@@ -234,16 +280,19 @@ and assert the result is empty.
 **Assertion.** The page exposes one `main`, a named `navigation` for conversation history, and each message as a `role="article"` named "You" or "Assistant".
 **Source.** WCAG 2.2 SC 1.3.1 Info and Relationships (A).
 **Verify.** Playwright at 1280 px on a thread: `getByRole('main')` has count 1, `getByRole('navigation', { name: /history/i })` is visible, and `getByRole('article', { name: 'You' })` and `{ name: 'Assistant' }` match the message counts. On mobile, open the drawer before checking the navigation.
+**New design.** The navigation is named "Chats". On a phone, check it on the Chats screen.
 
 ### UI-FOCUS-7 [must] — Every shortcut and gesture has a visible equivalent
 **Assertion.** Every keyboard shortcut, right-click action, swipe and long-press has a visible control that does the same with a single pointer and with the keyboard. No default shortcut is a bare letter, digit or punctuation key.
 **Source.** WCAG 2.2 SC 2.5.1 Pointer Gestures (A), SC 2.5.7 Dragging Movements (AA) and SC 2.1.4 Character Key Shortcuts (A).
 **Verify.** Manual: name the visible control for each entry of `KEY_BINDINGS` in `chat-thread.tsx` and for each gesture. A row with no control fails, and so does an entry with neither `mod: true` nor a non-printing key.
+**New design.** On a phone, a chat row's swipe and long-press actions have two visible equivalents: the open chat's options menu, and Select Chats. A touch tablet shows an options button on every row.
 
 ### UI-FOCUS-8 [should] — Focus indicator meets the appearance target
 **Assertion.** The indicator covers at least the area of a 2 CSS px perimeter around the control, and the pixels it changes differ by at least 3:1 between the focused and unfocused states, in both themes.
 **Source.** WCAG 2.2 SC 2.4.13 Focus Appearance (**AAA**), hence `[should]`. Contrast against adjacent colors is UI-COLOR-4's.
 **Verify.** Read the resolved `--focus-ring` (a 2 px background gap, then a 2 px brand ring) and compute the ring's contrast against the surface it replaces, per theme.
+**New design.** Check the outline from UI-FOCUS-2 instead of `--focus-ring`. Text fields that show only the caret do not meet this clause (§15 C69).
 
 ### UI-FOCUS-9 [must] — Every image has a text alternative
 **Assertion.** Every `<img>` has an `alt` attribute. An image inside a message has a non-empty one: the model's when it supplies one, the renderer's fallback label when it does not. Empty `alt` is only for decoration, such as the source favicon.
@@ -259,6 +308,7 @@ and assert the result is empty.
 **Assertion.** The page has exactly one `h1`, and no heading is more than one level deeper than the one before it. An open dialog restarts the count at its own title.
 **Source.** Supports WCAG 2.2 SC 1.3.1 (A) and SC 2.4.6 (AA). Neither forbids a skipped level, hence `[should]`.
 **Verify.** Playwright on the welcome surface, a thread and each dialog (Settings on every tab). Collect the exposed `h1`–`h6`. Outside `[role="dialog"]` assert one `h1` and the step rule. Inside each dialog apply the step rule from its title.
+**New design.** The `h1` is the open chat's title, the greeting on a new chat, "Compare" in Compare, "Chats" on the phone's Chats screen, and "Glassbell" on the starting screen. It may be visually hidden in Compare and on the starting screen. Headings inside an answer start at `h2`.
 
 ### UI-FOCUS-12 [must] — A control's accessible name contains its visible label
 **Assertion.** A control that shows text and takes its name from `aria-label` or `aria-labelledby` has a name containing that text, ignoring case and whitespace.
@@ -289,7 +339,7 @@ and assert the result is empty.
 **Verify.** Playwright screenshot diff at 1280 px without `hasTouch`, before and after the change: no difference.
 
 ### UI-TOUCH-5 [must] — Touch floors are gated on pointer capability, not width
-**Assertion.** A touch tablet at ≥768 px gets the desktop layout and keeps 44 px targets.
+**Assertion.** A touch tablet at ≥768 px gets the desktop layout and keeps 44 px targets. From 768 × 480 up, input type decides the control size, not width. A window under 768 wide or 480 high is the phone layout and uses touch sizes and 44 px controls, even with a mouse.
 **Source.** `buttonVariants` in `web/src/components/ui/button.tsx`.
 **How to write it.** The dense size is the base and the floor is the override: `size-9 [@media(hover:none)]:size-11`. The inverted form, `size-11 md:size-9`, is the failure, and it looks correct until a tablet opens it.
 **Verify.** `rg -n '(size-11|min-h-11|h-11)[^"]*\b(sm|md|lg):(size-|min-h-|h-)' web/src` returns nothing. Playwright at 1024×768 with `hasTouch: true`: icon buttons measure 44 px and the two-pane shell is rendered.
@@ -318,6 +368,7 @@ and assert the result is empty.
 ### UI-MOTION-3 [must] — Streaming has exactly one cadence
 **Assertion.** At any instant during a turn, at most one streaming-status animation is running: the reasoning shimmer (`--animate-shimmer`) or the pre-first-token pulse (`--animate-pulse-soft`), never both, and neither runs after the turn resolves.
 **Verify.** Playwright: poll `document.getAnimations()` through a turn and assert the count of running shimmer/pulse animations never exceeds 1 and reaches 0 on `data-status="done"`.
+**New design.** The status animation is the activity indicator. A turn shows one at most, except that a research run shows one for each step that is running. In Compare, each column counts as its own turn. To check, count the running animations with infinite `iterations` in the turn, instead of the shimmer and the pulse, and assert that the count reaches 0 when the turn ends.
 
 ### UI-MOTION-4 [must] — Layout does not animate while content streams
 **Assertion.** No size, spacing or radius transition runs on a message or code block while tokens arrive.
@@ -327,6 +378,7 @@ and assert the result is empty.
 **Assertion.** Under `prefers-reduced-motion: reduce`, nothing loops and nothing moves or scales. A short opacity fade may remain. Each state the animation carried is still readable at rest.
 **Source.** Decision 13; the reduced-motion block in `web/src/app/globals.css`, which rejects a universal `animation-duration: 0`. **Stricter than AA:** WCAG 2.2 SC 2.3.3 Animation from Interactions is **AAA**.
 **Verify.** Playwright with `reducedMotion: "reduce"`: sample `document.getAnimations()` through a turn. Assert that each is finite and that its keyframes change only opacity or color. Assert the reasoning label has a solid color and the typing dot is visible.
+**New design.** One indicator, opacity only, between 1 and 0.35 over 1.6 s, only while work runs, with status text beside it until the answer starts; after that the growing text and Stop show progress. UI-MOTION-3 says what counts as one. Nothing else loops, and nothing moves or scales. In the check, the indicator is the only animation that may be infinite, and its keyframes change only `opacity`.
 
 ### UI-MOTION-6 [must] — Reduced motion also covers scroll and disclosure
 **Assertion.** Under `prefers-reduced-motion: reduce`, programmatic scrolls use `behavior: "auto"`, and drawer/dialog/collapsible transitions complete instantly while still flipping state.
@@ -337,16 +389,19 @@ and assert the result is empty.
 **Assertion.** Every entrance and every transition of position, size or scale uses `--ease-ios-smooth`, `--ease-ios-sheet`, `--ease-ios-spring` or `--ease-welcome`. Color and opacity fades may use the framework default, and continuous spinners are linear.
 **Source.** Decision 08; the easing tokens in `web/src/app/globals.css`.
 **Verify.** `rg -n 'cubic-bezier\(|\bease-(out|in|in-out|linear)\b' web/src/components`: no hit is on a movement transition.
+**New design.** Movement uses the shared springs instead of the easing tokens. A new gesture or press can interrupt any of them.
 
 ### UI-MOTION-8 [should] — One disclosure moves at a time
 **Assertion.** No two disclosure surfaces (drawer, sheet, dialog, popover) are in motion simultaneously; one completes before the next begins.
 **Verify.** Playwright: trigger a second disclosure while the first is animating and assert `document.getAnimations()` never contains two running disclosure animations in the same frame.
+**New design.** The chat list may step aside in the same movement that opens the details panel or Compare. That is one change of layout.
 
 ## 7. Forms and the composer — `UI-COMPOSER`
 
 ### UI-COMPOSER-1 [must] — 16 px input floor on mobile
 **Assertion.** Every `input`, `textarea`, `select` and `contenteditable` renders at a computed `font-size` of at least 16 px below the `md` breakpoint, and `user-scalable=no` is never used to suppress iOS zoom.
 **Verify.** Playwright at 390 px: `await page.$$eval('input, textarea, select, [contenteditable]', els => els.map(e => parseFloat(getComputedStyle(e).fontSize)))`; assert every value ≥ 16. Separately assert the viewport meta contains no `user-scalable=no`.
+**New design.** The 16 px floor holds on touch at every width.
 
 ### UI-COMPOSER-2 [must] — The composer is never covered by the keyboard
 **Assertion.** On iOS Safari, with the software keyboard open and the composer at any height from one line to its maximum, the composer and its Send/Stop control remain fully visible above the keyboard, and tapping the composer does not yank the thread scroll position.
@@ -357,12 +412,14 @@ and assert the result is empty.
 **Assertion.** The Stop control appears in the same position and at the same size as Send, is reachable without scrolling during streaming, meets the 44 px touch floor, and is styled neutrally.
 **Source.** Decision 10. Stop is 44×44 px minimum on mobile.
 **Verify.** Playwright: record the Send button's `boundingBox()`, send a message, assert the Stop control's box matches within 1 px, that its computed background is not the destructive token, and that it is in the viewport without scrolling.
+**New design.** Stop is accent-filled, like Send.
 
 ### UI-COMPOSER-4 [must] — Enter does what the platform and the setting say, and IME wins
 **Assertion.** With a hardware keyboard and "send on Enter" on, Enter sends and Shift+Enter inserts a newline. With the setting off, Enter inserts a newline and Mod+Enter sends. On touch, Enter inserts a newline and Send sends. During IME composition neither Enter nor Escape is intercepted.
 **Verify.** Playwright: at 1280 px assert each of the first two behaviours. At 390 px with touch, press Enter and assert a newline and no request. Dispatch a `keydown` with `isComposing: true` during a stream and assert generation continues.
 
 ### UI-COMPOSER-5 [must] — Composer focus is the only ambient accent illumination
+**Applies.** Live design only.
 **Assertion.** The focused composer shows its focus-glow treatment, and nothing else on the working thread carries a persistent brand glow. The hero glow tokens resolve on the welcome surface only.
 **Source.** Decision 07; Decision 16. The focused composer shows the brand edge only (`--focus-glow-edge`). The edge meets 3:1 against the page and the capsule fill in both themes.
 **Verify.** Playwright: focus the composer in a thread and assert the focus-edge layer is visible. Assert that no element there has a `box-shadow` containing the resolved `--hero-glow-edge` or `--hero-glow-halo`.
@@ -380,6 +437,16 @@ and assert the result is empty.
 **Assertion.** Every field has a programmatic label. A field about the user carries the matching `autocomplete` token: `email`, `current-password`, `new-password`. No password, code or key field blocks paste or a password manager.
 **Source.** WCAG 2.2 SC 1.3.5 Identify Input Purpose (AA), SC 3.3.2 Labels or Instructions (A) and SC 3.3.8 Accessible Authentication (Minimum) (AA). An API key is not one of 1.3.5's listed purposes, so `autocomplete="off"` is right for it.
 **Verify.** Playwright on the auth and BYOK forms: assert a non-empty accessible name on each field, the expected `autocomplete` on each user field, and that a paste event fills each secret field.
+
+### UI-COMPOSER-12 [must] — Every chat keeps its own draft
+**Assertion.** Unsent text, files and tool choices are kept for each chat and return after a chat switch and a reload. An unsent new chat has a row marked "Draft" in the chat list, which can be opened and deleted. Deleting it asks first. A temporary chat's draft is never written to storage and never gets a row.
+**Verify.** `web/tests/e2e/drafts.spec.ts` covers each part, including separate drafts per account.
+
+### UI-COMPOSER-13 [must] — A tool lasts for one message
+**Applies.** New design only.
+**Assertion.** Web Search, JSON and Deep Research turn off after each send, unless a saved default turns them on. A new draft starts from the saved defaults. Turning a tool on, or its reset, never changes a default: only Settings does. Continue uses the tools of the answer it continues.
+**Source.** Decision 24.
+**Verify.** Playwright: turn each tool on, send, and assert it is off in the composer and in the next request. Reload and assert the default in Settings is unchanged. Repeat with a default that is on, and assert that the tool stays on.
 
 ## 8. Streaming and live regions — `UI-STREAM`
 
@@ -405,6 +472,7 @@ and assert the result is empty.
 ### UI-STREAM-5 [must] — Auto-scroll never fights the reader
 **Assertion.** If the user has scrolled away from the bottom, incoming tokens do not move the viewport; the jump-to-latest control appears instead, and tapping it re-pins to the bottom and resumes following.
 **Verify.** Playwright: mid-stream, scroll up 400 px, record `scrollTop`, wait 2 s, assert `scrollTop` is unchanged and `getByRole('button', { name: 'Jump to latest' })` is visible; click it and assert following resumes.
+**New design.** On send, the question goes to the top of the view. The page then never follows the answer, so nothing re-pins it. The jump control appears when the answer runs below the view and again when the user scrolls, and it may fade after about 2 seconds without scrolling. Tapping it goes to the end once. Assert that `scrollTop` stays the same from the moment the question settles until `done`.
 
 ### UI-STREAM-6 [must] — No focusable control is invisible
 **Assertion.** A control hidden at rest either leaves the accessibility tree and tab order, as jump-to-latest does at the bottom of a thread, or becomes visible the moment it or its group receives focus, as the message actions do.
@@ -425,6 +493,17 @@ and assert the result is empty.
 **Scope.** The live turn and the same turn after a reload. A failed turn is persisted, so its partial text, failed state, and recovery control survive a reload. An interrupted stream also resolves to `error`.
 **Verify.** Playwright: send `FORCE_ERROR:` and wait for `data-status="error"`. Assert the message text is non-empty and its **Retry** control is enabled. Reload, reopen the conversation, and assert the same partial text and **Retry** control are still present.
 
+### UI-STREAM-10 [must] — Continue grows the same answer
+**Assertion.** Continue on a stopped answer adds to that answer. It creates no new question and no second answer, and the text already there stays. Its sources and attribution are joined, and its cost is one total.
+**Scope.** Saved chats only. Stopped research continues in the same answer too.
+**Verify.** Playwright: stop a `SLOW:` turn and press Continue. Assert that the number of `[data-testid="assistant-message"]` elements is unchanged and that the message contains the earlier text. `web/tests/e2e/streaming.spec.ts` covers this.
+**New design.** A temporary chat does not offer Continue. Its text and other actions stay.
+
+### UI-STREAM-11 [must] — Follow-ups answer a question the answer asked
+**Applies.** New design only.
+**Assertion.** Suggested replies appear only under an answer that ends by asking the user something, and they answer that question. Pressing one sends it and leaves the user's draft, files and tools alone. There are no generic follow-ups.
+**Verify.** Playwright: assert no suggestions after an answer that asks nothing. After one that ends with a question, type a draft, press a suggestion, and assert that one request is sent and that the draft is unchanged.
+
 ## 9. Transparency surfaces — `UI-TRUST`
 
 ### UI-TRUST-1 [must] — Every assistant message carries attribution without hover
@@ -440,6 +519,7 @@ and assert the result is empty.
 **Assertion.** No finished answer shows a cost figure. Each offers a named, keyboard-reachable **View spend** item in its overflow menu that opens the spend breakdown. An agentic run's own meter and its approval estimate are the exception: they gate a running decision.
 **Source.** `web/src/components/chat/message-actions.tsx`. It is a menu item because it opens a dialog, and because the same control repeated under every answer is the noise this clause exists to prevent.
 **Verify.** Playwright on a finished turn: the attribution row contains no `$`. Open `[data-testid="message-actions-overflow"]`, click `[data-testid="view-spend"]`, and assert `[data-testid="spend-analytics-panel"]` is in the viewport.
+**New design.** **View Spend** is in the chat's options menu, not under each answer.
 
 ### UI-TRUST-4 [must] — Cost that is shown labels its confidence
 **Assertion.** Wherever a cost appears (spend breakdown, usage meter, picker prices, agentic run meter), an inexact figure is labeled as an estimate or as unavailable. A route with no published rate never shows an exact `$0.00`.
@@ -453,6 +533,7 @@ and assert the result is empty.
 ### UI-TRUST-6 [must] — Transparency chrome is typographically first-class
 **Assertion.** The attribution row uses the same font stack as the answer, one step down the ramp, with a muted-but-readable color meeting the 4.5:1 body threshold; it is not a smaller secondary stack.
 **Verify.** Computed style: the attribution row's `font-family` matches the body's, its `font-size` is the `.ui-caption` step, and its color/background pair computes ≥ 4.5:1. Assert the same values on `web/src/components/share/public-attribution-row.tsx`.
+**New design.** The step is the footnote size: 13 px on touch, 12 px with a mouse.
 
 ### UI-TRUST-7 [must] — The expand control is keyboard-reachable and named
 **Assertion.** Any attribution or reasoning detail that expands does so via a real button with an accessible name and a correct `aria-expanded` state.
@@ -468,10 +549,14 @@ and assert the result is empty.
 **Source.** Regulation (EU) 2024/1689 (AI Act), Article 50(1) and 50(5): people must be informed clearly, at the latest at the first interaction, unless it is obvious. Applicable from 2 August 2026. This clause is a UI check, not a legal opinion.
 **Scope.** The placement is the welcome surface only (`web/src/components/chat/ai-disclosure.tsx`). A user with no conversations always sees it there. A user who already has conversations sees it once; `localStorage` key `olune.ai-disclosure.shown` records that this device has shown it, after the note has been on screen and the user leaves the welcome or the page unloads. The note does not follow the user onto another device, and it does not appear in a thread. Do not file its absence from a thread.
 **Verify.** Playwright on a fresh session: assert `getByTestId("ai-interaction-disclosure")` is visible, has role `note` and a non-empty `aria-label`, and passes UI-COLOR-3. Send a message, start a new chat, and assert the note has count 0. Clear `olune.ai-disclosure.shown`, reload, and assert the note is visible on the compact welcome. Send another message, reload, and assert it has count 0.
+**New design.** The note shows on every new chat, to every user. Ignore the once-per-device rule and its `localStorage` key.
 
 ### UI-TRUST-10 [must] — A temporary thread says so, always
 **Assertion.** While a conversation is temporary, the thread shows a banner that names the mode, says the chat is not saved, and offers a control to leave it. No other banner may take that information away.
 **Verify.** Playwright: start a temporary chat and assert `getByTestId("temporary-chat-banner")` shows all three. Repeat with `/api/status` mocked as `degraded`, and with `context.setOffline(true)`: the mode and the not-saved statement are still visible.
+**New design.** No banner. The new-chat screen names the mode, says the chat is not saved and offers a way to turn it off: a Turn Off button on a phone, and the pressed "Temporary chat" button in the toolbar at 768 px and wider. In a thread, the title area always shows "Temporary Chat" and "Not saved", and New Chat is the way out. A notice never replaces that text.
+
+Check the new-chat screen, then send a message and assert that the `h1` reads "Temporary Chat" with "Not saved" visible beside it. Repeat the thread check with `/api/status` mocked as `degraded`, and with `context.setOffline(true)`.
 
 ### UI-TRUST-11 [must] — The composer names the selected route before send
 **Assertion.** The composer shows the currently selected tier before anything is sent, in a control whose accessible name contains that tier's label, and it follows a change of selection. Under Auto the correct label is "Auto"; what was served is UI-TRUST-1's.
@@ -487,6 +572,18 @@ and assert the result is empty.
 **Source.** The text comes from a model and can misstate its target. Answer links are real `a[target="_blank"]` elements with `rel` containing `noopener` and `noreferrer`. The real host is rendered beside the link text unless that text already names the same host. A mismatch, userinfo, lookalike, subdomain difference, or punycode/Unicode spelling still shows the real host. There is no confirmation step.
 **Scope.** Links in `.chat-md`, including the public share page. Source chips and citation chips are out of scope.
 **Verify.** Playwright: the fake provider emits no link, so fulfil `**/api/conversations/*/messages` with an SSE body containing `[the guide](https://example.com/docs/page)`, in the frame shape `web/tests/e2e/streaming.spec.ts` uses. Assert the link is an `a` whose visible text includes `example.com`, with `target="_blank"` and a `rel` containing `noreferrer`. Activate it, take the page from `context.waitForEvent("page")`, and assert `window.opener === null`, `document.referrer === ""` and an unchanged chat URL. Repeat the host assertion for `[paypal.com](https://evil.example/phish)`, which must show `evil.example`. A bare `https://example.com/docs/page` must not repeat `(example.com)`. `https://paypal.com@evil.example/phish`, a lookalike host, a subdomain difference, and a Unicode host spelling must still show the real host.
+
+### UI-TRUST-14 [must] — One line sums up the work behind an answer
+**Applies.** New design only.
+**Assertion.** Reasoning, searches and tool calls collapse into one line above the answer, such as "Thought for 4 s · 3 searches · 1 failed". It counts only what happened, and a failure is always in it. It is a button that opens the steps and follows UI-TRUST-7.
+**Scope.** With no reasoning, search or tool call there is no line, as UI-TRUST-12 requires.
+**Verify.** Playwright on a turn with reasoning, on one with a successful and a failed search, and on `NO_REASONING:`. Compare the line with the steps it opens.
+
+### UI-TRUST-15 [must] — Only an unusually costly message warns before send
+**Applies.** New design only.
+**Assertion.** The composer shows no running estimate. One line above the text, labeled as an estimate, appears only when the message would cost at least $0.05 and at least 10 times the user's median message. It never blocks Send.
+**Source.** Decision 25. UI-TRUST-4 governs how the figure is labeled.
+**Verify.** Playwright with stubbed prices and history: no line at $0.04, none at 9 times the median, and a line when both limits are met.
 
 ## 10. Error, empty and limit states — `UI-STATE`
 
@@ -523,6 +620,7 @@ and assert the result is empty.
 **Assertion.** The empty/welcome state renders one hero element and a small set of prompt cards (3–4) — not a feature grid, capability wall, marketing copy or dismissable banner — and unmounts after the first send.
 **Source.** Decision 11.
 **Verify.** Playwright: on a fresh session assert the prompt-card count is ≤ 4; send a message and assert the welcome surface is detached and does not reappear in the same conversation.
+**New design.** The new-chat screen shows only the product mark, one greeting, the composer and the AI note. It has no prompt cards and no API-key prompt, and nothing replaces them.
 
 ### UI-STATE-8 [must] — A self-dismissing toast waits for the user who is reading it
 **Assertion.** A toast's timer pauses while the pointer is over it or focus is inside it. A toast that carries an action, or information shown nowhere else, does not dismiss itself.
@@ -533,6 +631,17 @@ and assert the result is empty.
 **Assertion.** An action that permanently deletes something the user saved (conversation, project, tag, memory, template, key, account, share link) either offers undo or asks first, naming what will be deleted. One stray tap never destroys data.
 **Source.** WCAG 2.2 SC 3.3.4 Error Prevention (Legal, Financial, Data) (AA).
 **Verify.** Playwright: activate each delete control once. Assert that no `DELETE` request is sent until a second, explicit step, or that an undo control restores the item.
+
+### UI-STATE-10 [must] — Unsaved text is never lost without asking
+**Assertion.** Closing a settings form that has unsaved text asks "Discard Changes?" first. Leaving a temporary chat that has an unsent draft asks first too. The safe choice keeps the text and the surface as they were. With nothing unsaved, neither asks.
+**Scope.** Every way out counts: Back, Escape, the close button, the backdrop and opening another chat. UI-MOBILE-7 covers the history side.
+**Verify.** `web/tests/e2e/overlay-history.spec.ts` and `web/tests/e2e/drafts.spec.ts`.
+**New design.** The rule covers every form in a dialog or sheet.
+
+### UI-STATE-11 [must] — A slow load shows the shape of what is coming
+**Applies.** New design only.
+**Assertion.** The chat list, an opened chat and usage show grey bars once a load passes 200 ms, never sooner. The bars match the real layout, so content does not jump when it arrives. They are hidden from screen readers, and the load is announced once. A failure replaces them with what happened and Try Again, at the request's own time limit at the latest. The rest of the screen keeps working.
+**Verify.** Playwright: delay each request by 100 ms and assert the bars never show. Delay it by 1 s and assert the bars show, one announcement, and no layout shift above 0.1. Fail it and assert that Try Again sends the request again.
 
 ## 11. Mobile viewport and safe areas — `UI-MOBILE`
 
@@ -549,6 +658,7 @@ and assert the result is empty.
 **Assertion.** Bottom-anchored chrome positions from `--bottom-inset` (`max(env(safe-area-inset-bottom), 1.5rem)`), so it never sits flush against the viewport edge on a device with no inset.
 **Source.** `web/src/app/globals.css` `--bottom-inset`
 **Verify.** `rg -n 'safe-area-inset-bottom' web/src/components` — a bottom-anchored surface using the raw inset instead of `--bottom-inset` fails unless it also supplies its own floor via `max()`.
+**New design.** On a phone the composer sits 8 px above `env(safe-area-inset-bottom)`, whatever the inset is. At 768 px and wider it sits 16 px from the bottom of the window, except on a new chat, where it is under the greeting. The 1.5 rem floor does not apply at any width.
 
 ### UI-MOBILE-4 [must] — Full-height surfaces use `dvh`, never raw `vh`
 **Assertion.** No app-shell or full-height surface sizes with raw `vh`; the shell uses `dvh`, with `svh`/`lvh` only where the specific behaviour is wanted.
@@ -564,11 +674,13 @@ and assert the result is empty.
 **Assertion.** On mobile, Send, Stop and the tier picker sit in the bottom third of the viewport with the keyboard closed. New chat is there or in the drawer, never only in the top-right corner.
 **Source.** Decision 10.
 **Verify.** Playwright at 390×844 in a thread: assert the `boundingBox().y` of Send, Stop and the visible tier control is ≥ 2/3 of the viewport height, and that the drawer offers New chat.
+**New design.** New Chat is at the bottom of the Chats screen. A second one may sit in a chat's toolbar.
 
 ### UI-MOBILE-7 [must] — Back closes the topmost overlay first
 **Assertion.** With the mobile navigation drawer, a sheet, a dialog or the command palette open, Back closes the topmost overlay and stays on the chat. Nested overlays close one at a time, from the top. Closing by Back uses the same path as Escape, the close button and the backdrop, so a destructive confirmation is cancelled rather than skipped. If a settings form has unsaved text, Back, Escape, the close button and the backdrop ask “Discard Changes?” and keep the form open until the user discards or keeps editing. Closing an overlay by any of those paths leaves no stale history entry. Forward reopens the overlay that Back closed. A reload with an overlay open drops the leftover overlay entries so the next Back is not a no-op.
 **Scope.** Drawer, sheets, dialogs and the command palette. History lives in one hook shared by those surfaces, separate from styling.
 **Verify.** Playwright at 390 px: open Settings (or the palette), `page.goBack()`, and assert the overlay is closed and the URL is unchanged. Repeat with the drawer under Settings: the first Back closes Settings and leaves the drawer open. Open a delete confirmation, `page.goBack()`, and assert the item is still present. Type unsaved custom instructions, `page.goBack()`, and assert “Discard Changes?” is shown and Settings stays open. Close an overlay with Escape, then `page.goBack()`, and assert the chat URL is gone.
+**New design.** There is no drawer. Back closes the top sheet, dialog or floating panel, and with none open it returns from the chat to Chats. Menus add no history entry.
 
 ### UI-MOBILE-8 [should] — Unsupported platform features are hidden, not broken
 **Assertion.** On a platform where a capability is unavailable (Web Speech in an installed iOS PWA, web push in a Safari tab, haptics on iOS), the affordance is hidden or clearly labeled and the rest of the surface degrades silently.
@@ -580,21 +692,25 @@ and assert the result is empty.
 **Assertion.** Under `forced-colors: active`, every glass surface and every flat-filled bubble keeps a visible boundary drawn with a system color keyword, not an inset box-shadow (which forced colors strips).
 **Source.** `web/src/app/globals.css`, `@media (forced-colors: active)` block (restores `border: 1px solid CanvasText` on the glass utilities and on the user-message bubbles); WCAG 2.2 SC 1.4.11 Non-text Contrast (AA).
 **Verify.** Playwright: `await page.emulateMedia({ forcedColors: 'active' })`; assert `borderTopWidth !== "0px"` on the composer capsule, dialog and user bubble, and screenshot for visual confirmation.
+**New design.** Buttons, fields, cards and code blocks get the same 1 px `CanvasText` border. Selected items and the main button use `Highlight` with `HighlightText`.
 
 ### UI-PREF-2 [must] — Reduced transparency collapses glass to a solid surface
 **Assertion.** Under `prefers-reduced-transparency: reduce`, no element has a `backdrop-filter`, and every former glass surface is opaque with a visible hairline.
 **Source.** The `prefers-reduced-transparency` block in `web/src/app/globals.css`.
 **Verify.** Playwright's `emulateMedia` has no option for this preference and ignores an unknown one, so a probe written that way passes while testing nothing. Use CDP: `(await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })`. With a dialog open, sweep every element and assert `backdropFilter === "none"`, then assert an opaque background on each `.glass-*` element.
+**New design.** The live rule holds: every glass tint is fully opaque, and nothing has a `backdrop-filter`. The opaque tint fills the surface to its edge; no translucent rim remains outside it. There is no refraction, and it stays so when Increase Contrast is on too. Use the same CDP call. With a sheet or menu open, sweep every element and its `::before` and `::after` for `backdropFilter`. Then assert that `--lg-tint` and `--lg-tint-thick` resolve to colors with alpha 1, and that the tint layer of every glass surface paints one.
 
 ### UI-PREF-3 [must] — Increased contrast zeroes decorative atmosphere
 **Assertion.** Under `prefers-contrast: more`, `--welcome-ambient` and `--hero-gradient` resolve to `none` and the hero glow tokens resolve to a no-op shadow, so no atmospheric wash erodes text contrast; glass fills densify rather than thinning.
 **Source.** `web/src/app/globals.css`, `@media (prefers-contrast: more)` block; Decision 16.
 **Verify.** Playwright with `{ contrast: 'more' }` emulated: assert the resolved value of `--welcome-ambient` and `--hero-gradient` is `none`, and that `--hero-glow-halo` is a transparent no-op shadow rather than `none` (it must stay valid inside a composed `box-shadow` list).
+**New design.** Every glass tint is at least 96% opaque, with a solid black rim in light and a white one in dark. Text and accent colors get stronger. There is no atmosphere to remove.
 
 ### UI-PREF-4 [must] — Glass has a no-support fallback
 **Assertion.** Where `backdrop-filter` is unsupported, glass surfaces fall back to an opaque `--card` / `--popover` fill retaining the shadow stack; no surface becomes transparent or illegible.
 **Source.** `web/src/app/globals.css`, the `@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))` block.
 **Verify.** Manual in a browser without `backdrop-filter` support, or by temporarily disabling the feature flag; confirm the composer capsule and dialog remain opaque and bounded.
+**New design.** The fallback is the Reduce Transparency tints from UI-PREF-2.
 
 ### UI-PREF-5 [must] — Printing gives the whole conversation and nothing else
 **Assertion.** Printing the live page hides the chrome (header, sidebar, composer, banners, toasts) and prints every message, first to last, on white, including the rows a virtual window leaves out of the DOM.
@@ -649,32 +765,38 @@ Sections 1–13 decide whether a screen works. This one decides whether it is ma
 ### UI-CRAFT-1 [should] — Spacing sits on the 4 px grid
 **Assertion.** Margins, padding and gaps between components resolve at the default root size to 0, 1 px or a multiple of 4 px. Inside a control or inline chip, multiples of 2 px up to 14 px are also allowed (§15 C38).
 **Verify.** (1) `rg -nP '(?<![\w-])-?(p[xytrblse]?|m[xytrblse]?|gap(-[xy])?|space-[xy])-\[' web/src/components web/src/app/globals.css`: every hit is a composition with `safe-area-inset` or `--bottom-inset`. (2) The spacing probe in `web/tests/audit/probes.ts`, which `pnpm audit:ui` runs on every surface. Discard `auto` margins: their computed value is leftover space, not a chosen one.
+**New design.** The steps are 4, 6, 8, 12, 14, 16, 20, 24 and 36 px. The phone's page margin is 18 px.
 
 ### UI-CRAFT-2 [should] — Radius comes from the token ladder
 **Assertion.** Every rounded corner is a ladder step from `rounded-sm` to `rounded-3xl`, or its per-corner form, or `rounded-full`, `rounded-none` or `rounded-[inherit]`.
 **Source.** The `--radius-*` steps in `web/src/app/globals.css`. Bare `rounded`, `rounded-xs`, `rounded-4xl` and arbitrary values compile to fixed lengths that ignore `--radius`.
 **Verify.** (1) `rg -nP '(?<![\w-])rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?(?=["'"'"'\x60\s;])' web/src/components web/src/app/globals.css`: discard comments. (2) `rg -nP '(?<![\w-])rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?-(xs|4xl|\[(?!inherit\]))' web/src/components web/src/app/globals.css`. Both should be empty.
+**New design.** A control's radius is half its height. Every other corner uses the one radius set for its kind of surface, such as card, menu or sheet. That radius may differ between phone, touch tablet and mouse.
 
 ### UI-CRAFT-3 [should] — Elevation is composed from shadow tokens
 **Assertion.** Every `box-shadow` a component writes is a shadow token — `shadow-glass-*`, `shadow-float`, `shadow-pill`, `shadow-focus-*`, `shadow-hero-*`, `var(--focus-ring)` or a `glass-*` utility — or an arbitrary stack whose colors all come from a token `var()`, and never a stock Tailwind elevation utility (bare `shadow`, `shadow-xs` through `shadow-2xl`).
 **Source.** `web/src/app/globals.css`, the shadow tokens in `@theme inline` (the glass stack, and `--shadow-float` / `--shadow-pill` as the "iOS-style elevation tokens")
 **Scope.** UI-LAYOUT-4 decides *where* elevation may appear on the thread. This clause decides what elevation is made of, on every surface, dialogs included, where UI-LAYOUT-4 does not reach.
 **Verify.** `rg -nP '(?<![\w-])shadow(-(xs|sm|md|lg|xl|2xl))?(?=["'"'"'\x60\s])' web/src/components` — a hit in a class string fails and a hit in a comment is discarded. `rg -n 'shadow-\[[^]]*(rgba?\(|#[0-9a-fA-F]{3})' web/src/components` returns nothing.
+**New design.** Only things that float have a shadow. `--lg-shadow` is for controls and docked panels. `--lg-shadow-thick` is for menus, popovers, the command palette, sheets, dialogs, floating panels, and the phone composer once it has grown.
 
 ### UI-CRAFT-4 [should] — One icon family, drawn in the text's color
 **Assertion.** Every icon inside a control is a Lucide glyph whose stroke or fill is the control's text color.
 **Source.** Decision 05.
 **Scope.** Vendored chrome counts when the vendor accepts an icon override. Diagrams and the brand mark do not.
 **Verify.** (1) `rg -n '<svg' web/src/components` returns nothing, and `web/package.json` names no icon package besides `lucide-react`. (2) Playwright on a finished `RICH_MARKDOWN:` turn: every `button svg, a svg, [role="menuitem"] svg` has class `lucide`, and its computed `stroke` or `fill` equals the control's `color`.
+**New design.** In lists of settings, the leading icon uses the accent while its label uses the text color.
 
 ### UI-CRAFT-5 [should] — Icons in one cluster share size and weight
 **Assertion.** Within one control cluster — the app header, a message's action toolbar, the composer's control row, an open menu — every icon renders at the same box size and the same `stroke-width`, and that stroke width is between 2 and 2.25.
 **Verify.** Playwright at 390 px with touch and at 1280 px. For each cluster root — `header`, `[role="toolbar"][aria-label="Message actions"]`, each open `[role="menu"]`, and the nearest common ancestor of `[data-testid="composer-more-actions"]` and `[data-testid="composer-send"]` — collect the visible `svg.lucide` descendants. Assert `new Set(svgs.map(s => s.getBoundingClientRect().width.toFixed(1))).size === 1`, and that the set of `parseFloat(getComputedStyle(s).strokeWidth)` values has one member between 2 and 2.25. The computed value is read, not the attribute, so a CSS override is caught.
+**New design.** The stroke width is 1.9. Icon-only buttons in one cluster differ by at most 3 px in icon size. An icon beside text may be smaller, and small chevrons and checkmarks may be as heavy as 2.6.
 
 ### UI-CRAFT-6 [should] — Every control has distinct hover and disabled renderings
 **Assertion.** On a pointer device every enabled interactive control changes visibly on hover in at least one of background, text color, border color, shadow, opacity, transform or text decoration, and every disabled control is dimmed to an opacity of 0.5 or less and ignores the pointer.
 **Scope.** Focus-visible is UI-FOCUS-2's and pressed is UI-TOUCH-7's; this clause completes the set. Links inside `.chat-md` are excluded: they are prose, they carry an underline at rest, and their styling is Streamdown's. A control already in its selected state — `[aria-selected="true"]`, `[aria-current]`, `[data-state="active"]` — is exempt from the hover half, because its resting rendering is already the emphasized one.
 **Verify.** Playwright at 1280 px without touch. For every visible, enabled `button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"]` outside `.chat-md` and not matching `[aria-selected="true"], [aria-current], [data-state="active"]`, snapshot the computed `backgroundColor`, `color`, `borderColor`, `boxShadow`, `opacity`, `transform`, `textDecorationLine` and `filter` of the control, its parent and each of its descendants, so a `group-hover` change painted on a child or a hover painted on a wrapper both count. Call `locator.hover()`, wait 350 ms (the longest shipped control transition is 280 ms), snapshot again, and assert at least one value differs. Then, for every `:disabled`, `[aria-disabled="true"]` or `[data-disabled]` control, assert that its own computed `opacity`, or that of the nearest ancestor carrying the disabled state, is ≤ 0.5, and that its `pointer-events` is `none` or its `cursor` is `not-allowed` or `default`.
+**New design.** Full opacity, text and icon in `--label3`, and the base fill only if the control normally has a fill. It ignores the pointer.
 
 ### UI-CRAFT-7 [should] — An async action shows it is pending and cannot fire twice
 **Assertion.** A control that starts a server round-trip other than a chat turn — branch, save, share, delete, key test — switches on activation to a pending rendering, disabled and showing a spinner or a pending label, and ignores further activation until the request settles.
@@ -690,6 +812,7 @@ Sections 1–13 decide whether a screen works. This one decides whether it is ma
 **Assertion.** Every open overlay paints above the surface that opened it and lies inside the viewport at 320 px wide. Every z-index in component code comes from the documented layer scale.
 **Source.** The z-index scale at the head of `web/src/app/globals.css`; WCAG 2.2 SC 1.4.10 Reflow (AA).
 **Verify.** (1) `rg -noP '(?<![\w-])z-(\[[^\]]+\]|[0-9]+)' web/src/components`: every value is one of `z-0`, `z-10`, `z-20`, `z-30`, `z-50`, `z-[60]`, `z-[70]`, `z-[100]`. (2) Playwright at 320×568 with touch and at 1280×800: open in turn the message overflow, the composer's more-actions, the model picker, a conversation row's menu, and the theme menu inside Settings. Assert each open `[role="menu"]`, `[role="listbox"]` or `[role="dialog"]` is within the viewport ±1 px, and that `document.elementFromPoint` at its centre is inside it.
+**New design.** The layer scale is 0 page, 3 edge fades, 20 toolbar, composer, jump button and notices, 24 chat list and details panel, 30 scrim, 31 sheets, dialogs and popovers, 33 toast, 36 command palette, 45 menus, 50 full pages, 70 tooltip, 80 skip link.
 
 ### UI-CRAFT-10 [must] — Floating chrome never covers resting content
 **Assertion.** On the welcome surface, and in a thread scrolled to either end, no banner, status strip or floating control covers message text or the centre of a visible control.
@@ -699,14 +822,19 @@ Sections 1–13 decide whether a screen works. This one decides whether it is ma
 **Assertion.** Offline and degraded never show together. The temporary-chat banner stays visible beside either of them, and the stack does not cover the first message or the composer.
 **Source.** `web/src/components/chat/chat-thread.tsx` hides the degraded pill while offline and keeps the temporary pill mounted for the whole temporary chat. Toasts are transient and are not banners.
 **Verify.** Playwright: mock `/api/status` as `degraded` and start a temporary chat. Assert `temporary-chat-banner` and `degraded-status-banner` are both visible. Repeat with `context.setOffline(true)`: assert `temporary-chat-banner` and `offline-banner` are both visible, and `degraded-status-banner` is not. At 390 px and at 1280 px, send a message, scroll to the top, and assert no visible banner intersects the first message or the composer.
+**New design.** The temporary-chat text is in the title area, so it never stacks with a notice. Offline and degraded still never show together.
 
 ### UI-CRAFT-12 [should] — No large surface is pure white or pure black
+**Applies.** Live design only.
 **Assertion.** In both themes, no element covering at least 10% of the viewport has an opaque pure white or pure black background. Print and the opaque fallbacks (§15 C43) are out of scope.
 **Verify.** Playwright at 390×844 and at 1280×800, in both color schemes, on the welcome surface, a thread, the open drawer and each dialog. For every element whose box, clipped to the viewport, covers ≥ 10% of it, paint its computed `backgroundColor` on a 1×1 canvas (which normalizes `oklch()`) and assert the pixel is neither `[255,255,255,255]` nor `[0,0,0,255]`.
 
 ### UI-CRAFT-13 [should] — One accent-filled control per view
 **Assertion.** The page, and each open dialog or sheet, shows at most one control of 24×24 px or more filled with `--brand` or `--brand-fill`.
 **Verify.** Playwright at 390 px and at 1280 px, in both themes, with a typed draft: on the welcome surface, a thread, a `TOOL_APPROVE:` turn awaiting approval, and each dialog. Normalize colors as in UI-CRAFT-12 and count the matching `button`, `a` and `[role="button"]` elements per view.
+**New design.** At most two controls are filled with `--tint`: Send or Stop, and one main button, either on a card waiting for an answer or Try Again on a failed load. On the phone's Chats screen, New Chat takes the place of Send. An open dialog or sheet has at most one.
+
+Count buttons whose own background, or that of a child or of the glass behind them, is `--tint`. Do not count the account picture, selected items or checkboxes.
 
 ---
 
@@ -718,11 +846,15 @@ Read this before filing a defect: an entry here is already diagnosed. Remove a k
 
 **C38 — The spacing grid admits a 2 px sub-step inside controls.** Optical balance inside a chip or button needs it. Between components and in container gutters it does not apply. The audit harness implements the same predicate.
 
-**C43 — The opaque fallbacks may be pure white.** Without glass, light-theme dialogs fall back to `--card` and `--popover`, which are pure white. A user who asked for less transparency gets a legible solid, so UI-CRAFT-12 does not apply.
+**C43 — The opaque fallbacks may be pure white.** Without glass, light-theme dialogs fall back to `--card` and `--popover`, which are pure white. A user who asked for less transparency gets a legible solid, so UI-CRAFT-12 does not apply. The new design has its own fallback, in UI-PREF-4.
 
-**C46 — No rule for loading skeletons, copy casing, or empty states beyond the welcome surface.** Do not file these by taste. The clauses that cover any surface still apply to them.
+**C46 — No rule for loading skeletons in the live design, copy casing, or empty states beyond the welcome surface.** Do not file these by taste. The clauses that cover any surface still apply to them. UI-STATE-11 covers loading in the new design.
 
-**C50 — A target inside a sentence is as tall as its line.** A 44 px hit region in 28 px leading would steal taps from the lines above and below. An inline citation's touch region is at least 44 px wide and exactly its line box tall, never under 24 px. An inline text link keeps its natural width. Both WCAG 2.2 SC 2.5.5 and SC 2.5.8 exempt inline targets.
+**C50 — A target inside a sentence is as tall as its line.** A 44 px hit region in 28 px leading would steal taps from the lines above and below. An inline citation's touch region is at least 44 px wide and exactly its line box tall, never under 24 px. The new design's line is 26 px on touch. An inline text link keeps its natural width. Both WCAG 2.2 SC 2.5.5 and SC 2.5.8 exempt inline targets.
+
+**C68 — In the new design, Safari shows glass without refraction.** Safari cannot bend a backdrop through an SVG filter, so there the edge is a brightened rim and a highlight. That is the design for iPhone, not a defect. Chromium may add refraction on top. Playwright's WebKit on Linux draws the blur in software, so its frame times only say whether there are too many or too large layers. They say nothing about iPhone speed, and its screenshots leave the blur out. Speed and contrast on an iPhone need a real one.
+
+**C69 — In the new design, most text fields show focus with the caret alone.** The approved look has no ring there. This deviates from UI-FOCUS-8 and from Apple's guidance, which recommends a focus ring for text fields, so do not cite Apple for it. UI-FOCUS-2 lists the fields that have an outline whenever they are focused. Increase Contrast and forced colors add it to all the others.
 
 ### Known failures
 
@@ -732,11 +864,13 @@ The clause is right and the code has yet to follow.
 | --- | --- | --- |
 | C60 | UI-PERF-3 | No field vitals are collected. |
 
+Fixed: C29 (UI-LAYOUT-8, arrows that did not mirror in right-to-left) and C65 (UI-TYPE-2 and UI-TYPE-4, a serif card title and composer text below the touch floor). Their ids are not reused.
+
 ---
 
 ## 16. Running a review
 
-1. Read section 15.
+1. Read section 15, and settle which design the PR changes (section 0).
 2. List the renderings the surface has: light, dark, keyboard, screen reader, touch, reduced motion, reduced transparency, increased contrast, forced colors and print. They are renderings of one UI. A PR that adds or changes a surface shows evidence for each it affects, in that PR.
 3. Walk sections 1–14 in order. Skip one only when the surface has no instance of it, and say so.
 4. File each `[must]` failure against its clause ID. For each `[should]` deviation, ask for the reason in the PR.

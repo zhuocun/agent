@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PublicConversationView } from "@/components/share/public-conversation-view";
+import { GLASSBELL_RELEASED, PRODUCT_NAME, pageTitleFor } from "@/lib/brand";
 
 // Public-by-link share route: `/share/{token}`. This is a server component
 // shell that owns route params + metadata; the actual conversation fetch and
@@ -15,8 +16,8 @@ import { PublicConversationView } from "@/components/share/public-conversation-v
 
 // `params` is async in this Next version (App Router) — await it.
 export const metadata: Metadata = {
-  title: "Shared conversation · Olune",
-  description: "A read-only shared conversation on Olune.",
+  title: pageTitleFor(GLASSBELL_RELEASED, "Shared conversation"),
+  description: `A read-only shared conversation on ${PRODUCT_NAME}.`,
   robots: { index: false, follow: false },
 };
 

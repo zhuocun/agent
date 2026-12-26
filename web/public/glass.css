@@ -337,6 +337,7 @@ html[data-glass].rm .g-activity .spin {
   html[data-glass].dark {
     --lg-tint: rgb(36, 37, 42);
     --lg-tint-thick: rgb(32, 33, 37);
+    --lg-tinted: 100%;
   }
   html[data-glass] .fx .a,
   html[data-glass].nolens .fx .a {

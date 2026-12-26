@@ -176,7 +176,7 @@ and assert the result is empty.
 **Assertion.** Streamed assistant markdown renders through `.chat-md` at 17 px on mobile and 15 px on desktop with 28 px leading. No message-body renderer shrinks it for density.
 **Source.** `.chat-md` in `web/src/app/globals.css`.
 **Verify.** Computed style on `.chat-md`: `font-size` is `17px` at ≤767 px and `15px` at ≥768 px, `line-height` is `28px`.
-**New design.** Answer text is 17 px on 26 px leading on touch, and 15 px on 23 px with a mouse. Input type decides, not width.
+**New design.** Answer text is 17 px on 26 px leading on touch, and 15 px on 23 px with a mouse. From 768 × 480 up, input type decides, not width. The phone layout uses the touch size, even with a mouse.
 
 ### UI-TYPE-6 [should] — Reading measure is capped
 **Assertion.** On a viewport wider than the column, the assistant prose column is no wider than 80 `ch`.

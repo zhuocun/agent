@@ -58,6 +58,8 @@ export function topChromePaddingStyle(
   surface: ChatChromeSurface,
   options: ChatChromeBannerOptions,
 ): CSSProperties {
+  // Flag-on padding is applied in glass.css from data-glass and the visible
+  // notices, so the server HTML and the first client render stay the same.
   const base = BASE_TOP_REM[surface];
   const bannerRem = topChromeBannerRem(options);
   return {

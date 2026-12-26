@@ -9,6 +9,8 @@ type TriggerLikeProps = {
   onClick?: React.MouseEventHandler<HTMLElement>;
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
   onPointerDown?: React.PointerEventHandler<HTMLElement>;
+  onPointerUp?: React.PointerEventHandler<HTMLElement>;
+  onPointerCancel?: React.PointerEventHandler<HTMLElement>;
 } & React.HTMLAttributes<HTMLElement>;
 
 function mergeHandler<E>(
@@ -24,17 +26,35 @@ function mergeHandler<E>(
 export function PassthroughTrigger({
   props,
   onIntent,
+  onPointerHold,
+  onPointerUp,
   openOnArrow = false,
 }: {
   props: TriggerLikeProps;
   onIntent: () => void;
+  onPointerHold?: () => void;
+  onPointerUp?: () => void;
   openOnArrow?: boolean;
 }) {
+  const releaseAfterClick = () => {
+    // Remounting on pointerup replaces the trigger before click, so the
+    // click is lost and the overlay never opens. Wait until click has run.
+    window.setTimeout(() => {
+      onPointerUp?.();
+    }, 0);
+  };
   const handlePointerDown = mergeHandler(props.onPointerDown, () => {
-    onIntent();
+    onPointerHold?.();
+  });
+  const handlePointerUp = mergeHandler(props.onPointerUp, () => {
+    releaseAfterClick();
+  });
+  const handlePointerCancel = mergeHandler(props.onPointerCancel, () => {
+    onPointerUp?.();
   });
   const handleClick = mergeHandler(props.onClick, () => {
     if (!props.disabled) onIntent();
+    onPointerUp?.();
   });
   const handleKeyDown = mergeHandler(props.onKeyDown, (event) => {
     if (props.disabled) return;
@@ -53,10 +73,17 @@ export function PassthroughTrigger({
       "aria-haspopup": props["aria-haspopup"] ?? child.props["aria-haspopup"],
       "aria-expanded": props["aria-expanded"] ?? child.props["aria-expanded"],
       onPointerDown: mergeHandler(child.props.onPointerDown, () => {
-        onIntent();
+        onPointerHold?.();
+      }),
+      onPointerUp: mergeHandler(child.props.onPointerUp, () => {
+        releaseAfterClick();
+      }),
+      onPointerCancel: mergeHandler(child.props.onPointerCancel, () => {
+        onPointerUp?.();
       }),
       onClick: mergeHandler(child.props.onClick, () => {
         if (!props.disabled) onIntent();
+        onPointerUp?.();
       }),
       onKeyDown: mergeHandler(child.props.onKeyDown, (event) => {
         if (props.disabled) return;
@@ -82,10 +109,40 @@ export function PassthroughTrigger({
       type="button"
       {...(rest as React.ButtonHTMLAttributes<HTMLButtonElement>)}
       onPointerDown={handlePointerDown as React.PointerEventHandler<HTMLButtonElement>}
+      onPointerUp={handlePointerUp as React.PointerEventHandler<HTMLButtonElement>}
+      onPointerCancel={handlePointerCancel as React.PointerEventHandler<HTMLButtonElement>}
       onClick={handleClick as React.MouseEventHandler<HTMLButtonElement>}
       onKeyDown={handleKeyDown as React.KeyboardEventHandler<HTMLButtonElement>}
     >
       {children}
     </button>
   );
+}
+
+export function useDeferredOverlayMount(implReady: boolean): {
+  mountImpl: boolean;
+  holdForPointer: () => void;
+  releasePointer: () => void;
+} {
+  const pointerDownRef = React.useRef(false);
+  const [released, setReleased] = React.useState(implReady);
+
+  const holdForPointer = React.useCallback(() => {
+    pointerDownRef.current = true;
+  }, []);
+
+  const releasePointer = React.useCallback(() => {
+    pointerDownRef.current = false;
+    setReleased(true);
+  }, []);
+
+  React.useEffect(() => {
+    if (implReady && !pointerDownRef.current) setReleased(true);
+  }, [implReady]);
+
+  return {
+    mountImpl: implReady && released,
+    holdForPointer,
+    releasePointer,
+  };
 }

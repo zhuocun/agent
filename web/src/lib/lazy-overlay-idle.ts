@@ -9,7 +9,6 @@ import {
   loadModule,
   loadPopoverImpl,
   loadSettingsDialog,
-  requestMarkdownRenderer,
   requestOverlays,
 } from "@/lib/lazy-overlay";
 
@@ -47,11 +46,7 @@ export function armIdlePreload(): () => void {
         loadModule(loadSettingsDialog),
         loadModule(loadCommandPalette),
         loadModule(loadCompareView),
-      ])
-        .catch(() => {})
-        .finally(() => {
-          if (!saveDataOn()) requestMarkdownRenderer();
-        });
+      ]).catch(() => {});
     });
   };
   arm();

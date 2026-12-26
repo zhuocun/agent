@@ -71,11 +71,27 @@ function DropdownMenuContent({
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
-  const popupRef = React.useRef<HTMLDivElement | null>(null)
+  const externalRef = React.useRef(ref)
+  const stopEnterAnimations = React.useRef<(() => void) | null>(null)
 
   React.useLayoutEffect(() => {
-    return startEnterAnimationsUntilRunning(popupRef.current)
+    externalRef.current = ref
   })
+
+  // A new inline ref every render makes React call the previous callback with
+  // null. Base UI treats that as the popup unmounting and closes the menu.
+  const setPopupRef = React.useCallback((node: HTMLDivElement | null) => {
+    assignRef(externalRef.current, node)
+    stopEnterAnimations.current?.()
+    stopEnterAnimations.current = null
+    if (node) stopEnterAnimations.current = startEnterAnimationsUntilRunning(node)
+  }, [])
+
+  React.useEffect(() => {
+    return () => {
+      stopEnterAnimations.current?.()
+    }
+  }, [])
 
   return (
     <MenuPrimitive.Portal>
@@ -88,11 +104,7 @@ function DropdownMenuContent({
         collisionPadding={collisionPadding}
       >
         <MenuPrimitive.Popup
-          ref={(node) => {
-            popupRef.current = node
-            assignRef(ref, node)
-            startPendingEnterAnimations(node)
-          }}
+          ref={setPopupRef}
           data-slot="dropdown-menu-content"
           className={cn("glass-strong z-[60] max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl p-1 text-popover-foreground duration-200 ease-[var(--ease-ios-spring)] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95", className )}
           {...props}

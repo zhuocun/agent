@@ -2,7 +2,10 @@
 
 import * as React from "react";
 
-import { PassthroughTrigger } from "@/components/ui/lazy-trigger";
+import {
+  PassthroughTrigger,
+  useDeferredOverlayMount,
+} from "@/components/ui/lazy-trigger";
 import {
   loadDrawerImpl,
   overlaysAreRequested,
@@ -21,6 +24,9 @@ import type {
 
 type DrawerLazyContextValue = {
   requestOpen: () => void;
+  mountImpl: boolean;
+  holdForPointer: () => void;
+  releasePointer: () => void;
 };
 
 const DrawerLazyContext = React.createContext<DrawerLazyContextValue | null>(
@@ -29,6 +35,14 @@ const DrawerLazyContext = React.createContext<DrawerLazyContextValue | null>(
 
 function useDrawerImpl(needed: boolean) {
   return useLazyModule(loadDrawerImpl, needed || overlaysAreRequested());
+}
+
+function useMountedDrawerImpl(needed: boolean) {
+  const impl = useDrawerImpl(needed);
+  const lazy = React.useContext(DrawerLazyContext);
+  if (!impl) return null;
+  if (lazy && !lazy.mountImpl) return null;
+  return impl;
 }
 
 function Drawer(props: React.ComponentProps<typeof DrawerImplRoot>) {
@@ -40,6 +54,7 @@ function Drawer(props: React.ComponentProps<typeof DrawerImplRoot>) {
   );
   const resolvedOpen = isControlled ? open === true : uncontrolledOpen;
   const impl = useDrawerImpl(resolvedOpen);
+  const deferred = useDeferredOverlayMount(impl != null);
 
   const setOpen = React.useCallback(
     (next: boolean, eventDetails?: unknown) => {
@@ -62,29 +77,38 @@ function Drawer(props: React.ComponentProps<typeof DrawerImplRoot>) {
     if (resolvedOpen) requestOverlays();
   }, [resolvedOpen]);
 
-  if (!impl) {
+  const lazyValue = {
+    requestOpen,
+    mountImpl: deferred.mountImpl,
+    holdForPointer: deferred.holdForPointer,
+    releasePointer: deferred.releasePointer,
+  };
+
+  if (!impl || !deferred.mountImpl) {
     return (
-      <DrawerLazyContext.Provider value={{ requestOpen }}>
+      <DrawerLazyContext.Provider value={lazyValue}>
         {typeof children === "function" ? null : children}
       </DrawerLazyContext.Provider>
     );
   }
 
   return (
-    <impl.Drawer
-      open={resolvedOpen}
-      onOpenChange={setOpen as typeof onOpenChange}
-      {...rest}
-    >
-      {typeof children === "function" ? null : children}
-    </impl.Drawer>
+    <DrawerLazyContext.Provider value={lazyValue}>
+      <impl.Drawer
+        open={resolvedOpen}
+        onOpenChange={setOpen as typeof onOpenChange}
+        {...rest}
+      >
+        {typeof children === "function" ? null : children}
+      </impl.Drawer>
+    </DrawerLazyContext.Provider>
   );
 }
 
 function DrawerTrigger(
   props: React.ComponentProps<typeof DrawerImplTrigger>,
 ) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   const lazy = React.useContext(DrawerLazyContext);
   if (!impl) {
     return (
@@ -94,6 +118,13 @@ function DrawerTrigger(
           lazy?.requestOpen();
           requestOverlays();
         }}
+        onPointerHold={() => {
+          lazy?.holdForPointer();
+          requestOverlays();
+        }}
+        onPointerUp={() => {
+          lazy?.releasePointer();
+        }}
       />
     );
   }
@@ -101,13 +132,13 @@ function DrawerTrigger(
 }
 
 function DrawerPortal(props: React.ComponentProps<typeof DrawerImplPortal>) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   if (!impl) return null;
   return <impl.DrawerPortal {...props} />;
 }
 
 function DrawerClose(props: React.ComponentProps<typeof DrawerImplClose>) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   if (!impl) {
     return (
       <PassthroughTrigger
@@ -124,25 +155,25 @@ function DrawerClose(props: React.ComponentProps<typeof DrawerImplClose>) {
 function DrawerContent(
   props: React.ComponentProps<typeof DrawerImplContent>,
 ) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   if (!impl) return null;
   return <impl.DrawerContent {...props} />;
 }
 
 function DrawerHeader(props: React.ComponentProps<"div">) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   if (!impl) return <div {...props} />;
   return <impl.DrawerHeader {...props} />;
 }
 
 function DrawerFooter(props: React.ComponentProps<"div">) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   if (!impl) return <div {...props} />;
   return <impl.DrawerFooter {...props} />;
 }
 
 function DrawerTitle(props: React.ComponentProps<typeof DrawerImplTitle>) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   if (!impl) {
     return <h2 {...(props as React.HTMLAttributes<HTMLHeadingElement>)} />;
   }
@@ -152,7 +183,7 @@ function DrawerTitle(props: React.ComponentProps<typeof DrawerImplTitle>) {
 function DrawerDescription(
   props: React.ComponentProps<typeof DrawerImplDescription>,
 ) {
-  const impl = useDrawerImpl(false);
+  const impl = useMountedDrawerImpl(false);
   if (!impl) {
     return <p {...(props as React.HTMLAttributes<HTMLParagraphElement>)} />;
   }

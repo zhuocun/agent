@@ -478,22 +478,12 @@ export function preloadWhenIdle(): () => void {
       requestOverlays();
     }
   };
-  const onComposerIntent = (event: Event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (!target.closest('[data-testid="composer-textarea"]')) return;
-    requestMarkdownRenderer();
-  };
   window.addEventListener("pointerdown", onIntent, { capture: true });
   window.addEventListener("touchstart", onIntent, { capture: true });
-  window.addEventListener("focusin", onComposerIntent, { capture: true });
-  window.addEventListener("input", onComposerIntent, { capture: true });
   return () => {
     cancelled = true;
     cancelIdle();
     window.removeEventListener("pointerdown", onIntent, { capture: true });
     window.removeEventListener("touchstart", onIntent, { capture: true });
-    window.removeEventListener("focusin", onComposerIntent, { capture: true });
-    window.removeEventListener("input", onComposerIntent, { capture: true });
   };
 }

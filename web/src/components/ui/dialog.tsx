@@ -2,7 +2,10 @@
 
 import * as React from "react";
 
-import { PassthroughTrigger } from "@/components/ui/lazy-trigger";
+import {
+  PassthroughTrigger,
+  useDeferredOverlayMount,
+} from "@/components/ui/lazy-trigger";
 import {
   loadDialogImpl,
   overlaysAreRequested,
@@ -21,6 +24,9 @@ import type {
 
 type DialogLazyContextValue = {
   requestOpen: () => void;
+  mountImpl: boolean;
+  holdForPointer: () => void;
+  releasePointer: () => void;
 };
 
 const DialogLazyContext = React.createContext<DialogLazyContextValue | null>(
@@ -29,6 +35,14 @@ const DialogLazyContext = React.createContext<DialogLazyContextValue | null>(
 
 function useDialogImpl(needed: boolean) {
   return useLazyModule(loadDialogImpl, needed || overlaysAreRequested());
+}
+
+function useMountedDialogImpl(needed: boolean) {
+  const impl = useDialogImpl(needed);
+  const lazy = React.useContext(DialogLazyContext);
+  if (!impl) return null;
+  if (lazy && !lazy.mountImpl) return null;
+  return impl;
 }
 
 function Dialog(props: React.ComponentProps<typeof DialogImplRoot>) {
@@ -40,6 +54,7 @@ function Dialog(props: React.ComponentProps<typeof DialogImplRoot>) {
   );
   const resolvedOpen = isControlled ? open === true : uncontrolledOpen;
   const impl = useDialogImpl(resolvedOpen);
+  const deferred = useDeferredOverlayMount(impl != null);
 
   const setOpen = React.useCallback(
     (next: boolean, eventDetails?: unknown) => {
@@ -62,29 +77,38 @@ function Dialog(props: React.ComponentProps<typeof DialogImplRoot>) {
     if (resolvedOpen) requestOverlays();
   }, [resolvedOpen]);
 
-  if (!impl) {
+  const lazyValue = {
+    requestOpen,
+    mountImpl: deferred.mountImpl,
+    holdForPointer: deferred.holdForPointer,
+    releasePointer: deferred.releasePointer,
+  };
+
+  if (!impl || !deferred.mountImpl) {
     return (
-      <DialogLazyContext.Provider value={{ requestOpen }}>
+      <DialogLazyContext.Provider value={lazyValue}>
         {typeof children === "function" ? null : children}
       </DialogLazyContext.Provider>
     );
   }
 
   return (
-    <impl.Dialog
-      open={resolvedOpen}
-      onOpenChange={setOpen as typeof onOpenChange}
-      {...rest}
-    >
-      {typeof children === "function" ? null : children}
-    </impl.Dialog>
+    <DialogLazyContext.Provider value={lazyValue}>
+      <impl.Dialog
+        open={resolvedOpen}
+        onOpenChange={setOpen as typeof onOpenChange}
+        {...rest}
+      >
+        {typeof children === "function" ? null : children}
+      </impl.Dialog>
+    </DialogLazyContext.Provider>
   );
 }
 
 function DialogTrigger(
   props: React.ComponentProps<typeof DialogImplTrigger>,
 ) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   const lazy = React.useContext(DialogLazyContext);
   if (!impl) {
     return (
@@ -93,6 +117,13 @@ function DialogTrigger(
         onIntent={() => {
           lazy?.requestOpen();
           requestOverlays();
+        }}
+        onPointerHold={() => {
+          lazy?.holdForPointer();
+          requestOverlays();
+        }}
+        onPointerUp={() => {
+          lazy?.releasePointer();
         }}
       />
     );
@@ -103,13 +134,13 @@ function DialogTrigger(
 function DialogPortal(
   props: React.ComponentProps<typeof DialogImplPortal>,
 ) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   if (!impl) return null;
   return <impl.DialogPortal {...props} />;
 }
 
 function DialogClose(props: React.ComponentProps<typeof DialogImplClose>) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   if (!impl) {
     return (
       <PassthroughTrigger
@@ -126,25 +157,25 @@ function DialogClose(props: React.ComponentProps<typeof DialogImplClose>) {
 function DialogContent(
   props: React.ComponentProps<typeof DialogImplContent>,
 ) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   if (!impl) return null;
   return <impl.DialogContent {...props} />;
 }
 
 function DialogHeader(props: React.ComponentProps<"div">) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   if (!impl) return <div {...props} />;
   return <impl.DialogHeader {...props} />;
 }
 
 function DialogFooter(props: React.ComponentProps<"div">) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   if (!impl) return <div {...props} />;
   return <impl.DialogFooter {...props} />;
 }
 
 function DialogTitle(props: React.ComponentProps<typeof DialogImplTitle>) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   if (!impl) {
     return <h2 {...(props as React.HTMLAttributes<HTMLHeadingElement>)} />;
   }
@@ -154,7 +185,7 @@ function DialogTitle(props: React.ComponentProps<typeof DialogImplTitle>) {
 function DialogDescription(
   props: React.ComponentProps<typeof DialogImplDescription>,
 ) {
-  const impl = useDialogImpl(false);
+  const impl = useMountedDialogImpl(false);
   if (!impl) {
     return <p {...(props as React.HTMLAttributes<HTMLParagraphElement>)} />;
   }

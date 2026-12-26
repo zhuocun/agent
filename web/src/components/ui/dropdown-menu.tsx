@@ -2,7 +2,10 @@
 
 import * as React from "react";
 
-import { PassthroughTrigger } from "@/components/ui/lazy-trigger";
+import {
+  PassthroughTrigger,
+  useDeferredOverlayMount,
+} from "@/components/ui/lazy-trigger";
 import {
   loadMenuImpl,
   overlaysAreRequested,
@@ -30,12 +33,23 @@ import type {
 type MenuLazyContextValue = {
   requestOpen: () => void;
   open: boolean;
+  mountImpl: boolean;
+  holdForPointer: () => void;
+  releasePointer: () => void;
 };
 
 const MenuLazyContext = React.createContext<MenuLazyContextValue | null>(null);
 
 function useMenuImpl(needed: boolean) {
   return useLazyModule(loadMenuImpl, needed || overlaysAreRequested());
+}
+
+function useMountedMenuImpl(needed: boolean) {
+  const impl = useMenuImpl(needed);
+  const lazy = React.useContext(MenuLazyContext);
+  if (!impl) return null;
+  if (lazy && !lazy.mountImpl) return null;
+  return impl;
 }
 
 function DropdownMenu(props: React.ComponentProps<typeof MenuImplRoot>) {
@@ -47,6 +61,7 @@ function DropdownMenu(props: React.ComponentProps<typeof MenuImplRoot>) {
   );
   const resolvedOpen = isControlled ? open === true : uncontrolledOpen;
   const impl = useMenuImpl(resolvedOpen);
+  const deferred = useDeferredOverlayMount(impl != null);
 
   const setOpen = React.useCallback(
     (next: boolean, eventDetails?: unknown) => {
@@ -69,29 +84,39 @@ function DropdownMenu(props: React.ComponentProps<typeof MenuImplRoot>) {
     if (resolvedOpen) requestOverlays();
   }, [resolvedOpen]);
 
-  if (!impl) {
+  const lazyValue = {
+    requestOpen,
+    open: resolvedOpen,
+    mountImpl: deferred.mountImpl,
+    holdForPointer: deferred.holdForPointer,
+    releasePointer: deferred.releasePointer,
+  };
+
+  if (!impl || !deferred.mountImpl) {
     return (
-      <MenuLazyContext.Provider value={{ requestOpen, open: resolvedOpen }}>
+      <MenuLazyContext.Provider value={lazyValue}>
         {typeof children === "function" ? null : children}
       </MenuLazyContext.Provider>
     );
   }
 
   return (
-    <impl.DropdownMenu
-      open={resolvedOpen}
-      onOpenChange={setOpen as typeof onOpenChange}
-      {...rest}
-    >
-      {typeof children === "function" ? null : children}
-    </impl.DropdownMenu>
+    <MenuLazyContext.Provider value={lazyValue}>
+      <impl.DropdownMenu
+        open={resolvedOpen}
+        onOpenChange={setOpen as typeof onOpenChange}
+        {...rest}
+      >
+        {typeof children === "function" ? null : children}
+      </impl.DropdownMenu>
+    </MenuLazyContext.Provider>
   );
 }
 
 function DropdownMenuTrigger(
   props: React.ComponentProps<typeof MenuImplTrigger>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   const lazy = React.useContext(MenuLazyContext);
   if (!impl) {
     return (
@@ -108,6 +133,13 @@ function DropdownMenuTrigger(
           lazy?.requestOpen();
           requestOverlays();
         }}
+        onPointerHold={() => {
+          lazy?.holdForPointer();
+          requestOverlays();
+        }}
+        onPointerUp={() => {
+          lazy?.releasePointer();
+        }}
       />
     );
   }
@@ -117,31 +149,31 @@ function DropdownMenuTrigger(
 function DropdownMenuContent(
   props: React.ComponentProps<typeof MenuImplContent>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return null;
   return <impl.DropdownMenuContent {...props} />;
 }
 
 function DropdownMenuPortal(props: React.ComponentProps<typeof MenuImplPortal>) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return null;
   return <impl.DropdownMenuPortal {...props} />;
 }
 
 function DropdownMenuGroup(props: React.ComponentProps<typeof MenuImplGroup>) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuGroup {...props} />;
 }
 
 function DropdownMenuLabel(props: React.ComponentProps<typeof MenuImplLabel>) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuLabel {...props} />;
 }
 
 function DropdownMenuItem(props: React.ComponentProps<typeof MenuImplItem>) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuItem {...props} />;
 }
@@ -149,7 +181,7 @@ function DropdownMenuItem(props: React.ComponentProps<typeof MenuImplItem>) {
 function DropdownMenuCheckboxItem(
   props: React.ComponentProps<typeof MenuImplCheckboxItem>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuCheckboxItem {...props} />;
 }
@@ -157,7 +189,7 @@ function DropdownMenuCheckboxItem(
 function DropdownMenuRadioGroup(
   props: React.ComponentProps<typeof MenuImplRadioGroup>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuRadioGroup {...props} />;
 }
@@ -165,7 +197,7 @@ function DropdownMenuRadioGroup(
 function DropdownMenuRadioItem(
   props: React.ComponentProps<typeof MenuImplRadioItem>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuRadioItem {...props} />;
 }
@@ -173,7 +205,7 @@ function DropdownMenuRadioItem(
 function DropdownMenuSeparator(
   props: React.ComponentProps<typeof MenuImplSeparator>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return null;
   return <impl.DropdownMenuSeparator {...props} />;
 }
@@ -181,13 +213,13 @@ function DropdownMenuSeparator(
 function DropdownMenuShortcut(
   props: React.ComponentProps<typeof MenuImplShortcut>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <span {...props} />;
   return <impl.DropdownMenuShortcut {...props} />;
 }
 
 function DropdownMenuSub(props: React.ComponentProps<typeof MenuImplSub>) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuSub {...props} />;
 }
@@ -195,7 +227,7 @@ function DropdownMenuSub(props: React.ComponentProps<typeof MenuImplSub>) {
 function DropdownMenuSubTrigger(
   props: React.ComponentProps<typeof MenuImplSubTrigger>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return <>{props.children}</>;
   return <impl.DropdownMenuSubTrigger {...props} />;
 }
@@ -203,7 +235,7 @@ function DropdownMenuSubTrigger(
 function DropdownMenuSubContent(
   props: React.ComponentProps<typeof MenuImplSubContent>,
 ) {
-  const impl = useMenuImpl(false);
+  const impl = useMountedMenuImpl(false);
   if (!impl) return null;
   return <impl.DropdownMenuSubContent {...props} />;
 }

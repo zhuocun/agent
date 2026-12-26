@@ -2,7 +2,10 @@
 
 import * as React from "react";
 
-import { PassthroughTrigger } from "@/components/ui/lazy-trigger";
+import {
+  PassthroughTrigger,
+  useDeferredOverlayMount,
+} from "@/components/ui/lazy-trigger";
 import {
   loadPopoverImpl,
   overlaysAreRequested,
@@ -19,6 +22,9 @@ import type {
 
 type PopoverLazyContextValue = {
   requestOpen: () => void;
+  mountImpl: boolean;
+  holdForPointer: () => void;
+  releasePointer: () => void;
 };
 
 const PopoverLazyContext = React.createContext<PopoverLazyContextValue | null>(
@@ -27,6 +33,14 @@ const PopoverLazyContext = React.createContext<PopoverLazyContextValue | null>(
 
 function usePopoverImpl(needed: boolean) {
   return useLazyModule(loadPopoverImpl, needed || overlaysAreRequested());
+}
+
+function useMountedPopoverImpl(needed: boolean) {
+  const impl = usePopoverImpl(needed);
+  const lazy = React.useContext(PopoverLazyContext);
+  if (!impl) return null;
+  if (lazy && !lazy.mountImpl) return null;
+  return impl;
 }
 
 function Popover(props: React.ComponentProps<typeof PopoverImplRoot>) {
@@ -38,6 +52,7 @@ function Popover(props: React.ComponentProps<typeof PopoverImplRoot>) {
   );
   const resolvedOpen = isControlled ? open === true : uncontrolledOpen;
   const impl = usePopoverImpl(resolvedOpen);
+  const deferred = useDeferredOverlayMount(impl != null);
 
   const setOpen = React.useCallback(
     (next: boolean, eventDetails?: unknown) => {
@@ -60,29 +75,38 @@ function Popover(props: React.ComponentProps<typeof PopoverImplRoot>) {
     if (resolvedOpen) requestOverlays();
   }, [resolvedOpen]);
 
-  if (!impl) {
+  const lazyValue = {
+    requestOpen,
+    mountImpl: deferred.mountImpl,
+    holdForPointer: deferred.holdForPointer,
+    releasePointer: deferred.releasePointer,
+  };
+
+  if (!impl || !deferred.mountImpl) {
     return (
-      <PopoverLazyContext.Provider value={{ requestOpen }}>
+      <PopoverLazyContext.Provider value={lazyValue}>
         {typeof children === "function" ? null : children}
       </PopoverLazyContext.Provider>
     );
   }
 
   return (
-    <impl.Popover
-      open={resolvedOpen}
-      onOpenChange={setOpen as typeof onOpenChange}
-      {...rest}
-    >
-      {typeof children === "function" ? null : children}
-    </impl.Popover>
+    <PopoverLazyContext.Provider value={lazyValue}>
+      <impl.Popover
+        open={resolvedOpen}
+        onOpenChange={setOpen as typeof onOpenChange}
+        {...rest}
+      >
+        {typeof children === "function" ? null : children}
+      </impl.Popover>
+    </PopoverLazyContext.Provider>
   );
 }
 
 function PopoverTrigger(
   props: React.ComponentProps<typeof PopoverImplTrigger>,
 ) {
-  const impl = usePopoverImpl(false);
+  const impl = useMountedPopoverImpl(false);
   const lazy = React.useContext(PopoverLazyContext);
   if (!impl) {
     return (
@@ -93,6 +117,13 @@ function PopoverTrigger(
           lazy?.requestOpen();
           requestOverlays();
         }}
+        onPointerHold={() => {
+          lazy?.holdForPointer();
+          requestOverlays();
+        }}
+        onPointerUp={() => {
+          lazy?.releasePointer();
+        }}
       />
     );
   }
@@ -102,19 +133,19 @@ function PopoverTrigger(
 function PopoverContent(
   props: React.ComponentProps<typeof PopoverImplContent>,
 ) {
-  const impl = usePopoverImpl(false);
+  const impl = useMountedPopoverImpl(false);
   if (!impl) return null;
   return <impl.PopoverContent {...props} />;
 }
 
 function PopoverHeader(props: React.ComponentProps<"div">) {
-  const impl = usePopoverImpl(false);
+  const impl = useMountedPopoverImpl(false);
   if (!impl) return <div {...props} />;
   return <impl.PopoverHeader {...props} />;
 }
 
 function PopoverTitle(props: React.ComponentProps<typeof PopoverImplTitle>) {
-  const impl = usePopoverImpl(false);
+  const impl = useMountedPopoverImpl(false);
   if (!impl) {
     return <h2 {...(props as React.HTMLAttributes<HTMLHeadingElement>)} />;
   }
@@ -124,7 +155,7 @@ function PopoverTitle(props: React.ComponentProps<typeof PopoverImplTitle>) {
 function PopoverDescription(
   props: React.ComponentProps<typeof PopoverImplDescription>,
 ) {
-  const impl = usePopoverImpl(false);
+  const impl = useMountedPopoverImpl(false);
   if (!impl) {
     return <p {...(props as React.HTMLAttributes<HTMLParagraphElement>)} />;
   }

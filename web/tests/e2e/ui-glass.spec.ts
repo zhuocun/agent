@@ -510,11 +510,16 @@ test.describe("glass shared UI", () => {
     const menu = page.locator(".g-menu-popup");
     await expect(menu).toBeVisible();
     await expect
-      .poll(async () => menu.evaluate((el) => el.getBoundingClientRect().width))
-      .toBeGreaterThan(300);
+      .poll(async () => {
+        const width = await menu.evaluate(
+          (el) => el.getBoundingClientRect().width,
+        );
+        return Math.abs(width - 306) < 0.5;
+      })
+      .toBe(true);
     const width = await menu.evaluate((el) => el.getBoundingClientRect().width);
-    expect(width).toBeGreaterThan(304);
-    expect(width).toBeLessThan(308);
+    expect(width).toBeGreaterThan(305.5);
+    expect(width).toBeLessThan(306.5);
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Open form sheet" }).click();

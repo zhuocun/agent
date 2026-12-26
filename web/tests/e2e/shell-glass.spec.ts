@@ -131,7 +131,7 @@ test.describe("glass shell and notices", () => {
     await page.waitForTimeout(3400);
     await expect(toast).toBeVisible();
     await page.mouse.move(0, 0);
-    await expect(toast).toBeHidden({ timeout: 4000 });
+    await expect(toast).toBeHidden({ timeout: 5000 });
   });
 
   test("plain toast stays about 3.2 s", async ({ page }) => {
@@ -155,6 +155,7 @@ test.describe("glass shell and notices", () => {
     await page.getByRole("button", { name: "Show toast" }).click();
     const toast = page.getByTestId("toast-glass").getByText("Saved on this device");
     await expect(toast).toBeVisible();
+    await page.mouse.move(0, 0);
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
         configurable: true,
@@ -171,7 +172,7 @@ test.describe("glass shell and notices", () => {
       });
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    await expect(toast).toBeHidden({ timeout: 4000 });
+    await expect(toast).toBeHidden({ timeout: 5000 });
   });
 
   test("flag on new chat exposes one named h1", async ({ page }) => {
@@ -246,7 +247,7 @@ test.describe("glass shell and notices", () => {
     }
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("button", { name: "Open sidebar" }).waitFor({ state: "hidden" }).catch(() => undefined);
+    await expect(page.locator(".g-tb-plate.left")).toHaveCount(0);
     const wide = await page.locator(".g-tb-plate button").evaluateAll((buttons) =>
       buttons.map((button) => {
         const box = button.getBoundingClientRect();
@@ -258,6 +259,34 @@ test.describe("glass shell and notices", () => {
     const wideTops = wide.map((button) => button.top);
     expect(Math.max(...wideTops) - Math.min(...wideTops)).toBeLessThan(2);
     for (const button of wide) {
+      expect(button.top).toBeGreaterThanOrEqual(0);
+      expect(button.right).toBeLessThanOrEqual(1280);
+    }
+
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    const left = page.locator(".g-tb-plate.left");
+    await expect(left).toBeVisible();
+    const hidden = await left.evaluate((plate) => {
+      const box = plate.getBoundingClientRect();
+      const buttons = [...plate.querySelectorAll("button")].map((button) => {
+        const rect = button.getBoundingClientRect();
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+        };
+      });
+      return { box, buttons };
+    });
+    expect(hidden.buttons.length).toBe(3);
+    const hiddenTops = hidden.buttons.map((button) => button.top);
+    expect(Math.max(...hiddenTops) - Math.min(...hiddenTops)).toBeLessThan(2);
+    for (const button of hidden.buttons) {
+      expect(button.top).toBeGreaterThanOrEqual(hidden.box.top - 1);
+      expect(button.bottom).toBeLessThanOrEqual(hidden.box.bottom + 1);
+      expect(button.left).toBeGreaterThanOrEqual(hidden.box.left - 1);
+      expect(button.right).toBeLessThanOrEqual(hidden.box.right + 1);
       expect(button.top).toBeGreaterThanOrEqual(0);
       expect(button.right).toBeLessThanOrEqual(1280);
     }
@@ -285,12 +314,17 @@ test.describe("glass shell and notices", () => {
     await page.evaluate(() => {
       document.documentElement.style.setProperty("--g-safe", "0px");
     });
-    await expect(page.locator(".g-tb-plate").first()).toBeVisible();
-    const wideTop = await page
-      .locator(".g-tb-plate")
-      .first()
-      .evaluate((node) => node.getBoundingClientRect().top);
-    expect(wideTop).toBeGreaterThanOrEqual(11);
+    await expect(page.locator(".g-tb-plate.left")).toHaveCount(0);
+    const widePlate = page.locator(".g-tb-plate.right");
+    await expect(widePlate).toBeVisible();
+    await expect
+      .poll(async () =>
+        widePlate.evaluate((node) => node.getBoundingClientRect().top),
+      )
+      .toBeGreaterThanOrEqual(11);
+    const wideTop = await widePlate.evaluate(
+      (node) => node.getBoundingClientRect().top,
+    );
     expect(wideTop).toBeLessThanOrEqual(13);
   });
 

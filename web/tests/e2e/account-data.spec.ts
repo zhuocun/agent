@@ -100,6 +100,30 @@ test.describe("account data + suggestions", () => {
     expect(data).toHaveProperty("exportedAt");
   });
 
+  test("cancelling delete account keeps the typed confirmation", async ({
+    page,
+  }) => {
+    // Main closes this dialog from Cancel without clearing the typed value.
+    // Escape and overlay close still go through onOpenChange and do clear it.
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await openSettings(page);
+    await page.getByTestId("delete-account-button").click();
+
+    const confirmInput = page.getByTestId("delete-account-confirm-input");
+    await expect(confirmInput).toBeVisible();
+    await confirmInput.fill("KEEPME");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirmInput).toHaveCount(0);
+
+    await openSettings(page);
+    await page.getByTestId("delete-account-button").click();
+    await expect(page.getByTestId("delete-account-confirm-input")).toHaveValue(
+      "KEEPME",
+    );
+  });
+
   test("delete account wipes data and reloads as a fresh anonymous user", async ({
     page,
     context,

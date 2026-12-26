@@ -5219,6 +5219,7 @@ export function ChatThread() {
           setPendingDeleteAccount(open);
           if (!open) setDeleteConfirmText("");
         }}
+        onCancel={() => setPendingDeleteAccount(false)}
         onConfirmTextChange={setDeleteConfirmText}
         onConfirm={() => {
           const value = deleteConfirmText.trim();

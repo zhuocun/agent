@@ -37,6 +37,7 @@ export interface SettingsAccountDeleteDialogProps {
   expected: string;
   matches: boolean;
   onOpenChange: (open: boolean) => void;
+  onCancel: () => void;
   onConfirmTextChange: (value: string) => void;
   onConfirm: () => void;
 }
@@ -47,6 +48,7 @@ export function SettingsAccountDeleteDialog({
   expected,
   matches,
   onOpenChange,
+  onCancel,
   onConfirmTextChange,
   onConfirm,
 }: SettingsAccountDeleteDialogProps) {
@@ -81,7 +83,7 @@ export function SettingsAccountDeleteDialog({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => onOpenChange(false)}
+            onClick={onCancel}
             className="rounded-full"
           >
             Cancel

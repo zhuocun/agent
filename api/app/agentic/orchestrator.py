@@ -1610,6 +1610,7 @@ async def _resume_worker_continuation(
     is_retryable: IsRetryable = is_retryable_provider_error,
     verifier_make_stream_for: StreamFactory | None = None,
     verifier_cost_for_usage: CostForUsage | None = None,
+    answer_make_stream_for: StreamFactory | None = None,
     prior_receipt: RunReceipt | None = None,
     parent: SpanHandle | None = None,
 ) -> AsyncIterator[ProviderEvent]:
@@ -1769,7 +1770,7 @@ async def _resume_worker_continuation(
                 resume_records, phase="synthesis"
             ) or None
             async for event in _finalize_synthesis_streamed(
-                make_stream_for=make_stream_for,
+                make_stream_for=answer_make_stream_for or make_stream_for,
                 verifier_make_stream_for=verifier_make_stream_for,
                 settings=settings,
                 user_text=clarify.strip_clarification_footer(effective_user_text),
@@ -2089,6 +2090,7 @@ async def _run_deep_research(
     is_retryable: IsRetryable = is_retryable_provider_error,
     verifier_make_stream_for: StreamFactory | None = None,
     verifier_cost_for_usage: CostForUsage | None = None,
+    answer_make_stream_for: StreamFactory | None = None,
     prior_planner_cost_usd: float = 0.0,
     prior_planner_usage: UsageUpdate | None = None,
     prior_receipt: RunReceipt | None = None,
@@ -2107,6 +2109,8 @@ async def _run_deep_research(
 
     ``verifier_cost_for_usage`` is the phase pricer for the fresh-context judge
     (attachments=None → image_count=0). Defaults to ``cost_for_usage``.
+    ``answer_make_stream_for`` builds the aggregator stream that produces the
+    user's answer. Defaults to ``make_stream_for``.
 
     ``prior_planner_cost_usd`` / ``prior_planner_usage`` (B4): on plan-approved
     resume, seed the run-cap ledger with planner spend from the pause turn
@@ -2122,6 +2126,7 @@ async def _run_deep_research(
     the event stream by the caller, so one observer covers every exit.
     """
     verifier_pricer = verifier_cost_for_usage or cost_for_usage
+    answer_factory = answer_make_stream_for or make_stream_for
     # Provider-backend split: the FAKE provider keys on the deterministic
     # `DEEP_RESEARCH_WORKER:`/`DEEP_RESEARCH:` scaffolding (the test contract), so
     # it always uses the marker-based `decompose` + scaffolded worker prompts. A
@@ -2148,6 +2153,7 @@ async def _run_deep_research(
             is_retryable=is_retryable,
             verifier_make_stream_for=verifier_make_stream_for,
             verifier_cost_for_usage=verifier_pricer,
+            answer_make_stream_for=answer_factory,
             prior_receipt=prior_receipt,
             parent=workflow,
         ):
@@ -3094,7 +3100,7 @@ async def _run_deep_research(
             bound_records, phase="synthesis"
         ) or None
         async for event in _finalize_synthesis_streamed(
-            make_stream_for=make_stream_for,
+            make_stream_for=answer_factory,
             verifier_make_stream_for=judge_factory,
             settings=settings,
             user_text=plan_text,
@@ -3221,6 +3227,7 @@ async def run_orchestrator(
     is_retryable: IsRetryable = is_retryable_provider_error,
     verifier_make_stream_for: StreamFactory | None = None,
     verifier_cost_for_usage: CostForUsage | None = None,
+    answer_make_stream_for: StreamFactory | None = None,
     prior_planner_cost_usd: float = 0.0,
     prior_planner_usage: UsageUpdate | None = None,
     prior_run_cost_usd: float = 0.0,
@@ -3301,6 +3308,7 @@ async def run_orchestrator(
                 is_retryable=is_retryable,
                 verifier_make_stream_for=verifier_make_stream_for,
                 verifier_cost_for_usage=verifier_cost_for_usage,
+                answer_make_stream_for=answer_make_stream_for,
                 prior_planner_cost_usd=prior_planner_cost_usd,
                 prior_planner_usage=prior_planner_usage,
                 prior_receipt=prior_receipt,

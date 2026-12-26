@@ -118,6 +118,7 @@ def _unit_subagent_usd(
         usage=expected_subagent_usage(settings),
         binding=binding,
         image_count=image_count,
+        reserve_at_peak=True,
     )
     return breakdown.subtotal_usd
 
@@ -208,6 +209,7 @@ def estimate_clarification_uplift(
         usage=UsageUpdate(input_tokens=extra),
         binding=binding,
         image_count=image_count,
+        reserve_at_peak=True,
     )
     return breakdown.subtotal_usd
 

@@ -133,8 +133,9 @@ is rejected by `Settings.assert_prod_safe()` in production.
 OpenAI-compatible API, so this uses the shared OpenAI-compatible adapter pointed
 at `https://api.deepseek.com`. Requires `DEEPSEEK_API_KEY`; if unset,
 `OPENAI_API_KEY` is accepted as a fallback. The canonical tier registry binds
-auto/fast/smart to `deepseek-v4-flash` and pro to `deepseek-v4-pro`, with
-thinking/reasoning intent and pricing in `app/providers/tiers.py`.
+every DeepSeek tier to `deepseek-flash` (DeepSeek V4.1 Flash), with
+thinking/reasoning intent and off-peak/peak pricing in `app/providers/tiers.py`
+and `app/providers/deepseek_schedule.py`.
 
 `PROVIDER_BACKEND=anthropic` — real Anthropic Python SDK; requires
 `ANTHROPIC_API_KEY` as the platform key. Per-user BYOK keys override the

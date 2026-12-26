@@ -29,7 +29,7 @@ export interface ModelTier {
   speedHint: "fastest" | "fast" | "balanced" | "slow";
   costHint: "lowest" | "low" | "medium" | "high";
   contextHint: string; // e.g. "1M"
-  // Curated display name of the model this tier serves (e.g. "DeepSeek V4
+  // Curated display name of the model this tier serves (e.g. "DeepSeek V4.1
   // Flash") — a friendly label, never a raw model ID. Filled by the BE from the
   // active provider backend. Empty for "auto" (its model varies per message via
   // the router), so the picker shows no single model for it.

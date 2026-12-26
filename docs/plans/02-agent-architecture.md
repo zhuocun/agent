@@ -73,7 +73,7 @@ Trips are plural. A token count alone misses cheap endless loops. A step count a
 | Max workers | `AGENTIC_MAX_WORKERS=4` | — | Planner truncate |
 | Concurrency | `AGENTIC_MAX_CONCURRENCY=3` | — | Semaphore |
 | Depth | `AGENTIC_MAX_DEPTH=1` | — | By construction and boot. Raise only with eval proof |
-| Per-run USD | `AGENTIC_RUN_BUDGET_USD=1.0` | `usd` | Admit plus mid-flight kill, and a `single`-mode pre-flight halt on an already-exhausted seeded ledger. Soft within an in-flight provider call: overshoot is bounded to about one concurrent batch. Owned by `agentic/budget.py`, never by the tripwire |
+| Per-run USD | `AGENTIC_RUN_BUDGET_USD=2.0` | `usd` | Admit plus mid-flight kill, and a `single`-mode pre-flight halt on an already-exhausted seeded ledger. Reservations use peak prices. Soft within an in-flight provider call: overshoot is bounded to about one concurrent batch. Owned by `agentic/budget.py`, never by the tripwire |
 | Tool rounds / calls / timeout | `TOOL_MAX_ROUNDS`, `TOOL_MAX_CALLS_PER_ROUND`, `TOOL_TIMEOUT_SECONDS` | `provider_invocations` (rounds) | `run_agent_loop` / `execute_tool` |
 | Wall clock | `RUN_WALL_CLOCK_SECONDS=600.0`; `0` disables | `seconds` | `RunTripwire.check()` in `app/runtime/bounds.py`. Bounds when a new provider round or worker may start. An in-flight stream is the transport timeout's job |
 | Cumulative tokens | `RUN_MAX_TOKENS=0` (disabled) | `tokens` | Same tripwire. Input, output, reasoning and cached-read all count |

@@ -58,10 +58,11 @@ test.describe("model directory & platform status", () => {
     await expect(deepseek).toBeVisible();
     await expect(deepseek.getByTestId("data-policy")).toBeVisible();
     await expect(deepseek.getByText("Data residency: China")).toBeVisible();
-    // At least one tier row with a model label; no monetary prices in directory.
+    // At least one tier row with a model label and the off-peak / peak card.
     await expect(deepseek.getByTestId("directory-tier").first()).toBeVisible();
-    const dialogText = (await dialog.innerText()) ?? "";
-    expect(dialogText).not.toMatch(/\$\s?\d/);
+    await expect(deepseek.getByTestId("directory-tier-price").first()).toBeVisible();
+    await expect(deepseek.getByText(/Off-peak \$0\.150 in \/ \$0\.60 out/)).toHaveCount(4);
+    await expect(deepseek.getByText(/Peak \$0\.300 \/ \$1\.20 per 1M/)).toHaveCount(4);
 
     // The pending Gemini route has no published policy — it renders honestly
     // as "unavailable", never a fabricated guess.

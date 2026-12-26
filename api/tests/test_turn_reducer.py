@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import replace
 from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
@@ -429,6 +430,15 @@ async def test_every_event_variant_reduces_the_same_live_and_drained(
 # 2. Single ownership ----------------------------------------------------------
 
 
+def _without_call_price(event: ProviderEvent) -> ProviderEvent:
+    """Drop the per-call dollar stamp the stream pricer adds before the fold."""
+    if isinstance(event, UsageUpdate):
+        return replace(event, priced_cost_usd=None)
+    if isinstance(event, Complete):
+        return replace(event, usage=replace(event.usage, priced_cost_usd=None))
+    return event
+
+
 @pytest.mark.parametrize("live", [True, False], ids=["live", "drain"])
 @pytest.mark.parametrize("agentic", [False, True], ids=["untagged", "tagged"])
 async def test_one_reducer_instance_sees_every_event_in_order(
@@ -443,7 +453,7 @@ async def test_one_reducer_instance_sees_every_event_in_order(
     await _drive_turn(
         session_factory, monkeypatch, events=table, agentic=agentic, live=live
     )
-    assert _SpyReducer.seen == table
+    assert [_without_call_price(event) for event in _SpyReducer.seen] == table
     assert len(_SpyReducer.states) == 1
 
 

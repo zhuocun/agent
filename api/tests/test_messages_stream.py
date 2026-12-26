@@ -3719,24 +3719,24 @@ async def test_map_reasoning_effort_all_values() -> None:
     from app.providers.tiers import get_binding
     from app.routes.conversations import _map_reasoning_effort
 
-    smart = get_binding("smart")  # binding.reasoning_effort is None
-    pro = get_binding("pro")  # binding.reasoning_effort == "high"
-    assert smart is not None and pro is not None
+    smart = get_binding("smart")  # DeepSeek Smart default effort is high
+    pro = get_binding("pro")  # DeepSeek Pro default effort is max
+    fast = get_binding("fast")
+    assert smart is not None and pro is not None and fast is not None
 
-    # None / auto pass the binding default through for the effort hint, never
-    # touching thinking (None = "use binding default").
-    assert _map_reasoning_effort(None, smart) == (None, None)
-    assert _map_reasoning_effort("auto", smart) == (None, None)
-    assert _map_reasoning_effort("auto", pro) == ("high", None)
-    assert _map_reasoning_effort(None, pro) == ("high", None)
+    assert _map_reasoning_effort(None, smart) == ("high", None)
+    assert _map_reasoning_effort("auto", smart) == ("high", None)
+    assert _map_reasoning_effort("auto", pro) == ("max", None)
+    assert _map_reasoning_effort(None, pro) == ("max", None)
+    assert _map_reasoning_effort("auto", fast) == (None, None)
 
-    # minimal forces thinking OFF and omits the effort level.
-    assert _map_reasoning_effort("minimal", smart) == (None, False)
-    assert _map_reasoning_effort("minimal", pro) == (None, False)
+    assert _map_reasoning_effort("minimal", smart) == ("low", True)
+    assert _map_reasoning_effort("minimal", pro) == ("low", True)
+    assert _map_reasoning_effort("minimal", fast) == (None, False)
 
-    # standard / extended select effort levels; thinking stays at binding default.
-    assert _map_reasoning_effort("standard", smart) == ("medium", None)
-    assert _map_reasoning_effort("extended", smart) == ("high", None)
+    assert _map_reasoning_effort("standard", smart) == ("high", True)
+    assert _map_reasoning_effort("extended", smart) == ("max", True)
+    assert _map_reasoning_effort("standard", fast) == ("high", True)
 
 
 async def test_reasoning_effort_extended_streams_and_persists(
@@ -3769,8 +3769,8 @@ async def test_reasoning_effort_minimal_forwards_thinking_off_to_provider(
     session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`reasoningEffort:"minimal"` reaches the provider as `thinking=False` and
-    `reasoning_effort=None`; `"extended"` reaches it as `reasoning_effort="high"`.
+    """`reasoningEffort:"minimal"` reaches the provider as `thinking=True` and
+    `reasoning_effort="low"` on Smart; `"extended"` reaches it as `reasoning_effort="max"`.
 
     Spy on `FakeProvider.stream` to capture the per-call hints the route resolved
     so the end-to-end override threading is pinned without a real provider.
@@ -3806,8 +3806,8 @@ async def test_reasoning_effort_minimal_forwards_thinking_off_to_provider(
         },
     )
     assert captured, "provider.stream was never called"
-    assert captured[-1]["thinking"] is False
-    assert captured[-1]["reasoning_effort"] is None
+    assert captured[-1]["thinking"] is True
+    assert captured[-1]["reasoning_effort"] == "low"
 
     captured.clear()
     await _collect_sse(
@@ -3820,7 +3820,7 @@ async def test_reasoning_effort_minimal_forwards_thinking_off_to_provider(
             "reasoningEffort": "extended",
         },
     )
-    assert captured[-1]["reasoning_effort"] == "high"
+    assert captured[-1]["reasoning_effort"] == "max"
 
 
 async def test_reasoning_effort_auto_uses_binding_default(

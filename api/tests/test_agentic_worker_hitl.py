@@ -11,6 +11,7 @@ import json
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -1975,7 +1976,18 @@ async def test_paused_fallback_worker_is_billed_and_attributed_on_the_fallback_b
     binding = get_binding("smart")
     fallback_binding = get_binding("pro")
     assert binding is not None and fallback_binding is not None
-    assert fallback_binding.model_id != binding.model_id
+    # Pro and Smart now share `deepseek-flash`, so make the fallback card
+    # more expensive to keep the attribution arm meaningful.
+    fallback_binding = replace(
+        fallback_binding,
+        list_price_in_per_m=fallback_binding.list_price_in_per_m * 2,
+        list_price_out_per_m=fallback_binding.list_price_out_per_m * 2,
+        cache_read_per_m=(
+            None
+            if fallback_binding.cache_read_per_m is None
+            else fallback_binding.cache_read_per_m * 2
+        ),
+    )
 
     paused_usage = UsageUpdate(input_tokens=900, output_tokens=400)
     # What the orchestrator banked for the paused worker: the FALLBACK price.
@@ -2687,6 +2699,92 @@ async def test_resume_rejects_a_model_only_cross_route_mix(
             "clientMessageId": "a6000000-0000-0000-0000-000000000002",
             "tierId": "smart",
             "providerId": "fake",
+            "text": "",
+            "toolApproval": {"toolCallId": _WORKER_CALL_ID, "decision": "approve"},
+        },
+    )
+    assert resp.status_code == 400
+    body = resp.json()
+    assert body["error"]["code"] == "INVALID_INPUT"
+    assert body["error"]["body"] == (
+        "Resume model does not match the paused run checkpoint."
+    )
+
+
+@pytest.mark.parametrize("legacy_model_id", ["deepseek-v4-flash", "deepseek-v4-pro"])
+async def test_resume_accepts_a_legacy_deepseek_model_id(
+    agentic_client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    legacy_model_id: str,
+) -> None:
+    """A pause stored under the previous DeepSeek id continues on Flash."""
+    await agentic_client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    await _grant_pro(session_factory, user_id=user_id)
+    current = get_binding("smart")
+    assert current is not None
+    assert current.provider_id == "deepseek"
+    assert current.model_id == "deepseek-flash"
+
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+    paused = await _pause_worker_run(
+        agentic_client,
+        session_factory,
+        conv_id=conv_id,
+        client_message_id="a7000000-0000-0000-0000-000000000001",
+    )
+    await _repin_continuation_route(
+        session_factory,
+        message_id=paused.id,
+        tool_call_id=_WORKER_CALL_ID,
+        provider_id="deepseek",
+        model_id=legacy_model_id,
+    )
+
+    frames = await _collect_sse(
+        agentic_client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": "a7000000-0000-0000-0000-000000000002",
+            "tierId": "smart",
+            "text": "",
+            "toolApproval": {"toolCallId": _WORKER_CALL_ID, "decision": "approve"},
+        },
+    )
+    assert frames[-1][1]["status"] == "done"
+
+
+async def test_resume_still_rejects_a_foreign_model_pin(
+    agentic_client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A pin for another provider's model still fails the resume guard."""
+    await agentic_client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    await _grant_pro(session_factory, user_id=user_id)
+    openai_binding = get_binding("smart", provider_id="openai")
+    assert openai_binding is not None
+
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+    paused = await _pause_worker_run(
+        agentic_client,
+        session_factory,
+        conv_id=conv_id,
+        client_message_id="a8000000-0000-0000-0000-000000000001",
+    )
+    await _repin_continuation_route(
+        session_factory,
+        message_id=paused.id,
+        tool_call_id=_WORKER_CALL_ID,
+        provider_id="deepseek",
+        model_id=openai_binding.model_id,
+    )
+
+    resp = await agentic_client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json={
+            "clientMessageId": "a8000000-0000-0000-0000-000000000002",
+            "tierId": "smart",
             "text": "",
             "toolApproval": {"toolCallId": _WORKER_CALL_ID, "decision": "approve"},
         },

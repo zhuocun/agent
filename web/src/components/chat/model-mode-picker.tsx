@@ -340,6 +340,7 @@ export function ModelModePicker({
                       key={e.id}
                       label={e.label}
                       meta={effortMeta(e)}
+                      description={e.description}
                       selected={e.id === selectedEffortId}
                       onSelect={() => handleSelectEffort(e.id)}
                     />
@@ -484,7 +485,11 @@ export function ModelModePicker({
                         <SheetRow
                           key={e.id}
                           label={e.label}
-                          description={effortMeta(e) ?? ""}
+                          description={
+                            e.id === selectedEffortId
+                              ? [e.description, effortMeta(e)].filter(Boolean).join(" · ")
+                              : (effortMeta(e) ?? "")
+                          }
                           selected={e.id === selectedEffortId}
                           onSelect={() => handleSelectEffort(e.id)}
                         />
@@ -547,7 +552,7 @@ function TierRow({
         <div className="flex items-baseline gap-2">
           <span className="shrink-0 font-medium">{tier.label}</span>
           {meta ? (
-            <span className="min-w-0 truncate ui-caption leading-snug text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground/70">
+            <span className="min-w-0 ui-caption leading-snug text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground/70">
               {meta}
             </span>
           ) : null}
@@ -571,12 +576,14 @@ function TierRow({
 function CompactRow({
   label,
   meta,
+  description,
   selected,
   disabled,
   onSelect,
 }: {
   label: string;
   meta?: string;
+  description?: string;
   selected: boolean;
   disabled?: boolean;
   onSelect: () => void;
@@ -588,15 +595,24 @@ function CompactRow({
       disabled={disabled}
       className="py-1.5"
     >
-      <span className="shrink-0 font-medium">{label}</span>
-      {meta ? (
-        <span className="min-w-0 ui-caption leading-snug text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground/70">
-          {meta}
-        </span>
-      ) : null}
-      {selected ? (
-        <Check aria-hidden className="ml-auto size-4 shrink-0 text-foreground" />
-      ) : null}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className="shrink-0 font-medium">{label}</span>
+          {meta ? (
+            <span className="min-w-0 ui-caption leading-snug text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground/70">
+              {meta}
+            </span>
+          ) : null}
+          {selected ? (
+            <Check aria-hidden className="ml-auto size-4 shrink-0 text-foreground" />
+          ) : null}
+        </div>
+        {selected && description ? (
+          <p className="mt-0.5 ui-secondary leading-snug text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground/80">
+            {description}
+          </p>
+        ) : null}
+      </div>
     </DropdownMenuItem>
   );
 }
@@ -825,8 +841,27 @@ function ValueBadge({ label }: { label: string }): JSX.Element {
   );
 }
 
+function formatRate(value: number): string {
+  return `$${value.toFixed(value >= 0.01 ? 2 : 3)}`;
+}
+
+function tierPriceCaption(tier: ModelTier): string {
+  if (!tier.listPriceInPerM) return "";
+  const offPeak = `${formatRate(tier.listPriceInPerM)} in / ${formatRate(tier.listPriceOutPerM)} out`;
+  if (tier.providerId === "deepseek") {
+    const peakIn = tier.listPriceInPerM * 2;
+    const peakOut = tier.listPriceOutPerM * 2;
+    return `Off-peak ${offPeak} · Peak ${formatRate(peakIn)} / ${formatRate(peakOut)} per 1M`;
+  }
+  return `${offPeak} per 1M`;
+}
+
 function tierMeta(tier: ModelTier): string {
-  const parts = [tier.modelLabel, tier.supportsAttachments ? "Attachments" : ""];
+  const parts = [
+    tier.modelLabel,
+    tier.supportsAttachments ? "Attachments" : "",
+    tierPriceCaption(tier),
+  ];
   return parts.filter(Boolean).join(" · ");
 }
 

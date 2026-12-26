@@ -392,7 +392,10 @@ test.describe("glass shared UI", () => {
     await page.goto("/glass-gallery");
     await expect(page.getByText("Flag on.")).toBeVisible();
     await expect(page.getByTestId("glass-gallery")).toBeVisible();
-    await page.getByText("Right-click menu").click({ button: "right" });
+    await page
+      .locator('[data-slot="context-menu-trigger"]')
+      .first()
+      .click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Pin" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menuitem", { name: "Pin" })).toBeHidden();
@@ -653,6 +656,129 @@ test.describe("glass shared UI", () => {
     expect(Math.max(...frames.map((frame) => frame.w))).toBeGreaterThan(258);
     expect(frames.at(-1)?.w).toBeGreaterThan(257);
     expect(frames.at(-1)?.w).toBeLessThan(259);
+  });
+
+  test("phone submenu fills the same menu and Back restores it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("menu")).toHaveCount(1);
+    await page.getByRole("menuitem", { name: "Move to" }).click();
+    await expect(page.getByRole("menu")).toHaveCount(1);
+    await expect(page.getByRole("menuitem", { name: "Back" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeHidden();
+    await page.getByRole("menuitem", { name: "Back" }).click();
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
+
+  test("phone context menu lifts the pressed row", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const row = page.locator('[data-slot="context-menu-trigger"]').first();
+    await row.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Pin" })).toBeVisible();
+    await expect(page.locator(".g-lifted")).toHaveCount(1);
+    await expect(page.locator(".g-mdim")).toHaveCount(1);
+    const hidden = await row.evaluate(
+      (el) => getComputedStyle(el).visibility,
+    );
+    expect(hidden).toBe("hidden");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: "Pin" })).toBeHidden();
+    await expect(page.locator(".g-lifted")).toHaveCount(0);
+    await expect(row).toBeVisible();
+  });
+
+  test("confirmation is a plate anchored to its button", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const trigger = page.getByRole("button", { name: "Delete chat" });
+    await trigger.click();
+    const plate = page.getByRole("alertdialog", {
+      name: "Delete conversation?",
+    });
+    await expect(plate).toBeVisible();
+    await expect(plate.getByRole("button", { name: "Delete" })).toBeVisible();
+    await expect(plate.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await page.keyboard.press("Tab");
+    expect(
+      await plate.evaluate((node) => node.contains(document.activeElement)),
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(plate).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("sheet pages slide and Back returns to the first page", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open paged sheet" }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings" });
+    await expect(sheet).toBeVisible();
+    await page.getByRole("button", { name: "Usage" }).click();
+    await expect(page.getByRole("dialog", { name: "Usage" })).toBeVisible();
+    await expect(page.getByText("Usage page")).toBeVisible();
+    await page.getByRole("button", { name: "Back to Settings" }).click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+  });
+
+  test("Reduce Motion jumps confirm, lift, submenu, and sheet pages", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(/rm/);
+
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("menuitem", { name: "Move to" }).click();
+    await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+
+    await page.locator('[data-slot="context-menu-trigger"]').first().click({
+      button: "right",
+    });
+    await expect(page.locator(".g-lifted")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".g-lifted")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Delete chat" }).click();
+    const plate = page.getByRole("alertdialog", {
+      name: "Delete conversation?",
+    });
+    await expect(plate).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(plate).toBeHidden();
+
+    await page.getByRole("button", { name: "Open paged sheet" }).click();
+    await page.getByRole("button", { name: "Usage" }).click();
+    await expect(page.getByText("Usage page")).toBeVisible();
+    const transform = await page
+      .locator('.g-pane[data-current="true"]')
+      .evaluate((el) => getComputedStyle(el).transform);
+    expect(transform === "none" || transform.includes("matrix(1, 0, 0, 1, 0, 0)")).toBe(
+      true,
+    );
+    await page.keyboard.press("Escape");
   });
 
   test("open then close mid animation still unmounts", async ({ page }) => {

@@ -93,7 +93,7 @@ from app.guest_limits import (
 from app.messages.projection import parts_to_provider_history, parts_to_semantic_replay
 from app.middleware.ratelimit import limiter
 from app.providers.factory import build_provider
-from app.providers.pricing import compute_cost_breakdown
+from app.providers.pricing import compute_cost_breakdown, pricing_now
 from app.providers.protocol import (
     AttachmentPayload,
     ResponseFormat,
@@ -328,17 +328,26 @@ def _map_reasoning_effort(
     """Map a per-turn reasoning-effort hint to provider call overrides.
 
     Returns `(reasoning_effort_override, thinking_override)` — each None means
-    "use the binding default unchanged" at the provider call:
+    "use the binding default unchanged" at the provider call.
 
-    - `auto` / None  -> `(binding.reasoning_effort, None)`: unchanged behavior.
-    - `minimal`      -> `(None, False)`: force thinking OFF for a real latency
-      win (and omit any effort level).
-    - `standard`     -> `("medium", None)`.
-    - `extended`     -> `("high", None)`.
+    DeepSeek:
+    - `auto` / None use the binding default (Fast thinking off, Smart `high`,
+      Pro `max`). Auto-routed turns use the routed tier's binding.
+    - `minimal` sends `low`, except Fast stays thinking off.
+    - `standard` sends `high` and turns thinking on, including on Fast.
+    - `extended` sends `max` and turns thinking on, including on Fast.
+
+    Other providers keep the previous mapping:
+    - `auto` / None  -> `(binding.reasoning_effort, None)`
+    - `minimal`      -> `(None, False)`
+    - `standard`     -> `("medium", None)`
+    - `extended`     -> `("high", None)`
 
     Providers that don't support effort hints ignore them, so this is always a
     safe, graceful hint — it NEVER raises for an unsupported effort.
     """
+    if binding.provider_id == "deepseek":
+        return _map_deepseek_reasoning_effort(effort, binding)
     if effort is None or effort == "auto":
         return binding.reasoning_effort, None
     if effort == "minimal":
@@ -347,6 +356,42 @@ def _map_reasoning_effort(
         return "medium", None
     # "extended"
     return "high", None
+
+
+def _map_deepseek_reasoning_effort(
+    effort: ReasoningEffortId | None,
+    binding: TierBinding,
+) -> tuple[str | None, bool | None]:
+    """DeepSeek tier by effort table for the call that produces the user's answer."""
+    if effort is None or effort == "auto":
+        return binding.reasoning_effort, None
+    if effort == "minimal":
+        if binding.tier.id == "fast" or binding.thinking is False:
+            return None, False
+        return "low", True
+    if effort == "standard":
+        return "high", True
+    return "max", True
+
+
+def _map_internal_reasoning_effort(
+    effort: ReasoningEffortId | None,
+    binding: TierBinding,
+) -> tuple[str | None, bool | None]:
+    """Effort for internal calls that do not produce the user's answer.
+
+    Planner, workers, verifier, titles, and compaction stay at the previous
+    DeepSeek levels so a Pro `max` answer does not raise those calls. Other
+    providers keep the same mapping as the user-facing call.
+    """
+    if binding.provider_id != "deepseek":
+        return _map_reasoning_effort(effort, binding)
+    if binding.tier.id == "fast" or binding.thinking is False:
+        return None, False
+    if effort == "minimal":
+        return None, False
+    # Previous Smart default was provider `high`; previous Pro/Extended was `high`.
+    return "high", True
 
 
 async def _select_fallback_route(
@@ -2487,6 +2532,9 @@ async def send_message(
     reasoning_effort_override, thinking_override = _map_reasoning_effort(
         body.reasoning_effort, binding
     )
+    internal_reasoning_effort_override, internal_thinking_override = (
+        _map_internal_reasoning_effort(body.reasoning_effort, binding)
+    )
 
     # Phase 2: pick a single alternate route to retry ONCE if the primary
     # provider raises a retryable error before emitting any token. None when no
@@ -2577,6 +2625,7 @@ async def send_message(
         #
         # B13: fold summarizer usage into durable usage accounting. Bills even when
         # the summary text is empty and we fall back to a sliding window.
+        compaction_started_at = pricing_now()
         compaction = await context_compaction.compact_history(
             history,
             binding,
@@ -2599,6 +2648,7 @@ async def send_message(
                 usage=compaction.usage,
                 binding=binding,
                 image_count=0,
+                now=compaction_started_at,
             )
             # FL-34-b: `subtotal_usd` is the total; `session_surcharge_usd` only
             # discloses the part of it attributable to the long-context band.
@@ -3074,6 +3124,8 @@ async def send_message(
                     memory_enabled=memory_enabled,
                     reasoning_effort_override=reasoning_effort_override,
                     thinking_override=thinking_override,
+                    internal_reasoning_effort_override=internal_reasoning_effort_override,
+                    internal_thinking_override=internal_thinking_override,
                     monthly_quota_usd_override=effective_quota_usd,
                     fallback_binding=fallback_binding,
                     fallback_provider_id=fallback_provider_id,
@@ -3134,6 +3186,8 @@ async def send_message(
                     memory_enabled=memory_enabled,
                     reasoning_effort_override=reasoning_effort_override,
                     thinking_override=thinking_override,
+                    internal_reasoning_effort_override=internal_reasoning_effort_override,
+                    internal_thinking_override=internal_thinking_override,
                     monthly_quota_usd_override=effective_quota_usd,
                     fallback_binding=fallback_binding,
                     fallback_provider_id=fallback_provider_id,

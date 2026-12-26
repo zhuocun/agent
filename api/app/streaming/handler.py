@@ -826,6 +826,8 @@ async def stream_and_persist(
     memory_enabled: bool = False,
     reasoning_effort_override: str | None = None,
     thinking_override: bool | None = None,
+    internal_reasoning_effort_override: str | None = None,
+    internal_thinking_override: bool | None = None,
     monthly_quota_usd_override: float | None = None,
     fallback_binding: TierBinding | None = None,
     fallback_provider_id: str | None = None,
@@ -1318,6 +1320,9 @@ async def stream_and_persist(
         tool_definitions: list[ToolDefinition] | None = None,
         web_search_override: bool | None = None,
         answer_nudge: bool = False,
+        thinking_override_for_call: bool | None = None,
+        reasoning_effort_override_for_call: str | None = None,
+        use_internal_effort: bool = False,
     ) -> AsyncIterator[ProviderEvent]:
         advertised = (
             None
@@ -1342,23 +1347,40 @@ async def stream_and_persist(
                     response_format_requested=response_format is not None
                 )
             )
+        turn_money.stamp_call_start()
+        call_thinking = (
+            thinking_override_for_call
+            if thinking_override_for_call is not None
+            else (
+                internal_thinking_override
+                if use_internal_effort and internal_thinking_override is not None
+                else thinking_override
+            )
+        )
+        call_effort = (
+            reasoning_effort_override_for_call
+            if reasoning_effort_override_for_call is not None
+            else (
+                internal_reasoning_effort_override
+                if use_internal_effort and internal_reasoning_effort_override is not None
+                else reasoning_effort_override
+            )
+        )
         return active_provider.stream(
             model_id=binding.model_id,
             history=round_history,
             user_text=turn_user_text if user_text_override is None else user_text_override,
             attachments=attachments,
             api_key=active_api_key,
-            # DeepSeek V4 dual-mode hints. The per-turn override REPLACES the
+            # DeepSeek dual-mode hints. The per-turn override REPLACES the
             # binding default when set; otherwise the binding default is used.
             # None means "provider default" (alternate bindings leave both unset,
             # and adapters ignore what they don't support).
             thinking=(
-                thinking_override if thinking_override is not None else binding.thinking
+                call_thinking if call_thinking is not None else binding.thinking
             ),
             reasoning_effort=(
-                reasoning_effort_override
-                if reasoning_effort_override is not None
-                else binding.reasoning_effort
+                call_effort if call_effort is not None else binding.reasoning_effort
             ),
             # Opt this turn into the web_search tool. False (the default) leaves
             # the provider stream byte-for-byte unchanged — no StatusUpdate /
@@ -1432,6 +1454,7 @@ async def stream_and_persist(
             round_history = tool_feedback_to_history(
                 tool_feedback, max_chars=tool_result_max_chars
             )
+            turn_money.stamp_call_start()
             return active_provider.stream(
                 model_id=binding.model_id,
                 history=round_history,
@@ -1439,14 +1462,22 @@ async def stream_and_persist(
                 attachments=None,
                 api_key=active_api_key,
                 thinking=(
-                    thinking_override
-                    if thinking_override is not None
-                    else binding.thinking
+                    internal_thinking_override
+                    if internal_thinking_override is not None
+                    else (
+                        thinking_override
+                        if thinking_override is not None
+                        else binding.thinking
+                    )
                 ),
                 reasoning_effort=(
-                    reasoning_effort_override
-                    if reasoning_effort_override is not None
-                    else binding.reasoning_effort
+                    internal_reasoning_effort_override
+                    if internal_reasoning_effort_override is not None
+                    else (
+                        reasoning_effort_override
+                        if reasoning_effort_override is not None
+                        else binding.reasoning_effort
+                    )
                 ),
                 web_search=False,
                 response_format=judge_response_format,
@@ -1501,6 +1532,41 @@ async def stream_and_persist(
 
         return _make
 
+    def _agentic_internal_make_stream(
+        worker_user_text: str,
+        *,
+        allowed_tools: Collection[str] | None = None,
+        web_search: bool | None = None,
+        system_prefix: str | None = None,
+        response_format: ResponseFormat | None = None,
+    ) -> MakeStream:
+        """Planner/worker streams: keep the previous internal effort level."""
+        _ = (system_prefix, response_format)
+        scoped_tools = (
+            _tool_definitions_for(allowed_tools)
+            if allowed_tools is not None
+            else turn_tool_definitions
+        )
+        phase_web_search = web_search
+
+        def _make(
+            tool_feedback: list[ToolResult],
+            suppress_tools: bool = False,
+            *,
+            answer_nudge: bool = False,
+        ) -> AsyncIterator[ProviderEvent]:
+            return _build_raw_stream(
+                tool_feedback,
+                suppress_tools,
+                worker_user_text,
+                tool_definitions=scoped_tools,
+                web_search_override=phase_web_search,
+                answer_nudge=answer_nudge,
+                use_internal_effort=True,
+            )
+
+        return _make
+
     _cached_fb_provider: list[Provider | None] = [None]
 
     def _agentic_fallback_make_stream(
@@ -1543,6 +1609,7 @@ async def stream_and_persist(
                         response_format_requested=response_format is not None
                     )
                 )
+            turn_money.stamp_call_start()
             return fb_provider.stream(
                 model_id=fb_binding.model_id,
                 history=round_history,
@@ -1550,12 +1617,22 @@ async def stream_and_persist(
                 attachments=attachments,
                 api_key=fb_api_key,
                 thinking=(
-                    thinking_override if thinking_override is not None else fb_binding.thinking
+                    internal_thinking_override
+                    if internal_thinking_override is not None
+                    else (
+                        thinking_override
+                        if thinking_override is not None
+                        else fb_binding.thinking
+                    )
                 ),
                 reasoning_effort=(
-                    reasoning_effort_override
-                    if reasoning_effort_override is not None
-                    else fb_binding.reasoning_effort
+                    internal_reasoning_effort_override
+                    if internal_reasoning_effort_override is not None
+                    else (
+                        reasoning_effort_override
+                        if reasoning_effort_override is not None
+                        else fb_binding.reasoning_effort
+                    )
                 ),
                 web_search=web_search,
                 response_format=response_format,
@@ -1906,7 +1983,8 @@ async def stream_and_persist(
                 orch_resume_result = _settled_as_tool_result(resume_seed)
                 orch_approved_ids = set()
             return run_orchestrator(
-                make_stream_for=_agentic_make_stream,
+                make_stream_for=_agentic_internal_make_stream,
+                answer_make_stream_for=_agentic_make_stream,
                 verifier_make_stream_for=_agentic_fresh_make_stream,
                 settings=handler_settings,
                 mode=agentic_mode,
@@ -2203,6 +2281,7 @@ async def stream_and_persist(
                     usage=acc.usage,
                     binding=attr_binding,
                     image_count=attr_image_count,
+                    now=turn_money.billed_at,
                 )
                 if acc.role == "verifier" and acc.cost_usd is not None:
                     breakdown = breakdown.model_copy(
@@ -3034,6 +3113,7 @@ async def stream_and_persist(
                         usage=ev.usage,
                         binding=attr_binding,
                         image_count=attr_image_count,
+                        now=turn_money.billed_at,
                     )
                     if ev.role == "verifier" and ev.cost_usd is not None:
                         breakdown = breakdown.model_copy(
@@ -3574,6 +3654,8 @@ async def run_detached_producer(
     memory_enabled: bool = False,
     reasoning_effort_override: str | None = None,
     thinking_override: bool | None = None,
+    internal_reasoning_effort_override: str | None = None,
+    internal_thinking_override: bool | None = None,
     monthly_quota_usd_override: float | None = None,
     fallback_binding: TierBinding | None = None,
     fallback_provider_id: str | None = None,
@@ -3657,6 +3739,8 @@ async def run_detached_producer(
                 memory_enabled=memory_enabled,
                 reasoning_effort_override=reasoning_effort_override,
                 thinking_override=thinking_override,
+                internal_reasoning_effort_override=internal_reasoning_effort_override,
+                internal_thinking_override=internal_thinking_override,
                 monthly_quota_usd_override=monthly_quota_usd_override,
                 fallback_binding=fallback_binding,
                 fallback_provider_id=fallback_provider_id,

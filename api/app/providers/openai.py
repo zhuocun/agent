@@ -590,8 +590,8 @@ class OpenAIProvider:
 
         # Optional provider hints, built CONDITIONALLY so we never send a
         # `reasoning_effort=None` or an empty `extra_body` to stock OpenAI.
-        # `thinking` maps to DeepSeek V4's dual-mode toggle via `extra_body`;
-        # `reasoning_effort` is the DeepSeek effort level ("high"/"max").
+        # `thinking` maps to DeepSeek's dual-mode toggle via `extra_body`;
+        # `reasoning_effort` is the DeepSeek effort level ("low"/"high"/"max").
         kwargs: dict[str, Any] = {}
         if reasoning_effort is not None:
             kwargs["reasoning_effort"] = reasoning_effort

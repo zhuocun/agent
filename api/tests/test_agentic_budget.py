@@ -345,7 +345,9 @@ def test_estimate_cost_defaults_unchanged() -> None:
         settings=settings,
     )
     per_subagent = budget.expected_subagent_usage(settings)
-    breakdown = compute_cost_breakdown(usage=per_subagent, binding=binding)
+    breakdown = compute_cost_breakdown(
+        usage=per_subagent, binding=binding, reserve_at_peak=True
+    )
     base = breakdown.subtotal_usd
     # BE-016: planner + workers + aggregator (verifier off adds 0).
     subagents = 1 + 2 + 1
@@ -383,7 +385,9 @@ def test_run_estimators_charge_subtotal_only_on_a_surcharge_binding() -> None:
             output=1.5,
         ),
     )
-    breakdown = compute_cost_breakdown(usage=per_subagent, binding=binding)
+    breakdown = compute_cost_breakdown(
+        usage=per_subagent, binding=binding, reserve_at_peak=True
+    )
     assert breakdown.session_surcharge_usd > 0.0
     doubled = breakdown.subtotal_usd + breakdown.session_surcharge_usd
 
@@ -450,7 +454,9 @@ def test_phase_gates_use_the_same_composition() -> None:
     binding = get_binding("smart")
 
     def _price(usage: UsageUpdate) -> float:
-        breakdown = compute_cost_breakdown(usage=usage, binding=binding)
+        breakdown = compute_cost_breakdown(
+            usage=usage, binding=binding, reserve_at_peak=True
+        )
         return breakdown.subtotal_usd
 
     expected = budget.expected_subagent_usage(monkey_settings)

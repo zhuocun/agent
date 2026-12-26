@@ -20,11 +20,12 @@ is load-bearing:
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
 from app.agentic import budget
 from app.config import Settings
-from app.providers.pricing import compute_cost_breakdown
+from app.providers.pricing import compute_cost_breakdown, pricing_now
 from app.providers.protocol import UsageUpdate
 from app.providers.tiers import TierBinding
 from app.runtime.run_receipt import RunReceipt
@@ -71,6 +72,15 @@ class TurnMoney:
         self.state = state
         self.agentic_active = agentic_active
         self.resume_seed = resume_seed
+        # Provider-call start used for DeepSeek peak/off-peak billing. Stamped
+        # when a stream begins; persist must not reprice at display time.
+        self.billed_at: datetime = pricing_now()
+        self.priced_cost_usd: float = 0.0
+        self._priced_usage = None
+
+    def stamp_call_start(self) -> None:
+        """Record the start of the next provider call."""
+        self.billed_at = pricing_now()
 
     def rebind(self, binding: TierBinding) -> None:
         """Point the pricers at the route a provider fallback retry switched to."""
@@ -116,6 +126,7 @@ class TurnMoney:
             usage=usage,
             binding=self.binding,
             image_count=self.image_attachment_count,
+            now=self.billed_at,
         )
         return breakdown.subtotal_usd
 
@@ -129,6 +140,7 @@ class TurnMoney:
             usage=usage,
             binding=self.binding,
             image_count=0,
+            now=self.billed_at,
         )
         return breakdown.subtotal_usd
 
@@ -143,6 +155,7 @@ class TurnMoney:
             usage=usage,
             binding=self.fallback_binding,
             image_count=self.image_attachment_count,
+            now=self.billed_at,
         )
         return breakdown.subtotal_usd
 
@@ -273,6 +286,7 @@ class TurnMoney:
             usage=state.usage,
             binding=self.binding,
             image_count=self.image_attachment_count,
+            now=self.billed_at,
         )
 
         def _with_total(total: float) -> CostBreakdown:

@@ -11,6 +11,7 @@ import json
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -1975,7 +1976,18 @@ async def test_paused_fallback_worker_is_billed_and_attributed_on_the_fallback_b
     binding = get_binding("smart")
     fallback_binding = get_binding("pro")
     assert binding is not None and fallback_binding is not None
-    assert fallback_binding.model_id != binding.model_id
+    # Pro and Smart now share `deepseek-flash`, so make the fallback card
+    # more expensive to keep the attribution arm meaningful.
+    fallback_binding = replace(
+        fallback_binding,
+        list_price_in_per_m=fallback_binding.list_price_in_per_m * 2,
+        list_price_out_per_m=fallback_binding.list_price_out_per_m * 2,
+        cache_read_per_m=(
+            None
+            if fallback_binding.cache_read_per_m is None
+            else fallback_binding.cache_read_per_m * 2
+        ),
+    )
 
     paused_usage = UsageUpdate(input_tokens=900, output_tokens=400)
     # What the orchestrator banked for the paused worker: the FALLBACK price.

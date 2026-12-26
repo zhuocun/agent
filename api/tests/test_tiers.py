@@ -86,29 +86,29 @@ def test_get_binding_fake_returns_canonical_deepseek_binding() -> None:
     b = get_binding("fast", settings=s)
     assert b is not None
     assert b.provider_id == "deepseek"
-    assert b.model_id == "deepseek-v4-flash"
-    # DeepSeek V4 flash standing price.
-    assert b.list_price_in_per_m == 0.14
-    assert b.list_price_out_per_m == 0.28
-    assert b.cache_read_per_m == 0.0028
+    assert b.model_id == "deepseek-flash"
+    # DeepSeek V4.1 Flash off-peak card.
+    assert b.list_price_in_per_m == 0.15
+    assert b.list_price_out_per_m == 0.60
+    assert b.cache_read_per_m == 0.003
 
 
 def test_get_binding_deepseek_backend_returns_canonical_deepseek_binding() -> None:
     """The explicit deepseek backend resolves to the canonical DeepSeek table.
 
-    `pro` binds deepseek-v4-pro (thinking on, reasoning_effort "high").
+    `pro` binds deepseek-flash (thinking on, reasoning_effort "max").
     """
     s = Settings(provider_backend="deepseek", deepseek_api_key="k")
     b = get_binding("pro", settings=s)
     assert b is not None
     assert b.provider_id == "deepseek"
-    assert b.model_id == "deepseek-v4-pro"
-    # DeepSeek V4 pro post-promo adjusted price.
-    assert b.list_price_in_per_m == 0.435
-    assert b.list_price_out_per_m == 0.87
-    assert b.cache_read_per_m == 0.003625
+    assert b.model_id == "deepseek-flash"
+    # DeepSeek V4.1 Flash off-peak card.
+    assert b.list_price_in_per_m == 0.15
+    assert b.list_price_out_per_m == 0.60
+    assert b.cache_read_per_m == 0.003
     assert b.thinking is True
-    assert b.reasoning_effort == "high"
+    assert b.reasoning_effort == "max"
 
 
 def test_deepseek_platform_availability_fallback_is_active_backend_only() -> None:
@@ -136,26 +136,23 @@ def test_deepseek_platform_availability_fallback_is_active_backend_only() -> Non
 
 def test_deepseek_per_tier_thinking_and_effort_config() -> None:
     """Per-tier thinking/effort intent on the canonical DeepSeek table:
-    fast is non-thinking; smart thinks; pro thinks with high reasoning effort."""
+    fast is non-thinking; smart thinks at high; pro thinks at max."""
     by_id = {b.tier.id: b for b in TIER_BINDINGS}
-    # auto/fast/smart all serve deepseek-v4-flash; pro serves deepseek-v4-pro.
-    assert by_id["auto"].model_id == "deepseek-v4-flash"
-    assert by_id["fast"].model_id == "deepseek-v4-flash"
-    assert by_id["smart"].model_id == "deepseek-v4-flash"
-    assert by_id["pro"].model_id == "deepseek-v4-pro"
-    # auto mirrors the smart baseline: thinking on, no explicit effort.
+    assert by_id["auto"].model_id == "deepseek-flash"
+    assert by_id["fast"].model_id == "deepseek-flash"
+    assert by_id["smart"].model_id == "deepseek-flash"
+    assert by_id["pro"].model_id == "deepseek-flash"
     assert by_id["auto"].thinking is True
-    assert by_id["auto"].reasoning_effort is None
+    assert by_id["auto"].reasoning_effort == "high"
     assert by_id["fast"].thinking is False
     assert by_id["fast"].reasoning_effort is None
     assert by_id["smart"].thinking is True
-    assert by_id["smart"].reasoning_effort is None
+    assert by_id["smart"].reasoning_effort == "high"
     assert by_id["pro"].thinking is True
-    assert by_id["pro"].reasoning_effort == "high"
-    # Curated model-disclosure labels (FE tier picker); auto is blank (varies).
-    assert by_id["fast"].model_label == "DeepSeek V4 Flash"
-    assert by_id["smart"].model_label == "DeepSeek V4 Flash"
-    assert by_id["pro"].model_label == "DeepSeek V4 Pro"
+    assert by_id["pro"].reasoning_effort == "max"
+    assert by_id["fast"].model_label == "DeepSeek V4.1 Flash"
+    assert by_id["smart"].model_label == "DeepSeek V4.1 Flash"
+    assert by_id["pro"].model_label == "DeepSeek V4.1 Flash"
     assert by_id["auto"].model_label == ""
 
 
@@ -173,8 +170,8 @@ def test_list_tiers_carries_active_backend_model_label() -> None:
         t.id: t.model_label
         for t in list_tiers(Settings(provider_backend="deepseek", deepseek_api_key="k"))
     }
-    assert ds["fast"] == "DeepSeek V4 Flash"
-    assert ds["pro"] == "DeepSeek V4 Pro"
+    assert ds["fast"] == "DeepSeek V4.1 Flash"
+    assert ds["pro"] == "DeepSeek V4.1 Flash"
     assert ds["auto"] == ""
     # Anthropic alternate: friendly Claude names; auto blank.
     an = {
@@ -199,10 +196,10 @@ def test_list_tiers_carries_list_prices_for_estimate() -> None:
         for t in list_tiers(Settings(provider_backend="deepseek", deepseek_api_key="k"))
     }
     # Concrete tiers echo the canonical DeepSeek V4 prices.
-    assert tiers["fast"].list_price_in_per_m == pytest.approx(0.14)
-    assert tiers["fast"].list_price_out_per_m == pytest.approx(0.28)
-    assert tiers["pro"].list_price_in_per_m == pytest.approx(0.435)
-    assert tiers["pro"].list_price_out_per_m == pytest.approx(0.87)
+    assert tiers["fast"].list_price_in_per_m == pytest.approx(0.15)
+    assert tiers["fast"].list_price_out_per_m == pytest.approx(0.60)
+    assert tiers["pro"].list_price_in_per_m == pytest.approx(0.15)
+    assert tiers["pro"].list_price_out_per_m == pytest.approx(0.60)
     # auto stays 0.0 (varies per request).
     assert tiers["auto"].list_price_in_per_m == 0.0
     assert tiers["auto"].list_price_out_per_m == 0.0
@@ -210,8 +207,8 @@ def test_list_tiers_carries_list_prices_for_estimate() -> None:
     # non-default route). The deepseek option on the `pro` tier matches its
     # binding; the gemini (pending, no binding) option stays 0.0.
     pro_options = {o.provider_id: o for o in tiers["pro"].provider_options}
-    assert pro_options["deepseek"].list_price_in_per_m == pytest.approx(0.435)
-    assert pro_options["deepseek"].list_price_out_per_m == pytest.approx(0.87)
+    assert pro_options["deepseek"].list_price_in_per_m == pytest.approx(0.15)
+    assert pro_options["deepseek"].list_price_out_per_m == pytest.approx(0.60)
     assert pro_options["gemini"].list_price_in_per_m == 0.0
     assert pro_options["gemini"].list_price_out_per_m == 0.0
 

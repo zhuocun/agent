@@ -126,7 +126,13 @@ function PolicyBlock({
   );
 }
 
-function TierRow({ tier }: { tier: ModelDirectoryTier }): JSX.Element {
+function TierRow({
+  tier,
+  providerId,
+}: {
+  tier: ModelDirectoryTier;
+  providerId: string;
+}): JSX.Element {
   return (
     <li
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl px-1 py-1.5"
@@ -145,6 +151,13 @@ function TierRow({ tier }: { tier: ModelDirectoryTier }): JSX.Element {
         <Capability on={tier.supportsAttachments} label="Files" />
         <Capability on={tier.supportsVision} label="Vision" />
       </div>
+      {tier.listPriceInPerM > 0 ? (
+        <p className="w-full ui-caption text-muted-foreground" data-testid="directory-tier-price">
+          {providerId === "deepseek"
+            ? `Off-peak $${tier.listPriceInPerM.toFixed(3)} in / $${tier.listPriceOutPerM.toFixed(2)} out · Peak $${(tier.listPriceInPerM * 2).toFixed(3)} / $${(tier.listPriceOutPerM * 2).toFixed(2)} per 1M`
+            : `$${tier.listPriceInPerM} in / $${tier.listPriceOutPerM} out per 1M`}
+        </p>
+      ) : null}
     </li>
   );
 }
@@ -174,7 +187,7 @@ function ProviderCard({
         {entry.tiers.length > 0 ? (
           <ul className="space-y-0.5 border-t border-border/50 pt-2">
             {entry.tiers.map((tier) => (
-              <TierRow key={tier.tierId} tier={tier} />
+              <TierRow key={tier.tierId} tier={tier} providerId={entry.providerId} />
             ))}
           </ul>
         ) : (

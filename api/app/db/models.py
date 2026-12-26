@@ -267,7 +267,8 @@ class Message(Base):
     role: Mapped[str] = mapped_column(String, nullable=False)
     parts: Mapped[list[dict[str, Any]]] = mapped_column(JsonVariant, nullable=False)
     # H-012: server-only HITL continuation / claim metadata. Never projected
-    # through private or public message serializers.
+    # through public message serializers. A failed-turn error envelope also
+    # lives here and is projected only onto the private GET.
     server_state: Mapped[dict[str, Any] | None] = mapped_column(
         JsonVariant, nullable=True
     )

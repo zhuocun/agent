@@ -48,6 +48,7 @@ from app.agentic.clarify import (
     serialize_clarification_records,
 )
 from app.agentic.sources import CitationAllocation
+from app.errors import ErrorEnvelope
 from app.providers.protocol import UsageUpdate
 from app.runtime.run_receipt import RunReceipt, decode_run_receipt
 from app.schemas.common import SubagentOutcome
@@ -107,6 +108,10 @@ SERVER_STATE_ORCHESTRATION_MODE_KEY = "orchestrationMode"
 # at all) and SUPERSEDES them on resume: the seeds reconstruct one phase, the
 # receipt is the exact total already billed.
 SERVER_STATE_RUN_RECEIPT_KEY = "runReceipt"
+# Failed-turn envelope. Stored on the assistant row so a private GET can
+# restore the same title, body, and retryAfterMs the live error frame carried.
+# Public share projection never reads this key.
+SERVER_STATE_ERROR_ENVELOPE_KEY = "errorEnvelope"
 
 
 @dataclass(frozen=True)
@@ -642,6 +647,34 @@ def get_run_ledger_from_server_state(server_state: object) -> RunLedgerSeeds:
             _seed(server_state, SERVER_STATE_RUN_RECEIPT_KEY, "run_receipt")
         ),
     )
+
+
+def put_error_envelope_in_server_state(
+    server_state: dict[str, Any] | None,
+    envelope: ErrorEnvelope | dict[str, Any],
+) -> dict[str, Any]:
+    """Return a new server_state with the failed-turn envelope stored."""
+    out = dict(server_state or {})
+    if isinstance(envelope, ErrorEnvelope):
+        out[SERVER_STATE_ERROR_ENVELOPE_KEY] = envelope.model_dump(
+            by_alias=True, exclude_none=True
+        )
+    else:
+        out[SERVER_STATE_ERROR_ENVELOPE_KEY] = dict(envelope)
+    return out
+
+
+def get_error_envelope_from_server_state(server_state: object) -> ErrorEnvelope | None:
+    """Read the stored failed-turn envelope. Never raises on a corrupt blob."""
+    if not isinstance(server_state, dict):
+        return None
+    raw = server_state.get(SERVER_STATE_ERROR_ENVELOPE_KEY)
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return ErrorEnvelope.model_validate(raw)
+    except ValidationError:
+        return None
 
 
 def resolve_continuation_decode(

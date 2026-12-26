@@ -265,6 +265,15 @@ function PublicMessageItem({ message }: { message: PublicMessage }) {
         status={message.status}
       />
 
+      {message.status === "error" ? (
+        <p
+          className="ui-caption text-muted-foreground"
+          data-testid="public-failed-state"
+        >
+          Failed
+        </p>
+      ) : null}
+
       {message.attribution ? (
         <div className="pt-1">
           <PublicAttributionRow attribution={message.attribution} />

@@ -561,3 +561,69 @@ async def test_count_assistant_messages_counts_only_assistants(
 
     async with session_factory() as session:
         assert await messages_repo.count_assistant_messages(session, conv_id) == 2
+
+
+async def test_count_assistant_messages_ignores_error_rows(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    conv_id = await _seed_user_and_conversation(session_factory)
+    async with session_factory() as session:
+        await _add_message(
+            session, conversation_id=conv_id, role="user", text="u0", offset_seconds=0
+        )
+        session.add(
+            Message(
+                conversation_id=conv_id,
+                role="assistant",
+                parts=[{"type": "text", "text": "partial"}],
+                status="error",
+                attribution=None,
+                created_at=_BASE + timedelta(seconds=1),
+            )
+        )
+        await session.commit()
+
+    async with session_factory() as session:
+        assert await messages_repo.count_assistant_messages(session, conv_id) == 0
+
+
+async def test_load_history_keeps_failed_partial_and_skips_empty_error(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    conv_id = await _seed_user_and_conversation(session_factory)
+    async with session_factory() as session:
+        await _add_message(
+            session, conversation_id=conv_id, role="user", text="q1", offset_seconds=0
+        )
+        session.add(
+            Message(
+                conversation_id=conv_id,
+                role="assistant",
+                parts=[{"type": "text", "text": "partial answer"}],
+                status="error",
+                attribution=None,
+                created_at=_BASE + timedelta(seconds=1),
+            )
+        )
+        await _add_message(
+            session, conversation_id=conv_id, role="user", text="q2", offset_seconds=2
+        )
+        session.add(
+            Message(
+                conversation_id=conv_id,
+                role="assistant",
+                parts=[{"type": "text", "text": ""}],
+                status="error",
+                attribution=None,
+                created_at=_BASE + timedelta(seconds=3),
+            )
+        )
+        await session.commit()
+
+    async with session_factory() as session:
+        history = await messages_repo.load_history(session, conv_id)
+    assert [(m.role, m.text) for m in history] == [
+        ("user", "q1"),
+        ("assistant", "partial answer"),
+        ("user", "q2"),
+    ]

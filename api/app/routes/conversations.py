@@ -55,6 +55,7 @@ from app.agentic.clarify import (
     serialize_clarification_records,
 )
 from app.agentic.continuation import (
+    get_error_envelope_from_server_state,
     get_run_ledger_from_server_state,
     resolve_continuation,
     resolve_continuation_decode,
@@ -1573,6 +1574,55 @@ def _is_temp_for_user(user_id: UUID, conversation_id: UUID) -> bool:
     return conversation_id in _TEMP_IDS.get(user_id, set())
 
 
+def _failed_turn_envelope(assistant_row: Message) -> ErrorEnvelope:
+    stored = get_error_envelope_from_server_state(assistant_row.server_state)
+    if stored is not None:
+        return stored
+    return ErrorEnvelope(
+        code="PROVIDER_UPSTREAM",
+        severity="error",
+        title="Streaming failed",
+        body="The provider stream errored.",
+    )
+
+
+def _replay_persisted_assistant(
+    assistant_row: Message,
+    *,
+    user_message_id: UUID,
+) -> EventSourceResponse | None:
+    """Replay a finished, stopped, or failed assistant row. Writes nothing."""
+    if assistant_row.status == "error":
+        return _semantic_replay_response(
+            parts_to_semantic_replay(
+                assistant_row.parts,
+                assistant_row.attribution,
+                user_message_id=user_message_id,
+                assistant_message_id=assistant_row.id,
+                error_envelope=_failed_turn_envelope(assistant_row),
+            )
+        )
+    # Defensive: `attribution` is a nullable column. A done/stopped row with
+    # `attribution IS NULL` (manually-seeded or partially-migrated) has no
+    # terminal to project and would raise inside the projection's
+    # `ModelAttribution.model_validate(...)` → generic 500. Fall through to a
+    # fresh insert instead of replaying.
+    if assistant_row.attribution is None:
+        return None
+    # AC-05: the row's own semantics decide what replays. The projection
+    # groups persisted sections, keeps planner/worker prose inside its own
+    # subagent section, and replays the durable lifecycle + run receipt; the
+    # route only streams what it returns and writes nothing.
+    return _semantic_replay_response(
+        parts_to_semantic_replay(
+            assistant_row.parts,
+            assistant_row.attribution,
+            user_message_id=user_message_id,
+            assistant_message_id=assistant_row.id,
+        )
+    )
+
+
 async def _maybe_replay(
     db: AsyncSession,
     conversation_id: UUID,
@@ -1583,8 +1633,8 @@ async def _maybe_replay(
     """If a prior user message + completed assistant row exist, return a replay.
 
     Returns the SSE replay response when the prior turn's assistant row is
-    `status in ("done", "stopped")`. Returns None when no prior user message
-    exists at all (so the caller can proceed to INSERT). Raises
+    `status in ("done", "stopped", "error")`. Returns None when no prior user
+    message exists at all (so the caller can proceed to INSERT). Raises
     DUPLICATE_IN_FLIGHT (409) if the user row exists but no assistant row has
     landed yet (in-flight on a concurrent worker or crashed before persist).
 
@@ -1652,26 +1702,13 @@ async def _maybe_replay(
     # the stored `costConfidence="estimate"` attribution. From the wire's
     # perspective this is a regular replay; the FE does not currently render
     # the done/stopped distinction.
-    if assistant_row is not None and assistant_row.status in ("done", "stopped"):
-        # Defensive: `attribution` is a nullable column. A done/stopped row with
-        # `attribution IS NULL` (manually-seeded or partially-migrated) has no
-        # terminal to project and would raise inside the projection's
-        # `ModelAttribution.model_validate(...)` → generic 500. Fall through to a
-        # fresh insert instead of replaying.
-        if assistant_row.attribution is None:
-            return None
-        # AC-05: the row's own semantics decide what replays. The projection
-        # groups persisted sections, keeps planner/worker prose inside its own
-        # subagent section, and replays the durable lifecycle + run receipt; the
-        # route only streams what it returns and writes nothing.
-        return _semantic_replay_response(
-            parts_to_semantic_replay(
-                assistant_row.parts,
-                assistant_row.attribution,
-                user_message_id=prior_user_msg.id,
-                assistant_message_id=assistant_row.id,
-            )
+    if assistant_row is not None and assistant_row.status in ("done", "stopped", "error"):
+        replay = _replay_persisted_assistant(
+            assistant_row,
+            user_message_id=prior_user_msg.id,
         )
+        if replay is not None:
+            return replay
     # User message exists but no completed assistant row: prior is in flight
     # (or crashed before persisting). With resumable streams enabled, an
     # idempotent retry can rejoin the active stream instead of receiving a
@@ -1736,9 +1773,9 @@ async def _maybe_replay_controlled_attempt(
     """Replay one regenerate or continue attempt keyed by its own client id.
 
     The id lives on the assistant row for that attempt, not on the user row.
-    A done or stopped row replays. An in-flight row rejoins its active stream
-    when resumable streams are on, and otherwise rejects the duplicate. None
-    means this id has not been claimed, so the caller may start the attempt.
+    A done, stopped, or error row replays. An in-flight row rejoins its active
+    stream when resumable streams are on, and otherwise rejects the duplicate.
+    None means this id has not been claimed, so the caller may start the attempt.
     """
     assistant = await messages_repo.get_assistant_by_client_message_id(
         db,
@@ -1758,17 +1795,15 @@ async def _maybe_replay_controlled_attempt(
         raise _idempotency_mismatch()
 
     user_message_id = assistant.responds_to_message_id
-    if assistant.status in ("done", "stopped") and assistant.attribution:
+    if assistant.status in ("done", "stopped", "error"):
         if user_message_id is None:
             raise _duplicate_in_flight()
-        return _semantic_replay_response(
-            parts_to_semantic_replay(
-                assistant.parts,
-                assistant.attribution,
-                user_message_id=user_message_id,
-                assistant_message_id=assistant.id,
-            )
+        replay = _replay_persisted_assistant(
+            assistant,
+            user_message_id=user_message_id,
         )
+        if replay is not None:
+            return replay
 
     settings = get_settings()
     if settings.resumable_streams_enabled and user_message_id is not None:

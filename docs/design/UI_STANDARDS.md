@@ -422,8 +422,8 @@ and assert the result is empty.
 
 ### UI-STREAM-9 [must] — A failed turn keeps its body and offers recovery
 **Assertion.** When a live turn ends in `error`, the partial text stays rendered and a named recovery control is present and enabled, or shows a countdown to when it will be.
-**Scope.** The live turn. A failed turn is not persisted, so it does not survive a reload: §15 C34. An interrupted stream also resolves to `error`.
-**Verify.** Playwright: send `FORCE_ERROR:` and wait for `data-status="error"`. Assert the message text is non-empty and its **Retry** control is enabled.
+**Scope.** The live turn and the same turn after a reload. A failed turn is persisted, so its partial text, failed state, and recovery control survive a reload. An interrupted stream also resolves to `error`.
+**Verify.** Playwright: send `FORCE_ERROR:` and wait for `data-status="error"`. Assert the message text is non-empty and its **Retry** control is enabled. Reload, reopen the conversation, and assert the same partial text and **Retry** control are still present.
 
 ## 9. Transparency surfaces — `UI-TRUST`
 
@@ -740,7 +740,6 @@ The clause is right and the code has yet to follow.
 | --- | --- | --- |
 | C14 | UI-MOBILE-7 | Only the drawer handles Back. Over a sheet or dialog, Back leaves the chat. |
 | C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |
-| C34 | UI-STREAM-9 | Not asserted: a failed turn is not persisted, so its partial text is gone after a reload. |
 | C60 | UI-PERF-3 | No field vitals are collected. |
 | C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
 

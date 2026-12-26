@@ -17,8 +17,8 @@ and sink point AC-11 names and assert the shared latch selects exactly ONE
 outcome:
 
 - **pre-commit** — cancel and join registered work, mark the stream `error`,
-  release the reservation, clear the stop signal, persist NO assistant row, and
-  close delivery as an error;
+  release the reservation, clear the stop signal, persist the failed assistant
+  row, and close delivery as an error;
 - **post-commit** — the committed result stands: no status rewrite, no second
   charge.
 
@@ -626,10 +626,11 @@ async def test_every_setup_seam_failure_is_one_precommit_outcome(
     # exist — and it never reached a terminal frame.
     assert frames and frames[0] == "submitted"
     assert "terminal" not in frames
-    # Exactly one outcome, on the pre-commit side of the line.
+    # Exactly one outcome. A typed AppError is a request conflict, not a
+    # generated answer, so it stays uncommitted. Every other setup failure
+    # persists the failed turn and counts usage.
     assert lifecycle.outcome == "error"
     assert lifecycle.failure_stage == "source"
-    assert lifecycle.committed is False
     assert lifecycle.closed is True
     # Registered work joined, not left pulling from the provider.
     assert all(task.done() for task in lifecycle._registered)
@@ -638,10 +639,18 @@ async def test_every_setup_seam_failure_is_one_precommit_outcome(
     assert await _reservation_held(session_factory, turn.stream_id) is False
     if seam.pre_stop:
         assert await is_stop_requested_async(turn.stream_id) is False
-    # An errored turn persists no assistant row (the paused row it resumes from
-    # is excluded by `_assistant_rows`).
-    assert await _assistant_rows(session_factory, turn.conversation_id) == []
-    assert await _rollup(session_factory) is None
+    rows = await _assistant_rows(session_factory, turn.conversation_id)
+    rollup = await _rollup(session_factory)
+    if seam.expected is AppError:
+        assert lifecycle.committed is False
+        assert rows == []
+        assert rollup is None
+    else:
+        assert lifecycle.committed is True
+        assert len(rows) == 1
+        assert rows[0].status == "error"
+        assert rollup is not None
+        assert rollup.used == 1
 
 
 def _binding() -> Any:
@@ -762,8 +771,12 @@ async def test_closing_the_consumer_at_an_early_yield_unwinds_the_turn(
     assert await is_stop_requested_async(turn.stream_id) is False
     assert written == ["error"]
     assert await _stream_status(session_factory, turn.stream_id) == "error"
-    assert await _assistant_rows(session_factory, turn.conversation_id) == []
-    assert await _rollup(session_factory) is None
+    rows = await _assistant_rows(session_factory, turn.conversation_id)
+    assert len(rows) == 1
+    assert rows[0].status == "error"
+    rollup = await _rollup(session_factory)
+    assert rollup is not None
+    assert rollup.used == 1
 
 
 async def test_a_cancel_at_an_early_yield_terminalizes_as_stopped(
@@ -813,7 +826,9 @@ async def test_a_cancel_at_an_early_yield_terminalizes_as_stopped(
     assert await _stream_status(session_factory, turn.stream_id) == "stopped"
     assert await _reservation_held(session_factory, turn.stream_id) is False
     assert await is_stop_requested_async(turn.stream_id) is False
-    assert await _assistant_rows(session_factory, turn.conversation_id) == []
+    rows = await _assistant_rows(session_factory, turn.conversation_id)
+    assert len(rows) == 1
+    assert rows[0].status == "stopped"
 
 
 # 4. Failure injection at the detached sink -----------------------------------
@@ -858,13 +873,17 @@ async def test_a_preterminal_sink_failure_unwinds_the_turn(
     assert "delivery_failed" in lifecycle.calls
     assert lifecycle.outcome == "error"
     assert lifecycle.failure_stage == "delivery"
-    assert lifecycle.committed is False
+    assert lifecycle.committed is True
     assert lifecycle.closed is True
     assert all(task.done() for task in lifecycle._registered)
     assert await _stream_status(session_factory, turn.stream_id) == "error"
     assert await _reservation_held(session_factory, turn.stream_id) is False
-    assert await _assistant_rows(session_factory, turn.conversation_id) == []
-    assert await _rollup(session_factory) is None
+    rows = await _assistant_rows(session_factory, turn.conversation_id)
+    assert len(rows) == 1
+    assert rows[0].status == "error"
+    rollup = await _rollup(session_factory)
+    assert rollup is not None
+    assert rollup.used == 1
     # Delivery closes as an error so every subscriber drains instead of hanging.
     assert sink.done is True
     assert sink.terminal_kind == "error"
@@ -1038,15 +1057,19 @@ async def test_an_early_detached_sink_failure_reports_and_terminalizes_once(
     assert isinstance(lifecycle.failure, _InjectedError)
     assert lifecycle.outcome == "error"
     assert lifecycle.failure_stage == "delivery"
-    assert lifecycle.committed is False
+    assert lifecycle.committed is True
     assert lifecycle.closed is True
     # The pump exists only once setup got that far, and is joined either way.
     assert len(lifecycle._registered) == (1 if fail_on == "tool_result" else 0)
     assert all(task.done() for task in lifecycle._registered)
     assert await _stream_status(session_factory, turn.stream_id) == "error"
     assert await _reservation_held(session_factory, turn.stream_id) is False
-    assert await _assistant_rows(session_factory, turn.conversation_id) == []
-    assert await _rollup(session_factory) is None
+    rows = await _assistant_rows(session_factory, turn.conversation_id)
+    assert len(rows) == 1
+    assert rows[0].status == "error"
+    rollup = await _rollup(session_factory)
+    assert rollup is not None
+    assert rollup.used == 1
     # Lifecycle and buffer agree on what happened.
     assert sink.terminal_kind == "error"
 
@@ -1089,7 +1112,7 @@ async def test_an_early_detached_cancel_classifies_as_stopped_on_both_sides(
     assert "delivery_failed" not in lifecycle.calls
     assert written == ["stopped"]
     assert lifecycle.outcome == "stopped"
-    assert lifecycle.committed is False
+    assert lifecycle.committed is True
     assert lifecycle.closed is True
     assert len(lifecycle._registered) == (1 if cancel_on == "tool_result" else 0)
     assert all(task.done() for task in lifecycle._registered)
@@ -1097,5 +1120,9 @@ async def test_an_early_detached_cancel_classifies_as_stopped_on_both_sides(
     assert await _stream_status(session_factory, turn.stream_id) == "stopped"
     assert sink.terminal_kind == "stopped"
     assert await _reservation_held(session_factory, turn.stream_id) is False
-    assert await _assistant_rows(session_factory, turn.conversation_id) == []
-    assert await _rollup(session_factory) is None
+    rows = await _assistant_rows(session_factory, turn.conversation_id)
+    assert len(rows) == 1
+    assert rows[0].status == "stopped"
+    rollup = await _rollup(session_factory)
+    assert rollup is not None
+    assert rollup.used == 1

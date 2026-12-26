@@ -308,10 +308,10 @@ const REBINDABLE_IDS: ShortcutId[] = SHORTCUT_DIALOG_SECTIONS.flatMap(
 let localIdCounter = 0;
 const localId = (): string => `local-${Date.now()}-${localIdCounter++}`;
 
-// In-memory message variant. ChatMessage is the canonical wire/persisted shape;
-// `error` is FE-only state from a stream-terminal error frame and never
-// round-trips to the server.
-type LocalChatMessage = ChatMessage & {
+// In-memory message variant. ChatMessage is the canonical wire/persisted shape.
+// Live turns attach `error` from the stream error frame; a reload hydrates the
+// same field from the private GET envelope.
+type LocalChatMessage = Omit<ChatMessage, "error"> & {
   error?: ApiError;
   runCost?: RunCostState | null;
   agenticCoercion?: AgenticCoercionState | null;
@@ -330,6 +330,20 @@ type CutSnapshot = {
   kind: "edit" | "regenerate" | "retry";
   fresh: boolean;
 };
+
+function hydrateConversationMessages(
+  messages: ChatMessage[],
+): LocalChatMessage[] {
+  return messages.map((message) => {
+    if (message.status === "error" && message.error) {
+      return {
+        ...message,
+        error: new ApiError(message.error, 0),
+      };
+    }
+    return { ...message, error: undefined };
+  });
+}
 
 function firstTextPart(parts: MessagePart[]): string {
   for (const part of parts) {
@@ -573,9 +587,8 @@ export function ChatThread() {
 
   // Chat state. The in-memory message shape carries an optional `error` field
   // on assistant turns — the canonical ApiErrorEnvelope from the terminal
-  // frame — so the bubble can render the inline chip + Details + Retry per
-  // the error envelope. Server-loaded conversations never carry it (errored
-  // turns are not persisted as turns); the field is in-memory only.
+  // frame, or the same envelope restored from private GET after a reload —
+  // so the bubble can render the inline chip + Details + Retry.
   const [messages, setMessages] = useState<LocalChatMessage[]>([]);
   const [selectedTierId, setSelectedTierId] =
     useState<ModelTierId>(DEFAULT_TIER_ID);
@@ -1131,7 +1144,7 @@ export function ChatThread() {
           const conversation = await fetchConversation(conversationId);
           if (turnGenerationRef.current !== generation) return;
           if (activeConversationIdRef.current !== conversationId) return;
-          setMessages(conversation.messages);
+          setMessages(hydrateConversationMessages(conversation.messages));
         } catch (cause) {
           const title =
             cause instanceof ApiError ? cause.title : "Couldn't load chat";
@@ -2569,7 +2582,7 @@ export function ChatThread() {
         selectConversationTokenRef.current = branched.id;
         setActiveConversationId(branched.id);
         setIsTemporary(false);
-        setMessages(branched.messages);
+        setMessages(hydrateConversationMessages(branched.messages));
         setSelectedTierId(branched.selectedTierId);
         setSelectedProviderId(
           providerOptionForTierId(
@@ -2747,7 +2760,7 @@ export function ChatThread() {
       try {
         const conversation = await fetchConversation(id);
         if (selectConversationTokenRef.current !== id) return;
-        setMessages(conversation.messages);
+        setMessages(hydrateConversationMessages(conversation.messages));
         setSelectedTierId(conversation.selectedTierId);
         setSelectedProviderId(
           providerOptionForTierId(

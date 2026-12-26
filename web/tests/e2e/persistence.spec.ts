@@ -93,4 +93,46 @@ test.describe("persistence across reload", () => {
       page.getByTestId("assistant-message").last(),
     ).toHaveAttribute("data-status", "done");
   });
+
+  test("a failed turn keeps its partial text and Retry after reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    const composer = page.getByTestId("composer-textarea");
+    await composer.fill("FORCE_ERROR: keep this partial");
+
+    const createPromise = page.waitForResponse(
+      (r) =>
+        r.url() === `${BE_URL}/api/conversations` &&
+        r.request().method() === "POST",
+    );
+    await page.getByTestId("composer-send").click();
+    const createResp = await createPromise;
+    const { id: convoId } = await createResp.json();
+    expect(convoId).toBeTruthy();
+
+    const assistant = page.getByTestId("assistant-message").last();
+    await expect(assistant).toHaveAttribute("data-status", "error", {
+      timeout: 15_000,
+    });
+    await expect(assistant).not.toHaveText("");
+    await expect(
+      assistant.getByRole("button", { name: /retry/i }).first(),
+    ).toBeEnabled();
+
+    await page.reload();
+    await waitForBootstrap(page);
+    const row = page.locator(`[data-conversation-id="${convoId}"]`);
+    await expect(row).toBeVisible();
+    await row.getByTestId("sidebar-conversation-link").click();
+
+    const reloaded = page.getByTestId("assistant-message").last();
+    await expect(reloaded).toHaveAttribute("data-status", "error");
+    await expect(reloaded).not.toHaveText("");
+    await expect(
+      reloaded.getByRole("button", { name: /retry/i }).first(),
+    ).toBeEnabled();
+  });
 });

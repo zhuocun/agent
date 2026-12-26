@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
+from app.errors import ErrorEnvelope
 from app.schemas.common import (
     CamelModel,
     CostConfidence,
@@ -319,3 +320,6 @@ class ChatMessage(CamelModel):
     status: StreamStatus | None = None
     attribution: ModelAttribution | None = None
     feedback: Feedback | None = None
+    # Private GET only. Restores the live error frame after a reload. Public
+    # share messages omit this field so a share link never carries error details.
+    error: ErrorEnvelope | None = None

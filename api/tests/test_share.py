@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
@@ -573,3 +574,50 @@ async def test_public_run_summary_omits_dead_worker_count_fields(
     assert public_summary["failedWorkers"] == 1
     assert not _all_keys(body) & _FORBIDDEN_COST_KEYS
     assert private_summary["subtotalUsd"] == 0.12
+
+
+async def test_public_share_shows_failed_partial_without_error_details(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_shared_conversation(session_factory, user_id=user_id)
+    async with session_factory() as session:
+        session.add(
+            Message(
+                conversation_id=UUID(str(conv_id)),
+                role="assistant",
+                parts=[{"type": "text", "text": "partial failed text"}],
+                status="error",
+                attribution=None,
+                server_state={
+                    "errorEnvelope": {
+                        "code": "RATE_LIMITED",
+                        "severity": "error",
+                        "title": "Rate limited",
+                        "body": "secret detail",
+                        "retryAfterMs": 4200,
+                    }
+                },
+                created_at=datetime(2026, 1, 1, 12, 0, 2, tzinfo=UTC),
+            )
+        )
+        await session.commit()
+
+    mint = await client.post(f"/api/conversations/{conv_id}/share")
+    assert mint.status_code == 200, mint.text
+    public = await client.get(f"/api/share/{mint.json()['shareToken']}")
+    assert public.status_code == 200, public.text
+    failed = [
+        message
+        for message in public.json()["messages"]
+        if message.get("status") == "error"
+    ]
+    assert len(failed) == 1
+    assert failed[0]["parts"][0]["text"] == "partial failed text"
+    assert "error" not in failed[0]
+    blob = public.text
+    assert "RATE_LIMITED" not in blob
+    assert "secret detail" not in blob
+    assert "retryAfterMs" not in blob

@@ -18,7 +18,7 @@ label) triple. Exercises the substitution emission seam end-to-end.
 Forced mid-stream error: when `user_text` starts with `FORCE_ERROR:`, the
 provider emits the reasoning block and a couple of answer deltas, then raises
 mid-stream (before usage / Complete). Exercises the handler's provider-error
-path: the client receives an `error` frame and no assistant row is persisted.
+path: the client receives an `error` frame and the partial answer is persisted.
 
 Forced rate limit: when `user_text` starts with `FORCE_RATE_LIMIT:`, the
 provider raises a typed `AppError(RATE_LIMITED)` with `retryAfterMs` mid-stream,
@@ -882,7 +882,7 @@ class FakeProvider:
             yield AnswerDelta(text=chunk)
             # Forced mid-stream error: raise after a couple of answer deltas,
             # before usage / Complete. The handler surfaces this as an `error`
-            # frame and persists nothing for the turn.
+            # frame and persists the partial text as a failed assistant row.
             if user_text.startswith("FORCE_ERROR:") and i >= 1:
                 raise RuntimeError("forced provider error")
             if user_text.startswith("FORCE_RATE_LIMIT:") and i >= 1:

@@ -1909,12 +1909,12 @@ async def test_continue_provider_error_drops_null_attempt_and_keeps_stopped(
     client: AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """A failed continue must not leave the null claim in front of the partial.
+    """A failed continue keeps the stopped partial and persists the failed attempt.
 
     Continue commits an assistant with status null before the provider runs.
-    FORCE_ERROR on the replayed user turn raises mid-stream. The claim has to
-    be deleted, the stopped partial has to remain the only assistant, and a
-    later continue with a new client id has to be accepted.
+    FORCE_ERROR on the replayed user turn raises mid-stream. The claim is filled
+    as `error`, the stopped partial stays, and Continue stays closed because the
+    trailing row is no longer `stopped`.
     """
     await client.get("/api/bootstrap")
     user_id = await _current_user_id(session_factory)
@@ -1957,7 +1957,7 @@ async def test_continue_provider_error_drops_null_attempt_and_keeps_stopped(
                 .order_by(Message.created_at.asc(), Message.id.asc())
             )
         ).scalars().all()
-        assert [row.status for row in assistants] == ["stopped"]
+        assert [row.status for row in assistants] == ["stopped", "error"]
         assert str(assistants[0].id) == stopped_id
         assert all(row.status is not None for row in assistants)
 
@@ -1968,36 +1968,32 @@ async def test_continue_provider_error_drops_null_attempt_and_keeps_stopped(
         for message in listed.json()["messages"]
         if message["role"] == "assistant"
     ]
-    assert [message.get("status") for message in listed_assistants] == ["stopped"]
+    assert [message.get("status") for message in listed_assistants] == [
+        "stopped",
+        "error",
+    ]
 
-    await _rewrite_last_user_text(session_factory, conv_id, "hello")
-    continued = await _collect_sse(
-        client,
+    blocked = await client.post(
         f"/api/conversations/{conv_id}/messages",
-        {
+        json={
             "clientMessageId": str(uuid4()),
             "tierId": "smart",
             "text": "ignored on continue",
             "continueTurn": True,
         },
     )
-    assert [name for name, _payload in continued][-1] == "terminal"
-    answer = "".join(
-        str(payload.get("text", ""))
-        for name, payload in continued
-        if name == "answer_delta"
-    )
-    assert answer.startswith("…continued: ")
+    assert blocked.status_code == 400
+    assert blocked.json()["error"]["code"] == "NOTHING_TO_CONTINUE"
 
 
 async def test_regenerate_provider_error_drops_null_attempt_and_retries_client_id(
     client: AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """A failed regenerate must not leave a null assistant or stick the client id.
+    """A failed regenerate persists the error row under the attempt client id.
 
-    The same clientMessageId is posted again. A leftover null row is not done
-    or stopped, so replay rejects it with 409. The retry must be accepted.
+    The same clientMessageId is posted again and replays the stored failure
+    instead of starting a second generation or returning 409.
     """
     await client.get("/api/bootstrap")
     user_id = await _current_user_id(session_factory)
@@ -2037,7 +2033,7 @@ async def test_regenerate_provider_error_drops_null_attempt_and_retries_client_i
             )
         ).scalars().all()
         assert not any(row.status is None for row in assistants)
-        assert assistants == []
+        assert [row.status for row in assistants] == ["error"]
         from app.db.models import AnalyticsEvent
 
         regenerated = (
@@ -2057,7 +2053,7 @@ async def test_regenerate_provider_error_drops_null_attempt_and_retries_client_i
         for message in listed.json()["messages"]
         if message["role"] == "assistant"
     ]
-    assert listed_assistants == []
+    assert [message.get("status") for message in listed_assistants] == ["error"]
 
     retried = await _collect_sse(
         client,
@@ -2074,7 +2070,7 @@ async def test_regenerate_provider_error_drops_null_attempt_and_retries_client_i
                 )
             )
         ).scalars().all()
-        assert assistants == []
+        assert [row.status for row in assistants] == ["error"]
 
 
 # M2: edit path ---------------------------------------------------------------
@@ -2753,14 +2749,13 @@ async def test_stop_path_atomic_persist_and_usage(
 # Mid-stream provider error ----------------------------------------------------
 
 
-async def test_mid_stream_error_emits_error_frame_and_persists_nothing(
+async def test_mid_stream_error_emits_error_frame_and_persists_partial(
     client: AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     """`FORCE_ERROR:` makes the fake provider raise mid-stream. The client
     must receive an SSE `error` frame (an ErrorEnvelope) and NO `terminal`,
-    and NO assistant row may be persisted/committed for the turn (the
-    provider error is not a successful turn).
+    and the partial assistant row is persisted as `error`.
     """
     from app.streaming.handler import _BG_TASKS
 
@@ -2792,14 +2787,24 @@ async def test_mid_stream_error_emits_error_frame_and_persists_nothing(
     # Some answer text streamed before the raise (a couple of deltas).
     assert "answer_delta" in event_names
 
-    # No assistant row persisted; the user row may exist (persisted on submit).
     async with session_factory() as session:
         assistants = (
             await session.execute(
                 select(Message).where(Message.role == "assistant")
             )
         ).scalars().all()
-        assert assistants == []
+        assert len(assistants) == 1
+        assert assistants[0].status == "error"
+        text = "".join(
+            str(part.get("text", ""))
+            for part in assistants[0].parts
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+        assert text
+        from app.db.models import UsageRollup
+
+        rollup = (await session.execute(select(UsageRollup))).scalar_one()
+        assert rollup.used == 1
 
     # No leaked background task: title autogen only fires on a successful
     # terminal, so the error turn must not have scheduled one.
@@ -2813,7 +2818,7 @@ async def test_mid_stream_rate_limit_surfaces_typed_envelope(
     """`FORCE_RATE_LIMIT:` makes the fake provider raise a typed
     AppError(RATE_LIMITED) mid-stream. The handler must surface that envelope
     verbatim — code RATE_LIMITED with retryAfterMs — rather than flattening it
-    to a generic PROVIDER_UPSTREAM, and persist no assistant row.
+    to a generic PROVIDER_UPSTREAM, and persist the partial assistant as error.
     """
     await client.get("/api/bootstrap")
     user_id = await _current_user_id(session_factory)
@@ -2840,7 +2845,8 @@ async def test_mid_stream_rate_limit_surfaces_typed_envelope(
         assistants = (
             await session.execute(select(Message).where(Message.role == "assistant"))
         ).scalars().all()
-        assert assistants == []
+        assert len(assistants) == 1
+        assert assistants[0].status == "error"
 
 
 # Web search ------------------------------------------------------------------
@@ -3851,8 +3857,8 @@ async def test_post_token_rate_limit_does_not_retry(
     raises after a couple of answer deltas) must NOT trigger the fallback retry.
 
     The boundary is strict: once content was emitted, retrying would double-emit
-    / double-bill. So the turn surfaces an `error` frame and persists no
-    assistant row — identical to the pre-fallback behavior.
+    / double-bill. So the turn surfaces an `error` frame and persists the
+    partial assistant as `error`.
     """
     await client.get("/api/bootstrap")
     user_id = await _current_user_id(session_factory)
@@ -3879,7 +3885,8 @@ async def test_post_token_rate_limit_does_not_retry(
         assistants = (
             await session.execute(select(Message).where(Message.role == "assistant"))
         ).scalars().all()
-        assert assistants == []
+        assert len(assistants) == 1
+        assert assistants[0].status == "error"
 
 
 async def test_no_alternate_route_surfaces_error_as_today(
@@ -3921,7 +3928,8 @@ async def test_no_alternate_route_surfaces_error_as_today(
         assistants = (
             await session.execute(select(Message).where(Message.role == "assistant"))
         ).scalars().all()
-        assert assistants == []
+        assert len(assistants) == 1
+        assert assistants[0].status == "error"
 
 
 # FL-37: reasoning duration must survive a reload -------------------------------
@@ -4105,3 +4113,108 @@ async def test_discard_keeps_flushed_approval_after_identity_map_drop(
         kept = await session.get(Message, attempt_id)
         assert kept is not None
         assert kept.status == "awaiting_approval"
+
+
+async def test_failed_turn_get_replay_and_usage_are_idempotent(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A failed turn survives GET, restores the envelope, and replays once."""
+    from app.db.models import UsageRollup
+
+    await client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+    client_msg_id = str(uuid4())
+
+    first = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": client_msg_id,
+            "tierId": "smart",
+            "text": "FORCE_RATE_LIMIT: slow down",
+        },
+    )
+    assert first[-1][0] == "error"
+    assert first[-1][1]["code"] == "RATE_LIMITED"
+
+    listed = await client.get(f"/api/conversations/{conv_id}")
+    assert listed.status_code == 200
+    assistants = [
+        message
+        for message in listed.json()["messages"]
+        if message["role"] == "assistant"
+    ]
+    assert len(assistants) == 1
+    assert assistants[0]["status"] == "error"
+    assert assistants[0]["error"]["code"] == "RATE_LIMITED"
+    assert assistants[0]["error"]["retryAfterMs"] == 4200
+    assert any(
+        part.get("type") == "text" and part.get("text")
+        for part in assistants[0]["parts"]
+    )
+
+    replay = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": client_msg_id,
+            "tierId": "smart",
+            "text": "FORCE_RATE_LIMIT: slow down",
+        },
+    )
+    assert replay[-1][0] == "error"
+    assert "terminal" not in [name for name, _payload in replay]
+    assert replay[-1][1]["code"] == "RATE_LIMITED"
+
+    async with session_factory() as session:
+        rows = (
+            await session.execute(
+                select(Message).where(
+                    Message.conversation_id == UUID(conv_id),
+                    Message.role == "assistant",
+                )
+            )
+        ).scalars().all()
+        assert len(rows) == 1
+        rollup = (
+            await session.execute(
+                select(UsageRollup).where(UsageRollup.user_id == user_id)
+            )
+        ).scalar_one()
+        assert rollup.used == 1
+
+
+async def test_empty_failed_row_stays_out_of_later_history(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A failed row with no text is omitted from the next turn's history."""
+    from app.db.repositories import messages as messages_repo
+
+    await client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+    async with session_factory() as session:
+        session.add(
+            Message(
+                conversation_id=UUID(conv_id),
+                role="user",
+                parts=[{"type": "text", "text": "hello"}],
+                status=None,
+                created_at=datetime.now(UTC),
+            )
+        )
+        session.add(
+            Message(
+                conversation_id=UUID(conv_id),
+                role="assistant",
+                parts=[{"type": "text", "text": ""}],
+                status="error",
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+        history = await messages_repo.load_history(session, UUID(conv_id))
+    assert [(message.role, message.text) for message in history] == [("user", "hello")]

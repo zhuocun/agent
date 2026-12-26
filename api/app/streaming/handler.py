@@ -3,8 +3,9 @@
 Consumes `ProviderEvent`s and:
 1. Yields wire SSE events (`submitted` → `reasoning_delta*` → `reasoning_done?`
    → `answer_delta*` → `terminal | error`).
-2. Persists the assistant message on terminal (status=done) OR on client
-   disconnect (status=stopped, costConfidence=estimate).
+2. Persists the assistant message on terminal (status=done), on client
+   disconnect or graceful shutdown (status=stopped, costConfidence=estimate),
+   or on a provider or delivery failure (status=error, with the partial text).
 3. Skips ALL persistence when `is_temporary` is True.
 
 Cancellation: the provider iteration runs inside an `asyncio.Task`; the
@@ -55,6 +56,7 @@ from app.agentic.clarify import (
 from app.agentic.continuation import (
     CONTINUATION_INPUT_KEY,
     put_continuation_in_server_state,
+    put_error_envelope_in_server_state,
     put_run_ledger_in_server_state,
     sanitize_message_parts_for_api,
     strip_reserved_keys,
@@ -244,7 +246,7 @@ async def discard_unfilled_assistant_attempt(
     it can hold a read transaction that blocks this delete until it commits
     or rolls back. Commit that session only when this attempt has a non-null
     status, read from the identity map or, if that instance is gone, from
-    the request transaction so a flushed ``done``, ``stopped``, or
+    the request transaction so a flushed ``done``, ``stopped``, ``error``, or
     ``awaiting_approval`` stays visible to the fresh delete. Otherwise roll
     it back. Rollback releases the read lock, leaves the history commit in
     place, and drops flushed analytics plus an uncommitted
@@ -557,7 +559,7 @@ class _PumpError:
     raises mid-stream we must surface that to the consumer loop rather than
     swallow it. Enqueuing this sentinel lets the consumer re-raise the
     original exception so the top-level handler emits an `error` frame and
-    skips persistence (`error` does not persist).
+    persists the partial answer as `status=error`.
     """
 
     exc: BaseException
@@ -919,6 +921,123 @@ async def stream_and_persist(
             preserve_telemetry=preserve_telemetry,
         )
 
+    # Filled once persist helpers exist. Early `submitted` delivery can fail
+    # before those helpers are defined, so the interrupt path looks this up
+    # at call time.
+    _boundary_commit: dict[str, Any] = {}
+
+    async def _commit_empty_boundary(
+        *,
+        status: Literal["stopped", "error"],
+        envelope: ErrorEnvelope | None = None,
+    ) -> None:
+        """Persist a failed or interrupted turn that produced no output yet."""
+        if turn_lifecycle.committed or is_temporary or conversation_id is None:
+            if not turn_lifecycle.committed and (is_temporary or conversation_id is None):
+                turn_lifecycle.record_commit(status)
+            return
+        breakdown = compute_cost_breakdown(
+            usage=UsageUpdate(),
+            binding=binding,
+            image_count=0,
+        )
+        attribution = build_attribution(
+            requested_tier_id=requested_tier_id,
+            binding=binding,
+            breakdown=breakdown,
+            cost_confidence="estimate",
+            is_byok=api_key is not None,
+        )
+        try:
+            await db.commit()
+        except Exception as commit_exc:
+            log.warning("stream.boundary_request_commit_failed", exc_info=commit_exc)
+        assistant_id: UUID | None = None
+        async with turn_runtime.session_factory() as fresh_db:
+            existing = None
+            if precreated_assistant_id is not None:
+                claimed = await messages_repo.get_by_id(
+                    fresh_db, precreated_assistant_id
+                )
+                if claimed is not None and claimed.status is not None:
+                    existing = claimed
+            elif stream_id is not None:
+                current_stream = await streams_repo.get_by_id(
+                    fresh_db, stream_id=stream_id
+                )
+                if current_stream is not None and current_stream.message_id is not None:
+                    linked = await messages_repo.get_by_id(
+                        fresh_db, current_stream.message_id
+                    )
+                    if linked is not None and linked.status is not None:
+                        existing = linked
+            if existing is not None:
+                assistant_id = existing.id
+            else:
+                server_state = (
+                    put_error_envelope_in_server_state(None, envelope)
+                    if envelope is not None
+                    else None
+                )
+                attribution_payload = attribution.model_dump(
+                    by_alias=True, exclude_none=True
+                )
+                row: Message | None = None
+                if precreated_assistant_id is not None:
+                    row = await messages_repo.update_assistant_message(
+                        fresh_db,
+                        message_id=precreated_assistant_id,
+                        parts=[],
+                        status=status,
+                        attribution=attribution_payload,
+                        cost_usd=breakdown.subtotal_usd,
+                        server_state=server_state,
+                    )
+                if row is None:
+                    row = await messages_repo.create_assistant_message(
+                        db=fresh_db,
+                        conversation_id=conversation_id,
+                        parts=[],
+                        status=status,
+                        attribution=attribution_payload,
+                        responds_to_message_id=user_message_id,
+                        cost_usd=breakdown.subtotal_usd,
+                        server_state=server_state,
+                    )
+                assistant_id = row.id
+                if user_id is not None:
+                    await usage_repo.increment_for_period(
+                        fresh_db,
+                        user_id=user_id,
+                        cost_usd_delta=breakdown.subtotal_usd,
+                        is_byok=api_key is not None,
+                        monthly_quota_usd=(
+                            monthly_quota_usd_override
+                            if monthly_quota_usd_override is not None
+                            else get_settings().usage_budget_usd
+                        ),
+                        reference_type="message",
+                        reference_id=str(assistant_id),
+                    )
+            if stream_id is not None:
+                current = await streams_repo.get_by_id(
+                    fresh_db, stream_id=stream_id
+                )
+                if current is not None and current.status == status:
+                    if assistant_id is not None:
+                        current.message_id = assistant_id
+                        await fresh_db.flush()
+                else:
+                    await streams_repo.mark_status(
+                        fresh_db,
+                        stream_id=stream_id,
+                        status=status,
+                        message_id=assistant_id,
+                        release_active_guard=status == "stopped",
+                    )
+            await fresh_db.commit()
+        turn_lifecycle.record_commit(status)
+
     async def _delivery_interrupted(exc: BaseException) -> None:
         """AC-11: report an interrupted EARLY yield to the shared lifecycle.
 
@@ -944,9 +1063,33 @@ async def stream_and_persist(
         exception type describing the same event. The lifecycle drops a duplicate
         report anyway; not making it keeps the classification honest.
         """
-        await _drop_unfilled_attempt()
-        if turn_lifecycle.outcome is None:
-            if isinstance(exc, asyncio.CancelledError):
+        interrupted_as_stop = isinstance(exc, asyncio.CancelledError) or (
+            isinstance(exc, GeneratorExit) and turn_lifecycle.outcome == "stopped"
+        )
+        already_selected = turn_lifecycle.outcome is not None
+        if not turn_lifecycle.committed:
+            status: Literal["stopped", "error"] = (
+                "stopped" if interrupted_as_stop else "error"
+            )
+            envelope = (
+                None
+                if status == "stopped"
+                else ErrorEnvelope(
+                    code="PROVIDER_UPSTREAM",
+                    severity="error",
+                    title="Streaming failed",
+                    body="The provider stream errored.",
+                )
+            )
+            commit_boundary = _boundary_commit.get("fn")
+            if commit_boundary is not None:
+                await commit_boundary(status=status, envelope=envelope)
+            else:
+                await _commit_empty_boundary(status=status, envelope=envelope)
+        else:
+            await _drop_unfilled_attempt()
+        if not already_selected:
+            if interrupted_as_stop:
                 await turn_lifecycle.hard_cancelled()
             else:
                 await turn_lifecycle.delivery_failed(exc)
@@ -2128,6 +2271,7 @@ async def stream_and_persist(
         commit: bool = True,
         cost_usd: float | None = None,
         pause_receipt: RunReceipt | None = None,
+        error_envelope: ErrorEnvelope | None = None,
     ) -> UUID | None:
         if is_temporary or conversation_id is None:
             return None
@@ -2166,6 +2310,10 @@ async def stream_and_persist(
                 orchestration_mode=pending_orchestration_mode,
                 run_receipt=pause_receipt,
             )
+        if error_envelope is not None:
+            server_state = put_error_envelope_in_server_state(
+                server_state, error_envelope
+            )
         attribution_payload = attribution.model_dump(by_alias=True, exclude_none=True)
         row: Message | None = None
         if precreated_assistant_id is not None:
@@ -2201,6 +2349,141 @@ async def stream_and_persist(
         else:
             await target_session.flush()
         return row.id
+
+    terminal_assistant_statuses = frozenset(
+        {"done", "stopped", "error", "awaiting_approval"}
+    )
+
+    async def _terminal_assistant_row(session: AsyncSession) -> Message | None:
+        """The assistant this turn already finalized, if a repeat finalizer runs.
+
+        A prior paused row for the same user message is a different turn and
+        must not suppress this one.
+        """
+        if precreated_assistant_id is not None:
+            row = await messages_repo.get_by_id(session, precreated_assistant_id)
+            if (
+                row is not None
+                and row.role == "assistant"
+                and row.status in terminal_assistant_statuses
+            ):
+                return row
+            return None
+        if stream_id is None:
+            return None
+        stream_row = await streams_repo.get_by_id(session, stream_id=stream_id)
+        if stream_row is None or stream_row.message_id is None:
+            return None
+        linked = await messages_repo.get_by_id(session, stream_row.message_id)
+        if linked is not None and linked.status in terminal_assistant_statuses:
+            return linked
+        return None
+
+    def _delivery_error_envelope() -> ErrorEnvelope:
+        return ErrorEnvelope(
+            code="PROVIDER_UPSTREAM",
+            severity="error",
+            title="Streaming failed",
+            body="The provider stream errored.",
+        )
+
+    async def _commit_boundary_outcome(
+        *,
+        status: Literal["stopped", "error"],
+        envelope: ErrorEnvelope | None = None,
+    ) -> None:
+        """Persist a stopped or failed turn once, with usage in the same commit.
+
+        A repeated finalizer, or a replay that never reaches this function,
+        must not increment usage again. The first durable status wins.
+        """
+        if turn_lifecycle.committed:
+            return
+        if is_temporary or conversation_id is None:
+            turn_lifecycle.record_commit(status)
+            return
+        if agentic_active:
+            mark_unfinished_subagents_stopped(state.scopes)
+        _breakdown, _turn_cost, billable_cost = turn_money.boundary_money()
+        attribution = build_attribution(
+            requested_tier_id=requested_tier_id,
+            binding=binding,
+            breakdown=_breakdown,
+            cost_confidence="estimate",
+            is_byok=is_byok_turn,
+            substitution=state.substitution,
+            substituted_provider=state.substituted_provider,
+            substituted_model=state.substituted_model,
+            substituted_display_label=state.substituted_display_label,
+            memory_applied=memory_applied_count,
+            memory_fact_ids=memory_fact_ids_applied,
+        )
+        try:
+            await db.commit()
+        except Exception as commit_exc:
+            log.warning("stream.boundary_request_commit_failed", exc_info=commit_exc)
+        assistant_id: UUID | None = None
+        async with turn_runtime.session_factory() as fresh_db:
+            existing = await _terminal_assistant_row(fresh_db)
+            if existing is not None:
+                assistant_id = existing.id
+            else:
+                assistant_id = await _persist_assistant(
+                    status=status,
+                    attribution=attribution,
+                    session=fresh_db,
+                    commit=False,
+                    cost_usd=billable_cost,
+                    error_envelope=envelope if status == "error" else None,
+                )
+                if user_id is not None:
+                    await usage_repo.increment_for_period(
+                        fresh_db,
+                        user_id=user_id,
+                        cost_usd_delta=billable_cost,
+                        is_byok=is_byok_turn,
+                        monthly_quota_usd=(
+                            monthly_quota_usd_override
+                            if monthly_quota_usd_override is not None
+                            else get_settings().usage_budget_usd
+                        ),
+                        reference_type="message",
+                        reference_id=(
+                            str(assistant_id) if assistant_id is not None else None
+                        ),
+                    )
+                    await analytics_repo.record(
+                        fresh_db,
+                        user_id=user_id,
+                        event_type="response.terminal",
+                        properties=_terminal_properties(
+                            terminal_status=status,
+                            attribution=attribution,
+                            message_id=assistant_id,
+                            cost_usd=billable_cost,
+                            error_code=envelope.code if envelope is not None else None,
+                        ),
+                    )
+            if stream_id is not None:
+                current = await streams_repo.get_by_id(
+                    fresh_db, stream_id=stream_id
+                )
+                if current is not None and current.status == status:
+                    if assistant_id is not None:
+                        current.message_id = assistant_id
+                        await fresh_db.flush()
+                else:
+                    await streams_repo.mark_status(
+                        fresh_db,
+                        stream_id=stream_id,
+                        status=status,
+                        message_id=assistant_id,
+                        release_active_guard=status == "stopped",
+                    )
+            await fresh_db.commit()
+        turn_lifecycle.record_commit(status)
+
+    _boundary_commit["fn"] = _commit_boundary_outcome
 
     def _terminal_properties(
         *,
@@ -2299,8 +2582,17 @@ async def stream_and_persist(
             # reached the persisted transcript without the fold ever seeing it.
             _fold(seeded_result)
     except BaseException as setup_exc:
-        await _drop_unfilled_attempt()
+        if isinstance(setup_exc, asyncio.CancelledError):
+            await _commit_boundary_outcome(status="stopped")
+        elif not isinstance(setup_exc, AppError):
+            await _commit_boundary_outcome(
+                status="error",
+                envelope=_delivery_error_envelope(),
+            )
+        else:
+            await _drop_unfilled_attempt()
         await turn_lifecycle.source_failed(setup_exc)
+        await turn_lifecycle.close()
         raise
     if seeded_result is not None:
         # Delivery, deliberately outside the setup guard: the seeded result is
@@ -2480,9 +2772,8 @@ async def stream_and_persist(
                 # fallback route is available and we haven't already retried,
                 # tear down the first pump and restart on the fallback route —
                 # exactly once. Otherwise re-raise into the top-level
-                # `except Exception` so we emit an `error` frame. A normal send
-                # has no assistant row yet. A regenerate or continue claim that
-                # is still status null is deleted on that path.
+                # `except Exception` so we emit an `error` frame and persist
+                # the partial answer as `status=error`.
                 if _fallback_pending(ev.exc):
                     fallback_attempted = True
                     # Drain the pump's terminal `None` (the pump always enqueues
@@ -3183,36 +3474,37 @@ async def stream_and_persist(
 
     except asyncio.CancelledError:
         # Hard cancel: worker shutdown / deploy / ASGI task cancel mid-stream.
-        # The turn was interrupted, not failed by the provider, so the lifecycle
-        # terminalizes an uncommitted row as `stopped` (matching the
-        # disconnect/explicit-stop semantics) and leaves a committed one alone.
-        # No partial assistant row is written here. A regenerate or continue
-        # claim that is still status null is deleted; a row already updated
-        # to done, stopped, or awaiting_approval stays.
+        # The turn was interrupted, not failed by the provider, so persist the
+        # partial text as `stopped` (matching disconnect/explicit-stop) and
+        # leave a committed row alone.
         #
         # A hard worker *crash* (SIGKILL / OOM) delivers no CancelledError, so
         # this never runs and the row would stay `active`. That gap is closed by
         # the orphan-stream reaper (`app.streaming.reaper` +
         # `streams_repo.reap_stale_active`), which sweeps stale `active` rows to
         # `"error"` on startup and on an interval.
-        await _drop_unfilled_attempt()
+        await _commit_boundary_outcome(status="stopped")
         await turn_lifecycle.hard_cancelled()
         # Re-raise so the event loop sees the cancellation rather than
         # swallowing it into a fake `error` envelope. The cleanup above must
         # NEVER suppress the cancellation. The `finally` clause still closes the
         # lifecycle (pump cancel, stop signal, reservation) below.
         raise
+    except GeneratorExit:
+        if not turn_lifecycle.committed:
+            if turn_lifecycle.outcome == "stopped":
+                await _commit_boundary_outcome(status="stopped")
+            else:
+                await _commit_boundary_outcome(
+                    status="error",
+                    envelope=_delivery_error_envelope(),
+                )
+        raise
     except Exception as exc:
         # AC-11: the lifecycle owns the registered pump. The provider error is
         # already captured in `exc`; the pump forwards via the queue and never
         # re-raises on await, so no real exception is hidden here.
         await turn_lifecycle.cancel_registered()
-        # The claim was committed before the provider ran. Delete it only
-        # while status is still null, before the error frame, so a sink
-        # failure on that frame cannot leave the row behind. This path
-        # returns normally, so rewrite flushed analytics on the fresh
-        # session instead of committing the request transaction.
-        await _drop_unfilled_attempt(preserve_telemetry=True)
         if isinstance(exc, AppError):
             # Provider raised a typed error (e.g. RATE_LIMITED with
             # retryAfterMs); surface its envelope verbatim.
@@ -3228,35 +3520,13 @@ async def stream_and_persist(
                 stream_id=str(stream_id) if stream_id is not None else None,
                 agentic_mode=agentic_mode,
             )
-            envelope = ErrorEnvelope(
-                code="PROVIDER_UPSTREAM",
-                severity="error",
-                title="Streaming failed",
-                body="The provider stream errored.",
-            )
+            envelope = _delivery_error_envelope()
+        try:
+            await _commit_boundary_outcome(status="error", envelope=envelope)
+        except Exception as persist_exc:  # pragma: no cover - defensive
+            log.warning("stream.error_persist_failed", exc_info=persist_exc)
+            await _drop_unfilled_attempt(preserve_telemetry=True)
         yield encode_error(envelope)
-        # `error` does NOT keep an assistant row.
-        # The unfilled regenerate or continue claim was deleted above. The
-        # lifecycle terminalizes the durable `stream` row for us — on a
-        # fresh session, because the request session may be poisoned after the
-        # provider error, and only while the turn is still pre-commit, so a
-        # failure AFTER a committed terminal cannot rewrite its status. The
-        # analytics row is the one thing the lifecycle knows nothing about.
-        if stream_id is not None and user_id is not None:
-            try:
-                async with turn_runtime.session_factory() as err_db:
-                    await analytics_repo.record(
-                        err_db,
-                        user_id=user_id,
-                        event_type="response.terminal",
-                        properties=_terminal_properties(
-                            terminal_status="error",
-                            error_code=envelope.code,
-                        ),
-                    )
-                    await err_db.commit()
-            except Exception as mark_exc:  # pragma: no cover - defensive
-                log.warning("stream.error_analytics.failed", exc_info=mark_exc)
         await turn_lifecycle.source_failed(exc)
         return
     finally:
@@ -3428,12 +3698,11 @@ async def run_detached_producer(
                 await producer.aclose()
     except asyncio.CancelledError:
         # Shutdown/lifespan cancel. The durable `stream` bookkeeping is already
-        # closed out as `stopped` — by the generator's own CancelledError branch
-        # when the cancel landed inside it, or by the `hard_cancelled()` above
-        # when it landed on the sink. A cancel on the sink never enters that
-        # branch (the generator only sees GeneratorExit), so drop a still-null
-        # attempt here too. Either way the buffer's kind agrees with the row;
-        # we just close the buffer so subscribers drain.
+        # closed out as `stopped` — by the generator's own CancelledError or
+        # GeneratorExit branch when the cancel landed inside it, or by the
+        # `hard_cancelled()` above when it landed on the sink. Drop a still-null
+        # attempt only if persist never filled it. Either way the buffer's kind
+        # agrees with the row; we just close the buffer so subscribers drain.
         await discard_unfilled_assistant_attempt(
             session_factory,
             precreated_assistant_id,

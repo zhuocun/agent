@@ -59,12 +59,26 @@ import {
   isHardwareKeyboardEvent,
 } from "@/lib/composer-enter";
 import {
+  EMPTY_DRAFT_TOOLS,
   NEW_CHAT_DRAFT_KEY,
-  deleteDraft,
-  loadDraft,
+  draftHasContent,
+  draftWritesAreBlocked,
   requestPersistentStorage,
-  saveDraft,
+  syncDraftOwnerWriteGate,
+  type ComposerDraft,
+  type DraftPersistence,
+  type DraftTools,
 } from "@/lib/offline-store";
+import {
+  currentDraftGeneration,
+  discardDraft,
+  flushDraftSave,
+  openDraftTarget,
+  scheduleDraftSave,
+  setDraftSaveIssueHandler,
+  snapshotAndFlushPersist,
+} from "@/lib/draft-session";
+import { publishNewChatDraft } from "@/lib/new-chat-draft-store";
 import type {
   AttachmentPart,
   ModelTier,
@@ -121,10 +135,22 @@ interface ComposerProps {
   // conversation switches (T02). Absent ⇒ persistence is keyed to the new-chat
   // slot.
   draftKey?: string | null;
+  // True only when this key is the conversation just created from the unsent
+  // new-chat draft. Selecting a different existing chat must load that chat's
+  // own draft instead of carrying the new-chat text across.
+  carryDraftToKey?: boolean;
   // When false, offline draft persistence is disabled entirely (no read, no
   // write). Used for temporary "off the record" chats, which must not leave a
   // draft behind in IndexedDB. Defaults to true.
   persistDrafts?: boolean;
+  // Where this draft is stored. `persist` writes IndexedDB, `memory` keeps the
+  // draft for this visit only (temporary chats), and `off` skips storage
+  // (compare). When omitted, `persistDrafts` maps true→persist and false→off.
+  draftPersistence?: DraftPersistence;
+  draftTools?: DraftTools;
+  onRestoreDraftTools?: (tools: DraftTools) => void;
+  onDraftChange?: (draft: ComposerDraft | null) => void;
+  onDraftSaveIssue?: (result: "quota" | "quota-text-only" | "unavailable") => void;
   // The model/mode picker, rendered inside the composer toolbar (Lovable-style
   // "model" dropdown next to the "+" disclosure). Passed as a slot — the parent
   // owns the picker's state wiring — so the composer stays decoupled from the
@@ -141,10 +167,12 @@ export interface ComposerHandle {
   setDraft: (text: string) => void;
   // Current draft text (what the textarea holds right now).
   getDraft: () => string;
+  getAttachments: () => AttachmentPart[];
   // Put a rejected send's text + attachments back, but ONLY into an empty
   // composer — never over something typed since. True when it restored.
   restoreDraft: (text: string, attachments: AttachmentPart[]) => boolean;
   clearAttachments: (reason?: "unsupported" | "manual") => void;
+  clearComposer: () => void;
   focus: () => void;
   // Toggle on-device dictation (STT). No-op when the browser lacks the Web
   // Speech recognition API. Lets the keyboard shortcut in chat-thread drive the
@@ -299,7 +327,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       supportsVision = true,
       estimateTier,
       draftKey = null,
+      carryDraftToKey = false,
       persistDrafts = true,
+      draftPersistence,
+      draftTools = EMPTY_DRAFT_TOOLS,
+      onRestoreDraftTools,
+      onDraftChange,
+      onDraftSaveIssue,
       modelPicker,
       heroGlow = false,
     },
@@ -355,7 +389,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // Latest draft value + previous draft key, read by the persistence effects
     // without making them depend on `value` (which would reload every keystroke).
     const valueRef = useRef(value);
+    const attachmentsRef = useRef(attachments);
+    const toolsRef = useRef(draftTools);
+    const persistenceRef = useRef<DraftPersistence>(
+      draftPersistence ?? (persistDrafts ? "persist" : "off"),
+    );
     const prevDraftKeyRef = useRef<string | undefined>(undefined);
+    const prevPersistenceRef = useRef<DraftPersistence | undefined>(undefined);
+    // The key whose stored draft has already been applied. Saves wait for this
+    // so a conversation switch cannot write the previous chat's text under the
+    // new key before its own draft loads.
+    const restoredKeyRef = useRef<string | null>(null);
+    const restoredDraftRef = useRef<ComposerDraft | null>(null);
+    const userEditedRef = useRef(false);
+    const lastPersistedAttachmentsRef = useRef<AttachmentPart[]>([]);
+    const lastNotifiedDraftRef = useRef<ComposerDraft | null>(null);
+    const onDraftChangeRef = useRef(onDraftChange);
+    const onRestoreDraftToolsRef = useRef(onRestoreDraftTools);
+    const onDraftSaveIssueRef = useRef(onDraftSaveIssue);
     // Anchor the popovers to the full composer surface and keep its interactions inside.
     const composerContainerRef = useRef<HTMLDivElement>(null);
     // Tracks the previous value so updateValue can detect transitions — namely a
@@ -685,80 +736,254 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     useEffect(() => {
       valueRef.current = value;
     }, [value]);
+    useEffect(() => {
+      attachmentsRef.current = attachments;
+    }, [attachments]);
+    useEffect(() => {
+      toolsRef.current = draftTools;
+    }, [draftTools]);
+    useEffect(() => {
+      persistenceRef.current =
+        draftPersistence ?? (persistDrafts ? "persist" : "off");
+    }, [draftPersistence, persistDrafts]);
+    useEffect(() => {
+      onDraftChangeRef.current = onDraftChange;
+      onRestoreDraftToolsRef.current = onRestoreDraftTools;
+      onDraftSaveIssueRef.current = onDraftSaveIssue;
+    }, [onDraftChange, onRestoreDraftTools, onDraftSaveIssue]);
+
+    const persistence: DraftPersistence =
+      draftPersistence ?? (persistDrafts ? "persist" : "off");
+
+    const snapshotDraft = (): ComposerDraft => ({
+      text: valueRef.current,
+      attachments: attachmentsRef.current,
+      tools: toolsRef.current,
+    });
+
+    const persistSnapshot = (
+      key: string | null,
+      draft: ComposerDraft,
+    ): void => {
+      const mode = persistenceRef.current;
+      if (mode === "off") return;
+      const previousAttachments = lastPersistedAttachmentsRef.current;
+      const attachmentsChanged =
+        previousAttachments.length !== draft.attachments.length ||
+        previousAttachments.some(
+          (attachment, index) => attachment.id !== draft.attachments[index]?.id,
+        );
+      lastPersistedAttachmentsRef.current = draft.attachments;
+      scheduleDraftSave(key, draft, mode, currentDraftGeneration(), {
+        immediate: attachmentsChanged,
+      });
+      const stored = draftHasContent(draft) ? draft : null;
+      if (
+        mode === "persist" &&
+        (key ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
+      ) {
+        publishNewChatDraft(stored);
+        const previous = lastNotifiedDraftRef.current;
+        const same =
+          (previous === null && stored === null) ||
+          (previous !== null &&
+            stored !== null &&
+            previous.text === stored.text &&
+            previous.attachments.length === stored.attachments.length);
+        if (!same) {
+          lastNotifiedDraftRef.current = stored;
+          onDraftChangeRef.current?.(stored);
+        }
+      }
+    };
 
     // One-time: ask the browser to persist our origin's storage so offline
     // drafts/queue survive eviction (best-effort, no-ops where unsupported).
     useEffect(() => {
-      if (!persistDrafts) return;
+      if (persistence !== "persist") return;
       void requestPersistentStorage();
-    }, [persistDrafts]);
+    }, [persistence]);
+
+    useEffect(() => {
+      setDraftSaveIssueHandler((result) => {
+        if (
+          result === "quota" ||
+          result === "quota-text-only" ||
+          result === "unavailable"
+        ) {
+          onDraftSaveIssueRef.current?.(result);
+        }
+      });
+      const onPageHide = () => {
+        if (persistenceRef.current !== "persist") return;
+        if (restoredKeyRef.current === null) return;
+        syncDraftOwnerWriteGate();
+        if (draftWritesAreBlocked()) return;
+        if (!userEditedRef.current) return;
+        snapshotAndFlushPersist(snapshotDraft());
+      };
+      const onVisibilityChange = () => {
+        if (document.visibilityState !== "hidden") return;
+        onPageHide();
+      };
+      window.addEventListener("pagehide", onPageHide);
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      return () => {
+        window.removeEventListener("pagehide", onPageHide);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        setDraftSaveIssueHandler(null);
+      };
+    }, []);
 
     // Restore / re-key the offline draft when the conversation changes (T02).
     // Setting state happens inside async `.then` callbacks (never synchronously
     // in the effect body) to stay clear of the repo's set-state-in-effect lint.
     useEffect(() => {
-      if (!persistDrafts) return;
       const currentKey = draftKey ?? NEW_CHAT_DRAFT_KEY;
       const prevKey = prevDraftKeyRef.current;
+      const prevPersistence = prevPersistenceRef.current;
       prevDraftKeyRef.current = currentKey;
+      prevPersistenceRef.current = persistence;
+      restoredKeyRef.current = null;
+      userEditedRef.current = false;
 
-      const restore = (stored: string | null) => {
-        const next = stored ?? "";
+      const restore = (stored: ComposerDraft | null) => {
+        const next = stored?.text ?? "";
         prevValueRef.current = next;
         valueRef.current = next;
         setValue(next);
+        const nextAttachments = stored?.attachments ?? [];
+        attachmentsRef.current = nextAttachments;
+        setAttachments(nextAttachments);
+        lastPersistedAttachmentsRef.current = nextAttachments;
+        restoredDraftRef.current = stored
+          ? {
+              text: stored.text,
+              attachments: nextAttachments,
+              tools: { ...stored.tools },
+            }
+          : {
+              text: "",
+              attachments: [],
+              tools: { ...toolsRef.current },
+            };
+        userEditedRef.current = false;
+        if (stored) onRestoreDraftToolsRef.current?.(stored.tools);
         requestAnimationFrame(autoGrow);
       };
 
-      // A new chat (no id yet) that just gained a real conversation id is the
-      // SAME logical draft context — carry any in-progress text across instead
-      // of clobbering it, and clear the new-chat slot. Only on a genuine
-      // transition (prevKey is a real prior value, not first-mount/undefined).
-      if (
-        prevKey !== undefined &&
-        prevKey === NEW_CHAT_DRAFT_KEY &&
-        currentKey !== NEW_CHAT_DRAFT_KEY
-      ) {
-        const current = valueRef.current;
-        void deleteDraft(NEW_CHAT_DRAFT_KEY);
-        if (current.trim().length > 0) {
-          // Keep the in-progress text in the composer under the new key; no
-          // load (it would clobber what the user is mid-typing).
-          void saveDraft(currentKey, current);
-          return;
-        }
-      } else if (prevKey !== undefined && prevKey !== currentKey) {
-        // Genuine conversation switch: persist the outgoing draft under the
-        // previous key before loading the target's draft below.
-        void saveDraft(prevKey, valueRef.current);
-      }
-
-      // Load the draft for the current key. Scheduled on first mount, on a key
-      // switch, AND on a React StrictMode dev re-run (where `prevKey` already
-      // equals `currentKey` because the prior pass set the ref) — the load is
-      // what RESTORES an in-progress message after a reload, so it must never
-      // be skipped on a same-key re-run. Cancellable so a rapid key change
-      // can't restore a stale value over a newer one.
       let cancelled = false;
       const valueAtLoadStart = valueRef.current;
-      void loadDraft(currentKey).then((stored) => {
-        if (!cancelled && valueRef.current === valueAtLoadStart) restore(stored);
-      });
+      const attachmentsAtLoadStart = attachmentsRef.current.length;
+      void (async () => {
+        // Leaving persisted storage must flush the live draft first. The later
+        // restore can clear the composer, and an empty persist write would
+        // delete the saved draft.
+        if (prevPersistence === "persist" && persistence !== "persist") {
+          scheduleDraftSave(
+            prevKey === NEW_CHAT_DRAFT_KEY || prevKey === undefined
+              ? null
+              : prevKey,
+            snapshotDraft(),
+            "persist",
+            currentDraftGeneration(),
+          );
+        } else if (
+          prevKey !== undefined &&
+          prevKey !== currentKey &&
+          prevPersistence === "persist"
+        ) {
+          scheduleDraftSave(
+            prevKey === NEW_CHAT_DRAFT_KEY ? null : prevKey,
+            snapshotDraft(),
+            "persist",
+            currentDraftGeneration(),
+          );
+        }
+
+        await flushDraftSave();
+        if (cancelled) return;
+        const opened = await openDraftTarget(
+          draftKey ?? null,
+          persistence,
+        );
+        if (cancelled || opened.generation !== currentDraftGeneration()) return;
+        const applyIfCurrent = (stored: ComposerDraft | null) => {
+          if (cancelled || opened.generation !== currentDraftGeneration()) {
+            return;
+          }
+          restore(stored);
+        };
+
+        // A new chat that just gained a real conversation id is the SAME
+        // logical draft context — carry any in-progress text across instead of
+        // clobbering it, and clear the new-chat slot.
+        if (
+          carryDraftToKey &&
+          prevKey !== undefined &&
+          prevKey === NEW_CHAT_DRAFT_KEY &&
+          currentKey !== NEW_CHAT_DRAFT_KEY
+        ) {
+          const current = snapshotDraft();
+          void discardDraft(null, persistence);
+          publishNewChatDraft(null);
+          onDraftChangeRef.current?.(null);
+          if (draftHasContent(current)) {
+            persistSnapshot(draftKey ?? null, current);
+            restoredKeyRef.current = currentKey;
+            return;
+          }
+        }
+
+        if (persistence === "off") {
+          restoredKeyRef.current = currentKey;
+          return;
+        }
+
+        // A stored draft wins even if the user typed while the load was in
+        // flight. Saving the typed text would replace the chat's own draft.
+        // With no stored draft, keep text typed during this load; otherwise
+        // clear the previous chat's text.
+        if (opened.stored) {
+          applyIfCurrent(opened.stored);
+        } else if (
+          valueRef.current === valueAtLoadStart &&
+          attachmentsRef.current.length === attachmentsAtLoadStart
+        ) {
+          applyIfCurrent(null);
+        }
+        if (!cancelled && opened.generation === currentDraftGeneration()) {
+          restoredKeyRef.current = currentKey;
+        }
+      })();
       return () => {
         cancelled = true;
       };
-    }, [autoGrow, draftKey, persistDrafts]);
+    }, [autoGrow, carryDraftToKey, draftKey, persistence]);
 
     // Debounced save of the live draft under the active key. Empty drafts are
     // deleted by `saveDraft`, so a cleared composer never leaves a stale row.
     useEffect(() => {
-      if (!persistDrafts) return;
+      if (persistence === "off") return;
       const key = draftKey ?? NEW_CHAT_DRAFT_KEY;
-      const handle = window.setTimeout(() => {
-        void saveDraft(key, value);
-      }, 500);
-      return () => window.clearTimeout(handle);
-    }, [value, draftKey, persistDrafts]);
+      if (restoredKeyRef.current !== key) return;
+      const restored = restoredDraftRef.current;
+      const untouched =
+        !userEditedRef.current &&
+        restored !== null &&
+        restored.text === value &&
+        restored.attachments.length === attachments.length &&
+        restored.tools.webSearch === draftTools.webSearch &&
+        restored.tools.jsonMode === draftTools.jsonMode &&
+        restored.tools.deepResearch === draftTools.deepResearch;
+      if (untouched) return;
+      userEditedRef.current = true;
+      persistSnapshot(key, {
+        text: value,
+        attachments,
+        tools: draftTools,
+      });
+    }, [value, attachments, draftTools, draftKey, persistence]);
 
     useImperativeHandle(forwardedRef, () => ({
       setDraft: (text: string) => {
@@ -776,6 +1001,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         }
       },
       getDraft: () => valueRef.current,
+      getAttachments: () => attachmentsRef.current,
       restoreDraft: (text: string, restored: AttachmentPart[]) => {
         if (valueRef.current.trim() !== "" || attachments.length > 0) {
           return false;
@@ -783,6 +1009,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         prevValueRef.current = text;
         valueRef.current = text;
         setValue(text);
+        attachmentsRef.current = restored;
         setAttachments(restored);
         const ta = ref.current;
         if (ta) {
@@ -792,6 +1019,20 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         return true;
       },
       clearAttachments,
+      clearComposer: () => {
+        prevValueRef.current = "";
+        valueRef.current = "";
+        attachmentsRef.current = [];
+        userEditedRef.current = false;
+        restoredDraftRef.current = {
+          text: "",
+          attachments: [],
+          tools: { ...toolsRef.current },
+        };
+        setValue("");
+        setAttachments([]);
+        setAttachmentNotice(null);
+      },
       focus: () => {
         ref.current?.focus();
       },
@@ -818,7 +1059,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       setAttachments([]);
       setAttachmentNotice(null);
       // The turn is being sent — drop the persisted draft for this key.
-      if (persistDrafts) void deleteDraft(draftKey ?? NEW_CHAT_DRAFT_KEY);
+      if (persistence !== "off") {
+        void discardDraft(draftKey ?? null, persistence);
+        if ((draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
+          publishNewChatDraft(null);
+          onDraftChangeRef.current?.(null);
+        }
+      }
       requestAnimationFrame(() => {
         if (ref.current) ref.current.style.height = "auto";
       });

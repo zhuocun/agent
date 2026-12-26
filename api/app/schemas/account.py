@@ -38,6 +38,9 @@ class BillingState(CamelModel):
 
 
 class AccountInfo(CamelModel):
+    # Stable user id. The web app keys local drafts by this value so a cleared
+    # session cookie or a reused email cannot reopen another identity's drafts.
+    id: str
     name: str
     email: str
     is_anonymous: bool

@@ -71,6 +71,7 @@ async def test_bootstrap_first_hit_creates_anonymous_user_and_session(
     assert body["projects"] == []
 
     account = body["account"]
+    assert isinstance(account["id"], str) and len(account["id"]) > 0
     assert account["name"] == "Guest"
     assert account["email"] == ""
     assert account["planLabel"] == "Free"
@@ -295,6 +296,7 @@ async def test_bootstrap_second_hit_returns_same_user(
 
     assert await _user_count(session_factory) == 1
     assert await _session_count(session_factory) == 1
+    assert r1.json()["account"]["id"] == r2.json()["account"]["id"]
 
     # No new set-cookie on a successful reuse.
     assert "set-cookie" not in {k.lower() for k in r2.headers}
@@ -304,10 +306,15 @@ async def test_bootstrap_missing_cookie_returns_200_with_fresh_user(
     client: AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    response = await client.get("/api/bootstrap", cookies={})
+    first = await client.get("/api/bootstrap")
+    assert first.status_code == 200
+    first_id = first.json()["account"]["id"]
+    client.cookies.clear()
+    response = await client.get("/api/bootstrap")
     assert response.status_code == 200
     assert "set-cookie" in {k.lower() for k in response.headers}
-    assert await _user_count(session_factory) == 1
+    assert response.json()["account"]["id"] != first_id
+    assert await _user_count(session_factory) == 2
 
 
 async def test_bootstrap_exposes_credit_balance_and_recent_ledger(

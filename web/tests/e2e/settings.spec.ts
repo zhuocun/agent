@@ -253,7 +253,9 @@ test.describe("settings — preferences", () => {
     );
   });
 
-  test("custom instructions commit on blur", async ({ page }) => {
+  test("custom instructions save explicitly and ask before discard", async ({
+    page,
+  }) => {
     await page.goto("/");
     await waitForBootstrap(page);
     await openSettings(page);
@@ -263,11 +265,13 @@ test.describe("settings — preferences", () => {
     const textarea = dialog.getByLabel("Custom instructions");
     await textarea.fill("Always answer in metric units.");
 
+    await dialog.getByText("Appearance", { exact: true }).click();
+    await expect(textarea).toHaveValue("Always answer in metric units.");
+
     const req = page.waitForRequest(
       (r) => r.url() === `${BE_URL}/api/preferences` && r.method() === "PUT",
     );
-    // Blur commits the draft (onBlur → commitCustomInstructions).
-    await dialog.getByText("Appearance", { exact: true }).click();
+    await dialog.getByTestId("custom-instructions-save").click();
     expect((await req).postDataJSON()).toMatchObject({
       customInstructions: "Always answer in metric units.",
     });
@@ -637,14 +641,14 @@ test.describe("settings — project defaults", () => {
     await panel.getByTestId("project-cap-save").click();
     expect((await (await capPatch).json()).perConversationBudgetUsd).toBe(3);
 
-    // Shared instructions commit on blur.
+    // Shared instructions save explicitly.
     const instructionsPatch = page.waitForResponse(
       (r) =>
         r.url() === `${BE_URL}/api/projects/${projectId}` &&
         r.request().method() === "PATCH",
     );
     await panel.getByTestId("project-instructions-input").fill("Cite sources.");
-    await panel.getByTestId("project-cap-input").click(); // blur the textarea
+    await panel.getByTestId("project-instructions-save").click();
     expect((await (await instructionsPatch).json()).customInstructions).toBe(
       "Cite sources.",
     );

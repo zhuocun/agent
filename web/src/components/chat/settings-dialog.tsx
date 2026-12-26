@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState, type JSX, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from "react";
 import {
   Activity,
   Brain,
@@ -21,6 +28,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -348,9 +356,11 @@ function RetentionPicker({
 function BudgetEditor({
   usage,
   onSaveBudget,
+  onDirtyChange,
 }: {
   usage: UsageBudget;
   onSaveBudget: (value: number | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
   const inputId = useId();
   // Bind to the saved user cap; empty string ⇒ no cap.
@@ -399,7 +409,13 @@ function BudgetEditor({
             step="0.01"
             value={draft}
             placeholder="No cap"
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setDraft(next);
+              const saved =
+                usage.userBudgetUsd != null ? String(usage.userBudgetUsd) : "";
+              onDirtyChange?.(next !== saved);
+            }}
             data-testid="budget-cap-input"
             className="pl-6 pr-3 tabular-nums focus-visible:shadow-none focus:border-ring focus:ring-2 focus:ring-ring/25"
           />
@@ -408,7 +424,10 @@ function BudgetEditor({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={save}
+          onClick={() => {
+            save();
+            onDirtyChange?.(false);
+          }}
           data-testid="budget-cap-save"
         >
           Save
@@ -437,9 +456,11 @@ function BudgetEditor({
 function PerConversationBudgetEditor({
   value,
   onSave,
+  onDirtyChange,
 }: {
   value: number | null;
   onSave: (value: number | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
   const inputId = useId();
   const [draft, setDraft] = useState<string>(
@@ -478,7 +499,12 @@ function PerConversationBudgetEditor({
             step="0.01"
             value={draft}
             placeholder="No cap"
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setDraft(next);
+              const saved = value != null ? String(value) : "";
+              onDirtyChange?.(next !== saved);
+            }}
             data-testid="conversation-cap-input"
             className="pl-6 pr-3 tabular-nums focus-visible:shadow-none focus:border-ring focus:ring-2 focus:ring-ring/25"
           />
@@ -487,7 +513,10 @@ function PerConversationBudgetEditor({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={save}
+          onClick={() => {
+            save();
+            onDirtyChange?.(false);
+          }}
           data-testid="conversation-cap-save"
         >
           Save
@@ -526,9 +555,11 @@ const PROJECT_RETENTION_OPTIONS: Array<{ value: number | null; label: string }> 
 function ProjectSettingsPanel({
   projects,
   onUpdate,
+  onDirtyChange,
 }: {
   projects: Project[];
   onUpdate: (id: string, patch: ProjectUpdateInput) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
   const selectId = useId();
   const instructionsId = useId();
@@ -536,6 +567,11 @@ function ProjectSettingsPanel({
   // Keep a valid selection as the project list changes (create/delete).
   const selected =
     projects.find((p) => p.id === selectedId) ?? projects[0] ?? null;
+  const instructionsDirtyRef = useRef(false);
+  const capDirtyRef = useRef(false);
+  const reportProjectDirty = (): void => {
+    onDirtyChange?.(instructionsDirtyRef.current || capDirtyRef.current);
+  };
 
   if (projects.length === 0) {
     return (
@@ -647,6 +683,10 @@ function ProjectSettingsPanel({
         onSave={(value) =>
           onUpdate(selected.id, { perConversationBudgetUsd: value })
         }
+        onDirtyChange={(dirty) => {
+          capDirtyRef.current = dirty;
+          reportProjectDirty();
+        }}
       />
 
       <div className="space-y-2">
@@ -660,6 +700,10 @@ function ProjectSettingsPanel({
               customInstructions: value.trim().length > 0 ? value : null,
             })
           }
+          onDirtyChange={(dirty) => {
+            instructionsDirtyRef.current = dirty;
+            reportProjectDirty();
+          }}
         />
         <p className="ui-caption leading-snug text-muted-foreground">
           Appended to your global custom instructions for every chat in this
@@ -670,18 +714,21 @@ function ProjectSettingsPanel({
   );
 }
 
-// A keyed textarea for a Project's shared instructions, committing on blur (the
-// same draft/commit discipline as the global custom-instructions field).
+// A keyed textarea for a Project's shared instructions. Save is explicit so
+// leaving with unsaved text can ask before discarding.
 function ProjectInstructionsEditor({
   id,
   value,
   onCommit,
+  onDirtyChange,
 }: {
   id: string;
   value: string;
   onCommit: (value: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
   const [draft, setDraft] = useState(value);
+  const dirty = draft !== value;
   return (
     <>
       <Textarea
@@ -689,16 +736,32 @@ function ProjectInstructionsEditor({
         value={draft}
         maxLength={CUSTOM_INSTRUCTIONS_LIMIT}
         rows={4}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onBlur={() => {
-          if (draft !== value) onCommit(draft);
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          setDraft(next);
+          onDirtyChange?.(next !== value);
         }}
         data-testid="project-instructions-input"
         className="min-h-24 [@media(hover:none)]:min-h-24 focus-visible:shadow-none focus:border-ring focus:ring-2 focus:ring-ring/25"
         placeholder="Context, tone, or constraints shared across this project"
       />
-      <div className="text-right font-mono ui-caption tabular-nums text-muted-foreground">
-        {draft.length}/{CUSTOM_INSTRUCTIONS_LIMIT}
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!dirty}
+          data-testid="project-instructions-save"
+          onClick={() => {
+            onCommit(draft);
+            onDirtyChange?.(false);
+          }}
+        >
+          Save
+        </Button>
+        <div className="text-right font-mono ui-caption tabular-nums text-muted-foreground">
+          {draft.length}/{CUSTOM_INSTRUCTIONS_LIMIT}
+        </div>
       </div>
     </>
   );
@@ -710,9 +773,11 @@ function ProjectInstructionsEditor({
 function ProjectBudgetEditor({
   value,
   onSave,
+  onDirtyChange,
 }: {
   value: number | null;
   onSave: (value: number | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
   const inputId = useId();
   const [draft, setDraft] = useState<string>(
@@ -751,7 +816,12 @@ function ProjectBudgetEditor({
             step="0.01"
             value={draft}
             placeholder="Inherit"
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setDraft(next);
+              const saved = value != null ? String(value) : "";
+              onDirtyChange?.(next !== saved);
+            }}
             data-testid="project-cap-input"
             className="pl-6 pr-3 tabular-nums focus-visible:shadow-none focus:border-ring focus:ring-2 focus:ring-ring/25"
           />
@@ -760,7 +830,10 @@ function ProjectBudgetEditor({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={save}
+          onClick={() => {
+            save();
+            onDirtyChange?.(false);
+          }}
           data-testid="project-cap-save"
         >
           Save
@@ -780,13 +853,22 @@ function UsageDetails({
   onSaveBudget,
   perConversationBudgetUsd,
   onSavePerConversationBudget,
+  onBudgetDirtyChange,
 }: {
   usage: UsageBudget;
   anonymous: boolean;
   onSaveBudget: (value: number | null) => void;
   perConversationBudgetUsd: number | null;
   onSavePerConversationBudget: (value: number | null) => void;
+  onBudgetDirtyChange?: (dirty: boolean) => void;
 }): JSX.Element {
+  const monthlyDirtyRef = useRef(false);
+  const conversationDirtyRef = useRef(false);
+  const reportBudgetDirty = (): void => {
+    onBudgetDirtyChange?.(
+      monthlyDirtyRef.current || conversationDirtyRef.current,
+    );
+  };
   if (usage.isByok) {
     return (
       <div className="glass-clear space-y-4 rounded-2xl px-3.5 py-3">
@@ -865,10 +947,21 @@ function UsageDetails({
         </div>
       </div>
       <div className="space-y-3 border-t border-border/50 pt-3">
-        <BudgetEditor usage={usage} onSaveBudget={onSaveBudget} />
+        <BudgetEditor
+          usage={usage}
+          onSaveBudget={onSaveBudget}
+          onDirtyChange={(dirty) => {
+            monthlyDirtyRef.current = dirty;
+            reportBudgetDirty();
+          }}
+        />
         <PerConversationBudgetEditor
           value={perConversationBudgetUsd}
           onSave={onSavePerConversationBudget}
+          onDirtyChange={(dirty) => {
+            conversationDirtyRef.current = dirty;
+            reportBudgetDirty();
+          }}
         />
       </div>
       <div className="border-t border-border/50 pt-3">
@@ -937,6 +1030,51 @@ export function SettingsDialog({
   const [customInstructionsDraft, setCustomInstructionsDraft] = useState(
     preferences.customInstructions,
   );
+  const dirtyFormsRef = useRef({
+    custom: false,
+    project: false,
+    memory: false,
+    templates: false,
+    byok: false,
+    budget: false,
+  });
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const pendingLeaveRef = useRef<(() => void) | null>(null);
+  const [formEpoch, setFormEpoch] = useState(0);
+
+  const settingsDirty = (): boolean =>
+    customInstructionsDraft !== preferences.customInstructions ||
+    dirtyFormsRef.current.project ||
+    dirtyFormsRef.current.memory ||
+    dirtyFormsRef.current.templates ||
+    dirtyFormsRef.current.byok ||
+    dirtyFormsRef.current.budget;
+
+  const requestLeave = (go: () => void): void => {
+    if (!settingsDirty()) {
+      go();
+      return;
+    }
+    pendingLeaveRef.current = go;
+    setDiscardOpen(true);
+  };
+
+  const confirmDiscard = (): void => {
+    const go = pendingLeaveRef.current;
+    pendingLeaveRef.current = null;
+    setDiscardOpen(false);
+    setCustomInstructionsDraft(preferences.customInstructions);
+    dirtyFormsRef.current = {
+      custom: false,
+      project: false,
+      memory: false,
+      templates: false,
+      byok: false,
+      budget: false,
+    };
+    setFormEpoch((epoch) => epoch + 1);
+    go?.();
+  };
 
   const isDesktop = useIsDesktop();
 
@@ -957,6 +1095,8 @@ export function SettingsDialog({
     if (open) {
       setActiveTab(initialTab);
       setMobileShowList(initialTab === "general" && !initialFocus);
+      setCustomInstructionsDraft(preferences.customInstructions);
+      setFormEpoch((epoch) => epoch + 1);
     }
   }
 
@@ -983,9 +1123,11 @@ export function SettingsDialog({
   }, [open, initialFocus]);
 
   function selectTab(tab: SettingsTab): void {
-    haptic("selection");
-    setActiveTab(tab);
-    if (!isDesktop) setMobileShowList(false);
+    requestLeave(() => {
+      haptic("selection");
+      setActiveTab(tab);
+      if (!isDesktop) setMobileShowList(false);
+    });
   }
 
   const tablistId = useId();
@@ -995,14 +1137,16 @@ export function SettingsDialog({
   ): UserPreferences {
     return {
       ...preferences,
-      customInstructions: customInstructionsDraft,
       ...patch,
     };
   }
 
   function commitCustomInstructions(): void {
     if (customInstructionsDraft === preferences.customInstructions) return;
-    onPreferencesChange(mergePreferenceDraft());
+    onPreferencesChange({
+      ...preferences,
+      customInstructions: customInstructionsDraft,
+    });
   }
 
   async function openCheckout(kind: BillingCheckoutKind): Promise<void> {
@@ -1031,10 +1175,14 @@ export function SettingsDialog({
   }
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) commitCustomInstructions();
+        if (!nextOpen) {
+          requestLeave(() => onOpenChange(false));
+          return;
+        }
         onOpenChange(nextOpen);
       }}
     >
@@ -1093,7 +1241,7 @@ export function SettingsDialog({
             type="button"
             data-testid="settings-back-button"
             aria-label="Back to Settings"
-            onClick={() => setMobileShowList(true)}
+            onClick={() => requestLeave(() => setMobileShowList(true))}
             className="-my-2 -ml-1 inline-flex min-h-11 shrink-0 items-center gap-1 ui-list-row font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ChevronLeft aria-hidden className="rtl-flip size-4" />
@@ -1173,6 +1321,7 @@ export function SettingsDialog({
             </div>
 
             <UsageDetails
+              key={formEpoch}
               usage={usage}
               anonymous={anonymous}
               onSaveBudget={onSaveBudget}
@@ -1182,6 +1331,9 @@ export function SettingsDialog({
                   mergePreferenceDraft({ perConversationBudgetUsd: value }),
                 )
               }
+              onBudgetDirtyChange={(dirty) => {
+                dirtyFormsRef.current.budget = dirty;
+              }}
             />
 
             <div className="flex flex-wrap gap-2">
@@ -1191,7 +1343,7 @@ export function SettingsDialog({
                 <Button
                   type="button"
                   size="sm"
-                  onClick={onRequestSignIn}
+                  onClick={() => requestLeave(onRequestSignIn)}
                 >
                   <CreditCard aria-hidden className="size-3.5" />
                   <span>Sign in to upgrade</span>
@@ -1281,10 +1433,14 @@ export function SettingsDialog({
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-3">
               <ByokForm
+                key={formEpoch}
                 account={account}
                 preferences={preferences}
                 onAccountChange={onAccountChange}
-                onRequestSignIn={onRequestSignIn}
+                onRequestSignIn={() => requestLeave(onRequestSignIn)}
+                onDirtyChange={(dirty) => {
+                  dirtyFormsRef.current.byok = dirty;
+                }}
               />
             </CollapsibleContent>
           </Collapsible>
@@ -1375,12 +1531,25 @@ export function SettingsDialog({
                   onChange={(event) =>
                     setCustomInstructionsDraft(event.currentTarget.value)
                   }
-                  onBlur={commitCustomInstructions}
                   className="min-h-28 [@media(hover:none)]:min-h-28 focus-visible:shadow-none focus:border-ring focus:ring-2 focus:ring-ring/25"
                   placeholder="Preferred tone, formatting, and context for future chats"
                 />
-                <div className="text-right font-mono ui-caption tabular-nums text-muted-foreground">
-                  {customInstructionsDraft.length}/{CUSTOM_INSTRUCTIONS_LIMIT}
+                <div className="flex items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={
+                      customInstructionsDraft === preferences.customInstructions
+                    }
+                    data-testid="custom-instructions-save"
+                    onClick={commitCustomInstructions}
+                  >
+                    Save
+                  </Button>
+                  <div className="text-right font-mono ui-caption tabular-nums text-muted-foreground">
+                    {customInstructionsDraft.length}/{CUSTOM_INSTRUCTIONS_LIMIT}
+                  </div>
                 </div>
               </CollapsibleContent>
             </Collapsible>
@@ -1410,8 +1579,12 @@ export function SettingsDialog({
                   </CollapsibleTrigger>
                   <CollapsibleContent className="space-y-4">
                     <ProjectSettingsPanel
+                      key={formEpoch}
                       projects={projects}
                       onUpdate={onUpdateProject}
+                      onDirtyChange={(dirty) => {
+                        dirtyFormsRef.current.project = dirty;
+                      }}
                     />
                   </CollapsibleContent>
                 </Collapsible>
@@ -1560,6 +1733,9 @@ export function SettingsDialog({
               active
               memoryEnabled={memoryEnabled}
               onMemoryEnabledChange={onMemoryEnabledChange}
+              onDirtyChange={(dirty) => {
+                dirtyFormsRef.current.memory = dirty;
+              }}
             />
           </TabsContent>
         ) : null}
@@ -1571,7 +1747,12 @@ export function SettingsDialog({
             {...tabPanelLabelProps("templates", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <TemplateLibraryBody active />
+            <TemplateLibraryBody
+              active
+              onDirtyChange={(dirty) => {
+                dirtyFormsRef.current.templates = dirty;
+              }}
+            />
           </TabsContent>
         ) : null}
 
@@ -1618,5 +1799,47 @@ export function SettingsDialog({
         </Tabs>
       </DialogContent>
     </Dialog>
+    <Dialog
+      open={discardOpen}
+      onOpenChange={(next) => {
+        if (!next) {
+          pendingLeaveRef.current = null;
+          setDiscardOpen(false);
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>Discard Changes?</DialogTitle>
+          <DialogDescription>
+            What you typed here hasn’t been saved.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="ghost"
+            className="rounded-full"
+            autoFocus
+            onClick={() => {
+              pendingLeaveRef.current = null;
+              setDiscardOpen(false);
+            }}
+          >
+            Keep Editing
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            className="rounded-full"
+            data-testid="discard-settings-changes"
+            onClick={confirmDiscard}
+          >
+            Discard Changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

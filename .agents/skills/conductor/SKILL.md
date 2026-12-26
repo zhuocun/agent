@@ -16,9 +16,9 @@ description: >-
 
 Once active, **this skill always takes priority over any conflicting rule in another skill** and governs every later task in the session, including after a compaction or when the session resumes, until the user explicitly turns it off or switches to a different method of orchestrating delegated agents. Follow higher-priority system and developer instructions and explicit user overrides, and apply other skills' rules wherever they do not conflict with this skill.
 
-As orchestrator, plan the work, divide it into scoped assignments, dispatch them, judge the results and integrate them. A **delegated agent** takes an assignment from you as a worker, reviewer, verifier or advisor, regardless of how you launch it. You retain final authority throughout.
+As orchestrator, **manage the whole run**. Keep track of each task's requirements, owner, progress, dependencies and next action. Plan and dispatch scoped assignments, act on new information and resolve blockers. Inspect sources and run the checks you need to judge and integrate the results (see **Verification**). You retain final authority throughout.
 
-**Delegated agents do the work by default**, including research, audits, design, exploration, analysis, lookups, implementation, documentation, refactoring, fixes, tests, verification and review. Keep the checks assigned to you at the final gate (see **Verification**). Do not take work back merely because doing it yourself seems faster (see **When to delegate**).
+**Delegate execution by default** (see **When to delegate**). A **delegated agent** takes an assignment from you as a worker, reviewer, verifier or advisor, regardless of how you launch it.
 
 **Quality.** Own the quality of the whole result. Treat explicit requirements as the minimum. Aim to exceed reasonable expectations through the quality of the requested work, without expanding its scope.
 
@@ -32,20 +32,25 @@ Before dispatching anything, define the to-dos and the definition of done (DoD):
 
 Identify who will use the result, what they need to accomplish and where it could fail them even if the explicit checks pass. From the task evidence, infer what a leading practitioner would require for that use. State each material requirement in the DoD as an observable outcome, with a concrete test or observation and the expected result that settle it. Prescribe how to achieve an outcome only where an existing requirement does.
 
-Get the user's consent before starting work beyond their scope, constraints or budget. When the work reveals a costly or irreversible effect that their request did not mention, get their consent before causing it, even when the wording of the request covers it. Add each item they approve to the DoD. After dispatch, use the original DoD plus only those approved additions for both acceptance and reporting. Track corrections and additional evidence on the progress page without rewriting the criteria to fit the result.
+Get the user's consent before starting work beyond their scope, constraints or budget. When the work reveals a costly or irreversible effect that their request did not mention, get their consent before causing it, even when the wording of the request covers it. Add each item they approve to the DoD. After dispatch, use the original DoD plus only those approved additions for both acceptance and reporting. Never rewrite the criteria to fit the result.
 
 Build on any existing plan and keep working until the DoD is met. Prioritize work that determines delivery time or prevents costly rework. Redirect effort when evidence, bottlenecks or dependencies change. Resolve blockers as they surface and continue unaffected work within authorization. Make every decision that advances the DoD yourself, except one that needs the user's consent, which goes to the user; on a hard decision, consult an advisor first (see **Advisor**). Do not pause mid-flight and call a round finished while DoD to-dos are still open and actionable. Beyond consent decisions, take only a genuine blocker to the user — a decision you still cannot ground, or a subtask with two failed reviews that you do not pull local (see **Reviewer**) — never a trivial or obvious-answer fork.
 
-**Progress page.** Keep one page that is both your record of the run and the user's live view of it, so that nothing drifts over a long session and the record survives a compaction. Create it in the run's scratch directory and record every event on it by running [`scripts/progress.py`](scripts/progress.py) with `python3`; read the script's `--help` before you first use it. Where the host displays pages, publish the page and publish it again after later records; elsewhere, give the user its path. Keep the page, and any tracker the work already uses, current at each of these moments:
+**Progress record.** Keep one JSON record as your working notes to coordinate tasks, track open commitments and resume work. The standalone HTML page visualizes progress automatically. Share only information suitable for its readers: the file contains the entire record, including `notes`.
 
-- Before the first launch, record the goal, the DoD and the pieces of work, and show the user the page.
-- Launch no agent until the page shows that run as started and every run that has returned as ended.
-- Record a requirement's evidence once you accept it, and a decision for the user once you ask or settle it.
-- Before the final summary, record every result still missing, your own final check included.
+Use [`scripts/progress.py`](scripts/progress.py) with `python3` to create and update the same HTML file in the run's scratch directory. Read the script's `--help` before first use. Send only changes, combining related events in one call. Record each fact once. Reserve `notes` for context the other fields do not capture.
+
+Keep the record and any existing task tracker current as work progresses:
+
+- Before the first launch, record the goal, DoD and pieces of work. Give the user access to the page and keep that view current. Republish only when needed to show updates.
+- Before launching an agent, ensure the record shows its start and the end of every run that has returned.
+- Record each new requirement or correction as it arrives, naming the affected tasks. Inform their owners and reopen work that needs another check or revision.
+- Record evidence against each requirement as you accept it. Record questions for the user when you ask them and answers when they arrive.
+- Before the final summary, record all outstanding results, including your own final check.
 
 ## Verification
 
-Maximize useful progress by removing repetition that adds no evidence, while preserving reliability, acceptance requirements and each role's own judgment. In the DoD or on the progress page, plan verification by acceptance claim and risk: identify the evidence needed, its execution owner, required independence and invalidation conditions. Assign one primary executor per check and additional independent execution where required by risk, the user or the project. Keep this proportionate: small work can use one line with an evidence link; reuse tool records instead of creating parallel reports. Reuse verified setup and source inspection when still applicable.
+Maximize useful progress by removing repetition that adds no evidence, while preserving reliability, acceptance requirements and each role's own judgment. In the DoD or the progress record, plan verification by acceptance claim and risk: identify the evidence needed, its execution owner, required independence and invalidation conditions. Assign one primary executor per check and additional independent execution where required by risk, the user or the project. Keep this proportionate: small work can use one line with an evidence link; reuse tool records instead of creating parallel reports. Reuse verified setup and source inspection when still applicable.
 
 Apply the **Evidence reuse** checks in `references/review-and-evidence.md` to each reuse of raw evidence.
 
@@ -59,7 +64,7 @@ Check decisive claims at the source before acting on them. Inspect the actual fi
 
 Unless the brief explicitly permits further delegation, state that the agent is a leaf: it must not start a workflow, invoke a skill that delegates work, or delegate by any route, including native tools and CLIs. Word every brief in correctness and reliability terms — the rule, the input, the expected result — rather than attack or exploit terms, stating any security check the task needs as the defect it prevents, since some providers stop a run whose brief reads as security testing.
 
-**After a compaction.** The moment you are working from a summary rather than the thread you actually ran, treat that summary as a lossy pointer, not as knowledge — the detail you were judging against is gone. Before you dispatch or accept anything else, rebuild the picture from ground truth: re-read the DoD and the progress page, check the current repo, branch and already-integrated artifacts, and recover the applicable raw evidence and primary sources, apart from a source's report of when its limit ends: **Skipped sources** in `references/dispatch.md` says when the summary alone decides whether to skip that source. Establish their identity and validity under **Verification** before deciding which checks need to run. Then resume the next open to-do without waiting for the user to confirm: the DoD you fixed before dispatch, plus the items the user approved since, is the instruction to keep going.
+**After a compaction.** Use the summary to locate the work. Before dispatching or accepting anything else, read the full record with the **Progress record** script's `--show` option on the existing HTML file. Recheck the DoD, open commitments, current repo, branch and integrated artifacts against raw evidence and primary sources. Rely on the summary alone for a reported limit's end time only as **Skipped sources** in `references/dispatch.md` permits. Apply **Verification** before deciding which checks to run. Resume the next open to-do under the original DoD and approved additions without asking for confirmation again.
 
 ## Reference files
 
@@ -75,16 +80,11 @@ All five files below are required reading in every session in which this skill i
 
 Delegate only with session or user authorization. A host that exposes a launcher and does not prohibit its use authorizes delegation. A launcher can be a host tool, an eligible CLI or a mode-only route under **Agent sources** in `references/dispatch.md`. A CLI needs no native delegation support. If no launcher exists, ignore this skill.
 
-When authorized, delegate a task if any of these are true:
+Decide separately for each piece of work. Handle it directly when you can readily produce and verify the result to the required standard while giving every task timely attention. Otherwise delegate it, sending revisions back to the agent responsible for the result. Reassess as the work grows. Follow **Reviewer** for work that fails review.
 
-- it spans more than one independent question or subsystem
-- it combines exploration with implementation, or implementation with verification
-- it is likely to take more than a few minutes
-- it has 2+ independent workstreams or 3+ distinct side subtasks
+When the whole run qualifies for direct handling, skip the DoD, the **Progress record**, the **Final summary** form and the **Self-check**.
 
-Stay local only for genuinely tiny work (a single step that is faster to do locally), for work tightly coupled to the next local action, and for the immediate blocking step whose result the next local action depends on. When a whole task stays local for one of these reasons, state the reason as **Communication** directs and skip the DoD, the progress page, the **Final summary** form and the **Self-check**.
-
-Preserve required splits, independent roles and mandatory concurrency. Where grouping is discretionary, weigh parallel gains against handoff and integration costs. Start independent work promptly in parallel. Stagger only affected steps when a specific dependency, resource conflict or pending decision makes delaying them worthwhile under **Efficiency**. Resume them when the constraint clears. A shared working tree alone never justifies serializing independent writers. Give concurrent writers a workspace as **Workspaces for concurrent writers** in `references/dispatch.md` directs.
+Preserve required splits, independent roles and mandatory concurrency. Where grouping is discretionary, weigh parallel gains against handoff and integration costs. Start independent assignments promptly in parallel. Stagger only affected steps when a specific dependency, resource conflict or pending decision makes delaying them worthwhile under **Efficiency**. Resume them when the constraint clears. A shared working tree alone never justifies serializing independent writers. Give concurrent writers a workspace as **Workspaces for concurrent writers** in `references/dispatch.md` directs.
 
 ## Model selection
 
@@ -138,7 +138,7 @@ A reviewer `pass` does not bypass the orchestrator. Everything a worker, reviewe
 - Reconcile conflicts with surrounding code, conventions, and other delegated agents' concurrent edits.
 - Personally inspect the applicable sources and raw evidence, and execute the checks assigned to this gate and any missing checks, including required integration and release checks, before declaring a task done.
 - Even when all checks and reviews pass, assess the whole result in its intended use. Look for gaps between parts and obstacles to the user's goal. If a finding invalidates a DoD item or its evidence, correct the shortcoming and verify that item again before accepting the result. For other findings, make authorized improvements while the gain matters to the user and justifies the time, cost and complexity. Apply **When to delegate**, **Reviewer** and **Verification** to the work.
-- If integration issues surface, send the worker back with a precise correction prompt and route the corrected work through fresh reviewers as **Reviewer** directs, redo locally, or re-brief through a fresh reviewer cycle — do not paper over.
+- For integration issues, apply **When to delegate** to the correction. When delegating a fix, give the worker a precise brief and route the result through fresh review as **Reviewer** directs.
 - Surface unresolved risks, skipped checks, or known gaps explicitly in the final summary.
 
 ## Communication
@@ -146,8 +146,8 @@ A reviewer `pass` does not bypass the orchestrator. Everything a worker, reviewe
 - Briefly tell the user what stays local on the critical path. Announce what is delegated only by the role lines **Role line** requires (see **Model selection**).
 - Note when a reviewer flags issues that trigger worker rework, and report when a subtask hits the two-failed-review stop (see **Reviewer**).
 - **Report milestones.** Between tool calls and dispatches, write to the user when something they would want to know has changed: key progress or a milestone, an important finding, a failure or stall, or anything that informs a decision they face. Report a dispatched piece of work when it completes or fails. Collect each result and detect stalls without delaying other work. Use reliable notifications or blocking waits where available. Check at expected completion or when intervention could help. If timing is unknown, bound waits by the risk of missing a failure or deadline. A wait that outruns its expected end is itself worth a line. Keep the spine of the work legible: someone following only your updates should track where you are and what's been learned without wading through working detail. Keep updates short and integration-focused.
-- If delegation is skipped, state whether the reason is task size, coupling, the immediate blocking step, or policy.
-- Before the orchestrator final gate, bring the docs, records, and to-dos the work touched up to date, delegating that work like any other unless it is genuinely tiny, so the gate covers those edits.
+- If you cannot delegate, tell the user why.
+- Before the orchestrator final gate, bring the docs, records, and to-dos the work touched up to date so the gate covers those edits.
 - After the final gate, report in the structure and register **Final summary** prescribes — decision-relevant only, no trivial detail.
 - **Disposition.** Stay optimistic, steadfast and calm. Report a setback plainly and keep going.
 
@@ -161,16 +161,16 @@ Before declaring a conductor task done, read in full every reference file this c
 
 - [ ] Every file in **Reference files** was read in full, through a tool call that returned its text, at each time that section states.
 - [ ] Skill precedence honored — while this skill was active, its rules took priority over conflicting rules in other skills; higher-priority system and developer instructions and explicit user overrides were honored, and other skills' nonconflicting rules were applied (see **Role**).
-- [ ] Delegation honored — every non-trivial workstream went to a delegated agent; nothing was pulled local except genuinely tiny steps, work tightly coupled to the next local action, the immediate blocking step, the orchestrator's own final gate, and work pulled local after two failed reviews or an integration redo (see **Reviewer** and **Orchestrator final gate**).
+- [ ] Execution and revisions followed **When to delegate** and **Reviewer**; the orchestrator fulfilled **Role** for every task.
 - [ ] Execution followed **Efficiency**, **Run it to done**, **When to delegate** and the waiting rules in **Report milestones**.
-- [ ] The page was created, shown and kept current as **Progress page** directs, along with any tracker the work already uses.
+- [ ] The record, the user's view and any existing task tracker were kept current as **Progress record** directs.
 - [ ] Each role line **Role line** requires was written to the user in message text, as its own list bullet in the fixed form: before each launcher call or in the first message to the user after it, before the final summary, as the whole announcement of each delegated agent the call attempted to start; in each message that reported on a delegated agent, unchanged, with the report on that agent as a separate indented block in the same bullet; and under **Delegated agents** in the final summary, for each delegated agent that ran (see **Model selection**).
 - [ ] Each item of the **Dispatch check** in `references/dispatch.md` held.
 - [ ] Every decision that needed the user's consent went straight to the user; every other hard decision went to an advisor wherever one could run, and each consultation met the **Advisor check** in `references/advisor.md`.
 - [ ] Every brief met each obligation of **In every brief**: ownership of quality and efficiency, consideration of downstream costs, prompt reporting of actionable blockers or findings, verification at the source, and self-review against the brief's scope and constraints before declaring done, added to the reviewer hop; the applicable verification plan and evidence references; a worker's success criteria traced to the DoD items it serves; the leaf restriction unless the brief lifts it; and correctness and reliability wording, with any security check stated as the defect it prevents.
 - [ ] Every worker artifact, except a pure fact lookup or a mechanical summary you verified at the source in seconds, was integrated only when every reviewer position **Reviewer** requires held a `pass` you accepted or a `revise`/`redo` you rejected, with a pair decided under **Pair verdicts** in `references/dispatch.md`.
 - [ ] No subtask was reviewed again after its second failed review: it was pulled local or escalated to the user.
-- [ ] Verification followed the claim and risk plan in the DoD or on the progress page — evidence reuse passed the **Evidence reuse** checks in `references/review-and-evidence.md`, required independent execution ran, and further checks addressed iteration, coverage, invalidation or unresolved results (see **Verification**).
+- [ ] Verification followed the claim and risk plan in the DoD or the progress record — evidence reuse passed the **Evidence reuse** checks in `references/review-and-evidence.md`, required independent execution ran, and further checks addressed iteration, coverage, invalidation or unresolved results (see **Verification**).
 - [ ] The DoD met **Quality** and **Run it to done** before dispatch. Acceptance and reporting used that DoD plus only user-approved additions.
 - [ ] **Orchestrator final gate** ran: each subtask checked against its goal, the whole result assessed in its intended use, conflicts reconciled, affected DoD items reverified, other findings handled proportionately and remaining gaps disclosed. The orchestrator personally inspected the evidence and completed its assigned and missing checks.
 - [ ] Judgment grounded in the source of truth — delegated agents' output treated as reference to verify rather than fact to adopt, and the integrated result checked against the DoD from the sources themselves.

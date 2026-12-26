@@ -144,7 +144,7 @@ test.describe("overlay history — Back closes the topmost overlay", () => {
     await expect(row).toBeVisible();
   });
 
-  test("Back commits Settings custom instructions instead of dropping them", async ({
+  test("Back asks before discarding unsaved Settings custom instructions", async ({
     page,
   }) => {
     await page.goto("/");
@@ -158,19 +158,22 @@ test.describe("overlay history — Back closes the topmost overlay", () => {
       .getByLabel("Custom instructions")
       .fill("Always answer in metric units.");
 
-    const put = page.waitForRequest(
-      (request) =>
-        request.url() === `${BE_URL}/api/preferences` &&
-        request.method() === "PUT",
-    );
     await page.goBack();
+    await expect(page.getByRole("dialog", { name: "Discard Changes?" })).toBeVisible();
+    await expectStillOnChat(page, chatUrl);
+
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(page.getByRole("dialog", { name: "Discard Changes?" })).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Custom instructions")).toHaveValue(
+      "Always answer in metric units.",
+    );
+
+    await page.goBack();
+    await page.getByTestId("discard-settings-changes").click();
     await expect(dialog).toHaveCount(0);
     await expectStillOnChat(page, chatUrl);
-    expect((await put).postDataJSON()).toMatchObject({
-      customInstructions: "Always answer in metric units.",
-    });
 
-    // Back closed Settings and left the drawer open underneath.
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Settings" }).click();
     await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
@@ -182,9 +185,7 @@ test.describe("overlay history — Back closes the topmost overlay", () => {
     await reopenDialog
       .getByTestId("custom-instructions-toggle")
       .dispatchEvent("click");
-    await expect(reopenDialog.getByLabel("Custom instructions")).toHaveValue(
-      "Always answer in metric units.",
-    );
+    await expect(reopenDialog.getByLabel("Custom instructions")).toHaveValue("");
   });
 });
 

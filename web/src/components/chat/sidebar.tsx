@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
@@ -69,6 +70,10 @@ import { InstallAppRow } from "@/components/chat/install-app-row";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/context";
 import { prefersReducedMotion } from "@/lib/motion";
+import {
+  getNewChatDraftPreview,
+  subscribeNewChatDraft,
+} from "@/lib/new-chat-draft-store";
 import { useSwipeActions } from "@/lib/use-swipe-actions";
 import {
   isAnonymousAccount,
@@ -95,6 +100,10 @@ export interface SidebarProps {
   onOpenAdvancedSearch?: () => void;
   onSelect: (id: string) => void;
   onNewChat: () => void;
+  showNewChatDraft?: boolean;
+  newChatDraftActive?: boolean;
+  onOpenNewChatDraft?: () => void;
+  onDeleteNewChatDraft?: () => void;
   onRenameConversation: (id: string, newTitle: string) => void;
   onDeleteConversation: (id: string) => void;
   onTogglePinConversation: (id: string) => void;
@@ -1186,6 +1195,109 @@ function useListTransitions(conversations: ConversationSummary[]): {
   return { rows, onRowExited };
 }
 
+function useNewChatDraftPreview(): string | null {
+  return useSyncExternalStore(
+    subscribeNewChatDraft,
+    getNewChatDraftPreview,
+    () => null,
+  );
+}
+
+function SidebarDraftRow({
+  active,
+  onOpen,
+  onDelete,
+}: {
+  active: boolean;
+  onOpen: () => void;
+  onDelete?: () => void;
+}): React.JSX.Element | null {
+  const preview = useNewChatDraftPreview();
+  if (!preview) return null;
+  return (
+    <div className="mb-4" role="list" aria-label="Drafts">
+      <div
+        className="group/draft relative overflow-hidden rounded-2xl"
+        data-testid="sidebar-draft-row"
+      >
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-current={active ? "page" : undefined}
+          aria-label={`New chat, draft: ${preview}`}
+          data-testid="sidebar-draft-link"
+          className={cn(
+            "flex min-h-11 w-full items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none focus-visible:shadow-[var(--focus-ring)]",
+            active
+              ? "bg-sidebar-accent text-sidebar-accent-foreground"
+              : "text-sidebar-foreground hover:bg-muted/60",
+          )}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">New chat</span>
+            <span className="mt-0.5 block truncate ui-caption text-muted-foreground">
+              <span className="font-medium text-foreground">Draft</span>
+              {" · "}
+              {preview}
+            </span>
+          </span>
+        </button>
+        {onDelete ? (
+          <Button
+            type="button"
+            variant="ghost"
+            aria-label="Delete draft"
+            data-testid="sidebar-draft-delete"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete();
+            }}
+            className="absolute top-1/2 right-1 size-8 -translate-y-1/2 rounded-full p-0 text-muted-foreground hover:text-foreground [@media(hover:none)]:size-11"
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function SidebarEmptyChats({
+  hidden,
+  considerDraft,
+}: {
+  hidden: boolean;
+  considerDraft: boolean;
+}): React.JSX.Element | null {
+  const preview = useNewChatDraftPreview();
+  if (hidden || (considerDraft && preview)) return null;
+  return (
+    // Charged emptiness (Ma): generous headroom lets the empty state
+    // read as an intentional resting composition, not a block jammed
+    // under the search field. The two copy lines group tight
+    // (space-y-1) while the glyph keeps its own breathing room.
+    <div className="flex flex-col items-center gap-3 px-4 pb-8 pt-14 text-center">
+      <MessageSquare
+        aria-hidden
+        className="size-8 text-muted-foreground/40"
+      />
+      <div className="space-y-1">
+        <p className="ui-body font-medium text-foreground">
+          No chats yet
+        </p>
+        {/* Phone drawer covers the composer, so "type below" is
+            misleading there; desktop rail keeps the original cue. */}
+        <p className="ui-body text-muted-foreground md:hidden">
+          Start a new chat to begin
+        </p>
+        <p className="hidden ui-body text-muted-foreground md:block">
+          Type a message below to start
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function Sidebar({
   conversations,
   activeId,
@@ -1197,6 +1309,10 @@ export function Sidebar({
   onOpenAdvancedSearch,
   onSelect,
   onNewChat,
+  showNewChatDraft = true,
+  newChatDraftActive = false,
+  onOpenNewChatDraft,
+  onDeleteNewChatDraft,
   onRenameConversation,
   onDeleteConversation,
   onTogglePinConversation,
@@ -1937,31 +2053,17 @@ export function Sidebar({
                   never buried. Expanding discloses BOTH organization systems
                   with their full CRUD and the per-tag filter, one interaction
                   deep. */}
-              {displayConversations.length === 0 ? (
-                // Charged emptiness (Ma): generous headroom lets the empty state
-                // read as an intentional resting composition, not a block jammed
-                // under the search field. The two copy lines group tight
-                // (space-y-1) while the glyph keeps its own breathing room.
-                <div className="flex flex-col items-center gap-3 px-4 pb-8 pt-14 text-center">
-                  <MessageSquare
-                    aria-hidden
-                    className="size-8 text-muted-foreground/40"
-                  />
-                  <div className="space-y-1">
-                    <p className="ui-body font-medium text-foreground">
-                      No chats yet
-                    </p>
-                    {/* Phone drawer covers the composer, so "type below" is
-                        misleading there; desktop rail keeps the original cue. */}
-                    <p className="ui-body text-muted-foreground md:hidden">
-                      Start a new chat to begin
-                    </p>
-                    <p className="hidden ui-body text-muted-foreground md:block">
-                      Type a message below to start
-                    </p>
-                  </div>
-                </div>
+              {showNewChatDraft && !isSearching ? (
+                <SidebarDraftRow
+                  active={newChatDraftActive}
+                  onOpen={() => (onOpenNewChatDraft ?? onNewChat)()}
+                  onDelete={onDeleteNewChatDraft}
+                />
               ) : null}
+              <SidebarEmptyChats
+                hidden={displayConversations.length > 0}
+                considerDraft={showNewChatDraft}
+              />
               {hasCollections ? (
                 <div className="mb-6" data-testid="sidebar-collections">
                   <div className="group/collections-head flex items-center gap-1 px-2 pb-1 pt-1">

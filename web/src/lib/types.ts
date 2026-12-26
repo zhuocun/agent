@@ -667,6 +667,8 @@ export interface PromptTemplate {
 
 // Account / billing identity for the sidebar footer + settings.
 export interface AccountInfo {
+  // Server user id. Optional only for older mocked bootstrap payloads.
+  id?: string;
   name: string;
   email: string;
   planLabel: string; // e.g. "Pro" — never a raw SKU

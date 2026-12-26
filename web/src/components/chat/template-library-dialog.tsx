@@ -56,6 +56,7 @@ export interface TemplateLibraryBodyProps {
   // Drives the load lifecycle. When hosted in the Settings hub this is the "is
   // the Templates tab active" flag; standalone it mirrors dialog open.
   active: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 // The prompt library: user-authored, reusable templates. Lists / creates
@@ -64,6 +65,7 @@ export interface TemplateLibraryBodyProps {
 // the composer — this dialog is the editable store behind that affordance.
 export function TemplateLibraryBody({
   active,
+  onDirtyChange,
 }: TemplateLibraryBodyProps): JSX.Element {
   const open = active;
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
@@ -94,6 +96,28 @@ export function TemplateLibraryBody({
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const addTitleRef = useRef<HTMLInputElement | null>(null);
   const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    const editing = editor
+      ? templates.find((template) => template.id === editor.id)
+      : undefined;
+    const dirty =
+      draftTitle.trim().length > 0 ||
+      draftBody.trim().length > 0 ||
+      draftDescription.trim().length > 0 ||
+      (editor !== null &&
+        (editor.title !== (editing?.title ?? "") ||
+          editor.body !== (editing?.body ?? "") ||
+          (editor.description ?? "") !== (editing?.description ?? "")));
+    onDirtyChange?.(dirty);
+  }, [
+    draftTitle,
+    draftBody,
+    draftDescription,
+    editor,
+    templates,
+    onDirtyChange,
+  ]);
 
   const focusAfterConfirmClose = (deletedId: string | null): void => {
     window.requestAnimationFrame(() => {

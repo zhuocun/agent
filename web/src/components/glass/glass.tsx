@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -39,6 +40,16 @@ export function Glass({
   const ref = useRef<HTMLDivElement | null>(null);
   const filterId = useId().replace(/:/g, "");
   const stacked = useRef(false);
+  const [look, setLook] = useState(0);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      setLook((value) => value + 1);
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
@@ -50,6 +61,7 @@ export function Glass({
     const root = document.documentElement;
     const reduced =
       root.classList.contains("rt") || root.classList.contains("ic");
+    const noBlur = root.classList.contains("rt");
     const lensOk =
       canRefract() &&
       !reduced &&
@@ -58,7 +70,7 @@ export function Glass({
 
     root.classList.toggle("nolens", !canRefract() || reduced);
 
-    if (!lensOk) {
+    if (!lensOk || noBlur) {
       el.classList.remove("lens", "warm");
       return;
     }
@@ -119,7 +131,7 @@ export function Glass({
       window.clearTimeout(timer);
       document.getElementById(filterId)?.remove();
     };
-  }, [filterId, level, radius]);
+  }, [filterId, level, look, radius]);
 
   useEffect(() => {
     const el = ref.current;

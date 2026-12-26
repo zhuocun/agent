@@ -1,4 +1,4 @@
-import { expect, test } from "./coverage-fixture";
+import { expect, test, type Page } from "./coverage-fixture";
 
 import {
   disableGlass,
@@ -7,6 +7,29 @@ import {
   gotoWithGlass,
 } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
+
+async function stubMedia(page: Page, query: string): Promise<void> {
+  await page.addInitScript((wanted) => {
+    const original = window.matchMedia.bind(window);
+    window.matchMedia = (candidate: string) => {
+      if (candidate === wanted) {
+        return {
+          matches: true,
+          media: candidate,
+          onchange: null,
+          addEventListener() {},
+          removeEventListener() {},
+          addListener() {},
+          removeListener() {},
+          dispatchEvent() {
+            return false;
+          },
+        } as MediaQueryList;
+      }
+      return original(candidate);
+    };
+  }, query);
+}
 
 test.describe("glass flag off", () => {
   test("welcome load stays on the current design", async ({ page }) => {
@@ -39,13 +62,21 @@ test.describe("glass flag on", () => {
     await page.goto("/glass-gallery");
     await expect(page.getByTestId("glass-gallery")).toBeVisible();
     await expect(page.locator("[data-glass-surface='control']").first()).toBeVisible();
-    await expect(page.locator("[data-glass-surface='thick']")).toBeVisible();
+    await expect(page.locator("[data-glass-surface='thick']").first()).toBeVisible();
     await expect(page.locator("[data-glass-surface='opaque']")).toBeVisible();
     await page.getByRole("button", { name: "Focus ring target" }).focus();
     const outline = await page
       .getByRole("button", { name: "Focus ring target" })
       .evaluate((el) => getComputedStyle(el).outline);
     expect(outline).toContain("3px");
+    const paletteShadow = await page
+      .locator(".g-palette")
+      .evaluate((el) => getComputedStyle(el.querySelector(".s") ?? el).boxShadow);
+    const composerShadow = await page
+      .locator(".g-composer-grown")
+      .evaluate((el) => getComputedStyle(el.querySelector(".s") ?? el).boxShadow);
+    expect(paletteShadow).toContain("18px 56px");
+    expect(composerShadow).toContain("18px 56px");
   });
 
   test("reduce motion skips spring travel", async ({ page }) => {
@@ -56,6 +87,119 @@ test.describe("glass flag on", () => {
     await expect(page.getByTestId("spring-value")).toHaveCSS(
       "transform",
       "matrix(1, 0, 0, 1, 80, 0)",
+    );
+  });
+
+  test("reduce transparency uses opaque tints and no blur", async ({ page }) => {
+    await stubMedia(page, "(prefers-reduced-transparency: reduce)");
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.locator("html")).toHaveClass(/rt/);
+    const tint = await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--lg-tint")
+        .trim(),
+    );
+    expect(tint === "rgb(250, 250, 252)" || tint === "rgb(36, 37, 42)").toBe(
+      true,
+    );
+    const surface = page.locator("[data-glass-surface='control']").first();
+    await expect(surface).not.toHaveClass(/lens/);
+    const blur = await surface.locator(".a").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return `${style.backdropFilter} ${style.webkitBackdropFilter}`;
+    });
+    expect(blur).not.toContain("blur(");
+  });
+
+  test("text fields keep the caret and filters keep the ring", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const field = page.getByRole("textbox", { name: "Message" });
+    await field.focus();
+    const fieldStyle = await field.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        outline: style.outlineStyle,
+        caret: style.caretColor,
+        color: style.color,
+      };
+    });
+    expect(fieldStyle.outline).toBe("none");
+    expect(fieldStyle.caret).toBe(fieldStyle.color);
+    const filterOutline = await page
+      .locator(".g-fld")
+      .first()
+      .evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { outline: style.outline, shadow: style.boxShadow };
+      });
+    expect(filterOutline.outline).toContain("3px");
+    expect(filterOutline.shadow === "none" || filterOutline.shadow === "").toBe(
+      true,
+    );
+  });
+
+  test("increase contrast and forced colours outline text fields", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ contrast: "more" });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.locator("html")).toHaveClass(/ic/);
+    const field = page.getByRole("textbox", { name: "Message" });
+    await field.focus();
+    const contrastOutline = await field.evaluate(
+      (el) => getComputedStyle(el).outline,
+    );
+    expect(contrastOutline).toContain("3px");
+
+    await page.emulateMedia({ contrast: "more", forcedColors: "active" });
+    await field.focus();
+    const forcedOutline = await field.evaluate(
+      (el) => getComputedStyle(el).outline,
+    );
+    expect(forcedOutline).toContain("3px");
+  });
+
+  test("disabled controls keep full opacity and ignore the pointer", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const disabled = page.getByRole("button", { name: "Disabled control" });
+    const style = await disabled.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        opacity: computed.opacity,
+        pointerEvents: computed.pointerEvents,
+        color: computed.color,
+      };
+    });
+    expect(style.opacity).toBe("1");
+    expect(style.pointerEvents).toBe("none");
+    expect(style.color).toBe("rgb(138, 138, 144)");
+  });
+
+  test("reduce motion activity fades in place", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.locator(".g-activity")).toContainText("Still working");
+    const motion = await page.locator(".g-activity .spin").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        name: style.animationName,
+        duration: style.animationDuration,
+        transform: style.transform,
+      };
+    });
+    expect(motion.name).toContain("glass-activity-fade");
+    expect(motion.duration).toBe("1.6s");
+    expect(motion.transform === "none" || motion.transform === "matrix(1, 0, 0, 1, 0, 0)").toBe(
+      true,
     );
   });
 });

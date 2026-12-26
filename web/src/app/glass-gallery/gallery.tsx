@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { ActivityGlass } from "@/components/glass/activity-glass";
 import { Glass } from "@/components/glass/glass";
 import { persistGlassFlag, syncGlassFlagFromLocation } from "@/lib/glass-flag";
 import { applyGlassLook } from "@/lib/glass-look";
@@ -107,6 +108,38 @@ export function GlassGallery() {
         <button type="button" className="t-bd" style={{ padding: 12 }}>
           Focus ring target
         </button>
+      </section>
+
+      <section style={{ display: "grid", gap: 12, maxWidth: 360 }}>
+        <input aria-label="Message" defaultValue="Caret field" />
+        <label className="g-fld">
+          Amount
+          <input
+            className="g-fld-input"
+            aria-label="Amount"
+            inputMode="decimal"
+            defaultValue="12"
+          />
+        </label>
+        <label className="g-fld">
+          Date
+          <input className="g-fld-input" aria-label="Date" type="date" />
+        </label>
+        <button type="button" disabled>
+          Disabled control
+        </button>
+        <ActivityGlass label="Still working" />
+        <Glass level="thick" radius={22} className="g-palette" style={{ padding: 16 }}>
+          Command palette
+        </Glass>
+        <Glass
+          level="thick"
+          radius={28}
+          className="g-composer-grown"
+          style={{ padding: 16 }}
+        >
+          Grown phone composer
+        </Glass>
       </section>
 
       <section>

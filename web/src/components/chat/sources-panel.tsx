@@ -131,10 +131,12 @@ export const SourcesPanel = forwardRef<SourcesPanelHandle, SourcesPanelProps>(
         >
           <Globe aria-hidden className="size-3.5" />
           <span>{label}</span>
+          <span className="rtl-flip inline-flex">
           <ChevronDown
             aria-hidden
             className="size-3.5 transition-transform duration-300 ease-[var(--ease-ios-spring)] group-data-[panel-open]/sources-trigger:rotate-180 motion-reduce:transition-none"
           />
+          </span>
         </CollapsibleTrigger>
 
         <CollapsibleContent

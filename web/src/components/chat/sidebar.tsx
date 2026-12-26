@@ -1654,7 +1654,7 @@ export function Sidebar({
             onClick={onCollapse}
             className="size-9 rounded-full p-0 text-muted-foreground transition-colors hover:text-foreground [@media(hover:none)]:size-11"
           >
-            <PanelLeftClose className="size-4" aria-hidden />
+            <PanelLeftClose className="rtl-flip size-4" aria-hidden />
           </Button>
         ) : null}
       </div>
@@ -1974,9 +1974,9 @@ export function Sidebar({
                       className="flex min-h-9 [@media(hover:none)]:min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1 py-1 text-left ui-eyebrow font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:shadow-[var(--focus-ring)]"
                     >
                       {collectionsOpen ? (
-                        <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+                        <ChevronDown className="rtl-flip size-3.5 shrink-0" aria-hidden />
                       ) : (
-                        <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+                        <ChevronRight className="rtl-flip size-3.5 shrink-0" aria-hidden />
                       )}
                       <Boxes className="size-3.5 shrink-0" aria-hidden />
                       <span>Collections</span>
@@ -2331,9 +2331,9 @@ export function Sidebar({
                         className="flex w-full items-center gap-1 rounded-lg px-2 pb-2 pt-1 text-left ui-eyebrow font-semibold text-muted-foreground outline-none transition-colors [@media(hover:none)]:min-h-11 hover:text-foreground focus-visible:shadow-[var(--focus-ring)]"
                       >
                         {archivedOpen ? (
-                          <ChevronDown className="size-3.5" aria-hidden />
+                          <ChevronDown className="rtl-flip size-3.5" aria-hidden />
                         ) : (
-                          <ChevronRight className="size-3.5" aria-hidden />
+                          <ChevronRight className="rtl-flip size-3.5" aria-hidden />
                         )}
                         <span>Archived</span>
                         <span className="ml-1 font-normal">

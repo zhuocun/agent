@@ -1,11 +1,15 @@
 // Regression coverage for the low-severity UI standards fixes: reading
 // measure, Settings heading order, reduced-transparency scrims, Streamdown
-// Lucide icons, and the status/share header layer. Each assertion fails on
-// the pre-fix tree.
+// Lucide icons, the status/share header layer, RTL chevron mirroring (C29),
+// and the welcome-only display serif plus composer caption type step (C65).
+// Each assertion fails on the pre-fix tree.
 
-import { expect, test, type Page } from "./coverage-fixture";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 
-import { waitForBootstrap } from "./helpers";
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
+
+import { modelModeTrigger, waitForBootstrap } from "./helpers";
 
 async function sendAndSettle(page: Page, prompt: string) {
   await page.getByTestId("composer-textarea").fill(prompt);
@@ -101,5 +105,204 @@ test.describe("low-severity UI standards", () => {
     await expect(header).toBeVisible();
     await expect(header).toHaveClass(/z-30/);
     await expect(header).not.toHaveClass(/z-40/);
+  });
+});
+
+const PNG_1x1 = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4" +
+    "890000000a49444154789c6360000002000154a24f000000004945454e44ae426082",
+  "hex",
+);
+
+const COMPONENTS_ROOT = path.join(__dirname, "../../src/components");
+
+function walkTsx(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkTsx(full));
+    else if (entry.name.endsWith(".tsx")) out.push(full);
+  }
+  return out;
+}
+
+async function mirroredScaleX(chevron: Locator): Promise<number> {
+  return chevron.evaluate((el) => {
+    const host = (el.closest(".rtl-flip") as HTMLElement | null) ?? el;
+    const transform = getComputedStyle(host).transform;
+    if (!transform || transform === "none") return 1;
+    const matrix = /^matrix\((.+)\)$/.exec(transform);
+    if (matrix) return Number(matrix[1]!.split(",")[0]);
+    const matrix3d = /^matrix3d\((.+)\)$/.exec(transform);
+    if (matrix3d) return Number(matrix3d[1]!.split(",")[0]);
+    return 1;
+  });
+}
+
+async function expectMirrored(chevron: Locator): Promise<void> {
+  await expect(chevron).toBeVisible();
+  expect(await mirroredScaleX(chevron)).toBeLessThan(0);
+}
+
+async function expectNotMirrored(icon: Locator): Promise<void> {
+  await expect(icon).toBeVisible();
+  expect(await mirroredScaleX(icon)).toBeGreaterThan(0);
+}
+
+async function selectTier(page: Page, label: string): Promise<void> {
+  await modelModeTrigger(page).click();
+  const sheet = page.getByRole("dialog", { name: "Model and reasoning" });
+  if (await sheet.isVisible()) {
+    await sheet.getByRole("button", { name: label, exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    return;
+  }
+  await page
+    .locator('[data-slot="dropdown-menu-item"]:visible', { hasText: label })
+    .first()
+    .click();
+  await expect(
+    page.locator('[data-slot="dropdown-menu-item"]:visible'),
+  ).toHaveCount(0);
+}
+
+async function fontSizePx(locator: Locator): Promise<number> {
+  return locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+}
+
+test.describe("C29 RTL chevron mirroring", () => {
+  test("?rtl=1 mirrors back and disclosure chevrons and leaves Send unflipped", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?rtl=1");
+    await waitForBootstrap(page);
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+
+    const sendIcon = page.getByTestId("composer-send").locator("svg").first();
+    await expectNotMirrored(sendIcon);
+
+    await sendAndSettle(page, "RICH_MARKDOWN: rtl");
+    const reasoning = page.getByTestId("reasoning-panel").locator("svg").last();
+    await expectMirrored(reasoning);
+    const pre = page.locator(".chat-md pre").last();
+    await expect(pre).toBeVisible();
+    expect(await pre.evaluate((el) => getComputedStyle(el).direction)).toBe(
+      "ltr",
+    );
+
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByTestId("palette-filter-toggle").click();
+    await expectMirrored(
+      page.getByRole("button", { name: "Back to commands" }).locator("svg"),
+    );
+    await page.keyboard.press("Escape");
+
+    await page.locator('button[aria-label="Open sidebar"]:visible').click();
+    const nav = page.getByRole("dialog", { name: "Navigation" });
+    await expect(nav).toBeVisible();
+    const collections = nav.getByTestId("sidebar-collections-toggle");
+    await expect(collections).toBeVisible();
+    await expectMirrored(collections.locator("svg").first());
+
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings).toBeVisible();
+    await expectMirrored(
+      settings.getByRole("button", { name: "General" }).locator("svg").last(),
+    );
+    await settings.getByRole("button", { name: "General" }).click();
+    await expectMirrored(
+      settings.getByTestId("settings-back-button").locator("svg"),
+    );
+    await expectMirrored(
+      settings.getByTestId("byok-section-toggle").locator("svg").first(),
+    );
+  });
+
+  test("LTR leaves back and disclosure chevrons unflipped", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?rtl=0");
+    await waitForBootstrap(page);
+    await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+
+    await page.locator('button[aria-label="Open sidebar"]:visible').click();
+    const nav = page.getByRole("dialog", { name: "Navigation" });
+    await expect(nav).toBeVisible();
+    const collections = nav.getByTestId("sidebar-collections-toggle");
+    await expect(collections).toBeVisible();
+    const scale = await collections.locator("svg").first().evaluate((el) => {
+      const transform = getComputedStyle(el).transform;
+      if (!transform || transform === "none") return 1;
+      const matrix = /^matrix\((.+)\)$/.exec(transform);
+      if (matrix) return Number(matrix[1]!.split(",")[0]);
+      return 1;
+    });
+    expect(scale).toBeGreaterThan(0);
+  });
+});
+
+test.describe("C65 display serif and composer caption step", () => {
+  test("font-heading is welcome-only and CardTitle does not use it", () => {
+    const hits = walkTsx(COMPONENTS_ROOT).flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      return text.includes("font-heading")
+        ? [path.relative(COMPONENTS_ROOT, file)]
+        : [];
+    });
+    expect(hits).toEqual(["chat/welcome-screen.tsx"]);
+    const card = readFileSync(
+      path.join(COMPONENTS_ROOT, "ui/card.tsx"),
+      "utf8",
+    );
+    expect(card).not.toMatch(/font-heading/);
+  });
+
+  test("composer attachment chips and the notice clear the mobile caption floor", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await selectTier(page, "Smart");
+
+    await page.getByTestId("composer-file-input").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("hello"),
+    });
+    const chip = page
+      .getByRole("button", { name: "Remove notes.txt" })
+      .locator("xpath=..");
+    await expect(chip).toBeVisible();
+    const mobileChip = await fontSizePx(chip);
+    expect(mobileChip).toBeGreaterThanOrEqual(13);
+
+    await page.getByTestId("composer-file-input").setInputFiles({
+      name: "sketch.png",
+      mimeType: "image/png",
+      buffer: PNG_1x1,
+    });
+    await expect(page.getByText("sketch.png")).toBeVisible();
+    await selectTier(page, "Fast");
+    const notice = page.getByText(
+      "Images aren't supported by this model and were removed.",
+    );
+    await expect(notice).toBeVisible();
+    expect(await fontSizePx(notice)).toBeGreaterThanOrEqual(13);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await selectTier(page, "Smart");
+    await page.getByTestId("composer-file-input").setInputFiles({
+      name: "notes-desktop.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("hello"),
+    });
+    const desktopChip = page
+      .getByRole("button", { name: "Remove notes-desktop.txt" })
+      .locator("xpath=..");
+    await expect(desktopChip).toBeVisible();
+    expect(await fontSizePx(desktopChip)).toBeLessThanOrEqual(mobileChip);
   });
 });

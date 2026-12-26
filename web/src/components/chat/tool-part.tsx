@@ -287,10 +287,12 @@ export function ToolPartView({ part, onDecision, embedded = false }: ToolPartVie
           aria-label={`${label}, ${statusLabel(status)} — toggle details`}
         >
           {summaryRow}
+          <span className="rtl-flip ms-auto inline-flex shrink-0">
           <ChevronDown
             aria-hidden
-            className="ml-auto size-3.5 shrink-0 transition-transform duration-300 ease-[var(--ease-ios-spring)] motion-reduce:transition-none group-data-[panel-open]/tool-trigger:rotate-180"
+            className="size-3.5 shrink-0 transition-transform duration-300 ease-[var(--ease-ios-spring)] motion-reduce:transition-none group-data-[panel-open]/tool-trigger:rotate-180"
           />
+          </span>
         </CollapsibleTrigger>
         <CollapsibleContent
           keepMounted

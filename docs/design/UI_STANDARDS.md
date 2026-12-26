@@ -91,7 +91,7 @@ Comments and clauses that say "Decision NN" resolve here.
 **Assertion.** Under `dir="rtl"`, prose and user text align to the start edge, code stays LTR, icons that point along the reading direction are mirrored, no control overlaps another, and UI-LAYOUT-1 still holds.
 **Source.** The RTL block in `web/src/app/globals.css` (`.rtl-flip`, `[data-rtl-flip]`).
 **Scope.** Mirror back, forward and disclosure chevrons, and panel icons. Do not mirror vertical arrows such as Send, or checks, media controls and logos.
-**Verify.** Playwright at `?rtl=1`: assert `getComputedStyle(pre).direction === "ltr"`, that `.chat-md` text aligns to the start edge, and the UI-LAYOUT-1 check. Then assert that each horizontal chevron on the surface has a `transform` with a negative horizontal scale. Fails today on the last step: §15 C29.
+**Verify.** Playwright at `?rtl=1`: assert `getComputedStyle(pre).direction === "ltr"`, that `.chat-md` text aligns to the start edge, and the UI-LAYOUT-1 check. Then assert that each horizontal chevron on the surface has a `transform` with a negative horizontal scale.
 
 ### UI-LAYOUT-9 [must] — Message role is carried by alignment
 **Assertion.** A user message ends at the column's end edge and may be narrower than the column. An assistant message spans the column. This difference is the only visual role signal, so nothing may remove it without a replacement.
@@ -126,7 +126,7 @@ and assert the result is empty.
 ### UI-TYPE-2 [must] — Display serif is welcome-only
 **Assertion.** `--font-heading` is applied only to the welcome greeting at display size. The product name in the chrome is no exception: Instrument Serif is drawn for hero sizes and its hairlines break up at chrome size, so a wordmark there uses the UI sans.
 **Source.** Decision 16.
-**Verify.** `rg -n 'font-heading' web/src/components`: every hit is in `welcome-screen.tsx`. Fails today: §15 C65.
+**Verify.** `rg -n 'font-heading' web/src/components`: every hit is in `welcome-screen.tsx`.
 
 ### UI-TYPE-3 [must] — Every size is rem-based
 **Assertion.** No rendered text has a `px`-literal `font-size`; the type ramp is expressed in `rem` (or Tailwind utilities that resolve to `rem`) so a raised root font size scales the whole interface.
@@ -730,9 +730,7 @@ The clause is right and the code has yet to follow.
 
 | ID | Clause | What fails |
 | --- | --- | --- |
-| C29 | UI-LAYOUT-8 | `.rtl-flip` exists and nothing uses it. |
 | C60 | UI-PERF-3 | No field vitals are collected. |
-| C65 | UI-TYPE-2, UI-TYPE-4 | The unused `CardTitle` uses the display serif. Some composer hints have no mobile type step. |
 
 ---
 

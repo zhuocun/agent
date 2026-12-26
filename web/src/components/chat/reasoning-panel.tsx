@@ -106,10 +106,12 @@ export function ReasoningPanel({
             and settle without looking wrong (unlike the panel height, which would
             visibly jitter), so it gets the iOS spring while the body collapse below
             stays on the smooth curve. */}
+        <span className="rtl-flip inline-flex">
         <ChevronDown
           aria-hidden
           className="size-3.5 transition-transform duration-300 ease-[var(--ease-ios-spring)] group-data-[panel-open]/reasoning-trigger:rotate-180 motion-reduce:transition-none"
         />
+        </span>
       </CollapsibleTrigger>
 
       <CollapsibleContent

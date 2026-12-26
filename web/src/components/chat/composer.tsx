@@ -1220,7 +1220,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
-                className="max-w-full rounded-full bg-background/75 px-3 py-1.5 text-xs text-muted-foreground shadow-[inset_0_0_0_1px_var(--glass-border)]"
+                className="ui-caption max-w-full rounded-full bg-background/75 px-3 py-1.5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--glass-border)]"
               >
                 {attachmentNotice}
               </span>
@@ -1229,7 +1229,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               <span
                 key={attachment.id}
                 className={cn(
-                  "glass-regular inline-flex h-9 max-w-full items-center gap-2 rounded-full px-3 text-xs text-foreground shadow-[var(--glass-highlight)] [@media(hover:none)]:h-11",
+                  "glass-regular ui-caption inline-flex h-9 max-w-full items-center gap-2 rounded-full px-3 text-foreground shadow-[var(--glass-highlight)] [@media(hover:none)]:h-11",
                   (attachedSendBlocked || attachmentReadPending) &&
                     "text-muted-foreground",
                 )}
@@ -1261,7 +1261,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
-                className="glass-regular inline-flex h-9 max-w-full items-center gap-2 rounded-full px-3 text-xs text-muted-foreground shadow-[var(--glass-highlight)] [@media(hover:none)]:h-11"
+                className="glass-regular ui-caption inline-flex h-9 max-w-full items-center gap-2 rounded-full px-3 text-muted-foreground shadow-[var(--glass-highlight)] [@media(hover:none)]:h-11"
               >
                 <LoaderCircle
                   aria-hidden

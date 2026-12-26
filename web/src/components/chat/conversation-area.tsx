@@ -104,6 +104,11 @@ export function ConversationArea({
   onOpenSettings,
   onDismissError,
 }: ConversationAreaProps) {
+  // MessageList still follows the bottom. The policy and pinned id are
+  // accepted here so the later pin-to-top change stays inside this file.
+  void scrollPolicy;
+  void pinnedQuestionId;
+
   return (
     <div
       className={
@@ -117,8 +122,6 @@ export function ConversationArea({
         statusBannerActive={statusBannerActive}
         offline={offline}
         usageLimit={usageLimit}
-        scrollPolicy={scrollPolicy}
-        pinnedQuestionId={pinnedQuestionId}
       >
         {messages.map((m, index) => {
           let precedingUserIsLocal = false;

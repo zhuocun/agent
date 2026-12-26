@@ -314,6 +314,7 @@ jobs:
           name: nyc-output-${{ matrix.shard }}
           path: web/coverage/.nyc_output
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 1
 
   web-coverage:

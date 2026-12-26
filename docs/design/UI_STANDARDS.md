@@ -59,14 +59,14 @@ Comments and clauses that say "Decision NN" resolve here.
 ## 1. Layout, overflow and reflow — `UI-LAYOUT`
 
 ### UI-LAYOUT-1 [must] — No horizontal page scroll
-**Assertion.** At every supported width from 320 px to 1920 px, in both themes, `document.scrollingElement.scrollWidth` is not greater than `clientWidth`; only designated scrollers (code blocks, tables, the compare strip) scroll horizontally.
+**Assertion.** At every supported width from 320 px to 1920 px, in both themes, `document.scrollingElement.scrollWidth` is not greater than `clientWidth`; only designated scrollers (code blocks, tables, display formulas, the compare strip) scroll horizontally.
 **Source.** WCAG 2.2 SC 1.4.10 Reflow (AA), which forbids two-dimensional scrolling for content at 320 CSS px equivalent.
 **Verify.** Playwright: for each width in `[320, 375, 414, 768, 1024, 1440, 1920]`, `await page.setViewportSize(...)` then assert `await page.evaluate(() => document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth + 1)`.
 
 ### UI-LAYOUT-2 [must] — Wide content scrolls inside its own container
-**Assertion.** Every `pre` and `table` inside streamed markdown has `overflow-x: auto` and `overscroll-behavior-x: contain` in computed style; neither widens its message row.
-**Source.** `web/src/app/globals.css` `.chat-md :where(pre)` / `:where(table)`
-**Verify.** Computed style on a rendered fenced block and a rendered table: `overflow-x === "auto"` and `overscroll-behavior-x === "contain"`.
+**Assertion.** Every `pre`, `table` and `.katex-display` inside streamed markdown has `overflow-x: auto` and `overscroll-behavior-x: contain` in computed style; none of them widens its message row.
+**Source.** `web/src/app/globals.css` `.chat-md :where(pre)` / `:where(table)` / `.katex-display`
+**Verify.** Computed style on a rendered fenced block, a rendered table and a rendered display formula: `overflow-x === "auto"` and `overscroll-behavior-x === "contain"`.
 
 ### UI-LAYOUT-3 [must] — Scrolling back does not move what is being read
 **Assertion.** While the user scrolls through a long thread, rows entering or leaving the rendered window do not shift the rows already on screen.
@@ -107,7 +107,7 @@ Comments and clauses that say "Decision NN" resolve here.
 **Assertion.** A 300-character string with no break opportunity wraps inside its box in a user message and in assistant prose, and a 200-character conversation title truncates inside its sidebar row, so none of the three widens its container past the message column or the row.
 **Source.** WCAG 2.2 SC 1.4.10 Reflow (AA); `web/src/app/globals.css` `.chat-md` and `.chat-md :where(a)`, which both set `overflow-wrap: anywhere` and are the shipped statement of intent for prose; `api/app/schemas/conversation.py`, whose title PATCH constraint (`max_length=200`) fixes the longest title a row must survive.
 **Scope.** The strings in question are what users paste: URLs, hashes, base64 blobs.
-**Why UI-LAYOUT-1 does not cover it.** UI-LAYOUT-1 reads the page's scroll width only. A bubble can overflow its column without moving the page when an ancestor clips it, and then the tail of the string is simply gone. This clause measures the box itself. The designated scrollers, `pre` and `table`, are UI-LAYOUT-2's and are exempt here.
+**Why UI-LAYOUT-1 does not cover it.** UI-LAYOUT-1 reads the page's scroll width only. A bubble can overflow its column without moving the page when an ancestor clips it, and then the tail of the string is simply gone. This clause measures the box itself. The designated scrollers, `pre`, `table` and `.katex-display`, are UI-LAYOUT-2's and are exempt here.
 **Verify.** Playwright at 320 px and at 1280 px, with `S = "https://example.com/" + "a".repeat(280)`. (1) Send `S`. For the last `[data-testid="user-message-text"]`, assert `scrollWidth <= clientWidth + 1`, and assert its right edge is at most the right edge of its `[data-testid="message-list-row"]` plus 1 px. (2) When that turn's assistant message reads `data-status="done"`, append a `p` containing `S` to the last `.chat-md` with `page.evaluate`, and assert the same two things on that `.chat-md`. The injection is deliberate: the fake provider echoes nothing back, and the property under test is the stylesheet, not the model. (3) Record the width of the conversation's `[data-conversation-id]` row, then rename the conversation to `"W".repeat(200)` through the row's "Conversation actions" → "Rename" flow, as `web/tests/e2e/conversation.spec.ts` does. Assert `[data-testid="sidebar-conversation-title"]` has `scrollWidth > clientWidth`, which proves it truncated rather than wrapped the row open, and that the row's width is unchanged. Re-run the UI-LAYOUT-1 assertion after each step.
 
 ### UI-LAYOUT-12 [should] — Truncated text keeps its full value within reach
@@ -416,9 +416,9 @@ and assert the result is empty.
 **Verify.** Playwright: stop mid-stream, assert the message text length is unchanged after 1 s, assert the copy and regenerate controls are enabled, and assert the "Stopped" chip's computed color is not the destructive token.
 
 ### UI-STREAM-8 [must] — A half-arrived construct never flashes as raw markup
-**Assertion.** During streaming, no frame shows an unclosed fence marker, a bare emphasis or backtick run, or a partial table row that the finished message renders as formatting.
-**Scope.** Constructs the renderer supports. LaTeX is not among them (§15 C63), so `$$` stays literal before and after.
-**Verify.** Playwright: sample the streaming message's `innerText` every animation frame through a fixture with emphasis, a fenced block and a table. Assert that no sample contains a marker absent from the final text.
+**Assertion.** During streaming, no frame shows an unclosed fence marker, a bare emphasis or backtick run, or a partial table row that the finished message renders as formatting. An unclosed math delimiter stays readable source until the closer arrives; a lone `$` does not rewrite later text.
+**Scope.** Constructs the renderer supports, including `$$...$$`, `\(...\)`, `\[...\]` and conservative `$...$`. Code, prices and escaped `\$` stay literal.
+**Verify.** Playwright: sample the streaming message's `innerText` every animation frame through a fixture with emphasis, a fenced block and a table. Assert that no sample contains a marker absent from the final text. Separately, send an answer that stops mid-formula and assert the source remains visible and `.katex` is absent until the closer arrives.
 
 ### UI-STREAM-9 [must] — A failed turn keeps its body and offers recovery
 **Assertion.** When a live turn ends in `error`, the partial text stays rendered and a named recovery control is present and enabled, or shows a countdown to when it will be.
@@ -610,7 +610,7 @@ and assert the result is empty.
 
 ### UI-PERF-2 [must] — Heavy renderers are lazy
 **Assertion.** Mermaid, and any syntax highlighter or math renderer added later, stays out of the initial load and is fetched only when a message needs it.
-**Verify.** Playwright network log: a plain-text turn requests no renderer chunk, a `MERMAID:` turn requests Mermaid, and a `RICH_MARKDOWN:` turn requests the syntax highlighter.
+**Verify.** Playwright network log: a plain-text turn requests no renderer chunk, a `MERMAID:` turn requests Mermaid, a `RICH_MARKDOWN:` turn requests the syntax highlighter, and a turn whose answer contains a closed formula requests the math renderer.
 
 ### UI-PERF-3 [must] — Core Web Vitals stay good
 **Assertion.** At the 75th percentile of page loads, on mobile and on desktop separately, LCP ≤ 2.5 s, INP ≤ 200 ms and CLS ≤ 0.1.
@@ -723,14 +723,6 @@ Read this before filing a defect: an entry here is already diagnosed. Remove a k
 **C46 — No rule for loading skeletons, copy casing, or empty states beyond the welcome surface.** Do not file these by taste. The clauses that cover any surface still apply to them.
 
 **C50 — A target inside a sentence is as tall as its line.** A 44 px hit region in 28 px leading would steal taps from the lines above and below. An inline citation's touch region is at least 44 px wide and exactly its line box tall, never under 24 px. An inline text link keeps its natural width. Both WCAG 2.2 SC 2.5.5 and SC 2.5.8 exempt inline targets.
-
-### Open product questions
-
-Until one is decided, the shipped behaviour stands and is not a defect.
-
-| ID | Question |
-| --- | --- |
-| C63 | LaTeX renders as source, because `markdown-renderer.tsx` supplies Streamdown with no math plugin. |
 
 ### Known failures
 

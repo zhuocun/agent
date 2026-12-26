@@ -19,8 +19,11 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
+    "@streamdown/math": "1.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "hast-util-from-html-isomorphic": "^2.0.0",
+    "katex": "0.19.2",
     "lucide-react": "^1.16.0",
     "mermaid": "^11.12.2",
     "next": "16.2.6",

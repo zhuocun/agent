@@ -62,7 +62,12 @@ export function AppHeaderGlass({
   );
   const liveTitle = title ?? observedTitle;
 
-  const leftCount = (listHidden ? 1 : 0) + (onOpenCommandPalette ? 1 : 0) + (phone ? 0 : 1);
+  // Wide and docked: the list already holds search and new chat, so the
+  // prototype leaves the left plate empty.
+  const leftCount =
+    !phone && !listHidden
+      ? 0
+      : (listHidden ? 1 : 0) + (onOpenCommandPalette ? 1 : 0) + (phone ? 0 : 1);
   const rightCount =
     1 +
     (phone ? 1 : 0) +

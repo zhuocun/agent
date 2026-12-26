@@ -253,7 +253,8 @@ test.describe("glass shell and notices", () => {
         return { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
       }),
     );
-    expect(wide.length).toBeGreaterThan(1);
+    expect(wide.length).toBeGreaterThan(0);
+    await expect(page.locator(".g-tb-plate.left")).toHaveCount(0);
     const wideTops = wide.map((button) => button.top);
     expect(Math.max(...wideTops) - Math.min(...wideTops)).toBeLessThan(2);
     for (const button of wide) {

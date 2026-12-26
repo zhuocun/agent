@@ -1,11 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="mountains">
 <meta charset="utf-8">
+<link rel="expect" href="#ready" blocking="render">
 <script>
 /* What the reader has opened, chosen and focused, kept across a reload. */
 function remember(view) {
 	try { history.replaceState({ ...history.state, ...view }, '') } catch { /* a sandboxed page has no history */ }
 }
+/* The scene stands before anything is drawn, so that a reload does not disturb it: the reader's last theme, the height of the sun,
+   and the scene's clock in seconds, which leaves out the time it stood still and starts again after a whole number of every loop. */
+let { theme, risen = 0, still, lag = 0 } = history.state || {}
+try { theme = localStorage.getItem('progress theme') ?? theme } catch { /* a sandboxed page has no storage */ }
+if (theme) document.documentElement.dataset.theme = theme
+const phase = () => still ?? (Date.now() / 1000 - lag) % 861120
+document.documentElement.style.setProperty('--clock', phase())
+document.documentElement.style.setProperty('--risen', risen)
 /* Opened from disk, the page picks up edits by itself, even after a half-written one, but never while the reader is pressing or dragging. A published page changes when it is republished. */
 if (location.protocol === 'file:') setTimeout(function refresh() {
 	if (document.querySelector(':active, .held')) return setTimeout(refresh, 1000)
@@ -32,33 +41,49 @@ repair it, and then write < inside a string as \u003c.
 <style>
 :root {
 	color-scheme: light dark;
-	--bg: light-dark(#f8faf7, #151d1c);
-	--card: light-dark(#ffffff, #25332f);
-	--sunk: light-dark(#eef4f0, #1c2826);
-	--text: light-dark(#26332f, #e1eae6);
-	--muted: light-dark(#5d6c66, #9db0a9);
-	--deep: light-dark(#3d4c47, #b4c5bf);
-	--line: light-dark(#e3eae5, #2a3734);
-	--pass: light-dark(#3f7d67, #86bda6);
 	--alert: light-dark(#96611a, #dcb06f);
 	--late: light-dark(#dfb06a, #b98d4c);
-	--focus: light-dark(#2f6f86, #9ccbdb);
 	--orchestrator: light-dark(#8aa5b5, #7391a1);
 	--worker: light-dark(#5b9b88, #6fae9b);
 	--reviewer: light-dark(#a797cb, #9c8cc4);
 	--advisor: light-dark(#c493a6, #b98399);
-	--dawn: light-dark(#d9dbea, #111a2b);
-	--dawn-low: light-dark(#fbe3d3, #2b3344);
-	--day: light-dark(#cbe5ee, #17303b);
-	--day-low: light-dark(#fbf3df, #2c4746);
-	--far: light-dark(#c9dcdc, #21353b);
-	--mid: light-dark(#bcd6cd, #1f3433);
-	--near: light-dark(#cfe2d6, #1b2d2a);
-	--tree: light-dark(#7fa898, #3d5f56);
-	--cloud: light-dark(rgb(255 255 255 / 0.75), rgb(160 190 200 / 0.12));
-	--bird: light-dark(#4c6763, #c6d6d3);
-	--sun: light-dark(#f8cc84, #ece5cf);
 	--lift: 0 1px 2px rgb(40 60 50 / 0.05), 0 0.75rem 2.5rem rgb(40 60 50 / 0.08);
+}
+/* A theme sets the colours of the page, the sky, the land and what lives on it. What they stand for is the same in every theme. */
+:root, [data-theme=mountains] {
+	--bg: light-dark(#f8faf7, #151d1c); --card: light-dark(#ffffff, #25332f); --sunk: light-dark(#eef4f0, #1c2826); --line: light-dark(#e3eae5, #2a3734);
+	--text: light-dark(#26332f, #e1eae6); --muted: light-dark(#5d6c66, #9db0a9); --deep: light-dark(#3d4c47, #b4c5bf); --pass: light-dark(#3f7d67, #86bda6); --focus: light-dark(#2f6f86, #9ccbdb);
+	--dawn: light-dark(#cfd6ee, #111a2b); --dawn-low: light-dark(#fbe3d3, #2b3344); --day: light-dark(#a6d7f0, #17303b); --day-low: light-dark(#fff3d6, #2c4746);
+	--sun: light-dark(#ffcd6e, #ece5cf); --sun-size: 5rem; --cloud: light-dark(rgb(255 255 255 / 0.9), rgb(160 190 200 / 0.12)); --mist: light-dark(rgb(255 255 255 / 0.7), rgb(176 205 208 / 0.2));
+	--far: light-dark(#b9d8e3, #21353b); --mid: light-dark(#aed6c0, #1f3433); --near: light-dark(#cbe7cc, #1b2d2a);
+	--tree: light-dark(#6ba68e, #3d5f56); --agent: light-dark(#4c6763, #c6d6d3);
+}
+[data-theme=coast] {
+	--bg: light-dark(#fafaf7, #111b22); --card: light-dark(#ffffff, #1f2f39); --sunk: light-dark(#eef4f5, #182630); --line: light-dark(#e0e9eb, #263742);
+	--text: light-dark(#22323a, #e0eaee); --muted: light-dark(#566a73, #9ab0ba); --deep: light-dark(#384b54, #b3c6ce); --pass: light-dark(#2a7484, #83bccb); --focus: light-dark(#2f6f86, #9ccbdb);
+	--dawn: light-dark(#c6d4f0, #0f1830); --dawn-low: light-dark(#fcd9c4, #3a3648); --day: light-dark(#8fcff0, #12293d); --day-low: light-dark(#fff2d3, #2a4a57);
+	--sun: light-dark(#ffc56e, #efe7d0); --sun-size: 5.5rem; --cloud: light-dark(rgb(255 255 255 / 0.95), rgb(160 190 210 / 0.12)); --glint: light-dark(#fff0cc, #efe7d0);
+	--far: light-dark(#9cc6dc, #213d4c); --mid: light-dark(#66bcd6, #183b4c); --shallow: light-dark(#b2e8e0, #23505a); --near: light-dark(#f8e8c6, #35382f);
+	--swell: light-dark(rgb(255 255 255 / 0.2), rgb(150 200 215 / 0.055)); --foam: light-dark(rgb(255 255 255 / 0.85), rgb(205 230 235 / 0.3));
+	--tree: light-dark(#8fb5a8, #4f7a74); --shell: light-dark(#efb79f, #c9937f); --rib: light-dark(#fbe6d8, #7d5a4f); --pebble: light-dark(#a9b4b2, #6d7c7d); --drift: light-dark(#a88d72, #8a7763);
+	--agent: light-dark(#4c7484, #b9cfd8); --sail: light-dark(#ffffff, #eef3f2);
+}
+[data-theme=blossom] {
+	--bg: light-dark(#faf9f6, #1a1b1a); --card: light-dark(#ffffff, #2d2f2d); --sunk: light-dark(#f1f2ec, #232523); --line: light-dark(#e6e7df, #343734);
+	--text: light-dark(#32332f, #e9e9e3); --muted: light-dark(#66685f, #a9aca2); --deep: light-dark(#494b44, #c0c3b8); --pass: light-dark(#467a4f, #98c79c); --focus: light-dark(#4f7566, #b5cbb8);
+	--dawn: light-dark(#c9d8f1, #141c2e); --dawn-low: light-dark(#fbdccb, #43363d); --day: light-dark(#a4d8f3, #17293a); --day-low: light-dark(#fdeed5, #4b4643);
+	--sun: light-dark(#fcc877, #f1e6cd); --sun-size: 5rem; --cloud: light-dark(rgb(255 255 255 / 0.85), rgb(215 220 225 / 0.1));
+	--far: light-dark(#b0d2e4, #263c49); --mid: light-dark(#b3d2a6, #25402f); --near: light-dark(#d0e6b9, #21331f);
+	--tree: light-dark(#eaa3ad, #c4838b); --crown: light-dark(#f7cfd0, #dca9ab); --trunk: light-dark(#8f7265, #7e6a60); --leaf: light-dark(#86b073, #5c8656); --heart: light-dark(#d9776f, #8f4f50);
+	--agent: light-dark(#7566a8, #cdc4ea);
+}
+[data-theme=ink] {
+	--bg: light-dark(#f8f5ed, #181816); --card: light-dark(#fefcf7, #2b2a27); --sunk: light-dark(#f0ece1, #21201e); --line: light-dark(#e5e0d3, #33312d);
+	--text: light-dark(#2c2a26, #e9e5da); --muted: light-dark(#666157, #aca698); --deep: light-dark(#46423a, #c3bdae); --pass: light-dark(#4a665c, #a3bdb1); --focus: light-dark(#4b6671, #b2c8d0);
+	--dawn: light-dark(#dedad0, #141413); --dawn-low: light-dark(#f4e8dc, #2c2925); --day: light-dark(#e6e4dc, #1b1c1c); --day-low: light-dark(#f8f3e8, #34332f);
+	--sun: light-dark(#e08e7b, #e8dfca); --sun-size: 4.5rem; --cloud: light-dark(rgb(255 253 247 / 0.9), rgb(220 215 200 / 0.08));
+	--far: light-dark(#cbcbc5, #3a3b39); --mid: light-dark(#a5a9a4, #2c2e2d); --near: light-dark(#dedbd0, #232321);
+	--tree: light-dark(#575d58, #7d827b); --agent: light-dark(#4d504c, #d8d4c8);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -68,6 +93,9 @@ body {
 	--dusk: calc((1 - var(--risen)) * 100%);
 	--high: color-mix(in oklab, var(--day), var(--dawn) var(--dusk));
 	--low: color-mix(in oklab, var(--day-low), var(--dawn-low) var(--dusk));
+	/* Blue and cream mix to grey, so between them the sky clears to a pale blue as the day comes up. */
+	--blend: color-mix(in oklab, var(--high), var(--low));
+	--air: light-dark(color-mix(in oklab, color-mix(in oklab, var(--high) 42%, #ffffff), var(--blend) var(--dusk)), var(--blend));
 	--east: max(9vw, 50% - 28rem);
 	--play: running;
 	display: flex; flex-direction: column; min-height: 100dvh; margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; overflow-wrap: anywhere; transition: --risen 4s cubic-bezier(0.3, 0, 0.2, 1);
@@ -88,43 +116,113 @@ summary::-webkit-details-marker { display: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 0.25rem; }
 .quiet :focus-visible { outline: none; }
 
-/* The landscape. Each bird is an agent at work; each tree on the nearest slope is a result of the last day, placed at its time, with now on the right. Clouds only drift. */
-#head { position: relative; flex: none; min-height: 22rem; padding: 3rem 0 9rem; overflow: clip; --muted: var(--deep); }
-#sky { position: absolute; inset: 0; background: linear-gradient(var(--high), var(--low) 88%); }
-#sky > *, .land, .cloud, .bird, #sun { position: absolute; }
+/* The landscape. Each bird, boat or butterfly is an agent at work; each tree or shell on the nearest slope is a result of the last day, placed at its time, with now on the right. The rest only drifts. */
+#head { --land: 9.5rem; position: relative; z-index: 1; flex: none; min-height: 22rem; padding: 3rem 0 9rem; --muted: var(--deep); }
+#sky { position: absolute; inset: 0; overflow: clip; background: linear-gradient(var(--high), var(--air) 50%, var(--low) 84%); }
+#sky > *, .land, .cloud, .agent, .mist, #sun, #swell { position: absolute; }
 #stars { inset: 0; fill: light-dark(transparent, rgb(236 229 207 / 0.8)); }
-#sun { right: var(--east); bottom: 2.5rem; width: 4.5rem; aspect-ratio: 1; border-radius: 50%; background: var(--sun); translate: 0 calc(-11.5rem * var(--risen)); }
+#sun { right: calc(var(--east) + 2.25rem); bottom: 2.5rem; width: var(--sun-size); aspect-ratio: 1; border-radius: 50%; background: var(--sun); translate: 50% calc(-11.5rem * var(--risen)); }
 #sun::before { content: ""; position: absolute; inset: -7rem; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--sun) 55%, transparent), color-mix(in srgb, var(--sun) 16%, transparent) 50%, transparent); animation: glow 9s ease-in-out infinite; }
 .cloud { --puff: radial-gradient(closest-side, var(--cloud), transparent); left: 0; width: 26rem; height: 5rem; background: var(--puff) 0 60% / 60% 60% no-repeat, var(--puff) 55% 0 / 55% 90% no-repeat, var(--puff) 100% 75% / 55% 50% no-repeat; animation: drift 240s linear infinite; }
-.land { left: 0; bottom: -1px; width: 100%; height: 9.5rem; }
-#birds { --reach: min(17rem, 50vw - 16rem); right: calc(var(--east) + 7rem); bottom: 13rem; }
-.bird { animation: across 46s ease-in-out infinite; }
-.bird svg { --turn: 11.5; overflow: visible; animation: climb 46s ease-in-out infinite; }
-.bird path { fill: none; stroke: var(--bird); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; animation: wing 2.6s ease-in-out infinite; }
+.land { left: 0; bottom: -1px; width: 100%; height: var(--land); }
+.far use, #shore use { fill: var(--far); }
+.mid use, #shore use + use { fill: var(--mid); }
+#agents { --reach: min(17rem, 50vw - 16rem); right: calc(var(--east) + 7rem); bottom: 13rem; }
+.agent { top: var(--top); animation: across 46s ease-in-out infinite; }
+.agent svg { --turn: 11.5; overflow: visible; animation: climb 46s ease-in-out infinite; }
+.agent use { animation: wing 2.6s ease-in-out infinite; }
 #slope { left: 0; bottom: 0.75rem; width: 100%; height: 6.5rem; }
 #slope > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ground { fill: var(--near); }
-.tree { fill: var(--tree); }
-.tree.bare { fill: none; stroke: var(--tree); stroke-width: 1.5; stroke-linecap: round; }
-.tree g { transform-box: fill-box; transform-origin: 50% 100%; }
-.tree.new g { animation: grow 900ms cubic-bezier(0.23, 1, 0.32, 1); }
+.result { fill: var(--tree); }
+.result.failed { fill: none; stroke: var(--tree); stroke-width: 1.5; stroke-linecap: round; }
+.result g { transform-box: fill-box; transform-origin: 50% 100%; }
+.result.new g { animation: grow 900ms cubic-bezier(0.23, 1, 0.32, 1); }
 #rise { left: 0; bottom: -1px; width: 100%; height: 2.25rem; }
 /* Planes further away move less while the reader scrolls. */
 .plane { inset: 0; }
 @supports (animation-timeline: scroll()) {
-	.plane { animation: away linear both; animation-timeline: scroll(); animation-range: 0 24rem; }
-	.plane.last { --away: 7rem; } .plane.far { --away: 4rem; } .plane.mid { --away: 2rem; }
+	.plane, [data-theme=coast] #agents { animation: away linear both; animation-timeline: scroll(); animation-range: 0 24rem; }
+	.plane.last { --away: 7rem; } .plane.far { --away: 4rem; } .plane.mid, #agents { --away: 2rem; }
 }
 @keyframes away { to { transform: translateY(var(--away)); } }
-@keyframes glow { 50% { opacity: 0.7; } }
+@keyframes glow { 50% { opacity: var(--faint, 0.7); } }
 @keyframes drift { from { transform: translateX(-28rem); } to { transform: translateX(100vw); } }
 @keyframes across { 50% { transform: translateX(calc(-1 * var(--reach))); } }
 @keyframes climb { 50% { transform: translateY(-2.25rem); } }
 @keyframes wing { 0%, 55%, 100% { transform: scaleY(1); } 70% { transform: scaleY(0.45); } 85% { transform: scaleY(1.2); } }
 @keyframes grow { from { transform: scale(0.2); opacity: 0; } }
-#motion { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; display: grid; place-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--deep); }
-#motion:hover { background: color-mix(in srgb, var(--card) 55%, transparent); }
-#motion svg { fill: currentColor; }
+
+/* Scenery that belongs to one theme. */
+.mountains, .coast, .blossom { display: none; }
+[data-theme=mountains] .mountains, [data-theme=coast] .coast, [data-theme=blossom] .blossom { display: block; }
+
+/* Mountains: the sun rises out of the morning mist, which also lies in the valleys. */
+[data-theme=mountains] #sun { background: linear-gradient(var(--sun) 38%, color-mix(in srgb, var(--sun) 22%, transparent) 96%); }
+.mist { background: radial-gradient(closest-side, var(--mist), transparent); animation: waft 78s ease-in-out infinite; }
+#sun .mist { left: -110%; top: 62%; width: 260%; height: 35%; }
+#sun .mist + .mist { --turn: 30; left: -30%; top: 36%; width: 200%; height: 15%; opacity: 0.75; }
+.land ~ .mist { left: -12%; bottom: calc(var(--land) * 0.4); width: 78%; height: calc(var(--land) * 0.45); }
+.land ~ .mist + .mist { --turn: 41; left: 48%; bottom: calc(var(--land) * 0.5); width: 66%; }
+@keyframes waft { 50% { transform: translateX(3.5rem); } }
+
+/* Coast: the sun turns from coral to gold over the open sea, and lights the water below it. Boats rock on the horizon, and results lie on the beach. */
+[data-theme=coast] #sun { background: linear-gradient(light-dark(color-mix(in oklab, #ffe791, #ffcf86 var(--dusk)), #f6efdc) 15%, light-dark(color-mix(in oklab, #ffbf62, #f58f72 var(--dusk)), #cfc8b4)); }
+[data-theme=coast] .mid use { fill: url(#sea); }
+#swell { left: -4%; bottom: 0; width: 108%; height: calc(var(--land) * 0.735); fill: var(--swell); }
+#swell path { animation: sway 13s ease-in-out infinite; }
+#swell path:nth-child(2) { --turn: 5; animation-duration: 10.4s; }
+#swell path:nth-child(3) { --turn: 9; animation-duration: 7.8s; }
+.foam { fill: var(--foam); animation: lap 7.8s ease-in-out infinite; }
+[data-theme=coast] #agents { --reach: 7rem; --gap: 1.15rem; right: calc(var(--east) + 9rem); bottom: calc(var(--land) * 0.794 + 0.17rem); }
+[data-theme=coast] .agent { top: auto; bottom: 0; right: calc(var(--i) * var(--gap)); animation-duration: 156s; }
+[data-theme=coast] .agent svg { margin-bottom: -4px; animation: none; }
+[data-theme=coast] .agent use { animation: rock 5.2s ease-in-out infinite; }
+[data-theme=coast] .result g { scale: 0.86; }
+[data-theme=coast] .result:nth-child(3n) { --shell: light-dark(#fffaf3, #dcc6b4); --rib: light-dark(#dcae95, #8b6b5c); }
+[data-theme=coast] .result:nth-child(4n) { --shell: light-dark(#d9a3a0, #a87874); }
+@keyframes sway { 50% { transform: translate(2.5%, 3px); } }
+@keyframes lap { from, to { transform: translateY(-2px); } 45% { transform: translateY(-9px); opacity: 0.55; } }
+@keyframes rock { from, to { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+
+/* Blossom: the sun stands in haze behind a branch in flower, over a meadow. */
+[data-theme=blossom] #sun { opacity: 0.92; }
+[data-theme=blossom] #sun::before { inset: -90%; background: radial-gradient(closest-side, color-mix(in srgb, var(--sun) 60%, transparent) 34%, color-mix(in srgb, var(--sun) 30%, transparent) 46%, color-mix(in srgb, var(--sun) 21%, transparent) 60%, color-mix(in srgb, var(--sun) 8%, transparent) 78%, transparent); }
+[data-theme=blossom] .agent use { animation: flutter 1.6s ease-in-out infinite; }
+[data-theme=blossom] #ridge svg { fill: color-mix(in oklab, var(--leaf) 55%, var(--mid)); }
+#branch { --petal: color-mix(in oklab, var(--tree) 48%, light-dark(#ffffff, #f4e9e4)); right: -0.25rem; top: 4.25rem; width: min(var(--east) + 10.5rem, 30rem); overflow: visible; fill: var(--trunk); transform-origin: 100% 20%; animation: bough 13s ease-in-out infinite; }
+#branch use:nth-child(3n + 2) { --petal: color-mix(in oklab, var(--tree) 88%, light-dark(#ffffff, #f1e6e0)); }
+#petals { inset: 0 0 0 62%; }
+#petals i { position: absolute; top: 5rem; width: 0.5rem; height: 0.375rem; border-radius: 80% 0; background: var(--tree); animation: fall 26s linear infinite; }
+.meadow circle { fill: light-dark(#ffffff, #b9c7a8); }
+.meadow circle:nth-child(3n) { fill: light-dark(#f8cf62, #c2a35a); }
+.meadow circle:nth-child(5n) { fill: var(--crown); }
+@keyframes flutter { 50% { transform: scaleX(0.35); } }
+@keyframes bough { 50% { transform: rotate(-1.1deg) translateY(2px); } }
+@keyframes fall { from { transform: translate(3rem, -1rem) rotate(0); opacity: 0; } 10%, 75% { opacity: 0.85; } to { transform: translate(-9rem, 21rem) rotate(560deg); opacity: 0; } }
+
+/* Ink: washes that fade towards the foot of the mountains, on paper, under a still red sun. */
+[data-theme=ink] h1 { font-family: Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; }
+[data-theme=ink] #sky { background: linear-gradient(var(--high), var(--low) 88%); }
+[data-theme=ink] #sun::before { --faint: 0.55; opacity: 0.55; }
+[data-theme=ink] .far use { fill: url(#wash-far); }
+[data-theme=ink] .mid use { fill: url(#wash-mid); }
+[data-theme=ink] #ridge svg { fill: light-dark(var(--mid), color-mix(in oklab, var(--tree) 55%, var(--mid))); }
+
+/* The choice of theme, and the pause. */
+#tools { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; display: flex; }
+#motion, #themes summary { display: grid; place-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--deep); }
+#motion:hover, #themes summary:hover, #themes[open] summary { background: color-mix(in srgb, var(--card) 55%, transparent); }
+#motion svg, #themes summary svg { fill: currentColor; }
+#themes div { position: absolute; top: 3.25rem; right: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: 18rem; padding: 0.625rem; border-radius: 1.25rem; background: var(--card); box-shadow: var(--lift); }
+#themes button { padding: 0.25rem 0.25rem 0.375rem; border: 0; border-radius: 0.875rem; background: none; font-size: 0.875rem; }
+#themes button svg { width: 100%; height: 4.75rem; margin-bottom: 0.25rem; border-radius: 0.625rem; background: linear-gradient(var(--day), var(--day-low)); }
+#themes [aria-pressed=true] { font-weight: 500; }
+#themes [aria-pressed=true]::after { content: " ✓" / ""; }
+/* A preview has the colours of its own theme, the ring round it those of the page. */
+#themes { --ring: var(--pass); }
+#themes [aria-pressed=true] svg { outline: 2px solid var(--ring); outline-offset: 2px; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 500ms; }
 
 /* The words beside the sun. */
 #head .wrap > * { max-width: min(29rem, 58%); }
@@ -161,9 +259,9 @@ main > * { min-width: 0; }
 #work { --names: 19rem; --state: 8rem; }
 .title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 .title h2 { margin-right: auto; }
-.seg { display: flex; padding: 0.1875rem; border-radius: 1.25rem; background: light-dark(#e9efeb, #1f2b28); font-size: 0.875rem; }
+.seg { display: flex; padding: 0.1875rem; border-radius: 1.25rem; background: color-mix(in oklab, var(--text) 7%, var(--bg)); font-size: 0.875rem; }
 .seg button { min-height: 2rem; padding: 0 0.75rem; border: 0; border-radius: 1rem; background: none; white-space: nowrap; }
-.seg [aria-pressed=true] { background: light-dark(#ffffff, #3a4a45); box-shadow: 0 1px 3px rgb(20 40 35 / 0.18); }
+.seg [aria-pressed=true] { background: light-dark(var(--card), color-mix(in oklab, var(--text) 20%, var(--bg))); box-shadow: 0 1px 3px rgb(20 40 35 / 0.18); }
 /* The whole run in one strip. The lens frames the period that the rows show. */
 #strip { position: relative; height: 3.25rem; margin-top: 0.875rem; border-radius: 0.75rem; overflow: clip; background: color-mix(in oklab, var(--high) 45%, var(--bg)); touch-action: pan-y; cursor: pointer; }
 #ridge svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in oklab, var(--tree) 55%, var(--mid)); }
@@ -256,14 +354,16 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 #water svg { top: 0; scale: 1 -1; opacity: 0.5; }
 #water::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, var(--high) 85%); opacity: 0.55; }
 /* The light on the water shimmers in two alternating sets of strokes, which costs two animations however many strokes there are. */
-#path { position: absolute; z-index: 1; top: 0.5rem; right: var(--east); width: 4.5rem; height: 9rem; }
-#path span { position: absolute; inset: 0; animation: glint 5s ease-in-out infinite; }
-#path span + span { --turn: 2.5; }
-#path i { position: absolute; left: 50%; height: 0.25rem; border-radius: 50%; background: var(--sun); translate: -50%; }
+.glitter { position: absolute; right: var(--east); width: 4.5rem; }
+.glitter.coast { bottom: 1.5rem; height: calc(var(--land) * 0.79 - 1.5rem); --light: var(--glint); }
+#path { z-index: 1; top: 0.5rem; height: 9rem; }
+.glitter span { position: absolute; inset: 0; animation: glint 5s ease-in-out infinite; }
+.glitter span + span { --turn: 2.5; }
+.glitter i { position: absolute; left: 50%; height: 0.25rem; border-radius: 50%; background: var(--light, var(--sun)); translate: -50%; }
 @keyframes glint { 50% { transform: scaleX(0.62); opacity: 0.55; } }
 
 /* Every loop takes its phase from the clock, so the scene goes on where it was when the page reloads. */
-.cloud, .bird, .bird svg, .bird path, #sun::before, #path span, .live::after { animation-delay: calc((var(--clock) + var(--i, 0) + var(--turn, 0)) * -1s) !important; animation-play-state: var(--play) !important; }
+.cloud, .agent, .agent svg, .agent use, #sun::before, .mist, #swell path, .foam, #branch, #petals i, .glitter span, .live::after { animation-delay: calc((var(--clock) + var(--i, 0) + var(--turn, 0)) * -1s) !important; animation-play-state: var(--play) !important; }
 .still { --play: paused; transition: none; }
 
 @media (max-width: 64rem) {
@@ -272,15 +372,18 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 @media (max-width: 40rem) {
 	body { --east: 18vw; }
 	.wrap { padding-inline: 1.25rem; }
-	#head { min-height: 0; padding: 2.5rem 0 11.75rem; }
+	#head { --land: 7.5rem; min-height: 0; padding: 2.5rem 0 12.75rem; }
 	#head .wrap > *, #head .wrap > .wide { max-width: none; }
-	#goal { padding-right: 2.25rem; }
+	#goal, #goal:empty + h1 { padding-right: 5.25rem; }
 	h1 { font-size: 1.75rem; }
-	#sun { bottom: 3.5rem; width: 3.25rem; translate: 0 calc(-4rem * var(--risen)); }
-	#sun::before { inset: -4.5rem; }
+	#sun { right: calc(var(--east) + 1.625rem); bottom: 3.5rem; width: calc(var(--sun-size) * 0.72); translate: 50% calc(-4rem * var(--risen)); }
+	#sun::before { inset: -3.25rem; }
 	.cloud { width: 14rem; height: 2.75rem; }
-	.land { height: 7.5rem; }
-	#birds { --reach: 6rem; right: 46vw; bottom: 9.25rem; scale: 0.85; }
+	#agents { --reach: 6rem; right: 46vw; bottom: 9.25rem; scale: 0.85; }
+	[data-theme=coast] #agents { --reach: 1.5rem; --gap: min(0.65rem, 2.67vw); right: 40vw; }
+	[data-theme=coast] .result g { scale: 0.62; }
+	#branch { top: auto; bottom: 7.75rem; width: 10rem; }
+	#petals { inset: calc(100% - 10.5rem) 0 0 40%; }
 	#asks { padding-inline: 1.125rem; }
 	.ask { grid-template-columns: minmax(0, 1fr); }
 	.title h2 { flex-basis: 100%; }
@@ -296,7 +399,8 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 	.log p { grid-column: 1 / -1; padding-left: 0.9375rem; }
 	#shore { --sky: 8.5rem; --hills: 5rem; flex-basis: 17rem; }
 	#glow { right: calc(var(--east) - 3.375rem); top: calc(var(--sky) - 8rem); width: 10rem; }
-	#path { width: 3.25rem; height: 7rem; }
+	.glitter { width: 3.25rem; }
+	#path { height: 7rem; }
 }
 @media (pointer: coarse) {
 	#away button, .seg button, .log summary, #queue summary, #needs summary { min-height: 2.75rem; }
@@ -304,18 +408,23 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 }
 /* A browser too old for these colours shows the words and the marks without the landscape. */
 @supports not (color: light-dark(red, red)) {
-	#sky, #shore, #ridge svg, #facts .met i { display: none; }
+	#sky, #shore, #tools, #ridge svg, #facts .met i { display: none; }
 	.options button, #away button, .seg [aria-pressed=true], #strip, #lens, .mark { border: 1px solid; }
 }
 @media (forced-colors: active) {
-	.mark, .seg [aria-pressed=true] { border: 1px solid; }
+	.mark, .seg [aria-pressed=true], #themes div { border: 1px solid; }
+	#facts .met .on, #ridge i { background: CanvasText; }
 }
 @media (prefers-reduced-motion: reduce) {
 	body { transition: none; }
 	*, ::before, ::after { animation: none !important; }
 	#motion { display: none; }
 	.cloud { translate: calc(var(--i) * 0.3vw); }
-	.bird { translate: max(var(--i) * -0.55rem, -1 * var(--reach)) calc(var(--i) * 0.12rem); }
+	/* Nine agents, the last with an --i of 21.6, stand apart within their reach. */
+	.agent { translate: calc(var(--i) * min(0.55rem, var(--reach) / 21.6) * -1) calc(var(--i) * 0.12rem); }
+	[data-theme=coast] .agent { translate: none; }
+	.foam { translate: 0 -4px; }
+	#petals i { translate: calc(var(--i) * -0.3rem) calc(var(--i) * 0.7rem); }
 	.live::after { opacity: 0.6; }
 }
 </style>
@@ -323,26 +432,37 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 <header id="head">
 	<div id="sky" aria-hidden="true">
 		<svg id="stars" width="100%" height="100%"><circle cx="6%" cy="28" r="1"/><circle cx="14%" cy="36" r="0.8"/><circle cx="24%" cy="20" r="1.2"/><circle cx="37%" cy="30" r="0.8"/><circle cx="46%" cy="18" r="1"/><circle cx="55%" cy="40" r="1"/><circle cx="63%" cy="30" r="1.2"/><circle cx="70%" cy="12" r="0.8"/><circle cx="76%" cy="22" r="0.8"/><circle cx="88%" cy="34" r="1"/><circle cx="94%" cy="92" r="1.2"/></svg>
-		<div class="plane last"><div id="sun"></div></div>
+		<div class="plane last"><div id="sun"><div class="mist mountains"></div><div class="mist mountains"></div></div></div>
 		<div class="plane far">
 			<div class="cloud" style="top: 1rem; --i: 55"></div>
 			<div class="cloud" style="top: 5.5rem; scale: 0.7; --i: 150"></div>
 			<div class="cloud" style="top: 2.75rem; scale: 0.85; --i: 215"></div>
-			<svg class="land" viewBox="0 0 1200 136" preserveAspectRatio="none" overflow="visible"><path fill="var(--far)" d="M0 60C70 42 120 16 190 20S320 64 420 56 560 24 650 34 800 74 890 50 1030 -6 1100 0 1165 8 1200 24V220H0Z"/></svg>
+			<svg class="land" viewBox="0 0 1200 136" preserveAspectRatio="none" overflow="visible"><use href="#far"/></svg>
+			<div class="mist mountains"></div>
+			<div class="mist mountains"></div>
 		</div>
-		<div id="birds"></div>
-		<div class="plane mid"><svg class="land" viewBox="0 0 1200 136" preserveAspectRatio="none" overflow="visible"><path fill="var(--mid)" d="M0 78C150 38 300 48 470 72S800 94 940 64 1130 42 1200 54V190H0Z"/></svg></div>
+		<div id="agents"></div>
+		<div class="plane mid">
+			<svg class="land" viewBox="0 0 1200 136" preserveAspectRatio="none" overflow="visible"><use href="#mid"/></svg>
+			<svg id="swell" class="coast" viewBox="0 0 1200 112" preserveAspectRatio="none" overflow="visible"><path d="M-40 22C80 14 170 30 300 22S520 15 660 23 900 30 1020 21 1180 17 1240 22V120H-40Z"/><path d="M-40 47C90 57 200 38 340 47S600 58 740 46 980 38 1100 48 1200 53 1240 47V120H-40Z"/><path d="M-40 76C60 66 190 86 330 75S560 65 700 77 930 86 1060 74 1190 70 1240 76V120H-40Z"/></svg>
+			<div class="glitter coast"></div>
+		</div>
+		<svg id="branch" class="blossom" viewBox="0 0 320 120"><path d="M324 20C262 39 214 45 160 61S70 95 22 92C74 99 120 82 164 68S262 54 324 40Z"/><path fill="none" stroke="var(--trunk)" stroke-width="2" stroke-linecap="round" d="M238 48C228 36 220 26 204 20M170 64C156 80 148 96 130 108M106 83C94 72 84 62 70 56M278 44C264 60 262 74 250 84"/>
+			<g fill="var(--leaf)"><path transform="translate(12 86) rotate(-150)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(78 86) rotate(160)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(118 72) rotate(-70)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(140 74) rotate(-100)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(196 48) rotate(-60)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(212 62) rotate(120)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(258 36) rotate(-75)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(278 56) rotate(110)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(60 48) rotate(-140)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(192 12) rotate(-130)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(120 114) rotate(170)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/><path transform="translate(246 96) rotate(130)" d="M0 0Q5-4.6 12 0 5 3.4 0 0Z"/></g>
+			<g><use href="#flower" transform="translate(22 92) rotate(0) scale(1.05)"/><use href="#flower" transform="translate(38 86) rotate(20) scale(0.8)"/><use href="#flower" transform="translate(34 99) rotate(9) scale(0.7)"/><use href="#flower" transform="translate(56 91) rotate(31) scale(0.62)"/><use href="#flower" transform="translate(70 55) rotate(10) scale(1.1)"/><use href="#flower" transform="translate(82 64) rotate(40) scale(0.8)"/><use href="#flower" transform="translate(60 62) rotate(27) scale(0.68)"/><use href="#flower" transform="translate(106 83) rotate(5) scale(0.95)"/><use href="#flower" transform="translate(94 75) rotate(18) scale(0.66)"/><use href="#flower" transform="translate(130 109) rotate(30) scale(1.15)"/><use href="#flower" transform="translate(142 97) rotate(12) scale(0.8)"/><use href="#flower" transform="translate(119 102) rotate(44) scale(0.7)"/><use href="#flower" transform="translate(152 86) rotate(6) scale(0.62)"/><use href="#flower" transform="translate(166 59) rotate(22) scale(1.25)"/><use href="#flower" transform="translate(182 68) rotate(50) scale(0.8)"/><use href="#flower" transform="translate(153 54) rotate(38) scale(0.72)"/><use href="#flower" transform="translate(203 19) rotate(8) scale(1.1)"/><use href="#flower" transform="translate(217 30) rotate(33) scale(0.82)"/><use href="#flower" transform="translate(194 28) rotate(14) scale(0.66)"/><use href="#flower" transform="translate(238 47) rotate(15) scale(1.25)"/><use href="#flower" transform="translate(224 55) rotate(41) scale(0.72)"/><use href="#flower" transform="translate(250 85) rotate(44) scale(1.1)"/><use href="#flower" transform="translate(261 71) rotate(3) scale(0.8)"/><use href="#flower" transform="translate(240 78) rotate(25) scale(0.66)"/><use href="#flower" transform="translate(287 37) rotate(25) scale(1.15)"/><use href="#flower" transform="translate(272 47) rotate(9) scale(0.72)"/><use href="#flower" transform="translate(303 25) rotate(48) scale(0.9)"/><use href="#flower" transform="translate(312 37) rotate(17) scale(0.75)"/></g>
+			<g fill="var(--tree)"><ellipse cx="8" cy="97" rx="2.6" ry="3.2"/><ellipse cx="58" cy="47" rx="2.6" ry="3.2"/><ellipse cx="112" cy="113" rx="2.3" ry="2.9"/><ellipse cx="188" cy="20" rx="2.3" ry="2.9"/><ellipse cx="238" cy="92" rx="2.6" ry="3.2"/><ellipse cx="150" cy="46" rx="2.1" ry="2.6"/><ellipse cx="222" cy="18" rx="2.1" ry="2.6"/><ellipse cx="294" cy="50" rx="2.1" ry="2.6"/></g></svg>
 		<div id="slope"></div>
+		<div id="petals" class="blossom"><i style="left: 8%; --i: 1"></i><i style="left: 22%; --i: 14"></i><i style="left: 35%; --i: 7"></i><i style="left: 48%; --i: 20"></i><i style="left: 60%; --i: 3.5"></i><i style="left: 72%; --i: 11"></i><i style="left: 84%; --i: 23"></i><i style="left: 95%; --i: 17"></i></div>
 		<svg id="rise" viewBox="0 0 1200 36" preserveAspectRatio="none"><path fill="var(--bg)" d="M0 22C260 34 420 6 680 14S1040 34 1200 16V36H0Z"/></svg>
 		<svg width="0" height="0"><defs>
-			<path id="fir" d="M0-20 4-12.5H1.8L5.6-6H2.6L7 1H-7L-2.6-6H-5.6L-1.8-12.5H-4Z"/>
-			<path id="shrub" d="M-6 1Q-7.5-5-2.5-5.5 0-9.5 3-5.5 7.5-5 6 1Z"/>
-			<path id="bare" d="M0 1V-12M0-5 4-9.5M0-3-3.5-7"/>
-			<path id="hills" fill="var(--far)" d="M0 62C120 30 230 22 340 48S560 84 690 58 930 6 1050 26 1160 52 1200 48V112H0Z"/>
-			<path id="hills-near" fill="var(--mid)" d="M0 92C160 60 300 70 460 88S760 104 920 80 1120 68 1200 78V112H0Z"/>
+			<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color: color-mix(in oklab, var(--mid) 72%, var(--low))"/><stop offset="0.22" style="stop-color: var(--mid)"/><stop offset="0.62" style="stop-color: var(--shallow)"/></linearGradient>
+			<linearGradient id="wash-far" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color: var(--far)"/><stop offset="0.8" style="stop-color: color-mix(in oklab, var(--far) 12%, var(--low))"/></linearGradient>
+			<linearGradient id="wash-mid" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color: var(--mid)"/><stop offset="0.95" style="stop-color: color-mix(in oklab, var(--mid) 18%, var(--low))"/></linearGradient>
+			<g id="flower"><g fill="var(--petal)"><ellipse cy="-5.6" rx="4.3" ry="5"/><ellipse cy="-5.6" rx="4.3" ry="5" transform="rotate(72)"/><ellipse cy="-5.6" rx="4.3" ry="5" transform="rotate(144)"/><ellipse cy="-5.6" rx="4.3" ry="5" transform="rotate(216)"/><ellipse cy="-5.6" rx="4.3" ry="5" transform="rotate(288)"/></g><circle r="1.9" fill="var(--heart)"/></g>
+			<g id="shapes"></g>
 		</defs></svg>
 	</div>
-	<button id="motion" type="button" data-row="motion"></button>
+	<div id="tools"><button id="motion" type="button" data-row="motion"></button></div>
 	<div class="wrap">
 		<p id="goal" class="wide muted"></p>
 		<h1 id="headline"></h1>
@@ -375,8 +495,8 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 </main>
 <div id="shore" aria-hidden="true">
 	<div id="glow"></div>
-	<svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#hills"/><use href="#hills-near"/></svg>
-	<div id="water"><svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#hills"/><use href="#hills-near"/></svg><div id="path"></div></div>
+	<svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#shore-far"/><use href="#shore-mid"/></svg>
+	<div id="water"><svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#shore-far"/><use href="#shore-mid"/></svg><div id="path" class="glitter"></div></div>
 </div>
 <script>
 const MIN = 60000
@@ -422,6 +542,11 @@ function svg(tag, attrs, ...kids) {
 	for (const name in attrs) node.setAttribute(name, attrs[name])
 	node.append(...kids)
 	return node
+}
+/* Puts nodes in place, their loops starting from the scene's present moment. */
+function stage(id, ...nodes) {
+	$(id).style.setProperty('--clock', phase())
+	$(id).replaceChildren(...nodes)
 }
 
 const RESULTS = { done: 'Delivered', pass: 'Passed', revise: 'Sent back', redo: 'Sent back to start over', failed: 'Failed' }
@@ -505,29 +630,120 @@ function part(id, facts, make) {
 	make()
 }
 
-/* The scene's clock, in seconds, leaves out the time it stood still and starts again after a whole number of every loop. */
-let { risen = 0, still, lag = 0 } = history.state || {}
-const phase = () => still ?? (Date.now() / 1000 - lag) % 861120
-document.body.style.setProperty('--clock', phase())
-document.body.style.setProperty('--risen', risen)
+/* Each theme's shapes: two ranges for the header and two for the shore, an agent at work, and a result that was good, was sent back or failed.
+   A theme can also flatten the nearest slope, scatter the results over it, and strew it with flowers. */
+const THEMES = {
+	mountains: {
+		title: 'Mountains',
+		shapes: {
+			far: '<path d="M0 60C70 42 120 16 190 20S320 64 420 56 560 24 650 34 800 74 890 50 1030 -6 1100 0 1165 8 1200 24V220H0Z"/>',
+			mid: '<path d="M0 78C150 38 300 48 470 72S800 94 940 64 1130 42 1200 54V190H0Z"/>',
+			'shore-far': '<path d="M0 62C120 30 230 22 340 48S560 84 690 58 930 6 1050 26 1160 52 1200 48V112H0Z"/>',
+			'shore-mid': '<path d="M0 92C160 60 300 70 460 88S760 104 920 80 1120 68 1200 78V112H0Z"/>',
+			agent: '<path fill="none" stroke="var(--agent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M-11-1Q-6-7 0 0Q6-7 11-1"/>',
+			good: '<path d="M0-20 4-12.5H1.8L5.6-6H2.6L7 1H-7L-2.6-6H-5.6L-1.8-12.5H-4Z"/>',
+			back: '<path d="M-6 1Q-7.5-5-2.5-5.5 0-9.5 3-5.5 7.5-5 6 1Z"/>',
+			failed: '<path d="M0 1V-12M0-5 4-9.5M0-3-3.5-7"/>'
+		}
+	},
+	coast: {
+		title: 'Coast', rise: 0.3, scatter: 9,
+		shapes: {
+			far: '<path d="M0 28H170C215 28 240 17 285 15S370 22 405 25 470 28 505 28H1010C1050 28 1072 16 1112 13S1170 19 1200 21V220H0Z"/>',
+			mid: '<path d="M0 28H1200V190H0Z"/>',
+			'shore-far': '<path d="M0 112H120C190 112 230 80 310 74S440 92 520 104 620 112 660 112H760C830 112 860 66 950 58S1090 84 1200 98V112Z"/>',
+			'shore-mid': '<path d="M0 112V104C90 98 190 100 290 112ZM880 112C980 100 1090 88 1200 84V112Z"/>',
+			agent: '<path fill="var(--agent)" d="M-9 0H9L6.5 4H-6.5Z"/><path fill="var(--sail)" d="M-.8-1.5V-19Q-9-9-9.5-1.5Z"/><path fill="var(--agent)" d="M.8-1.5V-16Q7-8 8-1.5Z" opacity=".75"/>',
+			good: '<path fill="var(--shell)" d="M-1.7 1Q-2.2-.4-3.4-1.2-6.8-3.4-5.6-6.6-3.4-9.9 0-9.9 3.4-9.9 5.6-6.6 6.8-3.4 3.4-1.2 2.2-.4 1.7 1Z"/><path fill="none" stroke="var(--rib)" stroke-width=".8" stroke-linecap="round" d="M-.7-.8-3.6-6.4M0-.9V-7.7M.7-.8 3.6-6.4"/>',
+			back: '<path fill="var(--pebble)" d="M-5 1Q-6-2.6-1.6-3.8 3.8-4.6 5 1Z"/>',
+			failed: '<path stroke="var(--drift)" d="M-7 0 6-3.4M-1.6-1.4-3.4-5.4M2-2.4 5.6-.4"/>'
+		}
+	},
+	blossom: {
+		title: 'Blossom', meadow: 110,
+		shapes: {
+			far: '<path d="M0 66C130 18 270 12 410 48S650 88 800 52 1050 6 1200 36V220H0Z"/>',
+			mid: '<path d="M0 92C100 54 230 42 370 68S570 106 710 82 970 38 1200 80V190H0Z"/>',
+			'shore-far': '<path d="M0 60C150 10 300 20 440 58S700 92 830 58 1060 16 1200 44V112H0Z"/>',
+			'shore-mid': '<path d="M0 84C130 58 270 66 420 90S720 106 880 82 1090 60 1200 74V112H0Z"/>',
+			agent: '<path fill="var(--agent)" d="M0 0Q-2.5-7.5-8-7 -10.5-3.5-5.5-.5-8.5 2-6 4.5-2 5 0 0ZM0 0Q2.5-7.5 8-7 10.5-3.5 5.5-.5 8.5 2 6 4.5 2 5 0 0Z"/>',
+			good: '<path fill="var(--trunk)" d="M-1.8 1Q-.7-1.6-1-4.4-3.4-6.6-6.4-9.4L-5.7-10.2Q-2.8-7.8-.5-6.4-.2-9 .5-12.4L1.4-12.2Q.9-8.8 1-6.2 3.6-7.8 6.4-10.2L7.1-9.5Q4-6.2 1.2-4.2 1-1.6 2 1Z"/><g fill="color-mix(in oklab, var(--tree) 84%, var(--trunk))"><ellipse cx="-9.8" cy="-8.8" rx="2.8" ry="1.9"/><ellipse cx="-5.2" cy="-10.4" rx="3.8" ry="2.4"/><ellipse cx="1.2" cy="-12" rx="3.6" ry="2.4"/><ellipse cx="7" cy="-9.6" rx="3.4" ry="2.2"/><ellipse cx="11" cy="-10.8" rx="2.4" ry="1.8"/></g><g fill="var(--tree)"><ellipse cx="-10" cy="-10.4" rx="3" ry="2.3"/><ellipse cx="-6.4" cy="-12.8" rx="3.9" ry="3"/><ellipse cx="-1.8" cy="-16" rx="4.4" ry="3.2"/><ellipse cx="3.4" cy="-16.8" rx="3.8" ry="3"/><ellipse cx="6.8" cy="-13" rx="4" ry="2.9"/><ellipse cx="10.8" cy="-12" rx="2.8" ry="2.1"/><ellipse cx="0.6" cy="-13.4" rx="4" ry="2.4"/></g><g fill="color-mix(in oklab, var(--crown) 72%, var(--tree))"><ellipse cx="-10.4" cy="-11.4" rx="2" ry="1.2"/><ellipse cx="-7.2" cy="-14.2" rx="2.6" ry="1.6"/><ellipse cx="-4.6" cy="-16" rx="2.4" ry="1.5"/><ellipse cx="-1.8" cy="-17.8" rx="3" ry="1.5"/><ellipse cx="2.2" cy="-18.4" rx="2.7" ry="1.5"/><ellipse cx="6" cy="-14.8" rx="2.5" ry="1.4"/><ellipse cx="10.4" cy="-13" rx="1.8" ry="1"/></g>',
+			back: '<path fill="var(--leaf)" d="M-6 1Q-7.5-5-2.5-5.5 0-9.5 3-5.5 7.5-5 6 1Z"/>',
+			failed: '<path stroke="var(--trunk)" d="M0 1V-12M0-5 4-9.5M0-3-3.5-7"/>'
+		}
+	},
+	ink: {
+		title: 'Ink',
+		shapes: {
+			far: '<path d="M-50 150C10 150 -4 58 70 58S124 150 190 150ZM135 150C175 150 165 22 215 22S251 150 295 150ZM220 150C275 150 262 66 330 66S380 150 440 150ZM380 150C450 150 433 50 520 50S583 150 660 150ZM610 150C655 150 644 28 700 28S740 150 790 150ZM720 150C760 150 750 62 800 62S836 150 880 150ZM840 150C900 150 886 10 960 10S1014 150 1080 150ZM990 150C1035 150 1024 -14 1080 -14S1120 150 1170 150ZM1080 150C1135 150 1122 40 1190 40S1240 150 1300 150Z"/>',
+			mid: '<path d="M-100 140C-40 140 -54 78 20 78S74 140 140 140ZM30 140C105 140 87 94 180 94S248 140 330 140ZM260 140C345 140 325 74 430 74S506 140 600 140ZM500 140C560 140 546 98 620 98S674 140 740 140ZM710 140C785 140 767 80 860 80S928 140 1010 140ZM900 140C955 140 942 48 1010 48S1060 140 1120 140ZM1030 140C1100 140 1083 84 1170 84S1233 140 1310 140Z"/>',
+			'shore-far': '<path d="M-30 112C30 112 16 54 90 54S144 112 210 112ZM145 112C188 112 177 24 230 24S268 112 315 112ZM240 112C305 112 289 62 370 62S428 112 500 112ZM540 112C610 112 593 66 680 66S743 112 820 112ZM750 112C805 112 792 40 860 40S910 112 970 112ZM910 112C955 112 944 10 1000 10S1040 112 1090 112ZM1000 112C1060 112 1046 46 1120 46S1174 112 1240 112Z"/>',
+			'shore-mid': '<path d="M-110 112C-35 112 -53 82 40 82S108 112 190 112ZM110 112C205 112 182 86 300 86S386 112 490 112ZM610 112C695 112 675 88 780 88S856 112 950 112ZM840 112C900 112 886 68 960 68S1014 112 1080 112ZM1010 112C1085 112 1067 82 1160 82S1228 112 1310 112Z"/>',
+			agent: '<path fill="none" stroke="var(--agent)" stroke-width="1.1" stroke-linecap="round" d="M-15 2.5-5 .8M4-.4Q8-3.5 10-2.6T14.5-3.4"/><path fill="var(--agent)" d="M-6 1Q-1-2.4 5-.6 1 2.2-6 1ZM-2-.4Q-3.5-7-10-10.5-1-9.5 3-.8ZM.6-.8Q2.6-6 8-9 5.6-4.5 3.4-.5Z"/>',
+			good: '<path d="M-.8 1Q-2-5 .2-9T-.4-17L.8-17Q2.4-12 1.2-8.5T1.4 1ZM-8.5-7Q-6-10.5-1-9.6 1-8.2-1.5-7-5-6-8.5-7ZM-1-11.6Q3-15 8.5-12.6 9-11 5-10.5 1-10.2-1-11.6ZM-6-16Q-3-20.5 2.5-19.6 6-18 3-16.4-2-15-6-16Z"/>',
+			back: '<path d="M-7 1Q-6-4-2.5-4.5-.5-8 2.5-5.5 6-4.5 7 1Z"/>',
+			failed: '<path d="M0 1Q-1.5-4 .5-7T0-14M.3-6.5 5-10M-.4-3.6-4.5-7M3-8.6 3.4-12"/>'
+		}
+	}
+}
+if (!Object.hasOwn(THEMES, theme ?? '')) theme = 'mountains'
+function dress() {
+	document.documentElement.dataset.theme = theme
+	$('shapes').innerHTML = Object.entries(THEMES[theme].shapes).map(([id, shape]) => `<g id="${id}">${shape}</g>`).join('')
+	for (const b of picker.querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === theme)
+	/* The scenery that this theme shows, and the agents, which it moves in its own way, start from the scene's present moment. */
+	for (const node of document.querySelectorAll(`.${theme}`)) node.style.setProperty('--clock', phase())
+	stage('agents', ...$('agents').childNodes)
+	if (all) drawSlope(present())
+}
+const menu = el('div', {}, ...Object.entries(THEMES).map(([name, { title, shapes }]) => {
+	const view = svg('svg', { viewBox: '620 -70 420 236', preserveAspectRatio: 'xMidYMid slice', 'data-theme': name, 'aria-hidden': true })
+	view.innerHTML = `<circle cx="900" r="34" fill="var(--sun)"/><g fill="var(--far)">${shapes.far}</g><g fill="var(--mid)">${shapes.mid}</g><path fill="var(--near)" d="M600 130C740 84 900 96 1060 124V170H600Z"/><g fill="var(--tree)" transform="translate(725 116) scale(4)">${shapes.good}</g>`
+	const button = el('button', { type: 'button', value: name }, view, title)
+	button.dataset.row = `theme ${name}`
+	button.onclick = () => {
+		if (theme === name) return
+		theme = name
+		remember({ theme })
+		try { localStorage.setItem('progress theme', theme) } catch { /* a sandboxed page has no storage */ }
+		if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(dress).ready.catch(() => {}) /* a quicker choice skips the fade */
+		else dress()
+	}
+	return button
+}))
+menu.setAttribute('role', 'group')
+menu.setAttribute('aria-label', 'Theme')
+const picker = fold('themes', '', [svg('svg', { width: 18, height: 18, viewBox: '0 0 18 18' }, svg('circle', { cx: 12.5, cy: 5, r: 2.25 }), svg('path', { d: 'M1 15 6.5 6.5 10 12l2-2.5L17 15Z' }))], menu)
+picker.id = 'themes'
+picker.firstChild.title = picker.firstChild.ariaLabel = 'Theme'
+$('motion').before(picker)
+for (const type of ['pointerdown', 'focusin']) addEventListener(type, (e) => { if (!e.target.closest?.('#themes')) picker.open = false })
+addEventListener('keydown', (e) => {
+	if (e.key !== 'Escape' || !picker.open) return
+	picker.open = false
+	picker.firstChild.focus()
+})
+dress()
+
 function drawScene(t, flock) {
 	const share = needs.length && needs.filter((n) => n.met).length / needs.length
 	if (share !== risen) {
 		risen = share
 		remember({ risen })
 		getComputedStyle(document.body).getPropertyValue('--risen') /* settles the old height first, so that the sun moves from there */
-		document.body.style.setProperty('--risen', risen)
+		document.documentElement.style.setProperty('--risen', risen)
 	}
-	part('birds', flock, () => $('birds').replaceChildren(...Array.from({ length: flock }, (_, i) => {
+	part('agents', flock, () => stage('agents', ...Array.from({ length: flock }, (_, i) => {
 		const size = 1 - (i % 3) * 0.16
-		const bird = el('div', { className: 'bird' }, svg('svg', { width: 24 * size, height: 10 * size, viewBox: '-12 -7 24 10' }, svg('path', { d: 'M-11-1Q-6-7 0 0Q6-7 11-1' })))
-		bird.style = `--i: ${i * 2.7}; top: ${(i % 3) * 18 + (Math.floor(i / 3) % 2) * 9 - 9}px`
-		return bird
+		const agent = el('div', { className: 'agent' }, svg('svg', { width: 24 * size, height: 10 * size, viewBox: '-12 -7 24 10' }, svg('use', { href: '#agent' })))
+		agent.style = `--i: ${i * 2.7}; --top: ${(i % 3) * 18 + (Math.floor(i / 3) % 2) * 9 - 9}px`
+		return agent
 	})))
 	part('slope', Math.round(t / (10 * MIN)), () => drawSlope(t))
 }
-/* The nearest slope is higher where more was finished, and carries a tree for each result: a fir for a good one, a shrub for work sent back, a bare tree for a failure. */
+/* The nearest slope is higher where more was finished, and carries the theme's shape for each result. */
 function drawSlope(t) {
+	const { rise = 1, scatter = 0, meadow = 0 } = THEMES[theme]
 	const first = Math.max(from, t - DAY)
 	const last = Math.max(t, first + 2 * HOUR)
 	const place = (at) => 0.02 + (0.94 * (at - first)) / (last - first)
@@ -535,19 +751,27 @@ function drawSlope(t) {
 	const seed = chance(goal)
 	const height = (x) => {
 		const near = results.reduce((sum, r) => sum + Math.exp(-(((x - r.x) / 0.055) ** 2)), 0)
-		return 26 + Math.sin(x * 5.3 + seed * 40) * 4.5 + Math.sin(x * 11.7 + seed * 90) * 2.25 + 50 * (1 - Math.exp(-0.26 * near))
+		return rise * (26 + Math.sin(x * 5.3 + seed * 40) * 4.5 + Math.sin(x * 11.7 + seed * 90) * 2.25 + 50 * (1 - Math.exp(-0.26 * near)))
 	}
 	let line = `M0 ${RISE}`
 	for (let i = 0; i <= 80; i++) line += `L${i * 12.5} ${(RISE - height(i / 80)).toFixed(1)}`
 	const grown = history.state?.grown ?? Infinity
-	const trees = results.sort((a, b) => a.lot - b.lot).map((r) => {
+	const shapes = results.sort((a, b) => a.lot - b.lot).map((r) => {
 		const x = clamp(r.x + (r.lot - 0.5) * 0.022, 0.015, 0.985)
+		const y = RISE - height(x) + 2 + scatter * ((r.lot * 7) % 1)
+		const size = (0.75 + r.lot * 0.5).toFixed(2)
 		const sign = SIGNS[r.result]
-		const tree = svg('use', { href: { good: '#fir', back: '#shrub', failed: '#bare' }[sign], transform: `scale(${(0.75 + r.lot * 0.5).toFixed(2)})` })
-		return svg('svg', { x: `${(x * 100).toFixed(2)}%`, y: (RISE - height(x) + 2).toFixed(1), overflow: 'visible', class: `tree${sign === 'failed' ? ' bare' : ''}${r.end > grown ? ' new' : ''}` }, svg('g', {}, tree))
+		const shape = svg('use', { href: `#${sign}`, transform: `scale(${(r.lot * 9) % 1 < 0.5 ? '-' : ''}${size} ${size})` })
+		return svg('svg', { x: `${(x * 100).toFixed(2)}%`, y: y.toFixed(1), overflow: 'visible', class: `result ${sign}${r.end > grown ? ' new' : ''}` }, svg('g', {}, shape))
+	})
+	/* Even steps along the slope at irregular heights, so that the flowers form neither clumps nor rows. */
+	const flowers = Array.from({ length: meadow }, (_, i) => {
+		const x = (i * 0.754877) % 1
+		return svg('circle', { cx: `${(x * 100).toFixed(2)}%`, cy: (RISE - height(x) * (0.22 + 0.7 * ((99 + Math.sin(i * 12.9898) * 43.7585) % 1))).toFixed(1), r: 0.8 + (i % 4) * 0.25 })
 	})
 	remember({ grown: Date.now() })
-	$('slope').replaceChildren(svg('svg', { viewBox: `0 0 1000 ${RISE}`, preserveAspectRatio: 'none' }, svg('path', { class: 'ground', d: `${line}L1000 ${RISE}V${RISE + 2}H0Z` })), svg('svg', {}, ...trees))
+	const ground = ['foam coast', 'ground'].map((part) => svg('path', { class: part, d: `${line}L1000 ${RISE}V${RISE + 12}H0Z` }))
+	stage('slope', svg('svg', { viewBox: `0 0 1000 ${RISE}`, preserveAspectRatio: 'none' }, ...ground), svg('svg', { class: 'meadow' }, ...flowers), svg('svg', {}, ...shapes))
 }
 function drawMotion() {
 	const paused = still !== undefined
@@ -569,7 +793,7 @@ const strokes = [1.9, 2.7, 3.4, 3, 2.2, 2.9, 1.8, 1.2, 0.7].map((width, i) => {
 	stroke.style = `top: ${i * 0.8}rem; width: ${width}rem; margin-left: ${((i * 7) % 5 - 2) * 0.12}rem; opacity: ${0.85 - i * 0.075}`
 	return stroke
 })
-$('path').replaceChildren(...[0, 1].map((set) => el('span', {}, ...strokes.filter((_, i) => i % 2 === set))))
+for (const light of document.querySelectorAll('.glitter')) light.append(...[0, 1].map((set) => el('span', {}, ...strokes.filter((_, i) => i % 2 === set).map((stroke) => stroke.cloneNode()))))
 drawMotion()
 
 /* The headline and the facts under it. */
@@ -879,8 +1103,7 @@ function drawTimeline() {
 	drawAxis(s, t)
 	const held = document.activeElement?.dataset?.row
 	const rows = by === 'work' ? workRows(t) : roleRows(t)
-	$('rows').style.setProperty('--clock', phase())
-	$('rows').replaceChildren(...(rows.length ? rows : [el('p', { className: 'row muted' }, 'Nothing ran in this period')]))
+	stage('rows', ...(rows.length ? rows : [el('p', { className: 'row muted' }, 'Nothing ran in this period')]))
 	focus(held)
 }
 function focus(row) {
@@ -1013,7 +1236,11 @@ try {
 	document.querySelector('main').hidden = $('next').hidden = true
 	$('headline').textContent = 'The progress record cannot be read'
 	$('facts').replaceChildren(el('span', { className: 'call' }, 'Ask the orchestrator to repair the record'), el('span', {}, 'The run may still be going'), el('span', { className: 'small' }, error.message))
+	goal = ''
+	work = all = []
+	drawSlope(present())
 }
 </script>
+<i id="ready" hidden></i>
 </body>
 </html>

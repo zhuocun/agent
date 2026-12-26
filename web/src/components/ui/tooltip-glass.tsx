@@ -36,6 +36,7 @@ export function TooltipGlassContent({
       <TooltipPrimitive.Positioner
         className="isolate"
         style={{ zIndex: "var(--z-tip)" }}
+        side="bottom"
         sideOffset={7}
       >
         <TooltipPrimitive.Popup

@@ -14,6 +14,7 @@ test.describe("glass shared UI", () => {
   test("gallery exposes the shared glass controls", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     await expect(page.getByTestId("glass-gallery")).toBeVisible();
     await expect(page.getByRole("button", { name: "Primary" })).toBeVisible();
     await page.getByRole("radio", { name: "30 Days" }).click();
@@ -80,6 +81,7 @@ test.describe("glass shared UI", () => {
     await page.emulateMedia({ contrast: "more" });
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     await expect(page.locator("html")).toHaveClass(/ic/);
     const field = page.getByRole("textbox", { name: "Email" });
     await field.focus();
@@ -94,22 +96,20 @@ test.describe("glass shared UI", () => {
   test("dialog traps Tab and returns focus on Escape", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     const trigger = page.getByRole("button", { name: "Open dialog" });
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "Share Chat" });
     await expect(dialog).toBeVisible();
-    await expect
-      .poll(async () =>
-        dialog.evaluate((node) => node.contains(document.activeElement)),
-      )
-      .toBe(true);
+    expect(
+      await dialog.evaluate((node) => node.contains(document.activeElement)),
+    ).toBe(true);
     for (let step = 0; step < 12; step += 1) {
       await page.keyboard.press("Tab");
-      await expect
-        .poll(async () =>
-          dialog.evaluate((node) => node.contains(document.activeElement)),
-        )
-        .toBe(true);
+      const inside = await dialog.evaluate((node) =>
+        node.contains(document.activeElement),
+      );
+      expect(inside).toBe(true);
     }
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -119,6 +119,7 @@ test.describe("glass shared UI", () => {
   test("segment arrows move focus with the selection", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     const seven = page.getByRole("radio", { name: "7 Days" });
     const thirty = page.getByRole("radio", { name: "30 Days" });
     await seven.focus();
@@ -131,12 +132,15 @@ test.describe("glass shared UI", () => {
   test("switch exposes an accessible name", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     await expect(page.getByRole("switch", { name: "Switch" })).toBeVisible();
   });
 
   test("menu opens a submenu", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.getByTestId("glass-gallery")).toBeVisible();
     await page.getByRole("button", { name: "Open menu" }).click();
     await expect(page.getByRole("menu")).toBeVisible();
     const moveTo = page.getByRole("menuitem", { name: "Move to" });
@@ -150,6 +154,8 @@ test.describe("glass shared UI", () => {
   }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.getByTestId("glass-gallery")).toBeVisible();
     await page.getByRole("button", { name: "Open dialog" }).click();
     const outer = page.getByRole("dialog", { name: "Share Chat" });
     await expect(outer).toBeVisible();
@@ -177,6 +183,7 @@ test.describe("glass shared UI", () => {
   test("Back closes the open dialog", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     await page.getByRole("button", { name: "Open dialog" }).click();
     const dialog = page.getByRole("dialog", { name: "Share Chat" });
     await expect(dialog).toBeVisible();
@@ -187,6 +194,7 @@ test.describe("glass shared UI", () => {
   test("showClose false hides the visible Close control", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     await page.getByRole("button", { name: "Open locked" }).click();
     const dialog = page.getByRole("dialog", { name: "Keep Editing" });
     await expect(dialog).toBeVisible();
@@ -201,6 +209,7 @@ test.describe("glass shared UI", () => {
     await enableGlass(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
     const phone = await page.evaluate(() => {
       const button = document.querySelector(".g-btn");
       const icon = document.querySelector(".g-ibtn");
@@ -219,6 +228,7 @@ test.describe("glass shared UI", () => {
     expect(phone.rowType).toBe("17px/22px");
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.getByTestId("layout-probe")).toContainText("wide mouse");
     const mouse = await page.evaluate(() => {
       const button = document.querySelector(".g-btn");
       const icon = document.querySelector(".g-ibtn");
@@ -252,14 +262,17 @@ test.describe("glass shared UI", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enableGlass(page);
     await page.goto("/glass-gallery");
-    await page.getByRole("button", { name: "Open sheet" }).click();
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
     const sheet = page.locator(".g-sheet");
     await expect(sheet).toBeVisible();
     await expect
       .poll(async () =>
-        sheet.evaluate((el) => getComputedStyle(el).transform),
+        sheet.evaluate(
+          (el) => window.innerHeight - el.getBoundingClientRect().bottom,
+        ),
       )
-      .toMatch(/matrix\(1, 0, 0, 1, 0, 0\)|none/);
+      .toBeGreaterThanOrEqual(7);
     const box = await sheet.evaluate((el) => {
       const style = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
@@ -295,7 +308,8 @@ test.describe("glass shared UI", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enableGlass(page);
     await page.goto("/glass-gallery");
-    await page.getByRole("button", { name: "Open sheet" }).click();
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
     const sheet = page.locator(".g-sheet");
     await expect(sheet).toBeVisible();
     const handle = sheet.locator(".g-grab");
@@ -307,5 +321,249 @@ test.describe("glass shared UI", () => {
     await page.mouse.move(box.x + box.width / 2, box.y + 220, { steps: 8 });
     await page.mouse.up();
     await expect(sheet).toBeHidden();
+  });
+
+  test("reduce motion unmounts the dialog and sheet", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    const dialog = page.getByRole("dialog", { name: "Share Chat" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".g-scrim")).toHaveCount(0);
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    await expect(sheet).toBeVisible();
+  });
+
+  test("menu exposes checkbox and radio items", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.getByTestId("glass-gallery")).toBeVisible();
+    await page.getByRole("button", { name: "Open choice menu" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "Search" }),
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(
+      page.getByRole("menuitemradio", { name: "Light" }),
+    ).toHaveAttribute("aria-checked", "true");
+    const search = page.getByRole("menuitemcheckbox", { name: "Search" });
+    const attach = page.getByRole("menuitem", { name: "Attach File" });
+    const searchX = await search.locator(".g-mm").evaluate((el) => {
+      return el.getBoundingClientRect().left;
+    });
+    const attachX = await attach.locator(".g-mm").evaluate((el) => {
+      return el.getBoundingClientRect().left;
+    });
+    expect(Math.abs(searchX - attachX)).toBeLessThan(1);
+    const check = await search.locator(".g-ck1").evaluate((el) => {
+      return el.getBoundingClientRect().width;
+    });
+    expect(check).toBeGreaterThan(17);
+    expect(check).toBeLessThan(19);
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.getByRole("button", { name: "Open choice menu" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(
+      page.getByRole("menuitemradio", { name: "Dark" }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("right click opens a context menu", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.getByTestId("glass-gallery")).toBeVisible();
+    await page.getByText("Right-click menu").click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Pin" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: "Pin" })).toBeHidden();
+  });
+
+  test("long sheet and menu stay inside the window", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open long sheet" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    const sheetBox = await sheet.evaluate((el) => {
+      const pane = el.querySelector(".g-pane");
+      return {
+        height: el.getBoundingClientRect().height,
+        paneScroll: pane instanceof HTMLElement ? pane.scrollHeight : 0,
+        paneClient: pane instanceof HTMLElement ? pane.clientHeight : 0,
+      };
+    });
+    expect(sheetBox.height).toBeLessThanOrEqual(844 * 0.62 + 2);
+    expect(sheetBox.paneScroll).toBeGreaterThan(sheetBox.paneClient);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Open long menu" }).click();
+    const menu = page.locator(".g-menu-popup");
+    await expect(menu).toBeVisible();
+    const menuBox = await menu.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      max: window.innerHeight - 24,
+    }));
+    expect(menuBox.height).toBeLessThanOrEqual(menuBox.max + 1);
+    await page.keyboard.press("Escape");
+  });
+
+  test("sheet grabber expands and card uses glass fill", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open sheet card" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    const card = await sheet.locator(".g-card").evaluate((el) => {
+      return getComputedStyle(el).backgroundColor;
+    });
+    expect(card).toBe("rgba(255, 255, 255, 0.55)");
+    await sheet.getByRole("button", { name: "Expand sheet" }).click();
+    await expect(
+      sheet.getByRole("button", { name: "Make sheet smaller" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => sheet.evaluate((el) => el.getBoundingClientRect().left))
+      .toBeLessThan(2);
+  });
+
+  test("phone model picker opens as a sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open model picker" }).click();
+    await expect(page.locator(".g-sheet")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Models" })).toBeVisible();
+  });
+
+  test("forced colours and increase contrast mark the menu row", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const item = page.getByRole("menuitem", { name: "Rename" });
+    await item.focus();
+    const forced = await item.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { background: style.backgroundColor, color: style.color };
+    });
+    expect(forced.background).not.toBe("rgba(255, 255, 255, 0.17)");
+
+    await page.emulateMedia({ forcedColors: "none", contrast: "more" });
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const contrastItem = page.getByRole("menuitem", { name: "Rename" });
+    await contrastItem.focus();
+    const shadow = await contrastItem.evaluate(
+      (el) => getComputedStyle(el).boxShadow,
+    );
+    expect(shadow).toContain("2px");
+  });
+
+  test("dark dialog uses elevated fill", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    const fill = await page.locator(".g-dlg-glass .a").evaluate((el) => {
+      return getComputedStyle(el).backgroundColor;
+    });
+    expect(fill).toBe("rgb(28, 28, 30)");
+  });
+
+  test("plus menu uses the caller width and form Done stays disabled", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open plus menu" }).click();
+    const menu = page.locator(".g-menu-popup");
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(async () => menu.evaluate((el) => el.getBoundingClientRect().width))
+      .toBeGreaterThan(300);
+    const width = await menu.evaluate((el) => el.getBoundingClientRect().width);
+    expect(width).toBeGreaterThan(304);
+    expect(width).toBeLessThan(308);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Open form sheet" }).click();
+    const save = page.getByRole("button", { name: "Save" });
+    await expect(save).toBeDisabled();
+    await page.getByRole("textbox", { name: "Fact" }).fill("Keeps notes");
+    await expect(save).toBeEnabled();
+  });
+
+  test("phone menu starts as the button and overshoots", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const frames = await page.evaluate(async () => {
+      const btn = [...document.querySelectorAll("button")].find(
+        (node) => node.textContent === "Open menu",
+      );
+      if (!(btn instanceof HTMLButtonElement)) return [];
+      btn.scrollIntoView({ block: "center" });
+      btn.click();
+      const out: { w: number; h: number }[] = [];
+      for (let i = 0; i < 36; i += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const el = document.querySelector(".g-menu-popup");
+        if (!(el instanceof HTMLElement)) continue;
+        const box = el.getBoundingClientRect();
+        out.push({ w: box.width, h: box.height });
+      }
+      return out;
+    });
+    expect(frames.length).toBeGreaterThan(4);
+    expect(frames[0]?.w).toBeLessThan(80);
+    expect(Math.max(...frames.map((frame) => frame.w))).toBeGreaterThan(258);
+    expect(frames.at(-1)?.w).toBeGreaterThan(257);
+    expect(frames.at(-1)?.w).toBeLessThan(259);
+  });
+
+  test("open then close mid animation still unmounts", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    const dialog = page.getByRole("dialog", { name: "Share Chat" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   });
 });

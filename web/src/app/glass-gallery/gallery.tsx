@@ -16,9 +16,14 @@ import {
 import { FieldGlass } from "@/components/ui/field-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import {
+  ContextMenuGlass,
+  ContextMenuGlassTrigger,
   MenuGlass,
+  MenuGlassCheckboxItem,
   MenuGlassContent,
   MenuGlassItem,
+  MenuGlassRadioGroup,
+  MenuGlassRadioItem,
   MenuGlassSub,
   MenuGlassSubContent,
   MenuGlassSubTrigger,
@@ -51,6 +56,9 @@ export function GlassGallery() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [period, setPeriod] = useState("7");
   const [on, setOn] = useState(true);
+  const [searchOn, setSearchOn] = useState(true);
+  const [appearance, setAppearance] = useState("light");
+  const [fact, setFact] = useState("");
   const spring = useSpring(0, SPRING.panel);
   const [springValue, setSpringValue] = useState(0);
   useEffect(() => {
@@ -341,6 +349,126 @@ export function GlassGallery() {
           <DialogGlassContent showClose={false}>
             <DialogGlassTitle>Keep Editing</DialogGlassTitle>
             <p className="t-bd">Close stays available to swipe and Escape.</p>
+          </DialogGlassContent>
+        </DialogGlass>
+        <MenuGlass>
+          <MenuGlassTrigger className="g-btn sm">Open long menu</MenuGlassTrigger>
+          <MenuGlassContent>
+            {Array.from({ length: 40 }, (_, index) => (
+              <MenuGlassItem key={index}>Item {index + 1}</MenuGlassItem>
+            ))}
+          </MenuGlassContent>
+        </MenuGlass>
+        <MenuGlass>
+          <MenuGlassTrigger className="g-btn sm">Open plus menu</MenuGlassTrigger>
+          <MenuGlassContent width={306}>
+            <MenuGlassCheckboxItem
+              checked={searchOn}
+              onCheckedChange={setSearchOn}
+              subtitle="Uses live web results"
+            >
+              Search
+            </MenuGlassCheckboxItem>
+            <MenuGlassItem subtitle="Up to 4 files, 5 MB each">
+              Attach File
+            </MenuGlassItem>
+          </MenuGlassContent>
+        </MenuGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open form sheet
+          </DialogGlassTrigger>
+          <DialogGlassContent
+            sheet
+            done="Save"
+            doneDisabled={!fact.trim()}
+            onDone={() => setFact("")}
+          >
+            <DialogGlassTitle>New Fact</DialogGlassTitle>
+            <FieldGlass
+              placeholder="Something to remember"
+              aria-label="Fact"
+              value={fact}
+              onChange={(event) => setFact(event.target.value)}
+            />
+          </DialogGlassContent>
+        </DialogGlass>
+        <MenuGlass>
+          <MenuGlassTrigger className="g-btn sm">Open choice menu</MenuGlassTrigger>
+          <MenuGlassContent>
+            <MenuGlassCheckboxItem
+              checked={searchOn}
+              onCheckedChange={setSearchOn}
+              subtitle="Uses live web results"
+            >
+              Search
+            </MenuGlassCheckboxItem>
+            <MenuGlassItem>Attach File</MenuGlassItem>
+            <MenuGlassRadioGroup
+              value={appearance}
+              onValueChange={setAppearance}
+            >
+              <MenuGlassRadioItem value="light">Light</MenuGlassRadioItem>
+              <MenuGlassRadioItem value="dark">Dark</MenuGlassRadioItem>
+            </MenuGlassRadioGroup>
+          </MenuGlassContent>
+        </MenuGlass>
+        <PopoverGlass sheet>
+          <PopoverGlassTrigger className="g-btn sm">
+            Open model picker
+          </PopoverGlassTrigger>
+          <PopoverGlassContent title="Models">
+            <CardGlass>
+              <CardRowGlass>Fast</CardRowGlass>
+              <CardRowGlass>Smart</CardRowGlass>
+            </CardGlass>
+          </PopoverGlassContent>
+        </PopoverGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open long sheet
+          </DialogGlassTrigger>
+          <DialogGlassContent sheet>
+            <DialogGlassTitle>Long sheet</DialogGlassTitle>
+            <CardGlass>
+              {Array.from({ length: 30 }, (_, index) => (
+                <CardRowGlass key={index}>Row {index + 1}</CardRowGlass>
+              ))}
+            </CardGlass>
+          </DialogGlassContent>
+        </DialogGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open long dialog
+          </DialogGlassTrigger>
+          <DialogGlassContent>
+            <DialogGlassTitle>Long dialog</DialogGlassTitle>
+            <CardGlass>
+              {Array.from({ length: 30 }, (_, index) => (
+                <CardRowGlass key={index}>Dialog row {index + 1}</CardRowGlass>
+              ))}
+            </CardGlass>
+          </DialogGlassContent>
+        </DialogGlass>
+        <ContextMenuGlass>
+          <ContextMenuGlassTrigger className="g-btn sm">
+            Right-click menu
+          </ContextMenuGlassTrigger>
+          <MenuGlassContent>
+            <MenuGlassItem>Pin</MenuGlassItem>
+            <MenuGlassItem destructive>Delete</MenuGlassItem>
+          </MenuGlassContent>
+        </ContextMenuGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open sheet card
+          </DialogGlassTrigger>
+          <DialogGlassContent sheet>
+            <DialogGlassTitle>Share Chat</DialogGlassTitle>
+            <CardGlass>
+              <CardRowGlass>Account</CardRowGlass>
+              <CardRowGlass as="button">Sign Out</CardRowGlass>
+            </CardGlass>
           </DialogGlassContent>
         </DialogGlass>
       </section>

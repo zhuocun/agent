@@ -255,7 +255,7 @@ and assert the result is empty.
 **New design.** The indicator is an outline: 3 px in the accent, 2 px away from the control. Inside a container that clips, it moves in to −3 px. Buttons in the composer use a 0 px offset.
 - **Text fields** show only the text caret by default. This covers the message field, search, sign-in, settings and edit fields. It is a deviation, recorded in §15 C69.
 - **Under `prefers-contrast: more` and forced colors,** every text field also shows the 3 px outline.
-- **Always outlined:** the date and amount filters in search, and the answer fields in the questions before research.
+- **Outlined whenever focused, in every setting, at offset 0:** the date and amount filters in search, and the answer fields in the questions before research. No outline at rest.
 
 It is an outline and not a shadow, because forced colors removes shadows. There it is drawn in `Highlight`. For a text field without an outline, check that it has focus and that its `caret-color` is not transparent, instead of comparing styles.
 
@@ -378,7 +378,7 @@ and assert the result is empty.
 **Assertion.** Under `prefers-reduced-motion: reduce`, nothing loops and nothing moves or scales. A short opacity fade may remain. Each state the animation carried is still readable at rest.
 **Source.** Decision 13; the reduced-motion block in `web/src/app/globals.css`, which rejects a universal `animation-duration: 0`. **Stricter than AA:** WCAG 2.2 SC 2.3.3 Animation from Interactions is **AAA**.
 **Verify.** Playwright with `reducedMotion: "reduce"`: sample `document.getAnimations()` through a turn. Assert that each is finite and that its keyframes change only opacity or color. Assert the reasoning label has a solid color and the typing dot is visible.
-**New design.** One indicator, opacity only, between 1 and 0.35 over 1.6 s, only while work runs, with status text beside it. UI-MOTION-3 says what counts as one. Nothing else loops, and nothing moves or scales. In the check, the indicator is the only animation that may be infinite, and its keyframes change only `opacity`.
+**New design.** One indicator, opacity only, between 1 and 0.35 over 1.6 s, only while work runs, with status text beside it until the answer starts; after that the growing text and Stop show progress. UI-MOTION-3 says what counts as one. Nothing else loops, and nothing moves or scales. In the check, the indicator is the only animation that may be infinite, and its keyframes change only `opacity`.
 
 ### UI-MOTION-6 [must] — Reduced motion also covers scroll and disclosure
 **Assertion.** Under `prefers-reduced-motion: reduce`, programmatic scrolls use `behavior: "auto"`, and drawer/dialog/collapsible transitions complete instantly while still flipping state.
@@ -698,7 +698,7 @@ Check the new-chat screen, then send a message and assert that the `h1` reads "T
 **Assertion.** Under `prefers-reduced-transparency: reduce`, no element has a `backdrop-filter`, and every former glass surface is opaque with a visible hairline.
 **Source.** The `prefers-reduced-transparency` block in `web/src/app/globals.css`.
 **Verify.** Playwright's `emulateMedia` has no option for this preference and ignores an unknown one, so a probe written that way passes while testing nothing. Use CDP: `(await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })`. With a dialog open, sweep every element and assert `backdropFilter === "none"`, then assert an opaque background on each `.glass-*` element.
-**New design.** The live rule holds: every glass tint is fully opaque, and nothing has a `backdrop-filter`. There is no refraction, and it stays so when Increase Contrast is on too. Use the same CDP call. With a sheet or menu open, sweep every element and its `::before` and `::after` for `backdropFilter`. Then assert that `--lg-tint` and `--lg-tint-thick` resolve to colors with alpha 1, and that the tint layer of every glass surface paints one.
+**New design.** The live rule holds: every glass tint is fully opaque, and nothing has a `backdrop-filter`. The opaque tint fills the surface to its edge; no translucent rim remains outside it. There is no refraction, and it stays so when Increase Contrast is on too. Use the same CDP call. With a sheet or menu open, sweep every element and its `::before` and `::after` for `backdropFilter`. Then assert that `--lg-tint` and `--lg-tint-thick` resolve to colors with alpha 1, and that the tint layer of every glass surface paints one.
 
 ### UI-PREF-3 [must] — Increased contrast zeroes decorative atmosphere
 **Assertion.** Under `prefers-contrast: more`, `--welcome-ambient` and `--hero-gradient` resolve to `none` and the hero glow tokens resolve to a no-op shadow, so no atmospheric wash erodes text contrast; glass fills densify rather than thinning.
@@ -854,7 +854,7 @@ Read this before filing a defect: an entry here is already diagnosed. Remove a k
 
 **C68 — In the new design, Safari shows glass without refraction.** Safari cannot bend a backdrop through an SVG filter, so there the edge is a brightened rim and a highlight. That is the design for iPhone, not a defect. Chromium may add refraction on top. Playwright's WebKit on Linux draws the blur in software, so its frame times only say whether there are too many or too large layers. They say nothing about iPhone speed, and its screenshots leave the blur out. Speed and contrast on an iPhone need a real one.
 
-**C69 — In the new design, most text fields show focus with the caret alone.** The approved look has no ring there. This deviates from UI-FOCUS-8 and from Apple's guidance, which recommends a focus ring for text fields, so do not cite Apple for it. UI-FOCUS-2 lists the fields that always have an outline. Increase Contrast and forced colors add it to all the others.
+**C69 — In the new design, most text fields show focus with the caret alone.** The approved look has no ring there. This deviates from UI-FOCUS-8 and from Apple's guidance, which recommends a focus ring for text fields, so do not cite Apple for it. UI-FOCUS-2 lists the fields that have an outline whenever they are focused. Increase Contrast and forced colors add it to all the others.
 
 ### Known failures
 

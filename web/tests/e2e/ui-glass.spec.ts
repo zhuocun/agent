@@ -997,6 +997,30 @@ test.describe("glass shared UI", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("share is a sheet on the phone and a 380 px popover on wide", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open share" }).click();
+    await expect(page.locator(".g-sheet")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole("button", { name: "Open share" }).click();
+    const popover = page.locator(".g-pop");
+    await expect(popover).toBeVisible();
+    await expect
+      .poll(async () =>
+        popover.evaluate((el) => Math.round(el.getBoundingClientRect().width)),
+      )
+      .toBe(380);
+    await expect(page.locator(".g-sheet")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  });
 
   test("answer field draws a 3 px outline at offset 0", async ({ page }) => {
     await enableGlass(page);

@@ -493,6 +493,14 @@ export function GlassGallery() {
         </MenuGlass>
         <PopoverGlass sheet>
           <PopoverGlassTrigger className="g-btn sm">
+            Open share
+          </PopoverGlassTrigger>
+          <PopoverGlassContent title="Share" width={380}>
+            <p className="t-bd">Create a public link.</p>
+          </PopoverGlassContent>
+        </PopoverGlass>
+        <PopoverGlass sheet>
+          <PopoverGlassTrigger className="g-btn sm">
             Open model picker
           </PopoverGlassTrigger>
           <PopoverGlassContent title="Models">

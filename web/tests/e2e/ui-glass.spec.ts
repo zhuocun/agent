@@ -1065,6 +1065,12 @@ test.describe("glass shared UI", () => {
 
 
 
+  test("segment options keep caller test ids", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.getByTestId("period-30")).toBeVisible();
+  });
 
   test("plus sheet draws a plus action icon", async ({ page }) => {
     await enableGlass(page);

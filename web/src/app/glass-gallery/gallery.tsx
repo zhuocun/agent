@@ -309,9 +309,9 @@ export function GlassGallery() {
           value={period}
           onChange={setPeriod}
           options={[
-            { value: "7", label: "7 Days" },
-            { value: "30", label: "30 Days" },
-            { value: "90", label: "90 Days" },
+            { value: "7", label: "7 Days", testId: "period-7" },
+            { value: "30", label: "30 Days", testId: "period-30" },
+            { value: "90", label: "90 Days", testId: "period-90" },
           ]}
         />
       </section>

@@ -1,10 +1,10 @@
 "use client";
 
+import { AssistantMessage } from "@/components/chat/assistant-message";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
+import { MessageList } from "@/components/chat/message-list";
 import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
-import { AssistantMessageMount } from "@/lib/glass-mounts/assistant-message";
-import { MessageListMount } from "@/lib/glass-mounts/message-list";
-import { UserMessageMount } from "@/lib/glass-mounts/user-message";
+import { UserMessage } from "@/components/chat/user-message";
 import type {
   AgenticCoercionState,
   RunCostState,
@@ -117,14 +117,12 @@ export function ConversationArea({
           : "relative flex min-h-0 flex-1 flex-col"
       }
     >
-      <MessageListMount
+      <MessageList
         isTemporary={isTemporary}
         statusBannerActive={statusBannerActive}
         offline={offline}
         usageLimit={usageLimit}
         followBottom={!holdForPin}
-        scrollPolicy={scrollPolicy}
-        pinnedQuestionId={pinnedQuestionId}
       >
         {messages.map((m, index) => {
           let precedingUserIsLocal = false;
@@ -152,7 +150,7 @@ export function ConversationArea({
             return null;
           }
           return m.role === "user" ? (
-            <UserMessageMount
+            <UserMessage
               key={m.id}
               message={m}
               canEdit={
@@ -166,7 +164,7 @@ export function ConversationArea({
               }
             />
           ) : (
-            <AssistantMessageMount
+            <AssistantMessage
               key={m.id}
               message={m}
               status={m.status ?? "done"}
@@ -229,7 +227,7 @@ export function ConversationArea({
         })}
 
         {pendingTurn ? (
-          <AssistantMessageMount
+          <AssistantMessage
             message={pendingTurn.message}
             status={pendingTurn.status}
             reasoningStreaming={pendingTurn.reasoningStreaming}
@@ -238,7 +236,7 @@ export function ConversationArea({
             agenticCoercion={pendingTurn.agenticCoercion}
           />
         ) : null}
-      </MessageListMount>
+      </MessageList>
     </div>
   );
 }

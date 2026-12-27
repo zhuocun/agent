@@ -598,6 +598,155 @@ test.describe("glass shell and notices", () => {
     ).toBeVisible();
   });
 
+  test("phone Compare keeps the composer clear when the keyboard opens", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+
+    await page.evaluate(async () => {
+      const view = window.visualViewport;
+      if (!view) throw new Error("visualViewport missing");
+      let height = 844;
+      Object.defineProperty(view, "height", {
+        configurable: true,
+        get: () => height,
+      });
+      Object.defineProperty(view, "offsetTop", {
+        configurable: true,
+        get: () => 0,
+      });
+      const start = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - start) / 280);
+          height = Math.round(844 + (500 - 844) * t);
+          view.dispatchEvent(new Event("resize"));
+          if (t < 1) requestAnimationFrame(tick);
+          else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+    });
+    await page.waitForTimeout(120);
+
+    const settled = await page.evaluate(() => {
+      const shell = document.querySelector('[data-testid="app-shell-glass"]');
+      const compare = document.querySelector(".g-shell-compare-screen");
+      const composer = document
+        .querySelector('[data-testid="composer-textarea"]')
+        ?.closest(".group\\/composer");
+      if (
+        !(shell instanceof HTMLElement) ||
+        !(compare instanceof HTMLElement) ||
+        !(composer instanceof HTMLElement)
+      ) {
+        return null;
+      }
+      const compareBox = compare.getBoundingClientRect();
+      const composerBox = composer.getBoundingClientRect();
+      const view = window.visualViewport;
+      const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
+      return {
+        dockb: Math.round(
+          Number.parseFloat(
+            getComputedStyle(shell).getPropertyValue("--dockb"),
+          ),
+        ),
+        expected: Math.round(Math.max(0, viewBottom - composerBox.top)),
+        compareBottom: Math.round(compareBox.bottom),
+        composerTop: Math.round(composerBox.top),
+      };
+    });
+    expect(settled).not.toBeNull();
+    expect(settled!.dockb).toBe(settled!.expected);
+    expect(settled!.compareBottom).toBeLessThanOrEqual(settled!.composerTop);
+
+    await page.getByTestId("composer-textarea").fill(
+      "A longer draft that wraps onto a second line in the composer field.",
+    );
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell-glass"]');
+          const composer = document
+            .querySelector('[data-testid="composer-textarea"]')
+            ?.closest(".group\\/composer");
+          const view = window.visualViewport;
+          if (!(shell instanceof HTMLElement) || !(composer instanceof HTMLElement)) {
+            return false;
+          }
+          const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
+          const expected = Math.round(
+            Math.max(0, viewBottom - composer.getBoundingClientRect().top),
+          );
+          const dockb = Math.round(
+            Number.parseFloat(getComputedStyle(shell).getPropertyValue("--dockb")),
+          );
+          return dockb === expected;
+        }),
+      )
+      .toBe(true);
+
+    await page.evaluate(async () => {
+      const view = window.visualViewport;
+      if (!view) throw new Error("visualViewport missing");
+      let height = 500;
+      Object.defineProperty(view, "height", {
+        configurable: true,
+        get: () => height,
+      });
+      const start = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - start) / 280);
+          height = Math.round(500 + (844 - 500) * t);
+          view.dispatchEvent(new Event("resize"));
+          if (t < 1) requestAnimationFrame(tick);
+          else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+    });
+    await page.waitForTimeout(120);
+    const closed = await page.evaluate(() => {
+      const shell = document.querySelector('[data-testid="app-shell-glass"]');
+      const compare = document.querySelector(".g-shell-compare-screen");
+      const composer = document
+        .querySelector('[data-testid="composer-textarea"]')
+        ?.closest(".group\\/composer");
+      if (
+        !(shell instanceof HTMLElement) ||
+        !(compare instanceof HTMLElement) ||
+        !(composer instanceof HTMLElement)
+      ) {
+        return null;
+      }
+      const view = window.visualViewport;
+      const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
+      return {
+        dockb: Math.round(
+          Number.parseFloat(getComputedStyle(shell).getPropertyValue("--dockb")),
+        ),
+        expected: Math.round(
+          Math.max(0, viewBottom - composer.getBoundingClientRect().top),
+        ),
+        compareBottom: Math.round(compare.getBoundingClientRect().bottom),
+        composerTop: Math.round(composer.getBoundingClientRect().top),
+      };
+    });
+    expect(closed).not.toBeNull();
+    expect(closed!.dockb).toBe(closed!.expected);
+    expect(closed!.compareBottom).toBeLessThanOrEqual(closed!.composerTop);
+  });
+
   test("leaving phone Compare returns focus to Chat menu", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enableGlass(page);
@@ -997,7 +1146,7 @@ test.describe("glass shell and notices", () => {
     const list = page.locator(".g-shell-list-screen");
     await expect(list).toBeVisible();
     await expect(page.getByRole("heading", { name: "Chats" })).toBeVisible();
-    await expect(page.getByRole("dialog", { name: "Chats" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Chats" })).toHaveCount(1);
     await expect(
       page.getByRole("navigation", { name: "Conversation history" }),
     ).toHaveCount(1);

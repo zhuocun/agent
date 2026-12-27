@@ -2,7 +2,17 @@
 
 import { useMemo, useRef, type RefObject } from "react";
 
-import { type SourcesPanelHandle } from "@/components/chat/sources-panel";
+import { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
+import { ReasoningPanel } from "@/components/chat/reasoning-panel";
+import {
+  SourcesPanel,
+  type SourcesPanelHandle,
+} from "@/components/chat/sources-panel";
+import { SubagentPanel } from "@/components/chat/subagent-panel";
+import { ToolGroupPanel } from "@/components/chat/tool-group-panel";
+import { WebSearchPanel } from "@/components/chat/web-search-panel";
+import { ToolPartView } from "@/components/chat/tool-part";
+import { UngroundedMarker } from "@/components/chat/ungrounded-marker";
 import {
   buildAgenticPanelLayout,
   buildSubagentRoleById,
@@ -22,14 +32,6 @@ import type { MessagePart } from "@/lib/types";
 import { EMPTY_REPLY_FALLBACK_COPY } from "@/lib/empty-reply";
 import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 import { AlertTriangle } from "lucide-react";
-import { MarkdownRendererMount } from "@/lib/glass-mounts/markdown-renderer";
-import { ReasoningPanelMount } from "@/lib/glass-mounts/reasoning-panel";
-import { SourcesPanelMount } from "@/lib/glass-mounts/sources-panel";
-import { SubagentPanelMount } from "@/lib/glass-mounts/subagent-panel";
-import { ToolGroupPanelMount } from "@/lib/glass-mounts/tool-group-panel";
-import { ToolPartViewMount } from "@/lib/glass-mounts/tool-part";
-import { UngroundedMarkerMount } from "@/lib/glass-mounts/ungrounded-marker";
-import { WebSearchPanelMount } from "@/lib/glass-mounts/web-search-panel";
 
 export function AgenticAssistantParts({
   parts,
@@ -92,15 +94,15 @@ export function AgenticAssistantParts({
       {renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroup(part, nestInPanel)) return null;
-          return <WebSearchPanelMount key={idx} group={part} />;
+          return <WebSearchPanel key={idx} group={part} />;
         }
         if (part.type === "tool_group") {
           if (isNestedToolGroup(part, nestInPanel)) return null;
-          return <ToolGroupPanelMount key={idx} group={part} />;
+          return <ToolGroupPanel key={idx} group={part} />;
         }
         if (part.type === "subagent") {
           return idx === firstSubagentIdx ? (
-            <SubagentPanelMount
+            <SubagentPanel
               key={idx}
               sections={subagentSections}
               runCost={runCost}
@@ -116,7 +118,7 @@ export function AgenticAssistantParts({
         if (part.type === "reasoning") {
           if (part.subagentId) return null;
           return (
-            <ReasoningPanelMount
+            <ReasoningPanel
               key={idx}
               text={part.text}
               durationSec={part.durationSec}
@@ -134,14 +136,14 @@ export function AgenticAssistantParts({
           const textSources = resolveSourcesForTextPart(parts, part);
           return part.text ? (
             <div key={idx} data-testid={answerTestId}>
-              <MarkdownRendererMount
+              <MarkdownRenderer
                 sources={textSources}
                 onCitationClick={(id) =>
                   sourcesPanelRef.current?.revealSource(id)
                 }
               >
                 {part.text}
-              </MarkdownRendererMount>
+              </MarkdownRenderer>
             </div>
           ) : null;
         }
@@ -166,16 +168,16 @@ export function AgenticAssistantParts({
               parts,
               requireSearchRanForUngrounded === true,
             ) ? (
-              <UngroundedMarkerMount key={idx} />
+              <UngroundedMarker key={idx} />
             ) : null;
           }
           return (
-            <SourcesPanelMount key={idx} ref={sourcesPanelRef} items={part.items} />
+            <SourcesPanel key={idx} ref={sourcesPanelRef} items={part.items} />
           );
         }
         if (part.type === "tool_call" || part.type === "tool_result") {
           if (toolLayout.nestedParts.has(part)) return null;
-          return <ToolPartViewMount key={idx} part={part} />;
+          return <ToolPartView key={idx} part={part} />;
         }
         if (part.type === "agentic_run_summary" || part.type === "attachment") {
           return null;

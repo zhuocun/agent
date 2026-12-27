@@ -27,6 +27,7 @@ import { searchConversations, searchHistory } from "@/lib/apiClient";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { useSwipeDismiss } from "@/lib/use-swipe-dismiss";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
+import { KeyCaps } from "@/components/chat/key-caps";
 import type { ShortcutKeys } from "@/lib/use-keyboard-shortcuts";
 import type {
   ConversationSummary,
@@ -34,7 +35,6 @@ import type {
   Project,
   SearchFilters,
 } from "@/lib/types";
-import { KeyCapsMount } from "@/lib/glass-mounts/key-caps";
 
 // A palette action — one of the global handlers exposed to the keyboard layer
 // AND surfaced as a row inside the palette. `shortcut` is the descriptor used
@@ -917,7 +917,7 @@ export function CommandPalette({
                               {item.action.label}
                             </span>
                             {item.action.shortcut ? (
-                              <KeyCapsMount
+                              <KeyCaps
                                 shortcut={item.action.shortcut}
                                 variant="compact"
                                 className="ml-3 hidden [@media(hover:hover)_and_(pointer:fine)]:inline-flex"

@@ -9,6 +9,12 @@ import {
   type Ref,
 } from "react";
 
+import { UserMessage } from "@/components/chat/user-message";
+import {
+  CompareColumn,
+  type CompareColumnHandle,
+} from "@/components/chat/compare-column";
+import { TierPicker } from "@/components/chat/tier-picker";
 import {
   Tabs,
   TabsContent,
@@ -18,10 +24,6 @@ import {
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, ModelTier, ModelTierId } from "@/lib/types";
-import { type CompareColumnHandle } from "@/components/chat/compare-column";
-import { CompareColumnMount } from "@/lib/glass-mounts/compare-column";
-import { TierPickerMount } from "@/lib/glass-mounts/tier-picker";
-import { UserMessageMount } from "@/lib/glass-mounts/user-message";
 
 // Two-slot tier selector shown above the composer in compare mode. Reuses the
 // existing single TierPicker twice (one per column), so the desktop dropdown /
@@ -45,7 +47,7 @@ export function CompareTierBar({
     >
       <span className="ui-caption text-muted-foreground">Compare</span>
       <div data-testid="compare-slot-0">
-        <TierPickerMount
+        <TierPicker
           tiers={tiers}
           selectedId={compareTierIds[0]}
           onSelect={(id) => onSelect(0, id)}
@@ -56,7 +58,7 @@ export function CompareTierBar({
         vs
       </span>
       <div data-testid="compare-slot-1">
-        <TierPickerMount
+        <TierPicker
           tiers={tiers}
           selectedId={compareTierIds[1]}
           onSelect={(id) => onSelect(1, id)}
@@ -188,7 +190,7 @@ export function CompareView({
       className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4"
       data-testid="compare-view"
     >
-      {userMessage ? <UserMessageMount message={userMessage} /> : null}
+      {userMessage ? <UserMessage message={userMessage} /> : null}
 
       {/* Mobile tab strip — desktop shows both columns at once, so the tabs are
           hidden at md:. Each tab swaps which single column is visible below. */}
@@ -229,7 +231,7 @@ export function CompareView({
             tabIndex={undefined}
             className={cn(activeTab === index ? "block" : "hidden md:block")}
           >
-            <CompareColumnMount
+            <CompareColumn
               tier={tier}
               position={index + 1}
               total={tiers.length}

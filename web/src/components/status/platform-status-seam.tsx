@@ -1,14 +1,27 @@
 "use client";
 
+import { useEffect, useState, type ComponentType } from "react";
+
 import { PlatformStatusView } from "@/components/status/platform-status-view";
-import { GlassSeam } from "@/lib/glass-seam";
+import { useGlassAttr } from "@/lib/use-glass-attr";
 
 export function PlatformStatusSeam() {
-  return (
-    <GlassSeam
-      surface="platform-status-view"
-      Current={PlatformStatusView}
-      props={{}}
-    />
-  );
+  const glass = useGlassAttr();
+  const [Glass, setGlass] = useState<ComponentType | null>(null);
+
+  useEffect(() => {
+    if (!glass) return;
+    let cancelled = false;
+    void import("@/components/status/platform-status-view-glass").then((mod) => {
+      if (!cancelled) setGlass(() => mod.PlatformStatusViewGlass);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [glass]);
+
+  if (glass && Glass) {
+    return <Glass />;
+  }
+  return <PlatformStatusView />;
 }

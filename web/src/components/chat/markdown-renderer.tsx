@@ -44,8 +44,7 @@ import { cn } from "@/lib/utils";
 import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import { CITATION_TAG, rehypeCitationMarkers } from "./citation-rehype";
-import { sanitizeMarkdownHref } from "./markdown-link";
-import { MarkdownLinkMount } from "@/lib/glass-mounts/markdown-link";
+import { MarkdownLink, sanitizeMarkdownHref } from "./markdown-link";
 
 // Streamdown's default glyphs ignore the `size={14}` it passes and stay 16 px,
 // which with `p-1` keeps the copy control at the 24 px pointer floor. Lucide
@@ -442,7 +441,7 @@ export function MarkdownRenderer({
     // each override reads only the props it names, so cast through `unknown`
     // rather than contorting the signature.
     if (!citationsEnabled || !onCitationClick) {
-      return { img: Img, a: MarkdownLinkMount } as unknown as Components;
+      return { img: Img, a: MarkdownLink } as unknown as Components;
     }
     const Cite = (props: {
       children?: ReactNode;
@@ -455,7 +454,7 @@ export function MarkdownRenderer({
         {props.children}
       </CitationChip>
     );
-    return { img: Img, a: MarkdownLinkMount, [CITATION_TAG]: Cite } as unknown as Components;
+    return { img: Img, a: MarkdownLink, [CITATION_TAG]: Cite } as unknown as Components;
   }, [citationsEnabled, onCitationClick]);
 
   return (

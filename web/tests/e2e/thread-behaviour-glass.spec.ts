@@ -106,18 +106,34 @@ async function send(page: Page, text: string): Promise<void> {
   await sendButton.click();
 }
 
-async function openGlassList(page: Page): Promise<void> {
-  const row = page.locator("[data-conversation-id]").first();
-  if (await row.isVisible()) return;
-  await page.getByRole("button", { name: "Open sidebar" }).click();
-  await expect(page.locator(".g-shell-list-screen")).toBeVisible();
+async function phoneListSettledOpen(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const screen = document.querySelector(".g-shell-list-screen");
+    const main = document.getElementById("glass-main");
+    return Boolean(screen) && Boolean(main?.hasAttribute("inert"));
+  });
 }
 
 async function openGlassList(page: Page): Promise<void> {
+  const screen = page.locator(".g-shell-list-screen");
   const row = page.locator("[data-conversation-id]").first();
+
+  // New chat closes the phone list, but the close travel keeps the rows
+  // mounted until the spring finishes. A visible row is not enough: the
+  // list is only open while the chat column is inert.
+  if (await phoneListSettledOpen(page)) {
+    await expect(row).toBeVisible();
+    return;
+  }
+  if (await screen.isVisible()) {
+    await expect(screen).toHaveCount(0);
+  }
   if (await row.isVisible()) return;
+
   await page.getByRole("button", { name: "Open sidebar" }).click();
-  await expect(page.locator(".g-shell-list-screen")).toBeVisible();
+  await expect(screen).toBeVisible();
+  await expect.poll(() => phoneListSettledOpen(page)).toBe(true);
+  await expect(row).toBeVisible();
 }
 
 async function userRowTop(page: Page): Promise<number> {

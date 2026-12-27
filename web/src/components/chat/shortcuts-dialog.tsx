@@ -10,6 +10,7 @@ import { RotateCcw } from "lucide-react";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { KeyCaps } from "@/components/chat/key-caps";
 import { formatShortcut, usePlatform } from "@/lib/shortcut-format";
 import {
   checkReservedCombo,
@@ -17,7 +18,6 @@ import {
 } from "@/lib/shortcut-defaults";
 import type { ShortcutId } from "@/lib/types";
 import type { ShortcutKeys } from "@/lib/use-keyboard-shortcuts";
-import { KeyCapsMount } from "@/lib/glass-mounts/key-caps";
 
 export interface ShortcutRow {
   // Stable id — present for rebindable rows (every dialog row is rebindable in
@@ -106,7 +106,7 @@ function ReadOnlyRow({
       className="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5"
     >
       <span className="ui-list-row text-foreground">{row.label}</span>
-      <KeyCapsMount shortcut={row.shortcut} variant="row" />
+      <KeyCaps shortcut={row.shortcut} variant="row" />
     </div>
   );
 }
@@ -226,7 +226,7 @@ function EditableRow({
             {capturing ? (
               <span className="text-muted-foreground">Press keys…</span>
             ) : (
-              <KeyCapsMount shortcut={row.shortcut} variant="row" />
+              <KeyCaps shortcut={row.shortcut} variant="row" />
             )}
           </button>
         </div>

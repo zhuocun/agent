@@ -4,7 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FileText, Image as ImageIcon, Loader2, MessageSquareText, RotateCw } from "lucide-react";
 
-import { useSourcesFromParts } from "@/components/chat/agentic-assistant-parts";
+import {
+  AgenticAssistantParts,
+  useSourcesFromParts,
+} from "@/components/chat/agentic-assistant-parts";
+import { ThemeToggle } from "@/components/chat/theme-toggle";
+import { PublicAttributionRow } from "@/components/share/public-attribution-row";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { ApiError, fetchPublicConversation } from "@/lib/apiClient";
@@ -19,9 +24,6 @@ import type {
   PublicConversation,
   PublicMessage,
 } from "@/lib/types";
-import { AgenticAssistantPartsMount } from "@/lib/glass-mounts/agentic-assistant-parts";
-import { PublicAttributionRowMount } from "@/lib/glass-mounts/public-attribution-row";
-import { ThemeToggleMount } from "@/lib/glass-mounts/theme-toggle";
 
 // Read-only public-by-link snapshot. NO composer, NO sidebar, NO message
 // actions (copy/regenerate/feedback), NO edit — anyone with the link reads a
@@ -137,7 +139,7 @@ function PublicHeader() {
         </span>
       </Link>
       <div className="ml-auto flex items-center gap-1">
-        <ThemeToggleMount />
+        <ThemeToggle />
         <Button
           nativeButton={false}
           render={<Link href="/" />}
@@ -260,7 +262,7 @@ function PublicMessageItem({ message }: { message: PublicMessage }) {
       aria-label="Assistant message"
       data-testid="public-assistant-message"
     >
-      <AgenticAssistantPartsMount
+      <AgenticAssistantParts
         parts={message.parts}
         sourcesPanelRef={sourcesPanelRef}
         sourceItems={sourceItems}
@@ -283,7 +285,7 @@ function PublicMessageItem({ message }: { message: PublicMessage }) {
 
       {message.attribution ? (
         <div className="pt-1">
-          <PublicAttributionRowMount attribution={message.attribution} />
+          <PublicAttributionRow attribution={message.attribution} />
         </div>
       ) : null}
     </div>

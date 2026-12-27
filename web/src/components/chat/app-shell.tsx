@@ -39,8 +39,12 @@ export interface GlassFrameLayout {
   phone: boolean;
   list: "docked" | "floating" | "hidden" | "screen";
   listWidth: number;
+  details: "docked" | "floating" | "sheet" | "hidden";
+  detailsWidth: number;
   underTop: boolean;
   phoneListOpen: boolean;
+  phoneCompareOpen: boolean;
+  listScreenHeld: boolean;
   shellStyle?: { height: string; transform: string };
 }
 
@@ -50,6 +54,10 @@ export interface GlassShellChromeProps {
   onMobileNavOpenChange: (open: boolean) => void;
   detailsOpen?: boolean;
   compareOpen?: boolean;
+  details?: React.ReactNode;
+  compare?: React.ReactNode;
+  onDetailsOpenChange?: (open: boolean) => void;
+  onCompareOpenChange?: (open: boolean) => void;
   listRef: RefObject<HTMLElement | null>;
   mainRef: RefObject<HTMLElement | null>;
   listPaneHost: HTMLElement | null;

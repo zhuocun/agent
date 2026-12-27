@@ -23,11 +23,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { KeyCaps } from "@/components/chat/key-caps";
 import { GlassSeam } from "@/lib/glass-seam";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
 import type { ShortcutKeys } from "@/lib/use-keyboard-shortcuts";
-import { KeyCapsMount } from "@/lib/glass-mounts/key-caps";
 
 export interface AppHeaderProps {
   onNewChat?: () => void;
@@ -42,8 +42,6 @@ export interface AppHeaderProps {
   onOpenMobileNav?: () => void;
   onOpenSidebar?: () => void;
   onToggleTemporary?: () => void;
-  // Flagged phone Chat options include Compare Models. The current header
-  // ignores this; Compare stays on the palette while the flag is off.
   onToggleCompare?: () => void;
   onCopyConversation?: () => void;
   canCopyConversation?: boolean;
@@ -66,7 +64,6 @@ export interface AppHeaderProps {
   // never shifts the control groups, and pointer-events-none so taps fall
   // through; pass non-interactive content only.
   centerSlot?: ReactNode;
-  // Flagged Compare puts the model buttons here. The current header ignores it.
   compareSlot?: ReactNode;
 }
 
@@ -192,7 +189,7 @@ function AppHeaderCurrent({
               >
                 <Search className="size-[18px]" strokeWidth={2.25} />
                 {paletteShortcut ? (
-                  <KeyCapsMount
+                  <KeyCaps
                     shortcut={paletteShortcut}
                     className="hidden md:flex"
                   />

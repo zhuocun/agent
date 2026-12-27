@@ -87,7 +87,7 @@ import {
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
-import { ResearchAreaMount } from "@/lib/glass-mounts/research-area";
+import { ResearchArea } from "@/components/chat/research-area";
 import {
   SettingsAccountAuth,
   SettingsAccountDeleteDialog,
@@ -4881,12 +4881,9 @@ export function ChatThread() {
         // Plain palette summon always lands in the default action/conversation
         // listbox (never filter mode). On a flagged phone the palette stays
         // closed: search lives on the Chats screen.
-        if (
-          glass &&
-          (window.innerWidth < 768 || window.innerHeight < 480)
-        ) {
+        if (glass && (innerWidth < 768 || innerHeight < 480)) {
           setMobileNavOpen(true);
-          window.setTimeout(() => {
+          setTimeout(() => {
             document
               .querySelector<HTMLInputElement>(
                 '[aria-label="Search conversations"]',
@@ -5463,16 +5460,18 @@ export function ChatThread() {
         onDetailsOpenChange={setDetailsOpen}
         onCompareOpenChange={setCompareMode}
         details={
-          <ResearchAreaMount
-            liveSubagents={state.subagents}
-            liveRunCost={state.runCost}
-            agenticCoercion={state.agenticCoercion}
-            detailsOpen={detailsOpen}
-            onDetailsOpenChange={setDetailsOpen}
-          />
+          glass ? (
+            <ResearchArea
+              liveSubagents={state.subagents}
+              liveRunCost={state.runCost}
+              agenticCoercion={state.agenticCoercion}
+              detailsOpen={detailsOpen}
+              onDetailsOpenChange={setDetailsOpen}
+            />
+          ) : null
         }
         compare={
-          compareMode && compareTierA && compareTierB ? (
+          glass && compareMode && compareTierA && compareTierB ? (
             <CompareArea
               tiers={[compareTierA, compareTierB]}
               userMessage={compareUserMessage}
@@ -5480,6 +5479,7 @@ export function ChatThread() {
               defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
+              requireSearchRanForUngrounded={glass}
               isTemporary={isTemporary}
               statusBannerActive={degradedActive}
               offline={!online}
@@ -5666,16 +5666,16 @@ export function ChatThread() {
               usageLimit={usageLimitActive}
               onPromptSelect={handlePromptSelect}
               onConnect={() => openSettings()}
-              temporary={isTemporary}
-              onTurnOffTemporary={handleToggleTemporary}
             />
           ) : glass && conversationLoadFailed ? (
-            <div role="alert" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6">
+            <div role="alert">
               <p>Couldn&apos;t Load This Chat</p>
               <button
                 type="button"
                 onClick={() => {
-                  if (activeConversationId) handleSelectConversation(activeConversationId);
+                  if (activeConversationId) {
+                    handleSelectConversation(activeConversationId);
+                  }
                 }}
               >
                 Try Again
@@ -5738,12 +5738,10 @@ export function ChatThread() {
             />
           )}
           {glass ? null : (
-            <ResearchAreaMount
+            <ResearchArea
               liveSubagents={state.subagents}
               liveRunCost={state.runCost}
               agenticCoercion={state.agenticCoercion}
-              detailsOpen={detailsOpen}
-              onDetailsOpenChange={setDetailsOpen}
             />
           )}
 

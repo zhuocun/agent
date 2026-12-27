@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, RotateCw, TriangleAlert } from "lucide-react";
 
+import { ThemeToggle } from "@/components/chat/theme-toggle";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { fetchPlatformStatus } from "@/lib/apiClient";
 import { GLASSBELL_RELEASED, homeAriaLabelFor } from "@/lib/brand";
 import type { PlatformStatus } from "@/lib/types";
-import { ThemeToggleMount } from "@/lib/glass-mounts/theme-toggle";
 
 // Public status page. A calm operational/degraded summary fetched
 // client-side from the PUBLIC `/api/status` route (no auth). Mirrors the
@@ -92,7 +92,7 @@ function StatusHeader() {
         </span>
       </Link>
       <div className="ml-auto flex items-center gap-1">
-        <ThemeToggleMount />
+        <ThemeToggle />
         <Button
           nativeButton={false}
           render={<Link href="/" />}

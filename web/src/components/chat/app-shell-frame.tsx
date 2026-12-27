@@ -71,6 +71,10 @@ export function AppShellFrame({
   onMobileNavOpenChange,
   detailsOpen,
   compareOpen,
+  details,
+  compare,
+  onDetailsOpenChange,
+  onCompareOpenChange,
   children,
 }: AppShellProps): React.JSX.Element {
   const phone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, () => false);
@@ -139,11 +143,7 @@ export function AppShellFrame({
       : "g-shell"
     : "flex h-dvh w-full overflow-hidden bg-background";
   const listClass = glassReady
-    ? phoneListOpen
-      ? "g-shell-list-screen"
-      : layout.list === "floating"
-        ? "g-shell-list-float"
-        : "g-shell-list"
+    ? "g-shell-list"
     : cn(
         "flex shrink-0 flex-col overflow-hidden bg-sidebar",
         phoneMode
@@ -165,6 +165,7 @@ export function AppShellFrame({
   return (
     <GlassShellProvider value={shellApi}>
       <div
+        data-shell-frame=""
         className={frameClass}
         data-testid={glassReady ? "app-shell-glass" : undefined}
         style={frameStyle}
@@ -176,6 +177,10 @@ export function AppShellFrame({
             onMobileNavOpenChange={onMobileNavOpenChange}
             detailsOpen={detailsOpen}
             compareOpen={compareOpen}
+            details={details}
+            compare={compare}
+            onDetailsOpenChange={onDetailsOpenChange}
+            onCompareOpenChange={onCompareOpenChange}
             listRef={listRef}
             mainRef={mainRef}
             listPaneHost={listPaneHost}
@@ -188,13 +193,10 @@ export function AppShellFrame({
           ref={(node) => {
             listRef.current = node;
           }}
-          aria-label="Chats"
-          aria-hidden={listHidden}
-          inert={listHidden || undefined}
-          hidden={listHidden || undefined}
-          role={phoneListOpen && glassReady ? "dialog" : undefined}
-          aria-modal={(phoneListOpen && glassReady) || undefined}
-          tabIndex={phoneListOpen && glassReady ? -1 : undefined}
+          aria-label={glassReady ? undefined : "Chats"}
+          aria-hidden={glassReady ? undefined : listHidden}
+          inert={glassReady ? undefined : listHidden || undefined}
+          hidden={glassReady ? undefined : listHidden || undefined}
           onKeyDown={(event) => {
             if (event.key === "Escape" && phoneListOpen && !glassReady) {
               handleMobileNavOpenChange(false);
@@ -202,9 +204,7 @@ export function AppShellFrame({
           }}
           className={listClass}
           style={
-            glassReady
-              ? { width: layout.list === "docked" ? layout.listWidth : layout.list === "hidden" ? 0 : undefined }
-              : undefined
+            glassReady ? { width: layout.listWidth } : undefined
           }
         >
           <div ref={setListPaneHost} data-shell-list-pane="" />

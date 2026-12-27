@@ -1,9 +1,6 @@
-"use client";
-
 import type { JSX } from "react";
 
 import { GLASSBELL_RELEASED, PRODUCT_NAME } from "@/lib/brand";
-import { useGlassAttr } from "@/lib/use-glass-attr";
 
 export type BrandVariant = "name" | "lockup" | "icon";
 
@@ -29,8 +26,7 @@ export function Brand({
   variant = "name",
   className,
 }: BrandProps): JSX.Element | null {
-  const glass = useGlassAttr();
-  if (!GLASSBELL_RELEASED && !glass) {
+  if (!GLASSBELL_RELEASED) {
     if (variant === "icon") return null;
     return <span className={className}>{PRODUCT_NAME}</span>;
   }

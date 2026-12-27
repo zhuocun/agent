@@ -2,11 +2,10 @@
 
 import type { Ref } from "react";
 
-import { type ComposerHandle } from "@/components/chat/composer";
-import { ComposerMount } from "@/lib/glass-mounts/composer";
-import { ModelModePickerMount } from "@/lib/glass-mounts/model-mode-picker";
-import { TypingIndicatorMount } from "@/lib/glass-mounts/typing-indicator";
-import { WelcomeScreenMount } from "@/lib/glass-mounts/welcome-screen";
+import { Composer, type ComposerHandle } from "@/components/chat/composer";
+import { ModelModePicker } from "@/components/chat/model-mode-picker";
+import { TypingIndicator } from "@/components/chat/typing-indicator";
+import { WelcomeScreen } from "@/components/chat/welcome-screen";
 import {
   CHAT_CHROME_PAD_CLASS,
   topChromePaddingStyle,
@@ -35,8 +34,6 @@ export interface ComposerWelcomeProps {
   usageLimit: boolean;
   onPromptSelect: (text: string) => void;
   onConnect: () => void;
-  temporary?: boolean;
-  onTurnOffTemporary?: () => void;
 }
 
 export function ComposerWelcome({
@@ -50,8 +47,6 @@ export function ComposerWelcome({
   usageLimit,
   onPromptSelect,
   onConnect,
-  temporary,
-  onTurnOffTemporary,
 }: ComposerWelcomeProps) {
   return (
     <div
@@ -66,19 +61,17 @@ export function ComposerWelcome({
         usageLimit,
       })}
     >
-      <WelcomeScreenMount
+      <WelcomeScreen
         userName={userName}
         exiting={exiting}
         onPromptSelect={onPromptSelect}
         suggestions={suggestions}
         onConnect={onConnect}
         compact={compact}
-        temporary={temporary}
-        onTurnOffTemporary={onTurnOffTemporary}
       />
       {exiting ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom-inset)+10rem)] flex justify-center">
-          <TypingIndicatorMount />
+          <TypingIndicator />
         </div>
       ) : null}
     </div>
@@ -165,6 +158,7 @@ export function ComposerArea({
   appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
+  void resetToolsAfterSend;
   void composerSearch;
   const pickerTiers: ModelTier[] =
     tiers.length > 0
@@ -191,13 +185,13 @@ export function ComposerArea({
         ];
 
   return (
-    <ComposerMount
+    <Composer
       ref={composerRef}
       {...composerProps}
       appReady={appReady}
       resetToolsAfterSend={resetToolsAfterSend}
       modelPicker={
-        <ModelModePickerMount
+        <ModelModePicker
           disabled={!appReady}
           tiers={pickerTiers}
           selectedTierId={selectedTierId}

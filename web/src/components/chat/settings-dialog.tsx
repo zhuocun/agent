@@ -51,8 +51,22 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { getUsagePresentation } from "@/components/chat/usage-meter";
-import { type ShortcutsBodyProps } from "@/components/chat/shortcuts-dialog";
+import { ByokForm } from "@/components/chat/byok-form";
+import { TierPicker } from "@/components/chat/tier-picker";
+import { ThemeToggle } from "@/components/chat/theme-toggle";
+import {
+  getUsagePresentation,
+  UsageMeter,
+} from "@/components/chat/usage-meter";
+import { SpendAnalyticsPanel } from "@/components/chat/spend-analytics-panel";
+import { MemoryBody } from "@/components/chat/memory-dialog";
+import { TemplateLibraryBody } from "@/components/chat/template-library-dialog";
+import { ActivityBody } from "@/components/chat/activity-dialog";
+import { ModelDirectoryBody } from "@/components/chat/model-directory-dialog";
+import {
+  ShortcutsBody,
+  type ShortcutsBodyProps,
+} from "@/components/chat/shortcuts-dialog";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { MODEL_TIERS } from "@/lib/model-tiers";
 import { formatUsdCurrencyOrNa } from "@/lib/money";
@@ -72,16 +86,6 @@ import {
 import type { ProjectUpdateInput } from "@/lib/apiClient";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
-import { ActivityBodyMount } from "@/lib/glass-mounts/activity-dialog";
-import { ByokFormMount } from "@/lib/glass-mounts/byok-form";
-import { MemoryBodyMount } from "@/lib/glass-mounts/memory-dialog";
-import { ModelDirectoryBodyMount } from "@/lib/glass-mounts/model-directory-dialog";
-import { ShortcutsBodyMount } from "@/lib/glass-mounts/shortcuts-dialog";
-import { SpendAnalyticsPanelMount } from "@/lib/glass-mounts/spend-analytics-panel";
-import { TemplateLibraryBodyMount } from "@/lib/glass-mounts/template-library-dialog";
-import { ThemeToggleMount } from "@/lib/glass-mounts/theme-toggle";
-import { TierPickerMount } from "@/lib/glass-mounts/tier-picker";
-import { UsageMeterMount } from "@/lib/glass-mounts/usage-meter";
 
 /**
  * SSR-safe breakpoint hook for the md (768px) boundary. Returns `true` at
@@ -877,7 +881,7 @@ function UsageDetails({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="ui-list-row font-medium">Bring your own key</p>
-              <UsageMeterMount usage={usage} />
+              <UsageMeter usage={usage} />
             </div>
             <p className="ui-caption leading-snug text-muted-foreground">
               Model token charges bill to your provider key. Platform credits
@@ -894,7 +898,7 @@ function UsageDetails({
           </div>
         </div>
         <div className="border-t border-border/50 pt-3">
-          <SpendAnalyticsPanelMount />
+          <SpendAnalyticsPanel />
         </div>
       </div>
     );
@@ -936,7 +940,7 @@ function UsageDetails({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="ui-list-row font-medium">Platform credits</p>
-            <UsageMeterMount usage={usage} />
+            <UsageMeter usage={usage} />
           </div>
           <p className="ui-caption leading-snug text-muted-foreground">
             {helper}
@@ -962,7 +966,7 @@ function UsageDetails({
         />
       </div>
       <div className="border-t border-border/50 pt-3">
-        <SpendAnalyticsPanelMount />
+        <SpendAnalyticsPanel />
       </div>
     </div>
   );
@@ -1444,7 +1448,7 @@ export function SettingsDialog({
               Bring your own key
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-3">
-              <ByokFormMount
+              <ByokForm
                 key={formEpoch}
                 account={account}
                 preferences={preferences}
@@ -1468,7 +1472,7 @@ export function SettingsDialog({
             <SettingRow
               label="Theme"
               helper="Match your system, or pick light or dark."
-              control={<ThemeToggleMount />}
+              control={<ThemeToggle />}
             />
           </section>
 
@@ -1481,7 +1485,7 @@ export function SettingsDialog({
               label="Default model"
               helper="The tier new chats start with."
               control={
-                <TierPickerMount
+                <TierPicker
                   tiers={MODEL_TIERS}
                   selectedId={preferences.defaultTierId}
                   onSelect={(id) =>
@@ -1742,7 +1746,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("memory", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <MemoryBodyMount
+            <MemoryBody
               active
               memoryEnabled={memoryEnabled}
               onMemoryEnabledChange={onMemoryEnabledChange}
@@ -1760,7 +1764,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("templates", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <TemplateLibraryBodyMount
+            <TemplateLibraryBody
               active
               onDirtyChange={(dirty) => {
                 dirtyFormsRef.current.templates = dirty;
@@ -1776,7 +1780,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("models", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ModelDirectoryBodyMount active />
+            <ModelDirectoryBody active />
           </TabsContent>
         ) : null}
 
@@ -1787,7 +1791,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("shortcuts", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ShortcutsBodyMount
+            <ShortcutsBody
               shortcuts={shortcuts}
               editable={shortcutsEditable}
               effectiveBindings={effectiveBindings}
@@ -1806,7 +1810,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("activity", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ActivityBodyMount active onSwitchRoute={onActivitySwitchRoute} />
+            <ActivityBody active onSwitchRoute={onActivitySwitchRoute} />
           </TabsContent>
         ) : null}
         </Tabs>

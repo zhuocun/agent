@@ -13,12 +13,12 @@ import type { LucideIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 import type { PromptSuggestion } from "@/lib/types";
-import { Button } from "@/components/ui/button";
 import {
+  AiDisclosure,
   readAiDisclosureShown,
   subscribeAiDisclosureShown,
 } from "@/components/chat/ai-disclosure";
-import { AiDisclosureMount } from "@/lib/glass-mounts/ai-disclosure";
+import { Button } from "@/components/ui/button";
 
 export interface WelcomeScreenProps {
   userName?: string;
@@ -34,9 +34,6 @@ export interface WelcomeScreenProps {
   // recency / next-step affordances (e.g. the conversation list is non-empty),
   // so the welcome state shouldn't double-up with banner + prompt rails.
   compact?: boolean;
-  // Flagged welcome reads these. The current screen ignores them.
-  temporary?: boolean;
-  onTurnOffTemporary?: () => void;
 }
 
 // Stable icon-key → glyph map for bootstrap suggestions. Exhaustive over the
@@ -161,7 +158,7 @@ export function WelcomeScreen({
             className="animate-welcome-enter"
             style={{ animationDelay: "80ms" }}
           >
-            <AiDisclosureMount />
+            <AiDisclosure />
           </div>
         ) : null}
 

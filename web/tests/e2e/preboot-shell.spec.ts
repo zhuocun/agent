@@ -412,10 +412,14 @@ test.describe("preboot welcome shell", () => {
     await page.getByTestId("sidebar-advanced-search").click({ force: true });
     release();
     await waitForBootstrap(page);
-    await expect(search).toHaveValue("kept search");
+    // Advanced search opens Search history, which hides the sidebar searchbox
+    // from the accessibility tree. Close that dialog, then check the kept text.
     await expect(page.getByRole("dialog", { name: "Search history" })).toBeVisible({
       timeout: 15_000,
     });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Search history" })).toBeHidden();
+    await expect(search).toHaveValue("kept search");
   });
 
   test("a saved draft is in the composer on the first painted frame", async ({

@@ -22,13 +22,6 @@ async function holdBootstrap(page: Page): Promise<() => void> {
   return () => release?.();
 }
 
-async function delayBootstrap(page: Page, ms: number): Promise<void> {
-  await page.route("**/api/bootstrap", async (route: Route) => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-    await route.continue();
-  });
-}
-
 function captureMessagePosts(page: Page): string[] {
   const posts: string[] = [];
   page.on("request", (request) => {
@@ -220,6 +213,9 @@ async function runNaturalRepeat(
 ): Promise<void> {
   const before = posts.length;
   await prepareGesture(page, gesture);
+  // Hold bootstrap until the press starts. A fixed delay can expire under
+  // coverage before that press, and the draft then joins too early.
+  const release = await holdBootstrap(page);
   await page.reload({ waitUntil: "commit" });
   await typeEarly(page, true);
   await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
@@ -231,12 +227,14 @@ async function runNaturalRepeat(
     )
     .toBe(false);
   await startGesture(page, gesture);
+  release();
   await waitForBootstrap(page);
   await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
   await finishGesture(page, gesture);
   await expect.poll(() => posts.length).toBe(before + 1);
   expect(posts[before]).toBe(TYPED);
   await restoreDraftForNextTurn(page);
+  await page.unroute("**/api/bootstrap");
 }
 
 test.describe("composer send uses the text visible at gesture start", () => {
@@ -258,12 +256,10 @@ test.describe("composer send uses the text visible at gesture start", () => {
   }) => {
     const posts = captureMessagePosts(page);
     await saveAccountDraft(page);
-    await delayBootstrap(page, 1_500);
 
     for (let i = 0; i < REPEATS; i += 1) {
       await runNaturalRepeat(page, posts, GESTURES[i % GESTURES.length]);
     }
-    await page.unroute("**/api/bootstrap");
   });
 
   test("Send stays unavailable until the combined draft is on screen", async ({

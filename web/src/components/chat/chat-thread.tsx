@@ -5646,7 +5646,7 @@ export function ChatThread() {
                   <TemporaryChatBanner onTurnOff={() => {}} />
                 </div>
               ) : null}
-              {appReady && isTemporary ? (
+              {appReady && isTemporary && !(glass && showWelcome) ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner

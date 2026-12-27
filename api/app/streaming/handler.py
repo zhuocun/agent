@@ -143,6 +143,7 @@ from app.schemas.stream_events import (
     ToolCallEvent,
     ToolResultEvent,
 )
+from app.search.call_budget import budget_for_answer, paid_search_calls_from_parts
 from app.streaming.empty_reply_retry import run_chat_with_empty_retry
 from app.streaming.replay_registry import ReplayLogBuffer
 from app.streaming.sse import (
@@ -1307,6 +1308,14 @@ async def stream_and_persist(
     agentic_active = (
         tools_active and handler_settings.agentic_enabled and agentic_mode is not None
     )
+    # One paid-search count for this answer. Deep Research keeps its own
+    # worker/round/spend limits, so those streams stay uncapped here.
+    # Resume seeds `used` from the paused row before the first provider call.
+    turn_search_budget = budget_for_answer(
+        limit=handler_settings.search_max_calls_per_message,
+        agentic_mode=agentic_mode if agentic_active else None,
+    )
+    search_budget_seeded = False
     # Plan-approval resume (T6): a `toolApproval` resume that targets the plan
     # pseudo-tool carries the human decision back into the orchestrator as
     # `plan_approved` (re-run + fan out / decline) — it does NOT emit a seeded
@@ -1570,6 +1579,7 @@ async def stream_and_persist(
             # provider is forced to answer instead of requesting yet another tool
             # and returning a blank turn.
             tools=advertised,
+            search_budget=turn_search_budget,
         )
         started_at = turn_money.stamp_call_start()
         return price_provider_call(
@@ -1650,6 +1660,7 @@ async def stream_and_persist(
                 supports_vision=binding.supports_vision,
                 system_prefix=judge_system_prefix,
                 tools=None if suppress_tools else scoped_tools,
+                search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
             return price_provider_call(
@@ -1811,6 +1822,7 @@ async def stream_and_persist(
                 supports_vision=fb_binding.supports_vision,
                 system_prefix=fb_system_prefix,
                 tools=None if suppress_tools else scoped_tools,
+                search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
             return price_provider_call(
@@ -2071,6 +2083,26 @@ async def stream_and_persist(
             error=getattr(settled, "error", None),
         )
 
+    async def _seed_search_budget_from_pause() -> None:
+        """Restore paid searches already stored on the paused answer.
+
+        Resume is a new HTTP request, so the in-memory count is gone. The
+        paused row already holds every completed `web_search` tool result, and
+        `Message.parts` is existing JSON — no migration.
+        """
+        nonlocal search_budget_seeded
+        if search_budget_seeded:
+            return
+        search_budget_seeded = True
+        if turn_search_budget.limit is None:
+            return
+        if resume_seed is None or resume_seed.paused_message_id is None:
+            return
+        paused = await db.get(Message, resume_seed.paused_message_id)
+        if paused is None:
+            return
+        turn_search_budget.used = paid_search_calls_from_parts(paused.parts)
+
     async def _resolve_provider_iter() -> AsyncIterator[ProviderEvent]:
         """Build the provider / orchestrator iterator for this turn (B7).
 
@@ -2078,6 +2110,7 @@ async def stream_and_persist(
         resume branches were unreachable once this async peek owned settlement.
         """
         nonlocal _cached_prior_results
+        await _seed_search_budget_from_pause()
         if _cached_prior_results is None:
             _cached_prior_results = await _prior_tool_results_for_resume()
         prior = _cached_prior_results

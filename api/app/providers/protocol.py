@@ -18,6 +18,7 @@ from typing import Any, Literal, Protocol
 
 from app.runtime.run_receipt import RunReceipt
 from app.schemas.common import SubstitutionReasonCode
+from app.search.call_budget import SearchCallBudget
 from app.search.protocol import SourceItem
 from app.tools.protocol import ToolApprovalState, ToolRunStatus
 
@@ -486,6 +487,11 @@ class Provider(Protocol):
     (the default), no tools are advertised and behavior is byte-for-byte
     unchanged. `tools` composes with `web_search` (the hosted/internal
     web-search tool stays separate).
+
+    `search_budget` is the paid web-search count for this answer. The
+    OpenAI-compatible adapter consumes it across every `stream()` call of
+    the same turn. When None, that adapter starts a fresh per-stream cap.
+    Implementations that do not run paid search ignore it.
     """
 
     def stream(
@@ -503,6 +509,7 @@ class Provider(Protocol):
         response_format: ResponseFormat | None = None,
         system_prefix: str | None = None,
         tools: list[ToolDefinition] | None = None,
+        search_budget: SearchCallBudget | None = None,
     ) -> AsyncIterator[ProviderEvent]: ...
 
     async def complete(

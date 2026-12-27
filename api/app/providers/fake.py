@@ -166,6 +166,7 @@ from app.providers.protocol import (
     ToolResult,
     UsageUpdate,
 )
+from app.search.call_budget import SearchCallBudget
 from app.search.fake import FakeSearchProvider
 from app.search.protocol import SourceItem
 from app.tools.agent_loop import TOOL_FEEDBACK_SENTINEL, parse_tool_feedback_history
@@ -273,10 +274,12 @@ class FakeProvider:
         response_format: ResponseFormat | None = None,
         system_prefix: str | None = None,
         tools: list[ToolDefinition] | None = None,
+        search_budget: SearchCallBudget | None = None,
     ) -> AsyncIterator[ProviderEvent]:
         # `thinking` / `reasoning_effort` / `supports_vision` / `system_prefix`
-        # are accepted to satisfy the Provider Protocol but ignored — the fake's
-        # output is fixed/deterministic, it never emits native attachment blocks,
+        # / `search_budget` are accepted to satisfy the Provider Protocol but
+        # ignored. The fake's output is fixed/deterministic, it never emits
+        # native attachment blocks,
         # and it has no system role to carry a cache-stable prefix. It drives its
         # tool-calling via the deterministic `TOOL_*` markers below (not native
         # tool advertisement), so `tools` is likewise ignored EXCEPT by

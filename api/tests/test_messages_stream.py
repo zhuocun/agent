@@ -247,6 +247,7 @@ async def test_custom_instructions_are_provider_only(
             response_format: object | None = None,
             system_prefix: str | None = None,
             tools: list[object] | None = None,
+            search_budget: object | None = None,
         ) -> AsyncIterator[ProviderEvent]:
             seen_prompts.append(user_text)
             seen_prefixes.append(system_prefix)
@@ -361,6 +362,7 @@ async def test_project_custom_instructions_reach_composed_user_turn(
             response_format: object | None = None,
             system_prefix: str | None = None,
             tools: list[object] | None = None,
+            search_budget: object | None = None,
         ) -> AsyncIterator[ProviderEvent]:
             seen_prompts.append(user_text)
             seen_prefixes.append(system_prefix)
@@ -3550,6 +3552,7 @@ class _NoSubstitutionThenBlockProvider:
         response_format: object | None = None,
         system_prefix: str | None = None,
         tools: list[object] | None = None,
+        search_budget: object | None = None,
     ) -> AsyncIterator[ProviderEvent]:
         try:
             yield ReasoningDelta(text="thinking")

@@ -47,6 +47,7 @@ from app.providers.protocol import (
     text_with_attachment_fallback,
 )
 from app.providers.steering import steer_user_text
+from app.search.call_budget import SearchCallBudget
 from app.search.protocol import SourceItem
 from app.tools.agent_loop import parse_tool_feedback_history
 
@@ -487,9 +488,12 @@ class AnthropicProvider:
         response_format: ResponseFormat | None = None,
         system_prefix: str | None = None,
         tools: list[ToolDefinition] | None = None,
+        search_budget: SearchCallBudget | None = None,
     ) -> AsyncIterator[ProviderEvent]:
-        # `thinking` / `reasoning_effort` accepted for Protocol conformance but
-        # ignored: Anthropic extended-thinking is not yet wired here.
+        # `thinking` / `reasoning_effort` / `search_budget` accepted for Protocol
+        # conformance but ignored: Anthropic extended-thinking is not yet wired
+        # here, and hosted search already caps uses on the tool itself.
+        _ = search_budget
         # Backend tool calling (agent loop): when `tools` are passed (TOOLS_ENABLED
         # only), advertise them natively and parse the model's `tool_use` blocks
         # into structured `ToolCall` events. The loop re-invokes us with results

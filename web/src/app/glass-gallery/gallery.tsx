@@ -545,6 +545,11 @@ function GalleryShellPanes() {
         sidebarOpen
         mobileNavOpen={false}
         onMobileNavOpenChange={() => undefined}
+        details={
+          <div style={{ minHeight: 560 }}>
+            Sources stay in the details sheet on the phone.
+          </div>
+        }
       >
         <GalleryShellPaneButtons />
       </AppShellGlass>

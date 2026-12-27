@@ -13,6 +13,11 @@ import {
 import type { AppShellProps } from "@/components/chat/app-shell";
 import { Glass } from "@/components/glass/glass";
 import {
+  SheetGlass,
+  SheetGlassContent,
+  SheetGlassTitle,
+} from "@/components/ui/sheet-glass";
+import {
   readToolbarTitle,
   readWelcomeGreeting,
   subscribeToolbarTitle,
@@ -228,7 +233,7 @@ export function AppShellGlass({
   });
   useOverlayHistory({
     id: "glass-details",
-    open: detailsSheet || detailsFloating,
+    open: detailsFloating,
     setOpen: (open) => {
       if (!open) onDetailsOpenChange?.(false);
     },
@@ -514,18 +519,17 @@ export function AppShellGlass({
             </Glass>
           </aside>
         ) : null}
-        {detailsSheet ? (
-          <div className="g-shell-details-sheet" aria-label="Details">
-            <button
-              type="button"
-              className="g-btn"
-              onClick={() => onDetailsOpenChange?.(false)}
-            >
-              Close details
-            </button>
+        <SheetGlass
+          open={detailsSheet}
+          onOpenChange={(open) => {
+            if (!open) onDetailsOpenChange?.(false);
+          }}
+        >
+          <SheetGlassContent>
+            <SheetGlassTitle>Details</SheetGlassTitle>
             {details}
-          </div>
-        ) : null}
+          </SheetGlassContent>
+        </SheetGlass>
       </div>
     </GlassShellProvider>
   );

@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -101,6 +102,255 @@ import type {
 import { cn } from "@/lib/utils";
 
 const SLASH_PATTERN = /^\/(\w*)$/;
+
+// A tracked press always has a defined end, and no draft joins between a
+// primary press and its click. Hold the saved-draft join while Send is
+// pressed or a submit chord is down. The browser then sends whatever text
+// is in the composer, and a cancelled press joins the draft afterwards.
+// Module state survives a remount.
+let sendPointerHeld = false;
+let sendKeyHeld = false;
+let sendClickPending = false;
+let pendingSendCombine: (() => void) | null = null;
+let sendHoldListenersBound = false;
+
+function sendButtonFromEvent(event: Event): Element | null {
+  const target = event.target;
+  return target instanceof Element
+    ? target.closest('[data-testid="composer-send"]')
+    : null;
+}
+
+function sendButtonAtRelease(event: PointerEvent): boolean {
+  const hit = document.elementFromPoint(event.clientX, event.clientY);
+  if (
+    hit instanceof Element &&
+    hit.closest('[data-testid="composer-send"]')
+  ) {
+    return true;
+  }
+  // Synthetic pointer events in tests can omit coordinates.
+  if (event.clientX === 0 && event.clientY === 0) {
+    return Boolean(sendButtonFromEvent(event));
+  }
+  return false;
+}
+
+function isPrimarySendPress(event: PointerEvent): boolean {
+  // Track every primary-pointer press with button 0, whatever modifier keys
+  // are held. Any other button must leave the join untouched.
+  return event.isPrimary && event.button === 0;
+}
+
+function sendHoldActive(): boolean {
+  return sendPointerHeld || sendKeyHeld || sendClickPending;
+}
+
+function flushPendingSendCombine(): void {
+  if (sendHoldActive()) return;
+  const pending = pendingSendCombine;
+  pendingSendCombine = null;
+  pending?.();
+}
+
+function releaseSendHolds(): void {
+  sendPointerHeld = false;
+  sendKeyHeld = false;
+  sendClickPending = false;
+  flushPendingSendCombine();
+}
+
+function endLostSendPress(): void {
+  if (!sendPointerHeld) return;
+  sendPointerHeld = false;
+  sendClickPending = false;
+  flushPendingSendCombine();
+}
+
+function bindSendHoldListeners(): void {
+  if (sendHoldListenersBound || typeof document === "undefined") return;
+  sendHoldListenersBound = true;
+  document.addEventListener(
+    "pointerdown",
+    (event: PointerEvent) => {
+      // A new pointerdown while a press is still tracked means the earlier
+      // release happened outside the window and was never seen.
+      if (sendPointerHeld) endLostSendPress();
+      if (!isPrimarySendPress(event)) return;
+      if (!sendButtonFromEvent(event)) return;
+      sendPointerHeld = true;
+      sendClickPending = false;
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointerup",
+    (event: PointerEvent) => {
+      if (!isPrimarySendPress(event)) return;
+      if (!sendPointerHeld && !sendClickPending) return;
+      sendPointerHeld = false;
+      if (sendButtonAtRelease(event)) {
+        // Keep the join held until the native click submits.
+        sendClickPending = true;
+        return;
+      }
+      sendClickPending = false;
+      flushPendingSendCombine();
+    },
+    true,
+  );
+  const endLostPressIfNoButton = (event: PointerEvent) => {
+    if (sendPointerHeld && event.buttons === 0) endLostSendPress();
+  };
+  document.addEventListener("pointermove", endLostPressIfNoButton, true);
+  document.addEventListener("pointerover", endLostPressIfNoButton, true);
+  document.addEventListener(
+    "pointercancel",
+    () => {
+      if (!sendPointerHeld && !sendClickPending) return;
+      sendPointerHeld = false;
+      sendClickPending = false;
+      flushPendingSendCombine();
+    },
+    true,
+  );
+  document.addEventListener(
+    "keydown",
+    (event: KeyboardEvent) => {
+      if (event.key !== " " && event.key !== "Spacebar") return;
+      if (!sendButtonFromEvent(event)) return;
+      sendKeyHeld = true;
+    },
+    true,
+  );
+  document.addEventListener(
+    "keyup",
+    (event: KeyboardEvent) => {
+      if (event.key !== " " && event.key !== "Spacebar") return;
+      if (!sendKeyHeld) return;
+      // Space activates the button on keyup. Keep the join held until click.
+      sendClickPending = true;
+      sendKeyHeld = false;
+    },
+    true,
+  );
+}
+
+// The saved draft for this visit, captured before combine writes the joined
+// text back into storage. A later restore must join this original text, not
+// the joined draft, or the typed line is added twice.
+let visitSavedDraft = "";
+let visitSavedDraftOwner = "";
+let visitCombineSettled = false;
+
+function visibleComposerText(
+  field: HTMLTextAreaElement | null,
+  fallback: string,
+): string {
+  return field instanceof HTMLTextAreaElement ? field.value : fallback;
+}
+
+function currentDraftOwner(): string {
+  try {
+    return localStorage.getItem("olune.draftOwner") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function draftOwnerCookieMatches(owner: string): boolean {
+  return Boolean(
+    owner && document.cookie.includes("olune.draftOwner=" + owner),
+  );
+}
+
+function savedDraftOwnerStillCurrent(capturedOwner: string): boolean {
+  const current = currentDraftOwner();
+  return Boolean(
+    capturedOwner &&
+      current &&
+      capturedOwner === current &&
+      draftOwnerCookieMatches(current),
+  );
+}
+
+function rememberVisitSavedDraft(draft: string): string {
+  visitSavedDraft = draft;
+  visitSavedDraftOwner = currentDraftOwner();
+  return draft;
+}
+
+function clearVisitSavedDraft(): void {
+  visitSavedDraft = "";
+  visitSavedDraftOwner = "";
+}
+
+function storedDraftBelongsToCurrentOwner(): boolean {
+  const current = currentDraftOwner();
+  if (!draftOwnerCookieMatches(current)) return false;
+  try {
+    const owner = localStorage.getItem("olune.prebootDraftOwner") ?? "";
+    if (owner) return owner === current;
+    return localStorage.getItem("olune.draftOwnerChanged") !== "1";
+  } catch {
+    return false;
+  }
+}
+
+function savedDraftForCombine(): string {
+  if (visitSavedDraft) {
+    if (savedDraftOwnerStillCurrent(visitSavedDraftOwner)) {
+      return visitSavedDraft;
+    }
+    clearVisitSavedDraft();
+    return "";
+  }
+  const confirmed = confirmedSavedDraft();
+  if (confirmed) {
+    return rememberVisitSavedDraft(confirmed);
+  }
+  // Account upgrade can leave the owner-changed flag set while the current
+  // account draft is already stored for the next first paint. The combine
+  // step still joins that draft, so Send must wait for the same text.
+  try {
+    const current = currentDraftOwner();
+    const owner = localStorage.getItem("olune.prebootDraftOwner") ?? "";
+    const draft = localStorage.getItem("olune.prebootDraft") ?? "";
+    if (
+      draft &&
+      current &&
+      owner === current &&
+      draftOwnerCookieMatches(current)
+    ) {
+      return rememberVisitSavedDraft(draft);
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function savedDraftAwaitingCombine(text: string): boolean {
+  if (visitCombineSettled) return false;
+  if (typeof document === "undefined") return false;
+  if (!prebootTypedVisit()) return false;
+  const saved = savedDraftForCombine();
+  if (!saved || !text) return false;
+  if (text === saved || text.startsWith(saved)) return false;
+  return true;
+}
+
+function subscribeComposerMounted(): () => void {
+  return () => {};
+}
+
+function composerMountedClient(): boolean {
+  return true;
+}
+
+function composerMountedServer(): boolean {
+  return false;
+}
 
 // Matches a `{{placeholder}}` token (the variable seam in a prompt template).
 // Non-greedy so adjacent placeholders don't merge into one match.
@@ -413,6 +663,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // Latched once a hardware-only key arrives, so a tablet with a keyboard
     // keeps following "send on Enter" after the first hardware chord.
     const [hardwareKeyboardSeen, setHardwareKeyboardSeen] = useState(false);
+    const composerMounted = useSyncExternalStore(
+      subscribeComposerMounted,
+      composerMountedClient,
+      composerMountedServer,
+    );
     // SSR and the first client paint follow the setting; the touch policy
     // applies after mount so `enterKeyHint` does not hydrate mismatched.
     const [enterSends, setEnterSends] = useState(sendOnEnter);
@@ -899,7 +1154,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       const key = draftKey ?? NEW_CHAT_DRAFT_KEY;
       if (restoredKeyRef.current !== key) return;
       if (composerIsComposing()) return;
-      const saved = confirmedSavedDraft();
+      // A press can finish only after the app is ready. Release the account
+      // hold now, and join the saved draft after the press ends.
+      if (sendHoldActive()) {
+        onPrebootHandover();
+        return;
+      }
+      const saved = savedDraftForCombine();
       if (saved && !value.includes(saved)) return;
       onPrebootHandover();
     }, [draftKey, draftRestoreTick, onPrebootHandover, persistence, value]);
@@ -1097,10 +1358,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         // new-chat draft. The reader typed it on this visit, before send
         // was ready.
         const preboot = currentKey === NEW_CHAT_DRAFT_KEY ? getPrebootText() : "";
+        const liveSavedDraft =
+          currentKey === NEW_CHAT_DRAFT_KEY ? savedDraftForCombine() : "";
+        const storedDraftText = opened.stored?.text || "";
         const savedSameOwner =
-          currentKey === NEW_CHAT_DRAFT_KEY
-            ? opened.stored?.text || confirmedSavedDraft()
-            : "";
+          liveSavedDraft ||
+          (storedDraftText && storedDraftBelongsToCurrentOwner()
+            ? storedDraftText
+            : "");
         const fieldNow = document.getElementById("composer-input");
         const typedEarly =
           currentKey === NEW_CHAT_DRAFT_KEY && prebootTypedVisit()
@@ -1130,6 +1395,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           !typedEarly.startsWith(savedSameOwner)
         ) {
           const combine = () => {
+            if (prebootCombinedRef.current) {
+              return;
+            }
             if (opened.generation !== currentDraftGeneration()) {
               return;
             }
@@ -1141,11 +1409,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               }
               return;
             }
+            if (sendHoldActive()) {
+              pendingSendCombine = combine;
+              return;
+            }
             const field = document.getElementById("composer-input");
             if (!(field instanceof HTMLTextAreaElement)) return;
             const typed = field.value;
             if (typed.startsWith(`${savedSameOwner}\n`)) {
               prebootCombinedRef.current = true;
+              visitCombineSettled = true;
               return;
             }
             const start =
@@ -1169,6 +1442,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             };
             applyIfCurrent(carried);
             prebootCombinedRef.current = true;
+            visitCombineSettled = true;
             clearPrebootDraft();
             if (persistenceRef.current === "persist") {
               persistSnapshot(null, carried);
@@ -1181,6 +1455,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               setPendingComposerCombine(null);
               combine();
             }
+            return;
+          }
+          if (sendHoldActive()) {
+            pendingSendCombine = combine;
             return;
           }
           combine();
@@ -1302,7 +1580,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
 
     const submit = () => {
       if (!appReady) return;
-      const text = value.trim();
+      const visible = visibleComposerText(ref.current, valueRef.current);
+      const text = visible.trim();
       if ((text.length === 0 && attachments.length === 0) || isStreaming)
         return;
       if (pendingAttachmentReads > 0) return;
@@ -1321,12 +1600,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       // The turn is being sent — drop the persisted draft for this key.
       // Early typed text can leave before the saved draft is combined.
       // Keep that saved draft and put it back in the empty composer.
+      // Restore only a previous saved draft, never the text just sent.
+      const liveSavedDraft = savedDraftForCombine();
       const earlySaved =
-        !prebootCombinedRef.current &&
+        liveSavedDraft &&
+        liveSavedDraft !== text &&
+        !visible.startsWith(`${liveSavedDraft}\n`) &&
         prebootTypedVisit() &&
         (draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
-          ? confirmedSavedDraft()
+          ? liveSavedDraft
           : "";
+      clearPrebootDraft();
       if (persistence !== "off" && !earlySaved) {
         void discardDraft(draftKey ?? null, persistence);
         if ((draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
@@ -1344,6 +1628,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         setValue(earlySaved);
         restoredDraftRef.current = restored;
         prebootCombinedRef.current = true;
+        visitCombineSettled = true;
+        pendingSendCombine = null;
         if (persistence !== "off") persistSnapshot(null, restored);
         onPrebootHandover?.();
       }
@@ -1445,12 +1731,22 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
 
     const attachedSendBlocked = attachments.length > 0 && !supportsAttachments;
     const attachmentReadPending = pendingAttachmentReads > 0;
+    const combinePending =
+      composerMounted && savedDraftAwaitingCombine(value);
     const canSubmit =
       appReady &&
       (value.trim().length > 0 || attachments.length > 0) &&
       !attachedSendBlocked &&
       !attachmentReadPending &&
-      !sendBlockedReason;
+      !sendBlockedReason &&
+      !combinePending;
+
+    useEffect(() => {
+      bindSendHoldListeners();
+      return () => {
+        releaseSendHolds();
+      };
+    }, []);
 
     // ---- Secondary-control renderers ---------------------------------------
     // Each action is one full-width row inside the "More actions" popover.
@@ -1687,17 +1983,32 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         onStop();
         return;
       }
-      if (enterSendsNow) {
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          submit();
-        }
-      } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      const sendChord =
+        (enterSendsNow && e.key === "Enter" && !e.shiftKey) ||
+        (!enterSendsNow && (e.metaKey || e.ctrlKey) && e.key === "Enter");
+      if (sendChord) {
         // Setting off, or a touch software keyboard: Mod+Enter still sends
         // when a hardware keyboard can produce the chord.
         e.preventDefault();
+        if (e.repeat) return;
+        sendKeyHeld = true;
+        const text = visibleComposerText(ref.current, valueRef.current);
+        if (!appReady || savedDraftAwaitingCombine(text)) {
+          return;
+        }
         submit();
+        sendKeyHeld = false;
+        flushPendingSendCombine();
       }
+    };
+
+    const onKeyUp = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      if (e.key !== "Enter") return;
+      if (!sendKeyHeld) return;
+      sendKeyHeld = false;
+      submit();
+      flushPendingSendCombine();
     };
 
     return (
@@ -1929,6 +2240,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               autoGrow();
             }}
             onKeyDown={onKeyDown}
+            onKeyUp={onKeyUp}
             placeholder={t("composer.placeholder")}
             role="combobox"
             aria-haspopup="listbox"
@@ -2094,8 +2406,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                 ) : (
                   <Button
                     type="button"
-                    onClick={submit}
-                    disabled={!canSubmit}
+                    onClick={() => {
+                      submit();
+                      sendClickPending = false;
+                      sendPointerHeld = false;
+                      sendKeyHeld = false;
+                      flushPendingSendCombine();
+                    }}
+                    disabled={!canSubmit && !combinePending}
+                    aria-disabled={!canSubmit}
                     aria-label={
                       attachmentReadPending
                         ? t("composer.readingAttachments")

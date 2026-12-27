@@ -1373,10 +1373,15 @@ test.describe("glass shared UI", () => {
   });
 });
 
+const GLASS_OVERLAY =
+  ".g-scrim, .g-menu-popup, .g-pop-popup, .g-dlg, .g-sheet";
+
+async function waitOverlayOpen(page: Page) {
+  await expect(page.locator(GLASS_OVERLAY)).not.toHaveCount(0);
+}
+
 async function waitOverlayGone(page: Page) {
-  await expect(
-    page.locator(".g-scrim, .g-menu-popup, .g-pop-popup, .g-dlg, .g-sheet"),
-  ).toHaveCount(0);
+  await expect(page.locator(GLASS_OVERLAY)).toHaveCount(0);
 }
 
 async function sheetTop(page: Page) {
@@ -1490,6 +1495,7 @@ test.describe("glass overlay state grid", () => {
         await waitOverlayGone(page);
 
         await trigger.click();
+        await waitOverlayOpen(page);
         await page.keyboard.press("Escape");
         await waitOverlayGone(page);
         await page.evaluate(

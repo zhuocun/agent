@@ -2,7 +2,7 @@
 
 import { useEffect, type JSX } from "react";
 
-import { PRODUCT_NAME } from "@/lib/brand";
+import { productNameFor } from "@/lib/brand";
 
 import "./welcome-picker-glass.css";
 
@@ -58,8 +58,8 @@ export function AiDisclosureGlass(): JSX.Element {
         data-testid="ai-interaction-disclosure"
         data-welcome-disclosure=""
       >
-        {PRODUCT_NAME} is an AI assistant and can make mistakes. Check important
-        information.
+        {productNameFor(true)} is an AI assistant and can make mistakes. Check
+        important information.
       </p>
     </>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown } from "lucide-react";
-import type { JSX } from "react";
+import { useRef, type JSX, type KeyboardEvent } from "react";
 
 import type { TierPickerProps } from "@/components/chat/tier-picker";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
@@ -29,6 +29,18 @@ export function TierPickerGlass({
   const handleSelect = (id: ModelTierId): void => {
     haptic("selection");
     onSelect(id);
+  };
+  const radioRefs = useRef<Array<HTMLElement | null>>([]);
+  const selectedIndex = Math.max(
+    0,
+    tiers.findIndex((tier) => tier.id === selectedId),
+  );
+
+  const selectRadio = (index: number): void => {
+    const next = tiers[index];
+    if (!next) return;
+    handleSelect(next.id);
+    radioRefs.current[index]?.focus();
   };
 
   return (
@@ -58,7 +70,7 @@ export function TierPickerGlass({
             <section className="g-grp">
               <div role="radiogroup" aria-label="Model">
                 <CardGlass>
-                  {tiers.map((tier) => {
+                  {tiers.map((tier, index) => {
                     const isSelected = tier.id === selectedId;
                     return (
                       <CardRowGlass
@@ -66,8 +78,19 @@ export function TierPickerGlass({
                         as="button"
                         role="radio"
                         aria-checked={isSelected}
-                        aria-label={tier.label}
+                        tabIndex={index === selectedIndex ? 0 : -1}
+                        ref={(node: HTMLElement | null) => {
+                          radioRefs.current[index] = node;
+                        }}
                         onClick={() => handleSelect(tier.id)}
+                        onKeyDown={(event) => {
+                          moveModelRadio(
+                            event,
+                            index,
+                            tiers.length,
+                            selectRadio,
+                          );
+                        }}
                       >
                         <span className="g-model-copy">
                           <span className="g-model-name">{tier.label}</span>
@@ -91,4 +114,33 @@ export function TierPickerGlass({
       </PopoverGlass>
     </>
   );
+}
+
+function moveModelRadio(
+  event: KeyboardEvent<HTMLElement>,
+  index: number,
+  count: number,
+  selectIndex: (next: number) => void,
+): void {
+  let next = index;
+  switch (event.key) {
+    case "ArrowDown":
+    case "ArrowRight":
+      next = (index + 1) % count;
+      break;
+    case "ArrowUp":
+    case "ArrowLeft":
+      next = (index - 1 + count) % count;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = count - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  selectIndex(next);
 }

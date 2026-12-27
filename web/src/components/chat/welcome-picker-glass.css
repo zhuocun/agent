@@ -184,6 +184,14 @@
   color: var(--label2);
   font-variant-numeric: tabular-nums;
 }
+:root[data-glass] .g-model-pane .g-row .g-model-price {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+  font-variant-numeric: tabular-nums;
+}
 :root[data-glass] .g-model-pane .g-row .g-model-check {
   width: 22px;
   flex: none;
@@ -202,7 +210,7 @@
   white-space: nowrap;
 }
 :root[data-glass] .g-model-pane .g-seg {
-  margin: 0 16px;
+  margin: 0;
 }
 :root[data-glass] .g-model-pick-chev {
   color: var(--label3);

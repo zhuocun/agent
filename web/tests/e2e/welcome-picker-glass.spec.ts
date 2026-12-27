@@ -43,7 +43,9 @@ test.describe("glass new chat and model picker", () => {
     await expect(
       page.getByRole("heading", { name: "Got an idea?", level: 1 }),
     ).toBeVisible();
-    await expect(page.getByTestId("ai-interaction-disclosure")).toBeVisible();
+    await expect(page.getByTestId("ai-interaction-disclosure")).toHaveText(
+      "Glassbell is an AI assistant and can make mistakes. Check important information.",
+    );
     await expect(
       page.getByRole("list", { name: "Suggested prompts" }),
     ).toHaveCount(0);
@@ -140,4 +142,84 @@ test.describe("glass new chat and model picker", () => {
     await waitForBootstrap(page);
     await waitForWelcomeGlass(page);
   });
+
+  test("model radios move with arrows and name the visible text", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+    const group = page.getByRole("radiogroup", { name: "Model" });
+    await expect(group).toBeVisible();
+    await expectRadioGroupKeyboard(group);
+  });
+
+  test("settings model radios move with arrows and name the visible text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await expect(
+      page.locator('[data-glass-mount="tier-picker-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
+    await page.getByRole("button", { name: /Change model tier/ }).click();
+    const group = page.getByRole("radiogroup", { name: "Model" });
+    await expect(group).toBeVisible();
+    await expectRadioGroupKeyboard(group);
+  });
+
+  test("the wide picker shows the full word Extended", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+    await expect(page.getByRole("heading", { name: "Model" })).toBeVisible();
+    const extended = page.getByRole("radio", { name: "Extended" });
+    await expect(extended).toBeVisible();
+    await expect(extended).toHaveText("Extended");
+    const clipped = await extended.evaluate(
+      (node) => node.scrollWidth > node.clientWidth + 1,
+    );
+    expect(clipped).toBe(false);
+  });
 });
+
+async function expectRadioGroupKeyboard(
+  group: ReturnType<Page["getByRole"]>,
+): Promise<void> {
+  const radios = group.getByRole("radio");
+  await expect(radios).toHaveCount(4);
+  const tabStops = await radios.evaluateAll((nodes) =>
+    nodes.map((node) => (node as HTMLElement).tabIndex),
+  );
+  expect(tabStops.filter((value) => value === 0)).toHaveLength(1);
+
+  const auto = radios.nth(0);
+  const fast = radios.nth(1);
+  await auto.focus();
+  await expect(auto).toBeFocused();
+  await auto.press("ArrowDown");
+  await expect(fast).toBeFocused();
+  await expect(fast).toHaveAttribute("aria-checked", "true");
+  await expect(auto).toHaveAttribute("aria-checked", "false");
+
+  const fastName = ((await fast.getAttribute("aria-label")) ?? "").trim();
+  const fastText = ((await fast.innerText()) ?? "").replace(/\s+/g, " ").trim();
+  expect(fastName === "Fast").toBe(false);
+  expect(fastText.startsWith("Fast")).toBe(true);
+  expect(fastText.length).toBeGreaterThan("Fast".length);
+  await expect(fast).toHaveAccessibleName(fastText);
+}

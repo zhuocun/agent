@@ -1,7 +1,13 @@
 "use client";
 
 import { Check, ChevronDown, ChevronsUpDown } from "lucide-react";
-import type { ComponentProps, ComponentType, JSX } from "react";
+import {
+  useRef,
+  type ComponentProps,
+  type ComponentType,
+  type JSX,
+  type KeyboardEvent,
+} from "react";
 
 import type {
   ModelModePicker,
@@ -159,28 +165,50 @@ function ModelPane({
   ]
     .filter(Boolean)
     .join(" ");
+  const radioRefs = useRef<Array<HTMLElement | null>>([]);
+  const selectedIndex = Math.max(
+    0,
+    tiers.findIndex((item) => item.id === selectedTierId),
+  );
+
+  const selectRadio = (index: number): void => {
+    const next = tiers[index];
+    if (!next) return;
+    onSelectTier(next.id);
+    radioRefs.current[index]?.focus();
+  };
 
   return (
     <>
       <section className="g-grp">
         <div role="radiogroup" aria-label="Model">
           <CardGlass>
-            {tiers.map((item) => {
+            {tiers.map((item, index) => {
               const selected = item.id === selectedTierId;
+              const price = selected ? tierPriceCaption(item) : "";
               return (
                 <CardRowGlass
                   key={item.id}
                   as="button"
                   role="radio"
                   aria-checked={selected}
-                  aria-label={item.label}
+                  tabIndex={index === selectedIndex ? 0 : -1}
+                  ref={(node: HTMLElement | null) => {
+                    radioRefs.current[index] = node;
+                  }}
                   onClick={() => onSelectTier(item.id)}
+                  onKeyDown={(event) => {
+                    moveModelRadio(event, index, tiers.length, selectRadio);
+                  }}
                 >
                   <span className="g-model-copy">
                     <span className="g-model-name">{item.label}</span>
                     <span className="g-model-sub">
-                      {tierNote(item, selected, tiers)}
+                      {tierDescription(item, tiers)}
                     </span>
+                    {price ? (
+                      <span className="g-model-price">{price}</span>
+                    ) : null}
                   </span>
                   <span className="g-model-check" aria-hidden="true">
                     {selected ? <Check size={20} /> : null}
@@ -263,11 +291,36 @@ function ModelPane({
   );
 }
 
-function tierNote(
-  tier: ModelTier,
-  selected: boolean,
-  tiers: ModelTier[],
-): string {
+function moveModelRadio(
+  event: KeyboardEvent<HTMLElement>,
+  index: number,
+  count: number,
+  selectIndex: (next: number) => void,
+): void {
+  let next = index;
+  switch (event.key) {
+    case "ArrowDown":
+    case "ArrowRight":
+      next = (index + 1) % count;
+      break;
+    case "ArrowUp":
+    case "ArrowLeft":
+      next = (index - 1 + count) % count;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = count - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  selectIndex(next);
+}
+
+function tierDescription(tier: ModelTier, tiers: ModelTier[]): string {
   if (tier.id === "auto") return tier.description;
   const fast = tiers.find((item) => item.id === "fast");
   const sameAsFast =
@@ -277,8 +330,7 @@ function tierNote(
   const extra = sameAsFast
     ? " Same model as Fast, but it thinks before it answers."
     : "";
-  const price = selected ? tierPriceCaption(tier) : "";
-  return [tier.description + extra, price].filter(Boolean).join(" ");
+  return tier.description + extra;
 }
 
 function formatRate(value: number): string {

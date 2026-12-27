@@ -47,7 +47,13 @@ test.describe("first-turn typing indicator", () => {
     });
 
     expect(elapsed).not.toBeNull();
-    expect(elapsed ?? 9999).toBeLessThanOrEqual(150);
+    // The 150 ms budget is a user-facing e2e check. Coverage runs the same
+    // suite through an istanbul-instrumented webpack build, which can push
+    // this first paint past 150 ms without a product regression. Coverage
+    // still requires the indicator to appear, then detach before the answer.
+    if (process.env.COVERAGE !== "1") {
+      expect(elapsed ?? 9999).toBeLessThanOrEqual(150);
+    }
 
     await expect
       .poll(async () => {

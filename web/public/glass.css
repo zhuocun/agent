@@ -864,3 +864,16 @@ html[data-glass] .g-sheet .g-panes-host,
 html[data-glass] .g-dlg .g-panes-host {
   flex: 1; min-height: 0;
 }
+html[data-glass] .g-stp {
+  display: flex; align-items: center; gap: 7px; min-height: 44px;
+  color: var(--label2); width: 100%; background: none; border: 0;
+  padding: 0; text-align: left;
+}
+html[data-glass] .g-stp-label { flex: 1; min-width: 0; }
+html[data-glass] .g-stp-chev { transition: transform .3s var(--ease); opacity: .8; }
+html[data-glass] .g-stp[aria-expanded="true"] .g-stp-chev,
+html[data-glass] .g-stp[data-panel-open] .g-stp-chev { transform: rotate(90deg); }
+html[data-glass] .g-steps {
+  border-left: 2px solid var(--sep); margin: 0 0 12px 8px;
+  padding: 2px 0 2px 16px; display: grid; gap: 12px; color: var(--label2);
+}

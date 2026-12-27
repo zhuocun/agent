@@ -330,6 +330,11 @@ export function GlassGallery() {
 
       <section style={{ maxWidth: 360 }}>
         <FieldGlass placeholder="Email" aria-label="Email" />
+        <FieldGlass
+          outline="always"
+          placeholder="Answer"
+          aria-label="Answer"
+        />
       </section>
 
       <section style={{ maxWidth: 360 }}>

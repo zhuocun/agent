@@ -413,12 +413,15 @@ test.describe("Continue failures", () => {
     expect(saved).toContain(CONTINUE_REST);
 
     await reloadIntoConversation(page, conversationId);
-    const reloaded =
-      (await page
-        .getByTestId("assistant-message")
-        .last()
-        .getByTestId("assistant-answer")
-        .textContent()) ?? "";
+    const reloadedAnswer = page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("assistant-answer");
+    // Reload paints the thread after the conversation fetch. Reading
+    // textContent immediately can catch an empty answer node.
+    await expect(reloadedAnswer).toContainText(CONTINUE_PREFIX);
+    await expect(reloadedAnswer).toContainText(CONTINUE_REST);
+    const reloaded = (await reloadedAnswer.textContent()) ?? "";
     expect(prefixCount(reloaded)).toBe(1);
     expect(reloaded).toContain(CONTINUE_REST);
     expect(reloaded).toContain(partial.trim());
@@ -505,12 +508,14 @@ test.describe("Continue failures", () => {
     expect(retriedLive).toContain(CONTINUE_REST);
 
     await reloadIntoConversation(page, conversationId);
-    const reloaded =
-      (await page
-        .getByTestId("assistant-message")
-        .last()
-        .getByTestId("assistant-answer")
-        .textContent()) ?? "";
+    const reloadedAnswer = page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("assistant-answer");
+    await expect(reloadedAnswer).toContainText(CONTINUE_PREFIX);
+    await expect(reloadedAnswer).toContainText(CONTINUE_RETRY_PARTIAL);
+    await expect(reloadedAnswer).toContainText(CONTINUE_REST);
+    const reloaded = (await reloadedAnswer.textContent()) ?? "";
     expect(prefixCount(reloaded)).toBe(1);
     expect(reloaded).toContain(CONTINUE_RETRY_PARTIAL);
     expect(reloaded).toContain(CONTINUE_REST);

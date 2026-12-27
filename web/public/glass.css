@@ -875,6 +875,16 @@ html[data-glass] .g-sheet .g-panes-host,
 html[data-glass] .g-dlg .g-panes-host {
   flex: 1; min-height: 0;
 }
+html[data-glass] .g-dlg .g-panes {
+  height: auto;
+}
+html[data-glass] .g-dlg .g-panes .g-pane[data-current="true"] {
+  position: relative; inset: auto;
+}
+html[data-glass] .g-dlg .g-panes-host,
+html[data-glass] .g-dlg .g-panes {
+  min-height: 220px;
+}
 html[data-glass] .g-stp {
   display: flex; align-items: center; gap: 7px; min-height: 44px;
   color: var(--label2); width: 100%; background: none; border: 0;

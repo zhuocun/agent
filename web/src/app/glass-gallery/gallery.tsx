@@ -626,6 +626,7 @@ export function GlassGallery() {
 
       <section>
         <SkeletonGlass width={180} label="Loading chat" />
+        <SkeletonGlass width={140} announce={false} />
       </section>
     </main>
   );

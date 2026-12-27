@@ -6,11 +6,13 @@ export function SkeletonGlass({
   width,
   height = 12,
   label = "Loading",
+  announce = true,
   style,
 }: {
   width: string | number;
   height?: number;
   label?: string;
+  announce?: boolean;
   style?: CSSProperties;
 }) {
   const [visible, setVisible] = useState(false);
@@ -18,18 +20,17 @@ export function SkeletonGlass({
     const timer = window.setTimeout(() => setVisible(true), 200);
     return () => window.clearTimeout(timer);
   }, []);
+  const status = announce ? (
+    <span className="sr-only" role="status" aria-label={label}>
+      {label}
+    </span>
+  ) : null;
   if (!visible) {
-    return (
-      <span className="sr-only" role="status">
-        {label}
-      </span>
-    );
+    return status;
   }
   return (
     <>
-      <span className="sr-only" role="status">
-        {label}
-      </span>
+      {status}
       <span
         className="sk"
         aria-hidden="true"

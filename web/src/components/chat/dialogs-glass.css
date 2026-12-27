@@ -1,0 +1,352 @@
+/* Area E dialogs outside Settings. Loaded with the glass dialog chunks. */
+
+:root[data-glass] .g-dlg.g-dlg-form {
+  width: min(400px, calc(100% - 32px));
+}
+
+:root[data-glass] .g-dlg.g-dlg-share {
+  width: min(420px, calc(100% - 32px));
+}
+
+:root[data-glass] .g-dlg.g-dlg-wide,
+:root[data-glass] .g-dlg.g-dlg-list {
+  width: min(460px, calc(100% - 32px));
+}
+
+:root[data-glass] .g-dlg-body,
+:root[data-glass] .g-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+}
+
+:root[data-glass] .g-grp {
+  margin: 0 0 20px;
+}
+
+:root[data-glass] .g-grp > h3 {
+  padding: 0 16px 8px;
+  font-size: var(--hl, 15px);
+  line-height: var(--hl-l, 20px);
+  font-weight: 600;
+  margin: 0;
+}
+
+:root[data-glass] .g-grp > .g-ft {
+  padding: 8px 16px 0;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: calc(var(--fn) * 1.42);
+  margin: 0;
+}
+
+:root[data-glass] .g-cells {
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--cell);
+}
+
+:root[data-glass] .g-sheet:not(.large) .g-cells {
+  background: var(--lg-cell);
+}
+
+:root[data-glass].dark .g-dlg .g-cells,
+:root[data-glass].dark .g-sheet.large .g-cells {
+  background: #2c2c2e;
+}
+
+:root[data-glass] .g-cl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  position: relative;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+}
+
+:root[data-glass] .g-cl + .g-cl::before,
+:root[data-glass] .g-cells > .g-cl + .g-cl::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 0.5px;
+  background: var(--sep);
+}
+
+:root[data-glass] button.g-cl:active {
+  background: var(--fill);
+}
+
+:root[data-glass] .g-cl .g-m {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-glass] .g-cl .g-v {
+  color: var(--label2);
+  text-align: right;
+  max-width: 55%;
+  min-width: 0;
+}
+
+:root[data-glass] .g-cl.g-act {
+  color: var(--tint);
+  font-weight: 500;
+}
+
+:root[data-glass] .g-cl.g-act.g-red,
+:root[data-glass] .g-cl.g-red {
+  color: var(--red);
+}
+
+:root[data-glass] .g-cl:disabled {
+  color: var(--label3);
+}
+
+:root[data-glass] .g-cl input.g-field,
+:root[data-glass] .g-cl textarea.g-field {
+  background: transparent;
+  padding: 0;
+  min-height: 32px;
+  border-radius: 0;
+}
+
+:root[data-glass] .g-pass {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:root[data-glass] .g-pass .g-field {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-glass] .g-empty {
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+
+:root[data-glass] .g-empty p {
+  max-width: 300px;
+  margin: 0;
+}
+
+:root[data-glass] .g-empty h2,
+:root[data-glass] .g-empty h3 {
+  margin: 0;
+}
+
+:root[data-glass] .g-note {
+  display: flex;
+  gap: 9px;
+  padding: 8px 16px 18px;
+  align-items: flex-start;
+  color: var(--red);
+}
+
+:root[data-glass] .g-load {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0 16px;
+}
+
+:root[data-glass] .g-err {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0 16px;
+}
+
+:root[data-glass] .g-form-foot {
+  display: none;
+}
+
+:root[data-glass] .g-dlg .g-form-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 0 0;
+}
+
+:root[data-glass] .g-dlg .g-form-foot .g-btn {
+  min-width: 88px;
+}
+
+:root[data-glass] .g-share-copy {
+  padding: 2px 16px 20px;
+  margin: 0;
+}
+
+:root[data-glass] .g-share-create {
+  padding: 0 0 8px;
+}
+
+:root[data-glass] .g-share-create .g-btn {
+  width: 100%;
+}
+
+:root[data-glass] .g-auth-submit {
+  padding: 0;
+}
+
+:root[data-glass] .g-auth-submit .g-btn {
+  width: 100%;
+}
+
+:root[data-glass] .g-kc {
+  font: 500 var(--fn) / 1.2 var(--font, inherit);
+  color: var(--label2);
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+:root[data-glass] .g-kc-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:root[data-glass] .g-cap {
+  min-height: 32px;
+  min-width: 56px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--fill);
+  display: grid;
+  place-items: center;
+  border: 0;
+  color: var(--label);
+}
+
+:root[data-glass] .g-cap .g-kc {
+  color: var(--label);
+}
+
+:root[data-glass] .g-kr2.on .g-cap,
+:root[data-glass] .g-cap[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--tint);
+}
+
+:root[data-glass] .g-mini {
+  height: 44px;
+  padding: 0 10px;
+  font-weight: 600;
+  color: var(--tint);
+  flex: none;
+  font-size: 15px;
+  border: 0;
+  background: transparent;
+}
+
+:root[data-glass] .g-lead-copy {
+  padding: 0 16px 12px;
+  margin: 0;
+  color: var(--label2);
+}
+
+:root[data-glass] .g-hosted-title {
+  margin: 0 0 4px;
+}
+
+:root[data-glass] .g-hosted-lead {
+  margin: 0 0 16px;
+  color: var(--label2);
+}
+
+:root[data-glass] .g-pane .g-field,
+:root[data-glass] .g-dlg-body .g-field,
+:root[data-glass] .g-sheet-body .g-field {
+  scroll-margin-block: 78px 84px;
+}
+
+:root[data-glass] .g-confirm .g-pane {
+  padding-bottom: 16px;
+}
+
+:root[data-glass] .g-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+:root[data-glass] .g-model-price,
+:root[data-glass] .g-model-caps {
+  display: block;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+
+:root[data-glass] .g-fact-text,
+:root[data-glass] .g-tpl-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .g-grp {
+    margin-bottom: 20px;
+  }
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .g-cl {
+    min-height: 42px;
+    padding: 8px 14px;
+  }
+
+  :root[data-glass] .g-cells {
+    border-radius: 16px;
+  }
+
+  :root[data-glass] .g-grp > h3,
+  :root[data-glass] .g-grp > .g-ft {
+    padding-inline: 14px;
+  }
+
+  :root[data-glass] .g-mini {
+    height: 36px;
+  }
+
+  :root[data-glass] .g-kc {
+    font-size: min(var(--fn), 15px);
+  }
+
+  :root[data-glass] button.g-cl:not(:disabled):hover {
+    background: var(--fill);
+  }
+
+  :root[data-glass] .g-mini:hover {
+    background: var(--lg-fill2);
+    border-radius: 12px;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .g-cells,
+  :root[data-glass] .g-cap,
+  :root[data-glass] .g-empty {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+}

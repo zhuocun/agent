@@ -102,27 +102,14 @@ import { cn } from "@/lib/utils";
 
 const SLASH_PATTERN = /^\/(\w*)$/;
 
-type SendGesture = {
-  text: string;
-  savedDraft: string;
-  owed: boolean;
-};
-
-// Survives a composer remount between pointerdown and click, which happens
-// when bootstrap finishes and the draft store turns on.
-let liveSendGesture: SendGesture | null = null;
-let liveKeySend: SendGesture | null = null;
-let liveSendFinished = false;
-let pendingSendFinish = false;
+// Hold the saved-draft join while Send is pressed or a submit chord is down.
+// The browser then sends whatever text is in the composer, and a cancelled
+// press joins the draft afterwards. Module state survives a remount.
 let sendPointerHeld = false;
 let sendKeyHeld = false;
-let sendReleaseOutside = false;
-let sendGestureListenersBound = false;
-let liveComposerApi: {
-  begin: () => void;
-  finish: () => void;
-  cancel: () => void;
-} | null = null;
+let sendClickPending = false;
+let pendingSendCombine: (() => void) | null = null;
+let sendHoldListenersBound = false;
 
 function sendButtonFromEvent(event: Event): Element | null {
   const target = event.target;
@@ -146,64 +133,84 @@ function sendButtonAtRelease(event: PointerEvent): boolean {
   return false;
 }
 
-function cancelLiveSendGesture(): void {
-  liveSendGesture = null;
-  pendingSendFinish = false;
-  liveComposerApi?.cancel();
+function sendHoldActive(): boolean {
+  return sendPointerHeld || sendKeyHeld || sendClickPending;
 }
 
-function bindSendGestureListeners(): void {
-  if (sendGestureListenersBound || typeof document === "undefined") return;
-  sendGestureListenersBound = true;
+function flushPendingSendCombine(): void {
+  if (sendHoldActive()) return;
+  const pending = pendingSendCombine;
+  pendingSendCombine = null;
+  pending?.();
+}
+
+function releaseSendHolds(): void {
+  sendPointerHeld = false;
+  sendKeyHeld = false;
+  sendClickPending = false;
+  flushPendingSendCombine();
+}
+
+function bindSendHoldListeners(): void {
+  if (sendHoldListenersBound || typeof document === "undefined") return;
+  sendHoldListenersBound = true;
   document.addEventListener(
     "pointerdown",
     (event: PointerEvent) => {
       if (!sendButtonFromEvent(event)) return;
-      pendingSendFinish = false;
-      sendReleaseOutside = false;
       sendPointerHeld = true;
-      liveComposerApi?.begin();
+      sendClickPending = false;
     },
     true,
   );
   document.addEventListener(
     "pointerup",
     (event: PointerEvent) => {
+      if (!sendPointerHeld && !sendClickPending) return;
       sendPointerHeld = false;
-      if (!liveSendGesture) return;
-      if (!sendButtonAtRelease(event)) {
-        sendReleaseOutside = true;
-        cancelLiveSendGesture();
+      if (sendButtonAtRelease(event)) {
+        // Keep the join held until the native click submits.
+        sendClickPending = true;
         return;
       }
-      pendingSendFinish = true;
-      liveComposerApi?.finish();
+      sendClickPending = false;
+      flushPendingSendCombine();
     },
     true,
   );
   document.addEventListener(
     "pointercancel",
     () => {
-      if (!liveSendGesture && !sendPointerHeld) return;
+      if (!sendPointerHeld && !sendClickPending) return;
       sendPointerHeld = false;
-      sendReleaseOutside = true;
-      cancelLiveSendGesture();
+      sendClickPending = false;
+      flushPendingSendCombine();
     },
     true,
   );
   document.addEventListener(
-    "click",
-    (event: MouseEvent) => {
+    "keydown",
+    (event: KeyboardEvent) => {
+      if (event.key !== " " && event.key !== "Spacebar") return;
       if (!sendButtonFromEvent(event)) return;
-      if (sendReleaseOutside) {
-        sendReleaseOutside = false;
-        return;
-      }
-      pendingSendFinish = true;
-      liveComposerApi?.finish();
+      sendKeyHeld = true;
     },
     true,
   );
+  document.addEventListener(
+    "keyup",
+    (event: KeyboardEvent) => {
+      if (event.key !== " " && event.key !== "Spacebar") return;
+      if (!sendKeyHeld) return;
+      // Space activates the button on keyup. Keep the join held until click.
+      sendClickPending = true;
+      sendKeyHeld = false;
+    },
+    true,
+  );
+  window.addEventListener("blur", () => {
+    releaseSendHolds();
+  });
 }
 
 // The saved draft for this visit, captured before combine writes the joined
@@ -1066,6 +1073,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       const key = draftKey ?? NEW_CHAT_DRAFT_KEY;
       if (restoredKeyRef.current !== key) return;
       if (composerIsComposing()) return;
+      // A press can finish only after the app is ready. Release the account
+      // hold now, and join the saved draft after the press ends.
+      if (sendHoldActive()) {
+        onPrebootHandover();
+        return;
+      }
       const saved = savedDraftForCombine();
       if (saved && !value.includes(saved)) return;
       onPrebootHandover();
@@ -1315,6 +1328,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               }
               return;
             }
+            if (sendHoldActive()) {
+              pendingSendCombine = combine;
+              return;
+            }
             const field = document.getElementById("composer-input");
             if (!(field instanceof HTMLTextAreaElement)) return;
             const typed = field.value;
@@ -1357,6 +1374,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               setPendingComposerCombine(null);
               combine();
             }
+            return;
+          }
+          if (sendHoldActive()) {
+            pendingSendCombine = combine;
             return;
           }
           combine();
@@ -1476,10 +1497,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       },
     }));
 
-    const submit = (started?: SendGesture) => {
+    const submit = () => {
       if (!appReady) return;
       const visible = visibleComposerText(ref.current, valueRef.current);
-      const text = (started ? started.text : visible).trim();
+      const text = visible.trim();
       if ((text.length === 0 && attachments.length === 0) || isStreaming)
         return;
       if (pendingAttachmentReads > 0) return;
@@ -1498,14 +1519,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       // The turn is being sent — drop the persisted draft for this key.
       // Early typed text can leave before the saved draft is combined.
       // Keep that saved draft and put it back in the empty composer.
+      // Restore only a previous saved draft, never the text just sent.
       const liveSavedDraft = savedDraftForCombine();
-      const earlySaved = started?.owed
-        ? liveSavedDraft
-        : !prebootCombinedRef.current &&
-            prebootTypedVisit() &&
-            (draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
+      const earlySaved =
+        liveSavedDraft &&
+        liveSavedDraft !== text &&
+        !visible.startsWith(`${liveSavedDraft}\n`) &&
+        prebootTypedVisit() &&
+        (draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
           ? liveSavedDraft
           : "";
+      clearPrebootDraft();
       if (persistence !== "off" && !earlySaved) {
         void discardDraft(draftKey ?? null, persistence);
         if ((draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
@@ -1524,6 +1548,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         restoredDraftRef.current = restored;
         prebootCombinedRef.current = true;
         visitCombineSettled = true;
+        pendingSendCombine = null;
         if (persistence !== "off") persistSnapshot(null, restored);
         onPrebootHandover?.();
       }
@@ -1635,65 +1660,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       !sendBlockedReason &&
       !combinePending;
 
-    const beginSendGesture = () => {
-      const text = visibleComposerText(ref.current, valueRef.current);
-      liveSendGesture = {
-        text,
-        savedDraft: savedDraftForCombine(),
-        owed: savedDraftAwaitingCombine(text),
-      };
-      liveSendFinished = false;
-    };
-
-    const finishSendGesture = () => {
-      if (liveSendFinished) return;
-      const started = liveSendGesture;
-      if (started?.owed && !appReady) {
-        pendingSendFinish = true;
-        return;
-      }
-      liveSendGesture = null;
-      liveSendFinished = true;
-      pendingSendFinish = false;
-      if (started?.owed) {
-        submit(started);
-        return;
-      }
-      if (
-        savedDraftAwaitingCombine(
-          visibleComposerText(ref.current, valueRef.current),
-        )
-      ) {
-        return;
-      }
-      submit();
-    };
-
     useEffect(() => {
-      liveComposerApi = {
-        begin: beginSendGesture,
-        finish: finishSendGesture,
-        cancel: () => {
-          liveSendGesture = null;
-          pendingSendFinish = false;
-        },
-      };
-      bindSendGestureListeners();
-      const frame = requestAnimationFrame(() => {
-        if (pendingSendFinish && liveSendGesture && !sendPointerHeld) {
-          finishSendGesture();
-        }
-        if (appReady && liveKeySend && !sendKeyHeld) {
-          const pending = liveKeySend;
-          liveKeySend = null;
-          submit(pending);
-        }
-      });
-      return () => cancelAnimationFrame(frame);
-    });
-    useEffect(() => {
+      bindSendHoldListeners();
       return () => {
-        liveComposerApi = null;
+        releaseSendHolds();
       };
     }, []);
 
@@ -1940,32 +1910,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         // when a hardware keyboard can produce the chord.
         e.preventDefault();
         if (e.repeat) return;
+        sendKeyHeld = true;
         const text = visibleComposerText(ref.current, valueRef.current);
-        if (savedDraftAwaitingCombine(text)) {
-          sendKeyHeld = true;
-          liveKeySend = {
-            text,
-            savedDraft: savedDraftForCombine(),
-            owed: true,
-          };
+        if (!appReady || savedDraftAwaitingCombine(text)) {
           return;
         }
         submit();
+        sendKeyHeld = false;
+        flushPendingSendCombine();
       }
     };
 
     const onKeyUp = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       if (e.key !== "Enter") return;
+      if (!sendKeyHeld) return;
       sendKeyHeld = false;
-      const pending = liveKeySend;
-      if (!pending) return;
-      liveKeySend = null;
-      if (!appReady) {
-        liveKeySend = pending;
-        return;
-      }
-      submit(pending);
+      submit();
+      flushPendingSendCombine();
     };
 
     return (
@@ -2313,6 +2275,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                 ) : (
                   <Button
                     type="button"
+                    onClick={() => {
+                      submit();
+                      sendClickPending = false;
+                      sendPointerHeld = false;
+                      sendKeyHeld = false;
+                      flushPendingSendCombine();
+                    }}
                     disabled={!canSubmit && !combinePending}
                     aria-disabled={!canSubmit}
                     aria-label={

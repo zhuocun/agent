@@ -1323,7 +1323,8 @@ test.describe("preboot welcome shell", () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     release();
-    await expect(field).toHaveValue("saved account draft\ntyped first");
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
     await page.waitForTimeout(400);
     const sendAfter = await send.boundingBox();
     if (sendAfter) {
@@ -1379,7 +1380,8 @@ test.describe("preboot welcome shell", () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     release();
-    await expect(field).toHaveValue("saved account draft\ntyped first");
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
     await page.waitForTimeout(400);
     const sendAfter = await send.boundingBox();
     if (sendAfter) {
@@ -1552,7 +1554,11 @@ test.describe("preboot welcome shell", () => {
     await field.press("Enter");
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toBe("typed first");
+    await expect(field).toHaveValue("");
     await expect(page.getByText("saved account draft")).toHaveCount(0);
+    await field.press("Enter");
+    await page.waitForTimeout(400);
+    expect(posts).toEqual(["typed first"]);
   });
 
   test("an expired session row keeps only the text typed before ready", async ({
@@ -1591,7 +1597,52 @@ test.describe("preboot welcome shell", () => {
     await field.press("Enter");
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toBe("typed first");
+    await expect(field).toHaveValue("");
     await expect(page.getByText("saved account draft")).toHaveCount(0);
+    await field.press("Enter");
+    await page.waitForTimeout(400);
+    expect(posts).toEqual(["typed first"]);
+  });
+
+  test("clicking Send after an owner change clears the typed text", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    await dropSidCookie(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/api\/conversations\/[^/]+\/messages$/.test(request.url())
+      ) {
+        const body = request.postDataJSON() as { text?: unknown };
+        if (typeof body.text === "string") posts.push(body.text);
+      }
+    });
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
+    await page.getByTestId("composer-send").click();
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("typed first");
+    await expect(field).toHaveValue("");
+    await field.press("Enter");
+    await page.waitForTimeout(400);
+    expect(posts).toEqual(["typed first"]);
   });
 
   test("a guest owner marker expires no later than the session cookie", async ({

@@ -43,13 +43,6 @@ function captureMessagePosts(page: Page): string[] {
   return posts;
 }
 
-async function fieldValue(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const field = document.getElementById("composer-input");
-    return field instanceof HTMLTextAreaElement ? field.value : "";
-  });
-}
-
 async function saveAccountDraft(page: Page): Promise<void> {
   await page.goto("/");
   await waitForBootstrap(page);
@@ -173,27 +166,6 @@ async function typeEarly(page: Page, fast = false): Promise<void> {
   await field.pressSequentially(TYPED, { delay: 5 });
 }
 
-async function waitForPressableTypedFirst(page: Page): Promise<boolean> {
-  const deadline = Date.now() + 4_000;
-  while (Date.now() < deadline) {
-    const value = await fieldValue(page);
-    if (value === COMBINED) return false;
-    const pressable = await page.evaluate((typed) => {
-      const field = document.getElementById("composer-input");
-      const send = document.querySelector('[data-testid="composer-send"]');
-      return (
-        field instanceof HTMLTextAreaElement &&
-        field.value === typed &&
-        send instanceof HTMLButtonElement &&
-        !send.disabled
-      );
-    }, TYPED);
-    if (pressable) return true;
-    await page.waitForTimeout(20);
-  }
-  return false;
-}
-
 async function restoreDraftForNextTurn(page: Page): Promise<void> {
   const field = page.getByTestId("composer-textarea");
   await expect(page.getByTestId("user-message-text").last()).toHaveText(TYPED);
@@ -231,23 +203,14 @@ async function runHeldRepeat(
     .toBe(false);
   await startGesture(page, gesture);
   release();
-  await expect(page.getByTestId("composer-textarea")).toHaveValue(COMBINED, {
-    timeout: 15_000,
-  });
+  await waitForBootstrap(page);
+  await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
   await page.waitForTimeout(400);
   await finishGesture(page, gesture);
   await expect.poll(() => posts.length).toBe(before + 1);
   expect(posts[before]).toBe(TYPED);
   await restoreDraftForNextTurn(page);
   await page.unroute("**/api/bootstrap");
-}
-
-async function resetSavedAccountDraft(page: Page): Promise<void> {
-  await waitForBootstrap(page);
-  const field = page.getByTestId("composer-textarea");
-  await field.fill("");
-  await field.fill(SAVED);
-  await waitForSavedDraft(page);
 }
 
 async function runNaturalRepeat(
@@ -257,31 +220,19 @@ async function runNaturalRepeat(
 ): Promise<void> {
   const before = posts.length;
   await prepareGesture(page, gesture);
-  let caught = false;
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    await page.reload({ waitUntil: "commit" });
-    await typeEarly(page, true);
-    caught = await waitForPressableTypedFirst(page);
-    if (!caught) {
-      await resetSavedAccountDraft(page);
-      continue;
-    }
-    await startGesture(page, gesture);
-    if ((await fieldValue(page)) === TYPED) {
-      caught = true;
-      break;
-    }
-    await finishGesture(page, gesture);
-    await resetSavedAccountDraft(page);
-    caught = false;
-  }
-  expect(caught, "natural reload never showed only the early typed text").toBe(
-    true,
-  );
-  await expect(page.getByTestId("composer-textarea")).toHaveValue(COMBINED, {
-    timeout: 15_000,
-  });
-  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: "commit" });
+  await typeEarly(page, true);
+  await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+  await expect
+    .poll(async () =>
+      page
+        .getByTestId("composer-send")
+        .evaluate((button) => (button as HTMLButtonElement).disabled),
+    )
+    .toBe(false);
+  await startGesture(page, gesture);
+  await waitForBootstrap(page);
+  await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
   await finishGesture(page, gesture);
   await expect.poll(() => posts.length).toBe(before + 1);
   expect(posts[before]).toBe(TYPED);
@@ -475,5 +426,121 @@ test.describe("composer send uses the text visible at gesture start", () => {
     expect(posts).toEqual([]);
     await expect(field).toHaveValue("drag off text");
     await expect(page.getByTestId("user-message-text")).toHaveCount(0);
+  });
+
+  test("dragging the mouse back onto Send still sends", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("drag back text");
+    const send = page.getByTestId("composer-send");
+    await expect(send).toBeEnabled();
+    const posts = captureMessagePosts(page);
+    const box = await send.boundingBox();
+    if (!box) throw new Error("send button has no box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 40);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("drag back text");
+    await expect(field).toHaveValue("");
+  });
+
+  test("dragging a touch back onto Send still sends", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("drag back text");
+    const send = page.getByTestId("composer-send");
+    await expect(send).toBeEnabled();
+    const posts = captureMessagePosts(page);
+    const box = await send.boundingBox();
+    if (!box) throw new Error("send button has no box");
+    const startX = box.x + box.width / 2;
+    const startY = box.y + box.height / 2;
+    await send.dispatchEvent("pointerdown", {
+      pointerType: "touch",
+      button: 0,
+      bubbles: true,
+      clientX: startX,
+      clientY: startY,
+    });
+    await page.evaluate(
+      ({ x, y }) => {
+        const target = document.elementFromPoint(x, y) ?? document.body;
+        target.dispatchEvent(
+          new PointerEvent("pointerup", {
+            pointerType: "touch",
+            button: 0,
+            bubbles: true,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      },
+      { x: startX, y: box.y - 40 },
+    );
+    await send.dispatchEvent("pointerdown", {
+      pointerType: "touch",
+      button: 0,
+      bubbles: true,
+      clientX: startX,
+      clientY: startY,
+    });
+    await send.dispatchEvent("pointerup", {
+      pointerType: "touch",
+      button: 0,
+      bubbles: true,
+      clientX: startX,
+      clientY: startY,
+    });
+    await send.dispatchEvent("click", {
+      bubbles: true,
+      clientX: startX,
+      clientY: startY,
+    });
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("drag back text");
+    await expect(field).toHaveValue("");
+  });
+
+  test("Space sends from the Send button", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("space send");
+    const send = page.getByTestId("composer-send");
+    await expect(send).toBeEnabled();
+    const posts = captureMessagePosts(page);
+    await send.focus();
+    await page.keyboard.press("Space");
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("space send");
+    await expect(field).toHaveValue("");
+  });
+
+  test("Space sends after a cancelled drag-off", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("space after cancel");
+    const send = page.getByTestId("composer-send");
+    await expect(send).toBeEnabled();
+    const posts = captureMessagePosts(page);
+    const box = await send.boundingBox();
+    if (!box) throw new Error("send button has no box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 40);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    expect(posts).toEqual([]);
+    await send.focus();
+    await page.keyboard.press("Space");
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("space after cancel");
+    await expect(field).toHaveValue("");
   });
 });

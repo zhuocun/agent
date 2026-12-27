@@ -953,9 +953,19 @@ test.describe("glass shared UI", () => {
     const box = await pane.boundingBox();
     expect(box).not.toBeNull();
     if (!box) return;
-    await dragBy(page, box.x + box.width / 2, box.y + 40, 80, false);
-    await waitSheetSettled(page);
+    const x = box.x + box.width / 2;
+    const y = box.y + 40;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(x, y + step * 10);
+      await page.waitForTimeout(24);
+    }
     expect(await sheetTop(page)).toBeGreaterThan(before + 20);
+    await page.mouse.up();
+    await waitSheetSettled(page);
+    expect(Math.abs((await sheetTop(page)) - before)).toBeLessThan(8);
+    await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible();
     await page.keyboard.press("Escape");
   });
 
@@ -1163,6 +1173,39 @@ test.describe("glass shared UI", () => {
     });
     expect((await read()).height).toBeGreaterThan(220);
     expect((await read()).height).toBeLessThan(244);
+  });
+
+  test("AX5 slow sheet drag returns to the resting height", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByLabel("Text size").selectOption("AX5");
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    const rest = await sheet.evaluate((el) => el.getBoundingClientRect().height);
+    const header = await sheet.locator(".g-shh").boundingBox();
+    expect(header).toBeTruthy();
+    if (!header) return;
+    await page.mouse.move(header.x + header.width - 48, header.y + 36);
+    await page.mouse.down();
+    for (let step = 1; step <= 10; step += 1) {
+      await page.mouse.move(
+        header.x + header.width - 48,
+        header.y + 36 + step * 4,
+      );
+      await page.waitForTimeout(40);
+    }
+    await page.mouse.up();
+    await waitSheetSettled(page);
+    await expect(sheet).toBeVisible();
+    const after = await sheet.evaluate((el) => el.getBoundingClientRect().height);
+    expect(Math.abs(after - rest)).toBeLessThan(8);
+    await expect(page.getByText("Phone sheet chrome.")).toBeVisible();
   });
 
   test("silent skeleton bars leave one Loading chat status", async ({

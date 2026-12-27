@@ -1,14 +1,17 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
   type Ref,
 } from "react";
 
 import { AssistantMessage } from "@/components/chat/assistant-message";
+import { Button } from "@/components/ui/button";
 import { useApiStream, type TerminalResult } from "@/lib/stream-client";
 import type { ApiStreamState } from "@/lib/stream-client";
 import type { ChatMessage, ModelTier, MessagePart } from "@/lib/types";
@@ -30,9 +33,42 @@ export interface CompareColumnHandle {
     conversationId: string;
     clientMessageId: string;
     text: string;
+    questionSearch?: boolean;
     webSearch?: boolean;
   }) => void;
   stop: () => void;
+}
+
+export type CompareSearchState = "off" | "unsupported" | "failed" | "requested";
+
+export function compareSearchState(
+  parts: MessagePart[],
+  questionSearch: boolean,
+  supportsWebSearch: boolean,
+): CompareSearchState {
+  if (!questionSearch) return "off";
+  if (!supportsWebSearch) return "unsupported";
+  const failed = parts.some((part) => {
+    switch (part.type) {
+      case "tool_call":
+      case "tool_result":
+        return part.name === "web_search" && part.status === "failed";
+      case "text":
+      case "reasoning":
+      case "status":
+      case "sources":
+      case "attachment":
+      case "subagent":
+      case "agentic_run_summary":
+        return false;
+      default: {
+        const _exhaustive: never = part;
+        void _exhaustive;
+        return false;
+      }
+    }
+  });
+  return failed ? "failed" : "requested";
 }
 
 interface CompareColumnProps {
@@ -122,32 +158,56 @@ export function CompareColumn({
   // arrives — the same split the single-stream thread does between
   // `pendingMessage` (live) and a committed message (frozen).
   const [terminal, setTerminal] = useState<TerminalResult | null>(null);
+  const lastStartRef = useRef<{
+    conversationId: string;
+    text: string;
+    questionSearch: boolean;
+    webSearch: boolean;
+  } | null>(null);
+  const [questionSearch, setQuestionSearch] = useState(false);
 
   const { state, start, stop } = useApiStream((result) => {
     setTerminal(result);
   });
 
+  const startTurn = useCallback((args: {
+    conversationId: string;
+    clientMessageId: string;
+    text: string;
+    questionSearch?: boolean;
+    webSearch?: boolean;
+  }) => {
+    const nextQuestionSearch = args.questionSearch === true;
+    const nextWebSearch = args.webSearch === true;
+    lastStartRef.current = {
+      conversationId: args.conversationId,
+      text: args.text,
+      questionSearch: nextQuestionSearch,
+      webSearch: nextWebSearch,
+    };
+    setQuestionSearch(nextQuestionSearch);
+    setTerminal(null);
+    start({
+      conversationId: args.conversationId,
+      clientMessageId: args.clientMessageId,
+      tierId: tier.id,
+      providerId: tier.providerId,
+      text: args.text,
+      webSearch: nextWebSearch || undefined,
+      // INVARIANT: every compare column sends isTemporary so the BE skips
+      // the active-stream claim and N parallel POSTs to one conversation
+      // never 409 (AGENTS brief + conversations.py:1093/1242).
+      isTemporary: true,
+    });
+  }, [start, tier.id, tier.providerId]);
+
   useImperativeHandle(
     handleRef,
     () => ({
-      start: (args) => {
-        setTerminal(null);
-        start({
-          conversationId: args.conversationId,
-          clientMessageId: args.clientMessageId,
-          tierId: tier.id,
-          providerId: tier.providerId,
-          text: args.text,
-          webSearch: args.webSearch || undefined,
-          // INVARIANT: every compare column sends isTemporary so the BE skips
-          // the active-stream claim and N parallel POSTs to one conversation
-          // never 409 (AGENTS brief + conversations.py:1093/1242).
-          isTemporary: true,
-        });
-      },
+      start: startTurn,
       stop,
     }),
-    [start, stop, tier.id, tier.providerId],
+    [startTurn, stop],
   );
 
   const message = useMemo(
@@ -157,6 +217,28 @@ export function CompareColumn({
 
   const hasStarted = state.status !== "idle";
   const streaming = state.status === "submitted" || state.status === "streaming";
+  const columnStatus = message.status ?? state.status;
+  const canRetry =
+    hasStarted &&
+    !streaming &&
+    (columnStatus === "stopped" || columnStatus === "error");
+  const searchState = compareSearchState(
+    message.parts,
+    questionSearch,
+    tier.supportsWebSearch,
+  );
+
+  const retrySide = () => {
+    const last = lastStartRef.current;
+    if (!last || streaming) return;
+    startTurn({
+      conversationId: last.conversationId,
+      clientMessageId: crypto.randomUUID(),
+      text: last.text,
+      questionSearch: last.questionSearch,
+      webSearch: last.webSearch,
+    });
+  };
 
   // Report streaming transitions up so the parent can aggregate an "any column
   // busy" flag for the composer's Stop affordance.
@@ -169,6 +251,7 @@ export function CompareColumn({
       aria-label={`Compare column ${position} of ${total}: ${tier.label}`}
       data-testid="compare-column"
       data-tier={tier.id}
+      data-search-state={searchState}
       className="flex min-w-0 flex-1 flex-col gap-3"
     >
       <header className="flex items-center gap-2 border-b border-border/60 pb-2">
@@ -192,10 +275,22 @@ export function CompareColumn({
             reasoningStreaming={state.reasoningStreaming}
             defaultReasoningOpen={defaultReasoningOpen}
             requireSearchRanForUngrounded={requireSearchRanForUngrounded}
+            onErrorRetry={retrySide}
           />
         ) : (
           <p className="ui-body text-muted-foreground">Waiting for your prompt…</p>
         )}
+        {canRetry ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={retrySide}
+            data-testid="compare-column-retry"
+          >
+            Try Again
+          </Button>
+        ) : null}
       </div>
     </section>
   );

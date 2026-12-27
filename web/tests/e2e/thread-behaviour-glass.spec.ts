@@ -485,7 +485,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     ).toBe(true);
   });
 
-  test("a compare send does not search while Compare search is a separate change", async ({ page }) => {
+  test("a compare send carries Web Search on both columns", async ({ page }) => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
@@ -508,8 +508,8 @@ test.describe("thread behaviour with the glass flag on", () => {
     await expect
       .poll(() => bodies.length, { timeout: 15_000 })
       .toBeGreaterThanOrEqual(2);
-    expect(bodies[0]?.webSearch).toBeUndefined();
-    expect(bodies[1]?.webSearch).toBeUndefined();
+    expect(bodies[0]?.webSearch).toBe(true);
+    expect(bodies[1]?.webSearch).toBe(true);
     expect(await searchIsOn(page)).toBe(true);
   });
 

@@ -2369,9 +2369,11 @@ export function ChatThread() {
     });
     setLiveMessage("Comparing two models");
     const token = ++compareTokenRef.current;
-    // Compare search is a separate change. This PR leaves Compare as it is
-    // today: neither side sends web search.
-    const searchForCompare = false;
+    // The new UI follows the chat's current search setting. The current UI
+    // still leaves Compare without search. Each column then drops the flag
+    // when that side's tier cannot search. The chat's selected tier does not
+    // gate Compare: one side can search while the other cannot.
+    const searchForCompare = glass && searchEnabled && !guestSearchBlocked;
     void (async () => {
       try {
         const created = await createConversation({
@@ -3965,10 +3967,7 @@ export function ChatThread() {
         : undefined;
     commitPreferences(next, explicitSearch);
     if (glass && bootstrap) {
-      const stored = readChatSearchChoice(
-        activeConversationId,
-        isTemporary || compareMode,
-      );
+      const stored = readChatSearchChoice(activeConversationId, isTemporary);
       if (stored === null && !guestSearchBlocked) {
         setSearchEnabled(
           composerSearchSeed({
@@ -4021,7 +4020,7 @@ export function ChatThread() {
     });
     writeChatSearchChoice(
       activeConversationId,
-      isTemporary || compareMode,
+      isTemporary,
       next,
       defaultOn,
     );
@@ -4038,7 +4037,7 @@ export function ChatThread() {
     // chat follows the saved default.
     const storedSearch = readChatSearchChoice(
       activeConversationId,
-      isTemporary || compareMode,
+      isTemporary,
     );
     if (storedSearch !== null) {
       setSearchEnabled(storedSearch);

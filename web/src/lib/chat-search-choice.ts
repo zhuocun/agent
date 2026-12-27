@@ -3,8 +3,9 @@
 import { getDraftOwner } from "@/lib/offline-store";
 
 // Per-chat Web Search for the glass flag. The saved preference stays the
-// seed for a chat with no stored choice. Temporary and compare chats keep
-// the choice in memory for the visit and never write it to localStorage.
+// seed for a chat with no stored choice. Temporary chats keep the choice in
+// memory for the visit and never write it to localStorage. Compare writes
+// the choice of the chat it was opened from.
 
 export const CHAT_SEARCH_STORAGE_KEY = "olune.chatSearch";
 

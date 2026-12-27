@@ -157,7 +157,8 @@ export function useSpring(
     optionsRef.current = options;
   });
 
-  useEffect(() => {
+  const ensureSpring = useCallback((): Spring => {
+    if (springRef.current) return springRef.current;
     const spring = new Spring(
       valueRef.current,
       (value) => {
@@ -166,24 +167,30 @@ export function useSpring(
       optionsRef.current,
     );
     springRef.current = spring;
+    return spring;
+  }, []);
+
+  useEffect(() => {
+    const spring = ensureSpring();
     return () => {
       spring.set(spring.v);
       springRef.current = null;
     };
-  }, []);
+  }, [ensureSpring]);
 
   const to = useCallback((target: number, velocity?: number) => {
-    springRef.current?.tune(
+    const spring = ensureSpring();
+    spring.tune(
       optionsRef.current.response ?? 0.36,
       optionsRef.current.damping ?? 0.88,
     );
-    springRef.current?.to(target, velocity);
-  }, []);
+    spring.to(target, velocity);
+  }, [ensureSpring]);
 
   const set = useCallback((value: number) => {
-    springRef.current?.set(value);
+    ensureSpring().set(value);
     valueRef.current = value;
-  }, []);
+  }, [ensureSpring]);
 
   return { valueRef, to, set };
 }

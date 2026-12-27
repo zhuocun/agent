@@ -217,6 +217,10 @@ function latestScrollTop(scroller: HTMLElement): number {
   return Math.max(0, spacerTop - scroller.clientHeight + 8);
 }
 
+function absoluteGapPx(scroller: HTMLElement): number {
+  return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+}
+
 export function MessageListGlass({
   current: _Current,
   children,
@@ -248,6 +252,7 @@ export function MessageListGlass({
   const jumpRef = useRef<HTMLButtonElement>(null);
   const jumpSlotRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
+  const atAbsoluteBottomRef = useRef(true);
   const restoreRef = useRef<HeldScroll | null>(heldScroll);
   const jumpTillRef = useRef(0);
   const jumpTimerRef = useRef<number>(0);
@@ -347,6 +352,7 @@ export function MessageListGlass({
     const el = scrollRef.current;
     if (!held || !el) return false;
     el.scrollTop = held.top;
+    atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
     refreshVirtualViewport();
     return true;
   }, [refreshVirtualViewport]);
@@ -374,6 +380,8 @@ export function MessageListGlass({
     const rowTop = row.getBoundingClientRect().top;
     const scrollerTop = el.getBoundingClientRect().top;
     el.scrollTop += rowTop - scrollerTop - pinInsetPx(el);
+    atBottomRef.current = false;
+    atAbsoluteBottomRef.current = false;
     refreshVirtualViewport();
   }, [pinnedQuestionId, refreshVirtualViewport]);
 
@@ -383,8 +391,16 @@ export function MessageListGlass({
     if (pinQuestion) {
       setPinSpacerPx(el.clientHeight);
     }
-    if (restoreRef.current || holdRestoreRef.current) {
+    if (restoreRef.current) {
       applyHeldScroll();
+      return;
+    }
+    if (holdRestoreRef.current) {
+      if (atAbsoluteBottomRef.current) {
+        el.scrollTop = el.scrollHeight;
+        atBottomRef.current = true;
+        refreshVirtualViewport();
+      }
       return;
     }
     if (pinQuestion) {
@@ -434,6 +450,7 @@ export function MessageListGlass({
       setJumpVisible(on);
       jumpSpring.to(on ? 1 : 0);
       atBottomRef.current = !far;
+      atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
     },
     [items.length, jumpSpring, layout.controlSize, layout.conversationWidth],
   );
@@ -534,11 +551,17 @@ export function MessageListGlass({
       if (pinQuestion) {
         setPinSpacerPx(el.clientHeight);
       }
-      if (restoreRef.current || holdRestoreRef.current) {
+      if (restoreRef.current) {
         applyHeldScroll();
         return;
       }
-      if (pinQuestion) {
+      if (atAbsoluteBottomRef.current) {
+        el.scrollTop = el.scrollHeight;
+        refreshVirtualViewport();
+        syncJump(false);
+        return;
+      }
+      if (holdRestoreRef.current || pinQuestion) {
         syncJump(false);
         return;
       }
@@ -546,6 +569,7 @@ export function MessageListGlass({
       if (!overflows) {
         el.scrollTop = 0;
         atBottomRef.current = true;
+        atAbsoluteBottomRef.current = true;
         refreshVirtualViewport();
         syncJump(false);
         return;
@@ -553,7 +577,8 @@ export function MessageListGlass({
       if (atBottomRef.current) scrollToLatest(false);
       syncJump(false);
     });
-    observer.observe(content);
+    observer.observe(content, { box: "border-box" });
+    if (scrollerNode) observer.observe(scrollerNode, { box: "border-box" });
     return () => observer.disconnect();
   }, [
     applyHeldScroll,

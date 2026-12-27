@@ -866,12 +866,6 @@ html[data-glass] .g-shell-details-float {
   position: absolute; z-index: var(--z-panel); top: 8px; right: 8px; bottom: 8px;
   margin: 0;
 }
-html[data-glass] .g-shell-details-sheet {
-  position: fixed; inset: 0; z-index: var(--z-sheet);
-  display: flex; flex-direction: column; background: var(--bg);
-  padding-top: var(--g-safe);
-  padding-bottom: env(safe-area-inset-bottom);
-}
 html[data-glass] .g-shell-compare-screen {
   position: fixed; left: 0; right: 0; bottom: 0;
   top: calc(var(--g-top) + 44px);

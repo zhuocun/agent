@@ -493,6 +493,32 @@ test.describe("glass shell and notices", () => {
     expect(box!.x).toBeLessThan(18);
   });
 
+  test("phone details open as the shared sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    await probe.getByRole("button", { name: "Open details" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(page.locator(".g-shell-details-sheet")).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const box = await sheet.boundingBox();
+        if (!box) return null;
+        return {
+          x: Math.round(box.x),
+          width: Math.round(box.width),
+          tallEnough: box.height > 500 && box.height < 540,
+        };
+      })
+      .toEqual({ x: 8, width: 374, tallEnough: true });
+    const radius = await sheet.evaluate(
+      (node) => getComputedStyle(node).borderTopLeftRadius,
+    );
+    expect(radius).toBe("36px");
+  });
+
   test("details open makes the list step aside", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await enableGlass(page);

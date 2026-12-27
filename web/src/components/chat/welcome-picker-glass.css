@@ -1,0 +1,219 @@
+/* Area C2: new-chat welcome, AI notice, model picker and tier picker.
+   Loaded only from the C2 glass files. */
+
+:root[data-glass] .g-welcome {
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 24px calc(var(--dockb, 80px) + 28px);
+  transition: opacity 0.2s;
+}
+:root[data-glass] .g-welcome.off {
+  opacity: 0;
+  pointer-events: none;
+}
+:root[data-glass] .g-welcome-hd {
+  margin: auto 0;
+  padding: 14px 0 18px;
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  text-align: center;
+  text-wrap: balance;
+}
+:root[data-glass] .g-welcome-bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54.65px;
+  height: 58px;
+  flex: none;
+}
+:root[data-glass] .g-welcome h1 {
+  margin: 0;
+  font-size: var(--t1);
+  line-height: var(--t1-l);
+  font-weight: 700;
+  color: var(--label);
+}
+:root[data-glass] .g-welcome-temp {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  text-align: center;
+  text-wrap: balance;
+}
+:root[data-glass] .g-welcome-temp .g-welcome-ghost {
+  color: var(--tint);
+}
+:root[data-glass] .g-welcome-temp p {
+  margin: 0;
+  max-width: 440px;
+  font-size: var(--co);
+  line-height: var(--co-l);
+  color: var(--label2);
+}
+:root[data-glass] .g-welcome-disc {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+:root[data-glass] .g-welcome-hole,
+:root[data-glass] .g-welcome-rest {
+  display: none;
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .g-welcome {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0 16px 16px;
+  }
+  :root[data-glass] .g-welcome::before {
+    content: "";
+    flex: 5 0 0;
+  }
+  :root[data-glass] .g-welcome-hd {
+    margin: 0;
+    padding: 0 0 26px;
+  }
+  :root[data-glass] .g-welcome-hole {
+    display: block;
+    height: var(--ch, 104px);
+    flex: none;
+  }
+  :root[data-glass] .g-welcome-rest {
+    display: block;
+    flex: 6 0 0;
+    min-height: calc(max(0px, var(--ch, 104px) - 104px) + 20px);
+  }
+}
+
+:root[data-glass].rm .g-welcome,
+:root[data-glass][data-preboot-shown] .g-welcome {
+  transition: none;
+}
+
+:root[data-glass] .g-model-pill {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: min(15px, 23px);
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  border-radius: 22px;
+  max-width: 100%;
+}
+:root[data-glass] .g-model-pill .g-model-pill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-glass] .g-model-pill .g-model-chev {
+  opacity: 0.7;
+  flex: none;
+}
+:root[data-glass] .g-model-pill:disabled {
+  color: var(--label3);
+}
+:root[data-glass] .g-model-pill:focus-visible {
+  outline-offset: 0;
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .g-model-pill {
+    height: 36px;
+    font-size: min(14px, 23px);
+    padding: 0 10px;
+    border-radius: 18px;
+  }
+  :root[data-glass] .g-model-pill:hover:not(:disabled) {
+    background: var(--lg-fill2);
+  }
+}
+
+:root[data-glass] .g-model-pane .g-grp {
+  margin: 0 0 28px;
+}
+:root[data-glass] .g-model-pane .g-grp:last-child {
+  margin-bottom: 0;
+}
+:root[data-glass] .g-model-pane .g-grp > h3 {
+  margin: 0;
+  padding: 0 16px 8px;
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
+}
+:root[data-glass] .g-model-pane .g-grp > .g-ft {
+  margin: 0;
+  padding: 8px 16px 0;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: calc(var(--fn) * 1.42);
+}
+:root[data-glass] .g-model-pane .g-row {
+  align-items: flex-start;
+}
+:root[data-glass] .g-model-pane .g-row .g-model-copy {
+  flex: 1;
+  min-width: 0;
+}
+:root[data-glass] .g-model-pane .g-row .g-model-name {
+  display: block;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+}
+:root[data-glass] .g-model-pane .g-row .g-model-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-glass] .g-model-pane .g-row .g-model-check {
+  width: 22px;
+  flex: none;
+  color: var(--tint);
+  display: grid;
+  place-items: center;
+  min-height: 22px;
+}
+:root[data-glass] .g-model-pane .g-row .g-model-value {
+  color: var(--label2);
+  text-align: right;
+  max-width: 55%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-glass] .g-model-pane .g-seg {
+  margin: 0 16px;
+}
+:root[data-glass] .g-model-pick-chev {
+  color: var(--label3);
+  flex: none;
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .g-model-pill,
+  :root[data-glass] .g-welcome-temp .g-btn {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

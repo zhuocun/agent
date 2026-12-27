@@ -858,6 +858,35 @@ html[data-glass] .g-shell-list .lg-body,
 html[data-glass] .g-shell-list-float .lg-body {
   height: 100%;
 }
+html[data-glass] .g-shell-list,
+html[data-glass] .g-shell-list-float {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+html[data-glass] .g-shell-list-screen {
+  display: flex;
+  flex-direction: column;
+}
+html[data-glass] [data-shell-list-pane] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+html[data-glass] [data-shell-list-pane] .lg {
+  height: 100%;
+}
+html[data-glass] [data-shell-side],
+html[data-glass] [data-shell-main] {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+}
 html[data-glass] .g-shell-main {
   position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; overflow: hidden;
 }

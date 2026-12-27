@@ -1,4 +1,4 @@
-import { expect, test } from "./coverage-fixture";
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
 import { disableGlass, enableGlass, expectGlassOff } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
@@ -734,4 +734,422 @@ test.describe("glass shell and notices", () => {
     await expect(list).toHaveCount(0);
     await expect(open).toBeFocused();
   });
+
+  test("glass pin keeps a finished answer off the bottom on a phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("SLOW: write a long answer");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+    await expect(page.getByTestId("pin-question-spacer")).toBeVisible();
+    const scroller = page.getByRole("region", { name: "Messages" });
+    const gap = await scroller.evaluate(
+      (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+    );
+    expect(gap).toBeGreaterThan(8);
+  });
+
+  test("a slow glass shell does not steal focus or drop scroll", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const viewports = [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ] as const;
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+
+      await withHeldShell(page, async (release) => {
+        const field = page.getByTestId("composer-textarea");
+        await field.click();
+        await field.fill("typed before the shell");
+        await field.evaluate((node) => {
+          node.setAttribute("data-shell-hold", "1");
+        });
+        release();
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        await expect(field).toHaveAttribute("data-shell-hold", "1");
+        await expect(field).toBeFocused();
+        await page.keyboard.type(" more");
+        await expect(field).toHaveValue("typed before the shell more");
+      });
+
+      await withHeldShell(page, async (release) => {
+        const field = page.getByTestId("composer-textarea");
+        await field.click();
+        await field.fill("blur hold");
+        await field.evaluate((node) => {
+          (node as HTMLTextAreaElement).blur();
+        });
+        await expect(field).not.toBeFocused();
+        release();
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        await page.waitForTimeout(120);
+        await expect(field).not.toBeFocused();
+      });
+
+      await withHeldShell(page, async (release) => {
+        const field = page.getByTestId("composer-textarea");
+        const send = page.getByTestId("composer-send");
+        await field.fill("send hold");
+        await expect(send).toBeEnabled();
+        await send.focus();
+        await expect(send).toBeFocused();
+        release();
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        await page.waitForTimeout(120);
+        await expect(send).toBeFocused();
+        await expect(field).not.toBeFocused();
+      });
+
+      await withHeldShell(page, async (release) => {
+        if (viewport.width < 768) {
+          await page.getByRole("button", { name: "Open sidebar" }).click();
+        }
+        await page.getByRole("button", { name: "Account menu" }).click();
+        await page.getByRole("menuitem", { name: "Settings" }).click();
+        const dialog = page.getByRole("dialog", { name: "Settings" });
+        await expect(dialog).toBeVisible();
+        const tab = dialog.getByRole("tab").first();
+        if ((await tab.count()) > 0) {
+          await tab.focus();
+          await expect(tab).toBeFocused();
+        } else {
+          await dialog.focus();
+        }
+        const focusedBefore = await page.evaluate(
+          () => document.activeElement?.textContent ?? "",
+        );
+        release();
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        await expect(dialog).toBeVisible();
+        await page.waitForTimeout(120);
+        await expect(dialog).toBeVisible();
+        const focusedAfter = await page.evaluate(() => {
+          const active = document.activeElement;
+          return {
+            inDialog: Boolean(active?.closest('[role="dialog"]')),
+            text: active?.textContent ?? "",
+            account: active?.getAttribute("aria-label") ?? "",
+          };
+        });
+        expect(focusedAfter.inDialog).toBe(true);
+        expect(focusedAfter.account).not.toMatch(/Account menu/);
+        expect(focusedBefore.length).toBeGreaterThanOrEqual(0);
+      });
+
+      await withHeldShell(page, async (release) => {
+        await sendLongAnswer(page);
+        const scroller = page.getByRole("region", { name: "Messages" });
+        await waitForPinnedQuestion(page, scroller);
+        await scroller.evaluate((node) => {
+          node.scrollTop = 240;
+        });
+        await expect
+          .poll(async () => {
+            const first = await scroller.evaluate((node) => node.scrollTop);
+            await page.waitForTimeout(40);
+            const second = await scroller.evaluate((node) => node.scrollTop);
+            return Math.abs(second - first);
+          })
+          .toBeLessThan(2);
+        const before = await scroller.evaluate((node) => {
+          const question = node.querySelector<HTMLElement>("[data-message-id]");
+          return {
+            top: node.scrollTop,
+            questionTop: question
+              ? question.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              : null,
+            pinned: Boolean(
+              document.querySelector("[data-testid='pin-question-spacer']"),
+            ),
+          };
+        });
+        if (!before.pinned) expect(before.top).toBeGreaterThan(100);
+        await page.evaluate(() => {
+          document
+            .querySelector("[data-shell-main]")
+            ?.parentElement?.setAttribute("data-main-parent", "1");
+          document
+            .querySelector("[data-shell-side]")
+            ?.parentElement?.setAttribute("data-side-parent", "1");
+        });
+        release();
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        await expect
+          .poll(async () => {
+            const first = await scroller.evaluate((node) => node.scrollTop);
+            await page.waitForTimeout(40);
+            const second = await scroller.evaluate((node) => node.scrollTop);
+            return Math.abs(second - first);
+          })
+          .toBeLessThan(2);
+        const after = await scroller.evaluate((node) => {
+          const question = node.querySelector<HTMLElement>("[data-message-id]");
+          return {
+            top: node.scrollTop,
+            questionTop: question
+              ? question.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              : null,
+          };
+        });
+        if (before.pinned) {
+          expect(after.questionTop).not.toBeNull();
+          expect(
+            Math.abs((after.questionTop ?? 0) - (before.questionTop ?? 0)),
+          ).toBeLessThan(8);
+        } else {
+          expect(Math.abs(after.top - before.top)).toBeLessThan(8);
+        }
+        expect(
+          await page.evaluate(() => {
+            const mainHost = document.querySelector("[data-shell-main]");
+            const sideHost = document.querySelector("[data-shell-side]");
+            return {
+              mainKept: mainHost?.parentElement?.getAttribute("data-main-parent"),
+              sideKept: sideHost?.parentElement?.getAttribute("data-side-parent"),
+            };
+          }),
+        ).toEqual({ mainKept: "1", sideKept: "1" });
+      });
+
+      await withHeldShell(page, async (release) => {
+        await sendLongAnswer(page);
+        const scroller = page.getByRole("region", { name: "Messages" });
+        await waitForPinnedQuestion(page, scroller);
+        await scroller.evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+        await expect
+          .poll(async () => {
+            const first = await scroller.evaluate((node) => node.scrollTop);
+            await page.waitForTimeout(40);
+            const second = await scroller.evaluate((node) => node.scrollTop);
+            return Math.abs(second - first);
+          })
+          .toBeLessThan(2);
+        const before = await scroller.evaluate((node) => {
+          const question = node.querySelector<HTMLElement>("[data-message-id]");
+          return {
+            top: node.scrollTop,
+            gap: node.scrollHeight - node.scrollTop - node.clientHeight,
+            questionTop: question
+              ? question.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              : null,
+            pinned: Boolean(
+              document.querySelector("[data-testid='pin-question-spacer']"),
+            ),
+          };
+        });
+        release();
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        await expect
+          .poll(async () => {
+            const first = await scroller.evaluate((node) => node.scrollTop);
+            await page.waitForTimeout(40);
+            const second = await scroller.evaluate((node) => node.scrollTop);
+            return Math.abs(second - first);
+          })
+          .toBeLessThan(2);
+        const after = await scroller.evaluate((node) => {
+          const question = node.querySelector<HTMLElement>("[data-message-id]");
+          return {
+            top: node.scrollTop,
+            gap: node.scrollHeight - node.scrollTop - node.clientHeight,
+            questionTop: question
+              ? question.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              : null,
+          };
+        });
+        if (before.pinned) {
+          expect(after.questionTop).not.toBeNull();
+          expect(
+            Math.abs((after.questionTop ?? 0) - (before.questionTop ?? 0)),
+          ).toBeLessThan(8);
+        } else if (before.gap < 8) {
+          expect(after.gap).toBeLessThan(8);
+        } else {
+          expect(Math.abs(after.top - before.top)).toBeLessThan(8);
+        }
+      });
+
+      await withHeldShell(page, async (release) => {
+        const field = page.getByTestId("composer-textarea");
+        await field.fill("SLOW: write a long answer");
+        await page.getByTestId("composer-send").click();
+        const assistant = page.getByTestId("assistant-message").last();
+        await expect(assistant).toHaveAttribute(
+          "data-status",
+          /submitted|streaming/,
+          { timeout: 15_000 },
+        );
+        const scroller = page.getByRole("region", { name: "Messages" });
+        await expect
+          .poll(async () =>
+            scroller.evaluate((node) => node.scrollHeight > node.clientHeight),
+          )
+          .toBe(true);
+        await expect
+          .poll(async () => {
+            const first = await scroller.evaluate((node) => node.scrollTop);
+            await page.waitForTimeout(80);
+            const second = await scroller.evaluate((node) => node.scrollTop);
+            return Math.abs(second - first);
+          })
+          .toBeLessThan(2);
+        await waitForPinnedQuestion(page, scroller);
+        const before = await scroller.evaluate((node) => {
+          const question = node.querySelector<HTMLElement>("[data-message-id]");
+          return {
+            top: node.scrollTop,
+            gap: node.scrollHeight - node.scrollTop - node.clientHeight,
+            questionTop: question
+              ? question.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              : null,
+            pinned: Boolean(
+              document.querySelector("[data-testid='pin-question-spacer']"),
+            ),
+          };
+        });
+        release();
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        await expect(assistant).toHaveAttribute(
+          "data-status",
+          /submitted|streaming/,
+        );
+        await expect
+          .poll(async () => {
+            const first = await scroller.evaluate((node) => node.scrollTop);
+            await page.waitForTimeout(80);
+            const second = await scroller.evaluate((node) => node.scrollTop);
+            return Math.abs(second - first);
+          })
+          .toBeLessThan(2);
+        const after = await scroller.evaluate((node) => {
+          const question = node.querySelector<HTMLElement>("[data-message-id]");
+          return {
+            top: node.scrollTop,
+            gap: node.scrollHeight - node.scrollTop - node.clientHeight,
+            questionTop: question
+              ? question.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              : null,
+            pinned: Boolean(
+              document.querySelector("[data-testid='pin-question-spacer']"),
+            ),
+          };
+        });
+        if (before.pinned || after.pinned) {
+          expect(after.questionTop).not.toBeNull();
+          expect(Math.abs((after.questionTop ?? 0) - (before.questionTop ?? 0))).toBeLessThan(
+            8,
+          );
+        } else if (before.gap < 8) {
+          expect(after.gap).toBeLessThan(8);
+        } else {
+          expect(Math.abs(after.top - before.top)).toBeLessThan(8);
+        }
+      });
+    }
+  });
 });
+
+async function withHeldShell(
+  page: Page,
+  run: (release: () => void) => Promise<void>,
+): Promise<void> {
+  let releaseShell: (() => void) | undefined;
+  const shellHeld = new Promise<void>((resolve) => {
+    releaseShell = resolve;
+  });
+  await page.route("**/*", async (route) => {
+    if (route.request().url().includes("app-shell-glass")) {
+      await shellHeld;
+    }
+    try {
+      await route.continue();
+    } catch {
+      // The hold can outlive the page when the next scenario starts.
+    }
+  });
+  try {
+    await enableGlass(page);
+    await page.goto("/?glass=1", { waitUntil: "domcontentloaded" });
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
+    await run(() => releaseShell?.());
+  } finally {
+    releaseShell?.();
+    await page.unroute("**/*");
+  }
+}
+
+async function waitForPinnedQuestion(
+  page: Page,
+  scroller: Locator,
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const read = () =>
+        scroller.evaluate((node) => {
+          const question = node.querySelector<HTMLElement>("[data-message-id]");
+          return {
+            top: node.scrollTop,
+            questionTop: question
+              ? question.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              : null,
+            pinned: Boolean(
+              document.querySelector("[data-testid='pin-question-spacer']"),
+            ),
+          };
+        });
+      const first = await read();
+      await page.waitForTimeout(80);
+      const second = await read();
+      if (first.pinned && first.questionTop == null) return 999;
+      if (Math.abs(second.top - first.top) >= 2) return 999;
+      if (
+        first.pinned &&
+        Math.abs((second.questionTop ?? 0) - (first.questionTop ?? 0)) >= 2
+      ) {
+        return 999;
+      }
+      return 0;
+    })
+    .toBe(0);
+}
+
+async function sendLongAnswer(page: Page): Promise<void> {
+  const field = page.getByTestId("composer-textarea");
+  await field.fill("SLOW: write a long answer");
+  await page.getByTestId("composer-send").click();
+  await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+    "data-status",
+    "done",
+    { timeout: 20_000 },
+  );
+  const scroller = page.getByRole("region", { name: "Messages" });
+  await expect
+    .poll(async () =>
+      scroller.evaluate((node) => node.scrollHeight > node.clientHeight + 40),
+    )
+    .toBe(true);
+}

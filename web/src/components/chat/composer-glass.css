@@ -1,0 +1,394 @@
+/* Area C composer. Imported only by C1 glass files. Scoped to the flag. */
+
+html[data-glass] .group\/composer.g-composer-host {
+  width: min(100% - 32px, 720px);
+  margin-inline: auto;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+html[data-glass] .group\/composer.g-composer-host[data-home="true"],
+html[data-glass] .group\/composer.g-composer-host[data-home="leaving"] {
+  max-width: 720px;
+}
+
+html[data-glass] .g-composer-card {
+  position: relative;
+  overflow: clip;
+  color: var(--label);
+  border-radius: 26px;
+  padding: 0;
+  box-shadow: var(--lg-shadow), 0 0 0 0.5px var(--lg-edge);
+}
+
+html[data-glass] .g-composer-card[data-expanded="true"] {
+  border-radius: 28px;
+}
+
+html[data-glass] .g-composer-field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  resize: none;
+  background: transparent;
+  color: var(--label);
+  font-size: max(16px, var(--cbd));
+  line-height: var(--cbd-l);
+  padding: 14px 16px 0 18px;
+  max-height: 40dvh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+html[data-glass] .g-composer-field::placeholder {
+  color: var(--label2);
+  opacity: 1;
+}
+
+html[data-glass] .g-composer-card[data-expanded="false"] {
+  min-height: 52px;
+}
+
+html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-field {
+  position: absolute;
+  left: 48px;
+  right: calc(var(--g-composer-pill, 96px) + 48px);
+  top: 50%;
+  transform: translateY(-50%);
+  height: var(--cbd-l) !important;
+  min-height: var(--cbd-l) !important;
+  max-height: var(--cbd-l) !important;
+  padding: 0;
+}
+
+html[data-glass] .g-composer-card[data-expanded="false"][data-globe-rest="true"] .g-composer-field {
+  left: 86px;
+}
+
+html[data-glass] .g-composer-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--ct);
+  padding: 0 4px 4px;
+  gap: 0;
+}
+
+html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-row {
+  position: absolute;
+  inset: 4px;
+  min-height: 44px;
+  padding: 0;
+  pointer-events: none;
+}
+
+html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-row button,
+html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-row [data-testid="model-mode-trigger"] {
+  pointer-events: auto;
+}
+
+html[data-glass] .g-composer-tools {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--ct);
+  order: 1;
+}
+
+html[data-glass] .g-composer-tool {
+  height: var(--ct);
+  min-width: var(--ct);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  font-size: min(15px, 23px);
+  font-weight: 500;
+  color: var(--tint);
+  position: relative;
+  flex: 0 1 auto;
+  isolation: isolate;
+  border: 0;
+  background: transparent;
+}
+
+html[data-glass] .g-composer-tool::before {
+  content: "";
+  position: absolute;
+  inset: 5px 2px;
+  border-radius: 17px;
+  background: var(--tint-soft);
+  z-index: -1;
+}
+
+html[data-glass] .g-composer-tool.bare {
+  padding: 0 12px;
+}
+
+html[data-glass] .g-composer-tool.bare::before {
+  content: none;
+}
+
+html[data-glass] .g-composer-tool.gl {
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-tool.gl::before {
+  background: var(--lg-fill);
+}
+
+html[data-glass] .g-composer-tool.gl.on {
+  color: var(--tint);
+}
+
+html[data-glass] .g-composer-tool.gl.on::before {
+  background: var(--tint-soft);
+}
+
+html[data-glass] .g-composer-tool span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-glass] .g-composer-card [data-composer-part="more"] {
+  order: 0 !important;
+}
+
+html[data-glass] .g-composer-card [data-composer-part="picker"] {
+  order: 2 !important;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+}
+
+html[data-glass] .g-composer-card [data-composer-part="send"] {
+  order: 3 !important;
+  margin-left: 0;
+}
+
+html[data-glass] .g-composer-card [data-testid="composer-more-actions"],
+html[data-glass] .g-composer-card [data-testid="composer-send"] {
+  width: var(--ct);
+  height: var(--ct);
+}
+
+html[data-glass] .g-composer-card [data-testid="model-mode-trigger"] {
+  height: var(--ct);
+  max-width: min(12rem, 46vw);
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: min(15px, 23px);
+  font-weight: 500;
+  color: var(--label);
+}
+
+html[data-glass] .g-composer-slash-wrap {
+  min-width: 0;
+}
+
+html[data-glass] .g-composer-slash {
+  margin: 0;
+  padding: 8px 8px 0;
+  max-height: 236px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+html[data-glass] .g-composer-slash-row {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  align-items: baseline;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+html[data-glass] .g-composer-slash-row.hot {
+  background: var(--lg-fill);
+}
+
+html[data-glass] .g-composer-slash-row b {
+  font-weight: 600;
+  font-size: min(16px, 23px);
+  flex: none;
+}
+
+html[data-glass] .g-composer-slash-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: min(14px, 23px);
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-slash-empty,
+html[data-glass] .g-composer-template-empty {
+  padding: 12px 16px;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+
+html[data-glass] [data-testid="cost-estimate"] {
+  display: none;
+}
+
+html[data-glass] .g-composer-template-list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: min(420px, 60dvh);
+  overflow-y: auto;
+}
+
+html[data-glass] .g-composer-template-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+html[data-glass] .g-composer-template-row.hot {
+  background: var(--lg-fill);
+}
+
+html[data-glass] .g-composer-template-title {
+  font-size: var(--bd, 16px);
+  line-height: var(--bd-l, 21px);
+  font-weight: 600;
+}
+
+html[data-glass] .g-composer-template-desc {
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-glass] .g-composer-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+html[data-glass] .g-composer-plus-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 0.5px solid var(--lg-edge);
+}
+
+html[data-glass] .g-composer-plus-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+}
+
+html[data-glass] .g-composer-plus-row:disabled {
+  color: var(--label3);
+}
+
+html[data-glass] .g-composer-plus-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+html[data-glass] .g-composer-plus-copy span:last-child {
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  html[data-glass] .g-composer-card,
+  html[data-glass] .g-composer-card[data-expanded="true"] {
+    border-radius: 26px;
+  }
+
+  html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-field,
+  html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-row {
+    position: static;
+    transform: none;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: 40dvh !important;
+    padding: 14px 16px 0 18px;
+    inset: auto;
+  }
+
+  html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-row {
+    padding: 0 4px 4px;
+    min-height: var(--ct);
+  }
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-composer-field {
+    font-size: var(--cbd);
+  }
+
+  html[data-glass] .g-composer-slash-row {
+    min-height: 36px;
+    padding: 7px 12px;
+    border-radius: 12px;
+  }
+
+  html[data-glass] .g-composer-tool {
+    font-size: min(14px, 23px);
+  }
+
+  html[data-glass] .g-composer-tool::before {
+    inset: 3px 2px;
+  }
+
+  html[data-glass] .g-composer-card [data-testid="model-mode-trigger"] {
+    font-size: min(14px, 23px);
+    padding: 0 10px;
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-glass] .g-composer-card,
+  html[data-glass] .g-composer-slash-row.hot,
+  html[data-glass] .g-composer-tool::before {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-glass] .g-composer-card,
+  html[data-glass] .g-composer-field {
+    transition: none;
+  }
+}

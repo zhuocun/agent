@@ -151,8 +151,8 @@ export function AppShellGlass({
     const node = listRef.current;
     if (!node || layout.mode === "phone") return;
     const width = layout.listWidth;
+    node.style.width = `${width}px`;
     const apply = (value: number) => {
-      node.style.width = `${Math.max(0, value) * width}px`;
       node.style.transform = `translateX(${(value - 1) * (width + 12)}px)`;
       node.style.visibility =
         value < 0.01 && layout.list !== "docked" ? "hidden" : "visible";
@@ -454,7 +454,7 @@ export function AppShellGlass({
             ref={listRef}
             aria-hidden={!listDocked}
             inert={!listDocked ? true : undefined}
-            className="g-shell-list"
+            className={listDocked ? "g-shell-list" : "g-shell-list away"}
           >
             <div className="g-shell-list-in" style={{ width: layout.listWidth }}>
               <Glass level="opaque" radius={20} style={{ height: "100%" }}>

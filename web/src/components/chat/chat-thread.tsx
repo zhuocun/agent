@@ -845,6 +845,8 @@ export function ChatThread() {
   // commits into `messages` or the sidebar.
   const [compareMode, setCompareMode] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [conversationLoading, setConversationLoading] = useState(false);
+  const [conversationLoadFailed, setConversationLoadFailed] = useState(false);
   // The two tiers being compared, in column order. Seeded once compare turns on
   // (see handleToggleCompare) so the two slots start DISTINCT.
   const [compareTierIds, setCompareTierIds] = useState<
@@ -2413,10 +2415,8 @@ export function ChatThread() {
       }
       return slot === 0 ? [id, prev[1]] : [prev[0], id];
     });
-    // A live turn's columns are pinned to the tiers they started with; clear it
-    // so the next send fans out with the new selection (and the stale columns
-    // stop streaming).
-    resetCompareTurn();
+    // Flag off keeps today's reset. Flag on keeps the answers until the next send.
+    if (!glass) resetCompareTurn();
   };
 
   // Enter/exit compare. Entering seeds two distinct tiers (the current single-
@@ -3364,11 +3364,14 @@ export function ChatThread() {
     // in-flight response below checks it before committing — late responses
     // for an abandoned id are dropped.
     setMessages([]);
+    setConversationLoading(true);
+    setConversationLoadFailed(false);
     selectConversationTokenRef.current = id;
     void (async () => {
       try {
         const conversation = await fetchConversation(id);
         if (selectConversationTokenRef.current !== id) return;
+        setConversationLoading(false);
         setMessages(hydrateConversationMessages(conversation.messages));
         setSelectedTierId(conversation.selectedTierId);
         setSelectedProviderId(
@@ -3380,6 +3383,8 @@ export function ChatThread() {
         );
       } catch (cause) {
         if (selectConversationTokenRef.current !== id) return;
+        setConversationLoading(false);
+        setConversationLoadFailed(true);
         const title =
           cause instanceof ApiError ? cause.title : "Couldn't load chat";
         setLiveMessage(title);
@@ -4146,12 +4151,12 @@ export function ChatThread() {
 
   const handleToggleJsonMode = (next: boolean): void => {
     setJsonModeEnabled(next);
-    persistPopupDefault({ jsonModeDefault: next });
+    if (!glass) persistPopupDefault({ jsonModeDefault: next });
   };
 
   const handleToggleDeepResearch = (next: boolean): void => {
     setDeepResearchEnabled(next);
-    persistPopupDefault({ deepResearchDefault: next });
+    if (!glass) persistPopupDefault({ deepResearchDefault: next });
   };
 
   // Persist a new monthly spend cap (Feature 3). Routes through the SAME
@@ -4365,6 +4370,8 @@ export function ChatThread() {
 
   const showWelcome =
     !compareMode &&
+    !(glass && conversationLoading) &&
+    !(glass && conversationLoadFailed) &&
     ((messages.length === 0 && !pendingMessage) || welcomeExiting);
 
   // One release for the signed-in draft hold. Welcome restore still calls
@@ -4872,7 +4879,22 @@ export function ChatThread() {
     switch (id) {
       case "palette":
         // Plain palette summon always lands in the default action/conversation
-        // listbox (never filter mode).
+        // listbox (never filter mode). On a flagged phone the palette stays
+        // closed: search lives on the Chats screen.
+        if (
+          glass &&
+          (window.innerWidth < 768 || window.innerHeight < 480)
+        ) {
+          setMobileNavOpen(true);
+          window.setTimeout(() => {
+            document
+              .querySelector<HTMLInputElement>(
+                '[aria-label="Search conversations"]',
+              )
+              ?.focus();
+          }, 0);
+          return;
+        }
         setPaletteFilterMode(false);
         setPaletteOpen((v) => !v);
         return;
@@ -4976,7 +4998,12 @@ export function ChatThread() {
   const shortcutBoundActions: CommandAction[] = PALETTE_ACTION_META.map(
     (meta) => ({
       id: meta.id,
-      label: meta.label,
+      label:
+        glass && meta.id === "toggle-sidebar"
+          ? sidebarOpen
+            ? "Hide Sidebar"
+            : "Show Sidebar"
+          : meta.label,
       icon: meta.icon,
       shortcut: meta.hasBinding ? effectiveBindings[meta.id] : undefined,
       section: meta.section,
@@ -5433,6 +5460,33 @@ export function ChatThread() {
         onMobileNavOpenChange={setMobileNavOpen}
         detailsOpen={detailsOpen}
         compareOpen={compareMode}
+        onDetailsOpenChange={setDetailsOpen}
+        onCompareOpenChange={setCompareMode}
+        details={
+          <ResearchAreaMount
+            liveSubagents={state.subagents}
+            liveRunCost={state.runCost}
+            agenticCoercion={state.agenticCoercion}
+            detailsOpen={detailsOpen}
+            onDetailsOpenChange={setDetailsOpen}
+          />
+        }
+        compare={
+          compareMode && compareTierA && compareTierB ? (
+            <CompareArea
+              tiers={[compareTierA, compareTierB]}
+              userMessage={compareUserMessage}
+              turn={compareTurn}
+              defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
+              handleRef={compareViewRef}
+              onStreamingChange={setCompareStreaming}
+              isTemporary={isTemporary}
+              statusBannerActive={degradedActive}
+              offline={!online}
+              usageLimit={usageLimitActive}
+            />
+          ) : null
+        }
       >
         {/* Three-layer chrome stack: messages scroll *under* gradient strips at
             the top and bottom, with the floating header buttons and composer
@@ -5512,6 +5566,15 @@ export function ChatThread() {
                 onDownloadDocx={handleDownloadDocx}
                 onShareConversation={handleOpenShare}
                 canShareConversation={canShareActiveConversation}
+                compareSlot={
+                  glass && compareMode ? (
+                    <CompareComposerBar
+                      tiers={compareModelTiers}
+                      compareTierIds={compareTierIds}
+                      onSelect={handleSelectCompareTier}
+                    />
+                  ) : null
+                }
                 centerSlot={
                   // Welcome-only centered wordmark — the brand moment lives on
                   // the first-run surface (the sidebar wordmark stays demoted
@@ -5542,7 +5605,7 @@ export function ChatThread() {
                   <TemporaryChatBanner onTurnOff={() => {}} />
                 </div>
               ) : null}
-              {appReady && isTemporary ? (
+              {appReady && isTemporary && !(glass && showWelcome) ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner
@@ -5602,7 +5665,21 @@ export function ChatThread() {
               usageLimit={usageLimitActive}
               onPromptSelect={handlePromptSelect}
               onConnect={() => openSettings()}
+              temporary={isTemporary}
+              onTurnOffTemporary={handleToggleTemporary}
             />
+          ) : glass && conversationLoadFailed ? (
+            <div role="alert" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6">
+              <p>Couldn&apos;t Load This Chat</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeConversationId) handleSelectConversation(activeConversationId);
+                }}
+              >
+                Try Again
+              </button>
+            </div>
           ) : (
             <ConversationView
               messages={messages}
@@ -5642,7 +5719,11 @@ export function ChatThread() {
               onContinue={handleContinue}
               onToolDecision={handleToolDecision}
               onFeedback={setFeedback}
-              onFollowUp={handlePromptSelect}
+              onFollowUp={
+                glass
+                  ? (text) => handleSend(text, [])
+                  : handlePromptSelect
+              }
               onMemoryOpen={() => openSettings("memory")}
               onViewSpend={() => openSettings("general", "spend")}
               onOpenSettings={() => openSettings("general")}
@@ -5655,13 +5736,15 @@ export function ChatThread() {
               }
             />
           )}
-          <ResearchAreaMount
-            liveSubagents={state.subagents}
-            liveRunCost={state.runCost}
-            agenticCoercion={state.agenticCoercion}
-            detailsOpen={detailsOpen}
-            onDetailsOpenChange={setDetailsOpen}
-          />
+          {glass ? null : (
+            <ResearchAreaMount
+              liveSubagents={state.subagents}
+              liveRunCost={state.runCost}
+              agenticCoercion={state.agenticCoercion}
+              detailsOpen={detailsOpen}
+              onDetailsOpenChange={setDetailsOpen}
+            />
+          )}
 
           {/* Bottom chrome strip — mirror of the top: a masked backdrop-blur
               frosts the messages scrolling beneath the composer, and a LIGHT
@@ -5681,7 +5764,7 @@ export function ChatThread() {
               }}
             />
             <div className="pointer-events-auto">
-              {compareMode ? (
+              {compareMode && !glass ? (
                 <CompareComposerBar
                   tiers={compareModelTiers}
                   compareTierIds={compareTierIds}

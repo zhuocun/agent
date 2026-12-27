@@ -196,6 +196,10 @@ test.describe("glass shell and notices", () => {
     await page.goto("/?glass=1");
     await waitForBootstrap(page);
     await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Conversation history" }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("complementary", { name: "Chats" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Skip to message" })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Chat menu" })).toBeVisible();
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
@@ -426,6 +430,9 @@ test.describe("glass shell and notices", () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(page.locator(".g-tb-plate.left")).toHaveCount(0);
+    await expect
+      .poll(async () => page.locator(".g-tb-plate button").count())
+      .toBeGreaterThan(0);
     const wide = await page.locator(".g-tb-plate button").evaluateAll((buttons) =>
       buttons.map((button) => {
         const box = button.getBoundingClientRect();
@@ -610,6 +617,16 @@ test.describe("glass shell and notices", () => {
     expect(rest.right / rest.width).toBeGreaterThan(0.14);
     expect(rest.right / rest.width).toBeLessThan(0.18);
 
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const main = document.getElementById("glass-main");
+          return [...(main?.querySelectorAll<HTMLElement>("*") ?? [])].some(
+            (node) => getComputedStyle(node).overflowY === "auto",
+          );
+        }),
+      )
+      .toBe(true);
     await page.evaluate(() => {
       const main = document.getElementById("glass-main");
       const scroller = [...(main?.querySelectorAll<HTMLElement>("*") ?? [])].find(
@@ -620,6 +637,7 @@ test.describe("glass shell and notices", () => {
       spacer.style.height = "1400px";
       scroller.appendChild(spacer);
       scroller.scrollTop = 400;
+      scroller.dispatchEvent(new Event("scroll"));
     });
     await expect(page.locator(".g-shell")).toHaveClass(/under-t/);
     await expect
@@ -721,8 +739,27 @@ test.describe("glass shell and notices", () => {
     await waitForBootstrap(page);
     const open = page.getByRole("button", { name: "Open sidebar" });
     await open.click();
-    const list = page.getByRole("dialog", { name: "Chats" });
+    const list = page.locator(".g-shell-list-screen");
     await expect(list).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chats" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Chats" })).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation", { name: "Conversation history" }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("complementary", { name: "Chats" })).toHaveCount(0);
+    const menu = page.getByRole("button", { name: "Chat menu" });
+    const menuBox = await menu.boundingBox();
+    expect(menuBox).not.toBeNull();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          ({ x, y }) =>
+            document.elementFromPoint(x, y)?.closest(".g-shell-list-screen") !=
+            null,
+          { x: menuBox!.x + menuBox!.width / 2, y: menuBox!.y + menuBox!.height / 2 },
+        ),
+      )
+      .toBe(true);
     await expect
       .poll(async () =>
         list.evaluate((node) => node.contains(document.activeElement)),
@@ -1068,6 +1105,35 @@ test.describe("glass shell and notices", () => {
         }
       });
     }
+  });
+
+  test("flag off does not load area CSS", async ({ page }) => {
+    await disableGlass(page);
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await expectGlassOff(page);
+    const areaToken = await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--glass-area-composer")
+        .trim(),
+    );
+    expect(areaToken).toBe("");
+  });
+
+  test("flag on loads composer area CSS on demand", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(() =>
+          getComputedStyle(document.documentElement)
+            .getPropertyValue("--glass-area-composer")
+            .trim(),
+        ),
+      )
+      .toBe("1");
   });
 });
 

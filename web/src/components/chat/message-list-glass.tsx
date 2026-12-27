@@ -253,10 +253,15 @@ export function MessageListGlass({
   const scrollToBottom = useCallback((smooth: boolean) => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTo({
-      top: el.scrollHeight,
-      behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
-    });
+    if (smooth && !prefersReducedMotion()) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: "smooth",
+      });
+    } else {
+      // WebKit can leave a short remainder after scrollTo(..., "auto").
+      el.scrollTop = el.scrollHeight;
+    }
     refreshVirtualViewport();
   }, [refreshVirtualViewport]);
 
@@ -284,6 +289,9 @@ export function MessageListGlass({
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToBottom(false);
+      window.requestAnimationFrame(() => {
+        if (!pinQuestion) scrollToBottom(false);
+      });
       return;
     }
     el.scrollTop = 0;
@@ -387,6 +395,8 @@ export function MessageListGlass({
       if (atBottomRef.current) scrollToBottom(false);
     });
     ro.observe(content);
+    const scroller = scrollRef.current;
+    if (scroller) ro.observe(scroller);
     return () => ro.disconnect();
   }, [pinQuestion, scrollToBottom, refreshVirtualViewport]);
 

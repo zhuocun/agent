@@ -36,14 +36,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  SlashCommandsPopover,
-  filterCommands,
-} from "@/components/chat/slash-commands-popover";
-import {
-  TemplatePickerPopover,
-  filterTemplates,
-} from "@/components/chat/template-picker-popover";
 import { MOCK_COMMANDS } from "@/lib/mock-data";
 import { estimateTurnCost } from "@/lib/cost-estimate";
 import { formatAttachmentSize } from "@/lib/format-attachment-size";
@@ -86,6 +78,12 @@ import type {
   SlashCommand,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { filterCommands } from "@/components/chat/slash-commands-popover";
+import { filterTemplates } from "@/components/chat/template-picker-popover";
+import {
+  SlashCommandsPopoverMount,
+  TemplatePickerPopoverMount,
+} from "@/lib/glass-area-mounts";
 
 const SLASH_PATTERN = /^\/(\w*)$/;
 
@@ -1435,7 +1433,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             {sendBlockedReason}
           </p>
         ) : null}
-        <SlashCommandsPopover
+        <SlashCommandsPopoverMount
           open={slashOpen}
           commands={MOCK_COMMANDS}
           query={slashQuery}
@@ -1447,7 +1445,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           optionIdPrefix={slashOptionPrefix}
           anchorRef={composerContainerRef}
         />
-        <TemplatePickerPopover
+        <TemplatePickerPopoverMount
           open={templatePickerOpen}
           items={filteredTemplates}
           query=""

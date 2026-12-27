@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PlatformStatusView } from "@/components/status/platform-status-view";
+import { PlatformStatusSeam } from "@/components/status/platform-status-seam";
 import { GLASSBELL_RELEASED, PRODUCT_NAME, pageTitleFor } from "@/lib/brand";
 
 // Public platform-status route: `/status`. A server-component shell that owns
@@ -17,5 +17,5 @@ export const metadata: Metadata = {
 };
 
 export default function StatusPage() {
-  return <PlatformStatusView />;
+  return <PlatformStatusSeam />;
 }

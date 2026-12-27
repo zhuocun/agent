@@ -1,0 +1,4 @@
+/* Area F styles. Loaded on demand with the compare glass files. */
+:root[data-glass] {
+  --glass-area-compare: 1;
+}

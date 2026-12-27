@@ -13,12 +13,12 @@ import type { LucideIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 import type { PromptSuggestion } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 import {
-  AiDisclosure,
   readAiDisclosureShown,
   subscribeAiDisclosureShown,
 } from "@/components/chat/ai-disclosure";
-import { Button } from "@/components/ui/button";
+import { AiDisclosureMount } from "@/lib/glass-area-mounts";
 
 export interface WelcomeScreenProps {
   userName?: string;
@@ -169,7 +169,7 @@ export function WelcomeScreen({
             className="animate-welcome-enter"
             style={{ animationDelay: "80ms" }}
           >
-            <AiDisclosure />
+            <AiDisclosureMount />
           </div>
         ) : null}
 

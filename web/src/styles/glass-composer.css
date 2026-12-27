@@ -1,0 +1,4 @@
+/* Area C styles. Loaded on demand with the composer glass files. */
+:root[data-glass] {
+  --glass-area-composer: 1;
+}

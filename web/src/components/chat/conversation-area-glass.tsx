@@ -1,9 +1,11 @@
 "use client";
 
-import { AssistantMessage } from "@/components/chat/assistant-message";
 import type { ConversationAreaProps } from "@/components/chat/conversation-area";
 import { MessageListGlass } from "@/components/chat/message-list-glass";
-import { UserMessage } from "@/components/chat/user-message";
+import {
+  AssistantMessageMount,
+  UserMessageMount,
+} from "@/lib/glass-area-mounts";
 
 export function ConversationAreaGlass({
   messages,
@@ -80,7 +82,7 @@ export function ConversationAreaGlass({
             return null;
           }
           return m.role === "user" ? (
-            <UserMessage
+            <UserMessageMount
               key={m.id}
               message={m}
               canEdit={
@@ -94,7 +96,7 @@ export function ConversationAreaGlass({
               }
             />
           ) : (
-            <AssistantMessage
+            <AssistantMessageMount
               key={m.id}
               message={m}
               status={m.status ?? "done"}
@@ -157,7 +159,7 @@ export function ConversationAreaGlass({
         })}
 
         {pendingTurn ? (
-          <AssistantMessage
+          <AssistantMessageMount
             message={pendingTurn.message}
             status={pendingTurn.status}
             reasoningStreaming={pendingTurn.reasoningStreaming}

@@ -20,12 +20,14 @@ import { cn } from "@/lib/utils";
 import type { ToolGroup, WebSearchGroup } from "@/lib/tool-groups";
 import type { RunCostState } from "@/lib/stream-client";
 import type { ModelAttribution, SubagentOutcome } from "@/lib/types";
-import { WebSearchPanel } from "@/components/chat/web-search-panel";
-import { ToolGroupPanel } from "@/components/chat/tool-group-panel";
-import { ToolPartView } from "@/components/chat/tool-part";
 import { panelAnswerForSection } from "@/lib/agentic-layout";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import type { MessagePart } from "@/lib/types";
+import {
+  ToolGroupPanelMount,
+  ToolPartViewMount,
+  WebSearchPanelMount,
+} from "@/lib/glass-area-mounts";
 
 // One orchestrator subagent's section, shape-compatible with the live
 // `SubagentActivity` from stream-client AND derivable from a persisted
@@ -176,7 +178,7 @@ export function SubagentPanel({
           {panelWebSearchGroups.length > 0 ? (
             <div className="mt-2 space-y-1" data-testid="subagent-panel-web-search">
               {panelWebSearchGroups.map((group, idx) => (
-                <WebSearchPanel
+                <WebSearchPanelMount
                   key={`panel-web-search-${idx}`}
                   group={group}
                   onDecision={onToolDecision}
@@ -188,7 +190,7 @@ export function SubagentPanel({
           {panelToolGroups.length > 0 ? (
             <div className="mt-2 space-y-1" data-testid="subagent-panel-tools">
               {panelToolGroups.map((group, idx) => (
-                <ToolGroupPanel
+                <ToolGroupPanelMount
                   key={`panel-tools-${idx}`}
                   group={group}
                   onDecision={onToolDecision}
@@ -324,7 +326,7 @@ function LiveToolPartsBlock({
   return (
     <div className="mt-2 space-y-0.5" data-testid={testId}>
       {parts.map((part, idx) => (
-        <ToolPartView
+        <ToolPartViewMount
           key={
             part.type === "tool_call"
               ? `call-${part.id}`
@@ -360,7 +362,7 @@ function SingleAgentContent({
     webSearchGroups && webSearchGroups.length > 0 ? (
       <div className="mt-2 space-y-1" data-testid="subagent-row-web-search">
         {webSearchGroups.map((group, idx) => (
-          <WebSearchPanel
+          <WebSearchPanelMount
             key={`${section.subagentId}-web-search-${idx}`}
             group={group}
             onDecision={onToolDecision}
@@ -374,7 +376,7 @@ function SingleAgentContent({
     toolGroups && toolGroups.length > 0 ? (
       <div className="mt-2 space-y-1" data-testid="subagent-row-tools">
         {toolGroups.map((group, idx) => (
-          <ToolGroupPanel
+          <ToolGroupPanelMount
             key={`${section.subagentId}-tools-${idx}`}
             group={group}
             onDecision={onToolDecision}
@@ -490,7 +492,7 @@ function SubagentRow({
     webSearchGroups && webSearchGroups.length > 0 ? (
       <div className="mt-2 space-y-2" data-testid="subagent-row-web-search">
         {webSearchGroups.map((group, idx) => (
-          <WebSearchPanel
+          <WebSearchPanelMount
             key={`${section.subagentId}-web-search-${idx}`}
             group={group}
             onDecision={onToolDecision}
@@ -504,7 +506,7 @@ function SubagentRow({
     toolGroups && toolGroups.length > 0 ? (
       <div className="mt-2 space-y-2" data-testid="subagent-row-tools">
         {toolGroups.map((group, idx) => (
-          <ToolGroupPanel
+          <ToolGroupPanelMount
             key={`${section.subagentId}-tools-${idx}`}
             group={group}
             onDecision={onToolDecision}

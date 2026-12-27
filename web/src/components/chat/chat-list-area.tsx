@@ -1,8 +1,11 @@
 "use client";
 
-import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import type { CommandAction } from "@/components/chat/command-palette";
 import type { SidebarProps } from "@/components/chat/sidebar";
+import {
+  CommandPaletteMount,
+  SidebarMount,
+} from "@/lib/glass-area-mounts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import type { ConversationSummary, Project, Tag } from "@/lib/types";
 
 export type ChatListSidebarProps = SidebarProps;
-export { Sidebar as ChatListSidebar } from "@/components/chat/sidebar";
+export { SidebarMount as ChatListSidebar };
 
 export interface ChatListSearchProps {
   open: boolean;
@@ -31,7 +34,7 @@ export interface ChatListSearchProps {
 }
 
 export function ChatListSearch(props: ChatListSearchProps) {
-  return <CommandPalette {...props} />;
+  return <CommandPaletteMount {...props} />;
 }
 
 export interface ChatListCreateDialogProps {

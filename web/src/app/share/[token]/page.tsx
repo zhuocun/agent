@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PublicConversationView } from "@/components/share/public-conversation-view";
+import { PublicConversationSeam } from "@/components/share/public-conversation-seam";
 import { GLASSBELL_RELEASED, PRODUCT_NAME, pageTitleFor } from "@/lib/brand";
 
 // Public-by-link share route: `/share/{token}`. This is a server component
@@ -27,5 +27,5 @@ export default async function SharePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  return <PublicConversationView token={token} />;
+  return <PublicConversationSeam token={token} />;
 }

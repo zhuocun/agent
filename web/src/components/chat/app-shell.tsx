@@ -1,31 +1,80 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 
+import { AppShellFrame } from "@/components/chat/app-shell-frame";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import type { GlassShellApi } from "@/lib/glass-shell-context";
+import { useEdgeSwipe } from "@/lib/use-edge-swipe";
+import { useGlassAttr } from "@/lib/use-glass-attr";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
-
-// Touch-only iOS-style "drag from the left edge to reveal the drawer". A
-// pointer that lands inside this many px of the main column's left edge arms
-// the gesture; horizontal-dominant movement past the threshold commits and
-// pops the drawer open. We claim only horizontal-dominant drags so vertical
-// scrolling is never hijacked. The handlers live on <main> itself (not an
-// overlay) so taps in the edge zone still reach the message content beneath.
-const EDGE_ZONE_PX = 20;
-const EDGE_OPEN_THRESHOLD_PX = 32;
-const EDGE_AXIS_SLOP_PX = 8;
 
 export interface AppShellProps {
   sidebar: React.ReactNode; // a <Sidebar .../> element
   sidebarOpen: boolean; // desktop: persistent rail shown?
   mobileNavOpen: boolean; // mobile: drawer open?
   onMobileNavOpenChange: (open: boolean) => void;
+  detailsOpen?: boolean; // area D: details pane open
+  compareOpen?: boolean; // area F: compare pane open
   children: React.ReactNode; // the chat column
 }
 
-export function AppShell({
+export interface AppShellSlotProps extends AppShellProps {
+  sidebarHostRef?: RefObject<HTMLDivElement | null> | ((node: HTMLDivElement | null) => void);
+  mainHostRef?: RefObject<HTMLDivElement | null> | ((node: HTMLDivElement | null) => void);
+}
+
+export interface GlassFrameLayout {
+  phone: boolean;
+  list: "docked" | "floating" | "hidden" | "screen";
+  listWidth: number;
+  underTop: boolean;
+  phoneListOpen: boolean;
+  shellStyle?: { height: string; transform: string };
+}
+
+export interface GlassShellChromeProps {
+  sidebarOpen: boolean;
+  mobileNavOpen: boolean;
+  onMobileNavOpenChange: (open: boolean) => void;
+  detailsOpen?: boolean;
+  compareOpen?: boolean;
+  listRef: RefObject<HTMLElement | null>;
+  mainRef: RefObject<HTMLElement | null>;
+  listPaneHost: HTMLElement | null;
+  edgeHost: HTMLElement | null;
+  onLayout: (layout: GlassFrameLayout) => void;
+  onApi: (api: GlassShellApi) => void;
+}
+
+function subscribeHydration(): () => void {
+  return () => {};
+}
+
+export function AppShell(props: AppShellProps): React.JSX.Element {
+  const glass = useGlassAttr();
+  const hydrated = useSyncExternalStore(
+    subscribeHydration,
+    () => true,
+    () => false,
+  );
+  // The server snapshot cannot see `data-glass`, so the first client render
+  // stays on the current shell. After hydration the flagged path mounts one
+  // frame whose sidebar and chat column never change parent.
+  if (!hydrated || !glass) {
+    return <AppShellCurrent {...props} />;
+  }
+  return <AppShellFrame {...props} />;
+}
+
+function AppShellCurrent({
   sidebar,
   sidebarOpen,
   mobileNavOpen,
@@ -121,92 +170,4 @@ export function AppShell({
       </main>
     </div>
   );
-}
-
-interface EdgeSwipeHandlers {
-  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerUp: () => void;
-  onPointerCancel: () => void;
-}
-
-/**
- * Edge-swipe gesture for the main column. Returns pointer handlers to spread
- * onto `<main>` — no overlay element, so taps near the left edge land on the
- * content as normal; only an arming drag that starts inside the edge zone and
- * turns horizontal-dominant opens the drawer.
- */
-function useEdgeSwipe(onOpen: () => void, disabled: boolean): EdgeSwipeHandlers {
-  const gesture = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    axis: "undecided" | "horizontal" | "vertical";
-    committed: boolean;
-  } | null>(null);
-
-  const onOpenRef = useRef(onOpen);
-  useEffect(() => {
-    onOpenRef.current = onOpen;
-  });
-
-  const reset = useCallback(() => {
-    gesture.current = null;
-  }, []);
-
-  const onPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
-      if (disabled) return;
-      // Touch / pen only — desktop mouse uses the sidebar rail directly.
-      if (e.pointerType === "mouse") return;
-      // Mobile drawer only: at md+ widths the persistent rail owns navigation
-      // (the old overlay was `md:hidden`; this check preserves that gate).
-      if (window.matchMedia("(min-width: 768px)").matches) return;
-      // Arm only when the pointer lands inside the edge zone of the main
-      // column itself, so taps/drags elsewhere are never intercepted.
-      const mainLeft = e.currentTarget.getBoundingClientRect().left;
-      if (e.clientX - mainLeft > EDGE_ZONE_PX) return;
-      gesture.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        axis: "undecided",
-        committed: false,
-      };
-    },
-    [disabled],
-  );
-
-  const onPointerMove = useCallback((e: React.PointerEvent<HTMLElement>) => {
-    const g = gesture.current;
-    if (!g || g.pointerId !== e.pointerId || g.committed) return;
-    const dx = e.clientX - g.startX;
-    const dy = e.clientY - g.startY;
-
-    if (g.axis === "undecided") {
-      if (Math.abs(dx) < EDGE_AXIS_SLOP_PX && Math.abs(dy) < EDGE_AXIS_SLOP_PX) {
-        return;
-      }
-      if (Math.abs(dx) > Math.abs(dy) && dx > 0) {
-        g.axis = "horizontal";
-      } else {
-        // Vertical or leftward drag — release the gesture so the main column
-        // keeps owning the scroll / horizontal swipes for child surfaces.
-        g.axis = "vertical";
-        return;
-      }
-    }
-
-    if (g.axis === "horizontal" && dx >= EDGE_OPEN_THRESHOLD_PX) {
-      g.committed = true;
-      onOpenRef.current();
-    }
-  }, []);
-
-  return {
-    onPointerDown,
-    onPointerMove,
-    onPointerUp: reset,
-    onPointerCancel: reset,
-  };
 }

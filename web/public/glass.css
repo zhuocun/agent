@@ -68,9 +68,17 @@ html[data-glass].dark {
   --lg-label2: #dcdce4; --lg-red: #ff9d98; --lg-link: #f7e7b8; --lg-tinted: 88%;
 }
 
-html[data-glass] { --ct: 44px; }
+html[data-glass] {
+  --ct: 44px;
+  --g-safe: env(safe-area-inset-top, 0px);
+  --g-top: max(var(--g-safe), 10px);
+  --nt: 0px;
+}
 @media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
   html[data-glass] { --ct: 36px; }
+  html[data-glass] .g-toolbar .g-ibtn {
+    width: 36px; height: 36px; border-radius: 18px;
+  }
 }
 html[data-glass].rt {
   --lg-tint: rgb(250, 250, 252);
@@ -782,6 +790,223 @@ html[data-glass].rm .g-sw::after {
   html[data-glass] .g-ibtn:not(:disabled):hover { background: var(--lg-fill); }
   html[data-glass] button.g-row:not(:disabled):hover { background: var(--fill); }
   html[data-glass] .g-hb:not(:disabled):hover { background: var(--lg-fill2); }
+  html[data-glass] .g-mini:hover { background: var(--lg-fill2); border-radius: 12px; }
+}
+
+html[data-glass] [data-toaster="current"] { display: none !important; }
+html[data-glass] .chrome-frost { display: none; }
+html[data-glass] h1.sr-only { display: none; }
+html[data-glass] .g-page-title {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+html[data-glass] .g-shell-main [data-print-hide]:has(.g-toolbar) {
+  padding-top: 0 !important; padding-bottom: 0 !important;
+}
+html[data-glass] .g-notice-slot {
+  display: flex; justify-content: center; padding: 6px 16px 0;
+}
+html[data-glass] .g-notice-body, html[data-glass] .g-toast-body {
+  display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 6px 0 16px;
+  font-size: 15px; line-height: 19px; justify-content: flex-start;
+}
+html[data-glass] .g-notice-stack {
+  flex-wrap: wrap; align-items: flex-start; padding: 10px 12px 8px 16px;
+}
+html[data-glass] .g-notice-stack .g-notice-tx { flex: 1 1 calc(100% - 36px); }
+html[data-glass] .g-notice-actions {
+  display: flex; flex: none; align-items: center; margin-left: auto;
+}
+html[data-glass] .g-notice-stack .g-notice-actions {
+  width: 100%; justify-content: flex-end; margin-left: 0;
+}
+html[data-glass] .g-mini {
+  height: 44px; padding: 0 10px; font-weight: 600; color: var(--lg-link);
+  flex: none; font-size: 15px; background: transparent; border: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+html[data-glass] .g-notice-tx { flex: 1; min-width: 0; }
+html[data-glass] .g-toast-copy {
+  display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px;
+}
+html[data-glass] .g-toast-tx, html[data-glass] .g-toast-body-tx {
+  min-width: 0; overflow-wrap: anywhere;
+}
+html[data-glass] .g-toast-body:has(.g-toast-body-tx) {
+  align-items: flex-start; padding-top: 10px; padding-bottom: 10px;
+}
+html[data-glass] .g-toast-slot {
+  position: fixed; z-index: var(--z-toast); left: 50%; transform: translateX(-50%);
+  top: calc(var(--g-top) + 50px); display: flex; flex-direction: column;
+  align-items: center; gap: 8px; pointer-events: none;
+}
+html[data-glass] .g-toast { pointer-events: auto; }
+html[data-glass] .g-shell {
+  display: flex; height: 100dvh; width: 100%; overflow: hidden;
+  background: var(--bg); color: var(--label);
+}
+html[data-glass] [data-testid="shell-pane-probe"] .g-shell {
+  height: 100%;
+}
+html[data-glass] .g-shell-list {
+  flex: none; overflow: hidden; margin: 8px 0 8px 8px;
+  height: calc(100% - 16px);
+}
+html[data-glass] .g-shell-list .lg,
+html[data-glass] .g-shell-list-float .lg,
+html[data-glass] .g-shell-list .lg-body,
+html[data-glass] .g-shell-list-float .lg-body {
+  height: 100%;
+}
+html[data-glass] .g-shell-list,
+html[data-glass] .g-shell-list-float {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+html[data-glass] .g-shell-list-screen {
+  display: flex;
+  flex-direction: column;
+}
+html[data-glass] [data-shell-list-pane] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+html[data-glass] [data-shell-list-pane] .lg {
+  height: 100%;
+}
+html[data-glass] [data-shell-side],
+html[data-glass] [data-shell-main] {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+}
+html[data-glass] .g-shell-main {
+  position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; overflow: hidden;
+}
+html[data-glass] .g-edge-top {
+  position: absolute; left: 0; right: 0; top: 0; pointer-events: none; z-index: var(--z-edge);
+  height: calc(var(--g-top) + 74px);
+}
+html[data-glass] .g-edge-top i {
+  position: absolute; inset: 0; opacity: 0; visibility: hidden;
+  transition: opacity .2s, visibility 0s .2s;
+}
+html[data-glass] .g-shell.under-t .g-edge-top i {
+  opacity: 1; visibility: inherit; transition-delay: 0s;
+}
+/* First layer on purpose. As the last child, WebKit draws the title into the
+   backdrop and gives it a halo. Phone only: 8 px over the middle 70%. */
+html[data-glass] .g-edge-top::before {
+  content: "";
+  position: absolute;
+  inset: 0 16% 0 14%;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .2s, visibility 0s .2s;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22.86% 77.14%, transparent), linear-gradient(#000 80%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 22.86% 77.14%, transparent), linear-gradient(#000 80%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+html[data-glass] .g-shell.under-t .g-edge-top::before {
+  opacity: 1; visibility: inherit; transition-delay: 0s;
+}
+html[data-glass] .g-edge-blur {
+  -webkit-backdrop-filter: blur(3.5px); backdrop-filter: blur(3.5px);
+  -webkit-mask-image: linear-gradient(#000 80%, transparent);
+  mask-image: linear-gradient(#000 80%, transparent);
+}
+html[data-glass] .g-edge-fade {
+  background: linear-gradient(color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 66%, transparent) 78%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 12%, #000 32% 68%, rgba(0,0,0,.5) 88%);
+  mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 12%, #000 32% 68%, rgba(0,0,0,.5) 88%);
+}
+html[data-glass].rt .g-edge-blur, html[data-glass].ic .g-edge-blur,
+html[data-glass].rt .g-edge-top::before, html[data-glass].ic .g-edge-top::before { display: none; }
+html[data-glass].rt .g-edge-fade, html[data-glass].ic .g-edge-fade {
+  background: linear-gradient(var(--bg) 84%, transparent);
+}
+html[data-glass] .g-skip {
+  position: absolute; left: 12px; top: -60px; z-index: var(--z-skip);
+  background: var(--tint); color: var(--on-tint); padding: 0 16px; line-height: 44px;
+  border-radius: 12px; font-weight: 600; text-decoration: none;
+}
+html[data-glass] .g-skip:focus-visible { top: 12px; }
+html[data-glass] .g-toolbar {
+  position: relative; min-height: calc(var(--g-top) + 44px);
+  z-index: var(--z-chrome);
+}
+html[data-glass] .g-tb-plate {
+  position: absolute; top: var(--g-top); height: 44px;
+}
+html[data-glass] .g-tb-plate .lg-body {
+  display: flex; align-items: center; justify-content: center; height: 100%;
+}
+html[data-glass] .g-tb-plate.left { left: 16px; }
+html[data-glass] .g-tb-plate.right { right: 16px; }
+html[data-glass] .g-toolbar-title {
+  position: absolute; top: var(--g-top); height: 44px;
+  left: 120px; right: 120px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; pointer-events: none;
+  text-align: center; margin: 0; font-size: 17px; line-height: 21px; font-weight: 600;
+  overflow: hidden;
+}
+html[data-glass] .g-toolbar-title-tx {
+  display: block; max-width: 100%; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-glass] .g-shell-list-float {
+  position: absolute; z-index: var(--z-panel); top: 8px; bottom: 8px; left: 8px;
+  width: var(--list-w);
+}
+html[data-glass] .g-shell-list-screen {
+  position: fixed; inset: 0; z-index: var(--z-sheet);
+  display: flex; flex-direction: column; background: var(--bg);
+  padding-top: var(--g-safe);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+html[data-glass] [class*="chat-chrome-pad-top"] {
+  padding-top: calc(var(--g-top) + 44px + var(--nt)) !important;
+  scroll-padding-block: calc(var(--g-top) + 44px + 20px + var(--nt))
+    calc(var(--bottom-inset, 0px) + 68px);
+}
+@media (min-width: 768px) and (min-height: 480px) {
+  html[data-glass] { --g-top: max(var(--g-safe), 12px); }
+  html[data-glass] .g-notice-slot { padding-top: 8px; }
+  html[data-glass] .g-notice-body, html[data-glass] .g-toast-body { min-height: 44px; }
+  html[data-glass] .g-toolbar { min-height: calc(var(--g-top) + var(--ct)); }
+  html[data-glass] .g-tb-plate { height: var(--ct); }
+  html[data-glass] .g-toolbar-title {
+    height: var(--ct); left: 22px; right: 20px; align-items: flex-start;
+    text-align: left; font-size: min(var(--hl), 23px); line-height: 1.3;
+  }
+  html[data-glass] .g-edge-top { height: calc(var(--g-top) + var(--ct) + 26px); }
+  html[data-glass] .g-edge-blur, html[data-glass] .g-edge-top::before { display: none; }
+  html[data-glass] .g-edge-fade {
+    background: linear-gradient(var(--bg) 66%, color-mix(in srgb, var(--bg) 70%, transparent) 82%, transparent);
+    -webkit-mask-image: none; mask-image: none;
+  }
+  html[data-glass] .g-toast-slot {
+    top: calc(var(--g-top) + var(--ct) + 8px);
+  }
+  html[data-glass] [class*="chat-chrome-pad-top"] {
+    padding-top: calc(var(--g-top) + var(--ct) + 10px + var(--nt)) !important;
+    scroll-padding-block: calc(var(--g-top) + var(--ct) + 20px + var(--nt))
+      calc(var(--bottom-inset, 0px) + 68px);
+  }
+}
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-mini { height: 36px; }
+  html[data-glass] .g-notice-slot { padding-top: 4px; }
 }
 
 @media (forced-colors: active) {
@@ -802,6 +1027,10 @@ html[data-glass].rm .g-sw::after {
     forced-color-adjust: none;
     background: Highlight !important;
     color: HighlightText !important;
+  }
+  html[data-glass] .g-edge-blur,
+  html[data-glass] .g-edge-top::before {
+    display: none;
   }
 }
 

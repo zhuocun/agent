@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+
 import {
   ClipboardCopy,
   Download,
@@ -23,11 +24,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { KeyCaps } from "@/components/chat/key-caps";
+import { GlassSeam } from "@/lib/glass-seam";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
 import type { ShortcutKeys } from "@/lib/use-keyboard-shortcuts";
 
-interface AppHeaderProps {
+export interface AppHeaderProps {
   onNewChat?: () => void;
   // Opens the command palette through the same path as the Cmd/Ctrl+K
   // shortcut — the visible trigger for users who don't know (or can't use)
@@ -89,7 +91,13 @@ const FLOAT_BUTTON_TOUCH = cn(FLOAT_BUTTON, "md:hidden");
 const PILL_HALF =
   "inline-flex h-[45px] w-[54px] select-none items-center justify-center rounded-full text-muted-foreground [@media(hover:none)]:mx-0.5 outline-none transition-[transform,background-color,color] duration-100 ease-ios-spring touch-manipulation hover:text-foreground hover:bg-foreground/5 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none active:not-aria-[haspopup]:scale-[0.97] motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100";
 
-export function AppHeader({
+export function AppHeader(props: AppHeaderProps) {
+  return (
+    <GlassSeam surface="header" Current={AppHeaderCurrent} props={props} />
+  );
+}
+
+function AppHeaderCurrent({
   onNewChat,
   onOpenCommandPalette,
   paletteShortcut,

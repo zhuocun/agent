@@ -633,5 +633,5 @@ export function SheetGlass(props: DialogPrimitive.Root.Props) {
 export function SheetGlassContent(
   props: ComponentProps<typeof DialogGlassContent>,
 ) {
-  return <DialogGlassContent sheet {...props} />;
+  return <DialogGlassContent {...props} />;
 }

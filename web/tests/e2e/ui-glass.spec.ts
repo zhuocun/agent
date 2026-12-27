@@ -1242,6 +1242,30 @@ test.describe("glass shared UI", () => {
     expect(drawn.titleRight).toBeLessThanOrEqual(drawn.plateRight + 1);
   });
 
+  test("paged host is a sheet on the phone and a dialog on wide", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open paged sheet" }).click();
+    await expect(page.locator(".g-sheet")).toBeVisible();
+    await expect(page.locator(".g-dlg")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".g-sheet")).toBeHidden();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole("button", { name: "Open paged sheet" }).click();
+    const dialog = page.locator(".g-dlg");
+    await expect(dialog).toBeVisible();
+    await expect(page.locator(".g-sheet")).toHaveCount(0);
+    await page.getByRole("button", { name: "Usage" }).click();
+    await expect(page.getByText("Usage page")).toBeVisible();
+    await page.getByRole("button", { name: "Back to Settings" }).click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  });
+
   test("silent skeleton bars leave one Loading chat status", async ({
     page,
   }) => {

@@ -13,6 +13,38 @@ test.describe("glass shell and notices", () => {
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
   });
 
+  test("composer text stays put when the glass shell replaces the current shell", async ({
+    page,
+  }) => {
+    let releaseShell: (() => void) | undefined;
+    const shellHeld = new Promise<void>((resolve) => {
+      releaseShell = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      if (route.request().url().includes("app-shell-glass")) {
+        await shellHeld;
+      }
+      await route.continue();
+    });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.evaluate((node) => {
+      node.setAttribute("data-shell-hold", "1");
+    });
+    await field.fill("kept across the shell swap");
+    await expect(page.getByTestId("composer-send")).toBeEnabled();
+
+    releaseShell?.();
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect(field).toHaveAttribute("data-shell-hold", "1");
+    await expect(field).toHaveValue("kept across the shell swap");
+    await expect(page.getByTestId("composer-send")).toBeEnabled();
+  });
+
   test("flag on mounts the glass shell and notices", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/?glass=1");
@@ -505,6 +537,35 @@ test.describe("glass shell and notices", () => {
         page.locator(".g-edge-top").evaluate((node) => getComputedStyle(node, "::before").display),
       )
       .toBe("none");
+  });
+
+  test("phone list returns focus after the glass header replaces the opener", async ({
+    page,
+  }) => {
+    let releaseHeader: (() => void) | undefined;
+    const headerHeld = new Promise<void>((resolve) => {
+      releaseHeader = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      if (route.request().url().includes("app-header-glass")) {
+        await headerHeld;
+      }
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    const open = page.getByRole("button", { name: "Open sidebar" });
+    await open.click();
+    const list = page.getByRole("dialog", { name: "Chats" });
+    await expect(list).toBeVisible();
+    releaseHeader?.();
+    await expect(page.getByRole("button", { name: "Open sidebar" })).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open sidebar" })).toBeFocused();
   });
 
   test("phone list moves focus in and returns it on close", async ({ page }) => {

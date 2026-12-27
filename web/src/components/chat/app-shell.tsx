@@ -1,9 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type Ref,
+} from "react";
+import { createPortal } from "react-dom";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { GlassSeam } from "@/lib/glass-seam";
+import { useGlassAttr } from "@/lib/use-glass-attr";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
@@ -28,10 +38,111 @@ export interface AppShellProps {
   children: React.ReactNode; // the chat column
 }
 
+export interface AppShellSlotProps extends AppShellProps {
+  sidebarHostRef?: Ref<HTMLDivElement>;
+  mainHostRef?: Ref<HTMLDivElement>;
+}
+
+function subscribeHydration(): () => void {
+  return () => {};
+}
+
 export function AppShell(props: AppShellProps): React.JSX.Element {
-  return (
-    <GlassSeam surface="shell" Current={AppShellCurrent} props={props} />
+  const glass = useGlassAttr();
+  const hydrated = useSyncExternalStore(
+    subscribeHydration,
+    () => true,
+    () => false,
   );
+
+  // The server snapshot cannot see `data-glass`, so the first client render
+  // stays on the current shell. After hydration the flagged shell holds the
+  // live sidebar and chat column in portals, and swapping the chrome does not
+  // remount them.
+  if (!hydrated || !glass) {
+    return <AppShellCurrent {...props} />;
+  }
+  return <AppShellHeld {...props} />;
+}
+
+function useStableHost(className: string): HTMLDivElement | null {
+  const [host] = useState(() => {
+    if (typeof document === "undefined") return null;
+    const node = document.createElement("div");
+    node.className = className;
+    return node;
+  });
+  useLayoutEffect(() => {
+    return () => {
+      host?.remove();
+    };
+  }, [host]);
+  return host;
+}
+
+function AppShellHeld(props: AppShellProps): React.JSX.Element {
+  const [GlassShell, setGlassShell] = useState<ComponentType<AppShellSlotProps> | null>(
+    null,
+  );
+  const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
+  const [mainSlot, setMainSlot] = useState<HTMLDivElement | null>(null);
+  const sideHost = useStableHost("flex h-full min-h-0 flex-col");
+  const mainHost = useStableHost("flex min-h-0 min-w-0 flex-1 flex-col");
+
+  useEffect(() => {
+    let cancelled = false;
+    void import("@/components/chat/app-shell-glass").then((mod) => {
+      if (!cancelled) setGlassShell(() => mod.AppShellGlass);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // The portal target stays the same node. Only the slot around it moves when
+  // the current shell is replaced, so the chat column and sidebar keep state.
+  useLayoutEffect(() => {
+    if (mainHost && mainSlot && mainHost.parentNode !== mainSlot) {
+      mainSlot.appendChild(mainHost);
+    }
+  }, [mainHost, mainSlot]);
+
+  useLayoutEffect(() => {
+    if (!sideHost) return;
+    if (sideSlot) {
+      if (sideHost.parentNode !== sideSlot) sideSlot.appendChild(sideHost);
+      return;
+    }
+    sideHost.remove();
+  }, [sideHost, sideSlot]);
+
+  const Shell = GlassShell ?? AppShellCurrent;
+  return (
+    <>
+      <Shell
+        {...props}
+        sidebar={null}
+        sidebarHostRef={setSideSlot}
+        mainHostRef={setMainSlot}
+      >
+        {null}
+      </Shell>
+      {sideHost && sideSlot ? createPortal(props.sidebar, sideHost) : null}
+      {mainHost ? createPortal(props.children, mainHost) : null}
+    </>
+  );
+}
+
+function subscribeDesktop(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const desktop = window.matchMedia("(min-width: 768px)");
+  desktop.addEventListener("change", onStoreChange);
+  return () => desktop.removeEventListener("change", onStoreChange);
+}
+
+function getDesktopSnapshot(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return true;
+  return window.matchMedia("(min-width: 768px)").matches;
 }
 
 function AppShellCurrent({
@@ -39,8 +150,16 @@ function AppShellCurrent({
   sidebarOpen,
   mobileNavOpen,
   onMobileNavOpenChange,
+  sidebarHostRef,
+  mainHostRef,
   children,
-}: AppShellProps): React.JSX.Element {
+}: AppShellSlotProps): React.JSX.Element {
+  const desktop = useSyncExternalStore(
+    subscribeDesktop,
+    getDesktopSnapshot,
+    () => true,
+  );
+  const slotted = sidebarHostRef != null || mainHostRef != null;
   const { height, offsetTop, keyboardInset } = useVisualViewport();
 
   // Single haptic owner for the mobile drawer: every open (edge-swipe, header
@@ -102,7 +221,13 @@ function AppShellCurrent({
           sidebarOpen ? "md:w-72" : "pointer-events-none md:w-0"
         )}
       >
-        {sidebar}
+        {slotted ? (
+          desktop ? (
+            <div ref={sidebarHostRef} className="flex h-full min-h-0 flex-col" />
+          ) : null
+        ) : (
+          sidebar
+        )}
       </aside>
 
       <Drawer open={mobileNavOpen} onOpenChange={handleMobileNavOpenChange}>
@@ -117,7 +242,13 @@ function AppShellCurrent({
           className="w-72 pt-0 pb-0"
         >
           <div className="flex h-full min-h-0 flex-col rounded-[inherit] bg-sidebar pt-[env(safe-area-inset-top)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]">
-            {sidebar}
+            {slotted ? (
+              desktop ? null : (
+                <div ref={sidebarHostRef} className="flex h-full min-h-0 flex-col" />
+              )
+            ) : (
+              sidebar
+            )}
           </div>
         </DrawerContent>
       </Drawer>
@@ -126,7 +257,11 @@ function AppShellCurrent({
         className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
         {...edgeSwipe}
       >
-        {children}
+        {slotted ? (
+          <div ref={mainHostRef} className="flex min-h-0 min-w-0 flex-1 flex-col" />
+        ) : (
+          children
+        )}
       </main>
     </div>
   );

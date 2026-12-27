@@ -101,6 +101,13 @@ async function send(page: Page, text: string): Promise<void> {
   await page.getByTestId("composer-send").click();
 }
 
+async function openGlassList(page: Page): Promise<void> {
+  const row = page.locator("[data-conversation-id]").first();
+  if (await row.isVisible()) return;
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  await expect(page.locator(".g-shell-list-screen")).toBeVisible();
+}
+
 async function userRowTop(page: Page): Promise<number> {
   const scroller = page.getByRole("region", { name: "Messages" });
   const row = scroller.locator('[data-message-role="user"]').last();
@@ -583,6 +590,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       "done",
       { timeout: 20_000 },
     );
+    await openGlassList(page);
     const firstChat = page.locator("[data-conversation-id]").first();
     await expect(firstChat).toBeVisible();
     const firstId = await firstChat.getAttribute("data-conversation-id");
@@ -597,6 +605,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       { timeout: 15_000 },
     );
 
+    await openGlassList(page);
     await page
       .locator(`[data-conversation-id="${firstId}"]`)
       .getByTestId("sidebar-conversation-link")
@@ -628,6 +637,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       "done",
       { timeout: 20_000 },
     );
+    await openGlassList(page);
     const firstChat = page.locator("[data-conversation-id]").first();
     const firstId = await firstChat.getAttribute("data-conversation-id");
     expect(firstId).toBeTruthy();
@@ -640,6 +650,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       { timeout: 15_000 },
     );
 
+    await openGlassList(page);
     await page
       .locator(`[data-conversation-id="${firstId}"]`)
       .getByTestId("sidebar-conversation-link")

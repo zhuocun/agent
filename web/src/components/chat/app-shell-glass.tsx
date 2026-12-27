@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import type { AppShellProps } from "@/components/chat/app-shell";
+import type { AppShellSlotProps } from "@/components/chat/app-shell";
 import { Glass } from "@/components/glass/glass";
 import {
   readToolbarTitle,
@@ -33,8 +33,21 @@ export function AppShellGlass({
   onMobileNavOpenChange,
   detailsOpen: detailsOpenProp = false,
   compareOpen: compareOpenProp = false,
+  sidebarHostRef,
+  mainHostRef,
   children,
-}: AppShellProps) {
+}: AppShellSlotProps) {
+  const slotted = sidebarHostRef != null || mainHostRef != null;
+  const sidebarNode = slotted ? (
+    <div ref={sidebarHostRef} className="flex h-full min-h-0 flex-col" />
+  ) : (
+    sidebar
+  );
+  const mainNode = slotted ? (
+    <div ref={mainHostRef} className="flex min-h-0 min-w-0 flex-1 flex-col" />
+  ) : (
+    children
+  );
   const [listFloated, setListFloated] = useState(false);
   const [detailsFromArea, setDetailsFromArea] = useState(false);
   const [compareFromArea, setCompareFromArea] = useState(false);
@@ -132,7 +145,16 @@ export function AppShellGlass({
       main?.removeAttribute("inert");
       const back = returnFocusRef.current;
       returnFocusRef.current = null;
-      if (back?.isConnected) back.focus();
+      if (back?.isConnected) {
+        back.focus();
+        return;
+      }
+      // The header swaps to its glass chunk after first paint. If that swap
+      // replaced the button that opened the list, return focus to the button
+      // that is on screen now.
+      document
+        .querySelector<HTMLElement>('[aria-label="Open sidebar"]')
+        ?.focus();
       return;
     }
     returnFocusRef.current =
@@ -278,7 +300,7 @@ export function AppShellGlass({
             style={{ width: listDocked ? layout.listWidth : 0 }}
           >
             <Glass level="opaque" radius={20} style={{ height: "100%" }}>
-              {sidebar}
+              {sidebarNode}
             </Glass>
           </aside>
         ) : null}
@@ -291,13 +313,13 @@ export function AppShellGlass({
             aria-label="Chats"
             tabIndex={-1}
           >
-            {sidebar}
+            {sidebarNode}
           </div>
         ) : null}
         {!phone && listFloating ? (
           <aside aria-label="Chats" className="g-shell-list-float">
             <Glass level="opaque" radius={20} style={{ height: "100%" }}>
-              {sidebar}
+              {sidebarNode}
             </Glass>
           </aside>
         ) : null}
@@ -314,7 +336,7 @@ export function AppShellGlass({
             <i className="g-edge-blur" />
             <i className="g-edge-fade" />
           </div>
-          {children}
+          {mainNode}
         </main>
       </div>
     </GlassShellProvider>

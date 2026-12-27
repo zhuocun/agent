@@ -983,6 +983,10 @@ html[data-glass] [class*="chat-chrome-pad-top"] {
     background: Highlight !important;
     color: HighlightText !important;
   }
+  html[data-glass] .g-edge-blur,
+  html[data-glass] .g-edge-top::before {
+    display: none;
+  }
 }
 
 html[data-glass].ic .g-mi:focus {

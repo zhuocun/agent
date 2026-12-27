@@ -458,6 +458,16 @@ test.describe("glass shell and notices", () => {
     expect(samples.shifts.some((x) => x < -20)).toBe(true);
   });
 
+  test("phone Chat options can open Compare", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitem", { name: "Compare Models" }).click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+  });
+
   test("details open makes the list step aside", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await enableGlass(page);

@@ -5558,6 +5558,7 @@ export function ChatThread() {
                 paletteShortcut={effectiveBindings["palette"]}
                 isTemporary={isTemporary || (!appReady && prebootTemporary)}
                 onToggleTemporary={handleToggleTemporary}
+                onToggleCompare={handleToggleCompare}
                 onCopyConversation={handleCopyConversation}
                 canCopyConversation={messages.length > 0}
                 onDownloadConversation={handleDownloadConversation}

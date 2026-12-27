@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import {
   ClipboardCopy,
+  Columns2,
   Download,
   FileText,
   Ghost,
@@ -36,6 +37,7 @@ export function AppHeaderGlass({
   onOpenMobileNav,
   onOpenSidebar,
   onToggleTemporary,
+  onToggleCompare,
   onCopyConversation,
   canCopyConversation,
   onDownloadConversation,
@@ -188,6 +190,14 @@ export function AppHeaderGlass({
               >
                 Temporary chat
               </MenuGlassCheckboxItem>
+              {phone && onToggleCompare ? (
+                <MenuGlassItem
+                  icon={<Columns2 aria-hidden className="size-4" />}
+                  onClick={onToggleCompare}
+                >
+                  Compare Models
+                </MenuGlassItem>
+              ) : null}
               {onCopyConversation && canCopyConversation ? (
                 <MenuGlassItem
                   icon={<ClipboardCopy aria-hidden className="size-4" />}

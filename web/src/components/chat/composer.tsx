@@ -368,6 +368,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const t = useT();
     const locale = useLocale();
     const [value, setValue] = useState("");
+    const [draftRestoreTick, setDraftRestoreTick] = useState(0);
     const [attachments, setAttachments] = useState<AttachmentPart[]>([]);
     const [pendingAttachmentReads, setPendingAttachmentReads] = useState(0);
     const [attachmentNotice, setAttachmentNotice] = useState<string | null>(
@@ -842,7 +843,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       const saved = confirmedSavedDraft();
       if (saved && !value.includes(saved)) return;
       onPrebootHandover();
-    }, [draftKey, onPrebootHandover, persistence, value]);
+    }, [draftKey, draftRestoreTick, onPrebootHandover, persistence, value]);
 
     const snapshotDraft = (): ComposerDraft => ({
       text: valueRef.current,
@@ -935,6 +936,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       prevPersistenceRef.current = persistence;
       restoredKeyRef.current = null;
       userEditedRef.current = false;
+      const markRestored = () => {
+        restoredKeyRef.current = currentKey;
+        setDraftRestoreTick((tick) => tick + 1);
+      };
 
       const restore = (stored: ComposerDraft | null) => {
         const next = stored?.text ?? "";
@@ -1019,13 +1024,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           onDraftChangeRef.current?.(null);
           if (draftHasContent(current)) {
             persistSnapshot(draftKey ?? null, current);
-            restoredKeyRef.current = currentKey;
+            markRestored();
             return;
           }
         }
 
         if (persistence === "off") {
-          restoredKeyRef.current = currentKey;
+          markRestored();
           return;
         }
 
@@ -1109,7 +1114,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             if (persistenceRef.current === "persist") {
               persistSnapshot(null, carried);
             }
-            restoredKeyRef.current = currentKey;
+            markRestored();
           };
           if (composerIsComposing()) {
             setPendingComposerCombine(combine);
@@ -1148,7 +1153,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           clearPrebootDraft();
         }
         if (!cancelled && opened.generation === currentDraftGeneration()) {
-          restoredKeyRef.current = currentKey;
+          markRestored();
         }
       })();
       return () => {
@@ -1281,6 +1286,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         restoredDraftRef.current = restored;
         prebootCombinedRef.current = true;
         if (persistence !== "off") persistSnapshot(null, restored);
+        onPrebootHandover?.();
       }
       requestAnimationFrame(() => {
         if (ref.current) ref.current.style.height = "auto";

@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 
 import { ChunkRecoveryBanner } from "@/components/chat/chunk-recovery-banner";
+import { releaseAccountDraftHold } from "@/lib/preboot-hints";
 import {
   loadCommandPalette,
   loadDialogImpl,
@@ -78,6 +80,12 @@ if (typeof window !== "undefined") {
 }
 
 export function OverlayBoot() {
+  const pathname = usePathname();
   useEffect(() => preloadWhenIdle(), []);
+  useEffect(() => {
+    // Leaving the chat unmounts the welcome hold. This boot stays mounted
+    // across that route change, so it can release the hold on the next page.
+    if (pathname !== "/") releaseAccountDraftHold();
+  }, [pathname]);
   return <ChunkRecoveryBanner />;
 }

@@ -85,6 +85,34 @@ async function holdBootstrap(page: Page): Promise<() => void> {
   return () => release?.();
 }
 
+async function expectHoldReleasedAndSidebarOpens(page: Page): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+    timeout: 10_000,
+  });
+  await expect(page.locator("html")).not.toHaveAttribute("data-ap");
+  const sidebar = page.getByRole("button", { name: "Open sidebar" });
+  if (!(await sidebar.isVisible())) {
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  await expect(sidebar).toBeVisible();
+  await sidebar.click();
+  await expect(
+    page.getByRole("dialog", { name: /^(Navigation|Chats)$/ }),
+  ).toBeVisible({ timeout: 10_000 });
+}
+
+async function signInWithSavedDraft(page: Page, draft: string): Promise<void> {
+  await page.goto("/");
+  await waitForBootstrap(page);
+  await signInAsNewAccount(page);
+  await page.getByTestId("composer-textarea").fill(draft);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+    )
+    .toBe(draft);
+}
+
 async function holdFlaggedSwitch(page: Page): Promise<{
   releaseScripts: () => void;
   releaseGlass: () => void;
@@ -1290,6 +1318,166 @@ test.describe("preboot welcome shell", () => {
     await sendEarly;
     await expect(page.getByTestId("user-message-text")).toHaveText("typed first");
     await expect(field).toHaveValue("saved account draft");
+  });
+
+  test("sending early typed text releases the account hold", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    const sendEarly = page.waitForFunction(() => {
+      const field = document.getElementById("composer-input");
+      const send = document.querySelector('[data-testid="composer-send"]');
+      if (
+        field instanceof HTMLTextAreaElement &&
+        field.value === "typed first" &&
+        send instanceof HTMLButtonElement &&
+        !send.disabled
+      ) {
+        send.click();
+        return true;
+      }
+      return false;
+    });
+    release();
+    await sendEarly;
+    await expect(page.getByTestId("user-message-text")).toHaveText("typed first");
+    await expect(field).toHaveValue("saved account draft");
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 5_000,
+    });
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible({
+      timeout: 5_000,
+    });
+  });
+
+  test("placing the saved draft releases the account hold", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInWithSavedDraft(page, "saved account draft");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    release();
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "saved account draft",
+    );
+    await expectHoldReleasedAndSidebarOpens(page);
+  });
+
+  test("a signed-in visit with no draft releases the account hold", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    release();
+    await expectHoldReleasedAndSidebarOpens(page);
+  });
+
+  test("an owner mismatch releases the account hold", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInWithSavedDraft(page, "saved account draft");
+    await dropSidCookie(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    release();
+    await expect(field).toHaveValue("typed first");
+    await expectHoldReleasedAndSidebarOpens(page);
+  });
+
+  test("a failed bootstrap releases the account hold", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInWithSavedDraft(page, "failed bootstrap draft");
+    await page.route("**/api/bootstrap", (route) => route.abort("failed"));
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 10_000,
+    });
+    await page.unroute("**/api/bootstrap");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await waitForBootstrap(page);
+    await expectHoldReleasedAndSidebarOpens(page);
+  });
+
+  test("switching conversation releases the account hold", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("first chat");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("user-message-text")).toHaveText("first chat");
+    await expect(page.getByTestId("sidebar-conversation-link")).toHaveCount(1);
+    await page.getByTestId("sidebar-new-chat").click();
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    release();
+    await expect(page.getByTestId("sidebar-conversation-link")).toBeVisible({
+      timeout: 10_000,
+    });
+    await page.getByTestId("sidebar-conversation-link").click();
+    await expect(page.getByTestId("user-message-text")).toHaveText("first chat");
+    await expectHoldReleasedAndSidebarOpens(page);
+  });
+
+  test("unmounting the chat releases the account hold", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInWithSavedDraft(page, "saved account draft");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-ap", "");
+    await page.evaluate(() => {
+      const link = document.createElement("a");
+      link.href = "/status";
+      link.id = "leave-chat";
+      link.textContent = "status";
+      document.body.appendChild(link);
+    });
+    await page.locator("#leave-chat").click();
+    await page.waitForURL("**/status");
+    await expect(page.getByTestId("composer-textarea")).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 10_000,
+    });
+    release();
+    await page.goBack();
+    await waitForBootstrap(page);
+    await expectHoldReleasedAndSidebarOpens(page);
   });
 
   test("a mismatched owner keeps only the text typed before ready", async ({

@@ -4367,6 +4367,27 @@ export function ChatThread() {
     !compareMode &&
     ((messages.length === 0 && !pendingMessage) || welcomeExiting);
 
+  // One release for the signed-in draft hold. Welcome restore still calls
+  // settleAccountDraft when the saved draft is in the composer. Every other
+  // way off that hold comes through here: a failed bootstrap, a conversation
+  // switch, an early send that leaves welcome, and unmount.
+  useLayoutEffect(() => {
+    if (!(bootstrapError || !showWelcome)) return;
+    releaseAccountDraftHold();
+    queueMicrotask(() => setAccountDraftReleased(true));
+  }, [bootstrapError, showWelcome]);
+  useEffect(() => {
+    return () => {
+      // Strict Mode remounts in the same turn. Release only if the chat
+      // stays gone, so a remount does not drop the hold before the draft.
+      window.setTimeout(() => {
+        if (!document.querySelector("[data-testid='composer-textarea']")) {
+          releaseAccountDraftHold();
+        }
+      }, 0);
+    };
+  }, []);
+
   // Clear the pending welcome-exit timer if the component unmounts mid-seam
   // (e.g. user closes the tab during the 200ms exit).
   useEffect(() => {
@@ -5176,6 +5197,8 @@ export function ChatThread() {
   }
   useLayoutEffect(() => {
     if (bootstrapError) {
+      releaseAccountDraftHold();
+      queueMicrotask(() => setAccountDraftReleased(true));
       dropPrebootActions();
       return;
     }

@@ -12,6 +12,57 @@ let prebootText = "";
 let prebootSend = false;
 let prebootConsumed = false;
 let prebootSettled = false;
+type ComposerCompositionHost = Window & {
+  __oluneComposerComposing?: number;
+  __olunePrebootCombine?: (() => void) | null;
+};
+
+let composerCompositionBound = false;
+
+function compositionHost(): ComposerCompositionHost | null {
+  if (typeof window === "undefined") return null;
+  return window as ComposerCompositionHost;
+}
+
+function bindComposerComposition(): void {
+  if (composerCompositionBound || typeof document === "undefined") return;
+  composerCompositionBound = true;
+  document.addEventListener(
+    "compositionstart",
+    (event) => {
+      if ((event.target as HTMLElement | null)?.id !== "composer-input") return;
+      const host = compositionHost();
+      if (host) host.__oluneComposerComposing = 1;
+    },
+    true,
+  );
+  document.addEventListener(
+    "compositionend",
+    (event) => {
+      if ((event.target as HTMLElement | null)?.id !== "composer-input") return;
+      const host = compositionHost();
+      if (!host) return;
+      host.__oluneComposerComposing = 0;
+      const pending = host.__olunePrebootCombine;
+      host.__olunePrebootCombine = null;
+      pending?.();
+    },
+    true,
+  );
+}
+
+bindComposerComposition();
+
+export function composerIsComposing(): boolean {
+  bindComposerComposition();
+  return compositionHost()?.__oluneComposerComposing === 1;
+}
+
+export function setPendingComposerCombine(next: (() => void) | null): void {
+  bindComposerComposition();
+  const host = compositionHost();
+  if (host) host.__olunePrebootCombine = next;
+}
 
 export function setPrebootText(text: string): void {
   prebootText = text;
@@ -40,6 +91,28 @@ function restoredDraftAllowed(text: string): boolean {
   }
 }
 
+export function prebootTypedVisit(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute("data-preboot-typed")
+  );
+}
+
+export function confirmedSavedDraft(): string {
+  try {
+    if (localStorage.getItem(DRAFT_OWNER_CHANGED_KEY) === "1") return "";
+  } catch {
+    return "";
+  }
+  let restored = "";
+  try {
+    restored = localStorage.getItem(PREBOOT_DRAFT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+  return restoredDraftAllowed(restored) ? restored : "";
+}
+
 export function getPrebootText(): string {
   if (prebootConsumed || prebootSettled) return "";
   const typed = thisVisitTypedText();
@@ -47,13 +120,8 @@ export function getPrebootText(): string {
     prebootText = typed;
     return prebootText;
   }
-  let restored = "";
-  try {
-    restored = localStorage.getItem(PREBOOT_DRAFT_KEY) ?? "";
-  } catch {
-    // A blocked store leaves the composer empty until bootstrap.
-  }
-  if (restoredDraftAllowed(restored)) {
+  const restored = confirmedSavedDraft();
+  if (restored) {
     prebootText = restored;
     return prebootText;
   }

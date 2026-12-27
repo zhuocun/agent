@@ -98,6 +98,7 @@ export interface ComposerAreaProps {
   onDraftSaveIssue: (
     result: "quota" | "quota-text-only" | "unavailable",
   ) => void;
+  onPrebootHandover?: () => void;
   sendOnEnter: boolean;
   sendBlockedReason: string | null;
   supportsAttachments: boolean;

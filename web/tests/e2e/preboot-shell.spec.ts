@@ -849,6 +849,145 @@ test.describe("preboot welcome shell", () => {
     ).toBeLessThan(2);
   });
 
+  for (const viewport of [
+    { name: "phone", width: 390, height: 844 },
+    { name: "desktop", width: 1280, height: 800 },
+  ] as const) {
+    test(`signed-in handover keeps greeting, draft, token line and Send in one frame on ${viewport.name}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({
+        width: viewport.width,
+        height: viewport.height,
+      });
+      await page.goto("/");
+      await waitForBootstrap(page);
+      await signInAsNewAccount(page);
+      await page
+        .getByTestId("composer-textarea")
+        .fill("Keep this draft across reload");
+      await expect
+        .poll(async () =>
+          page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+        )
+        .toBe("Keep this draft across reload");
+      const greeting =
+        (await page.locator("[data-preboot-greeting]").textContent()) ?? "";
+      expect(greeting).toMatch(/^Got an idea, .+\?$/);
+
+      const release = await holdBootstrap(page);
+      await page.reload({ waitUntil: "commit" });
+      await expect(page.getByTestId("composer-textarea")).toBeVisible();
+      await page.getByTestId("composer-textarea").focus();
+      await hiddenAccountText(
+        page,
+        greeting.replace(/^Got an idea, /, "").replace(/\?$/, ""),
+        "Keep this draft across reload",
+      );
+      const reservedY = await page.evaluate(() => {
+        const composer = document.querySelector(".group\\/composer");
+        return composer instanceof HTMLElement
+          ? composer.getBoundingClientRect().y
+          : -1;
+      });
+      await page.evaluate(() => {
+        const samples: Array<{
+          greeting: string;
+          draft: string;
+          y: number;
+          sendBlue: boolean;
+          token: boolean;
+        }> = [];
+        const sample = () => {
+          const field = document.getElementById("composer-input");
+          const composer = document.querySelector(".group\\/composer");
+          const send = document.querySelector('[data-testid="composer-send"]');
+          const estimate = document.querySelector(
+            '[data-testid="cost-estimate"]',
+          );
+          const after =
+            composer instanceof HTMLElement
+              ? getComputedStyle(composer, "::after")
+              : null;
+          const sendStyle =
+            send instanceof HTMLElement ? getComputedStyle(send) : null;
+          const estimateStyle =
+            estimate instanceof HTMLElement
+              ? getComputedStyle(estimate)
+              : null;
+          const reservedToken =
+            !!after &&
+            after.content !== "none" &&
+            after.opacity !== "0" &&
+            Number.parseFloat(after.maxHeight) > 0;
+          const liveToken =
+            !!estimateStyle &&
+            estimateStyle.opacity !== "0" &&
+            (estimate as HTMLElement).getBoundingClientRect().height > 0;
+          samples.push({
+            greeting:
+              document.querySelector("[data-preboot-greeting]")?.textContent ??
+              "",
+            draft: field instanceof HTMLTextAreaElement ? field.value : "",
+            y:
+              composer instanceof HTMLElement
+                ? composer.getBoundingClientRect().y
+                : -1,
+            sendBlue:
+              !!sendStyle &&
+              sendStyle.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+              sendStyle.backgroundColor !== "transparent",
+            token: reservedToken || liveToken,
+          });
+          (
+            window as Window & { __handoverFrames?: typeof samples }
+          ).__handoverFrames = samples;
+          if (
+            !(window as Window & { __handoverStop?: boolean }).__handoverStop
+          ) {
+            requestAnimationFrame(sample);
+          }
+        };
+        requestAnimationFrame(sample);
+      });
+      release();
+      await expect(page.getByTestId("composer-textarea")).toHaveValue(
+        "Keep this draft across reload",
+      );
+      await expect(page.locator("[data-preboot-greeting]")).toHaveText(greeting);
+      await page.evaluate(() => {
+        (window as Window & { __handoverStop?: boolean }).__handoverStop = true;
+      });
+      const frames = await page.evaluate(() => {
+        return (
+          (
+            window as Window & {
+              __handoverFrames?: Array<{
+                greeting: string;
+                draft: string;
+                y: number;
+                sendBlue: boolean;
+                token: boolean;
+              }>;
+            }
+          ).__handoverFrames ?? []
+        );
+      });
+      expect(frames.length).toBeGreaterThan(2);
+      for (const frame of frames) {
+        expect(Math.abs(frame.y - reservedY)).toBeLessThan(2);
+        expect(frame.sendBlue).toBe(true);
+        if (viewport.name === "phone") {
+          expect(frame.token).toBe(true);
+        }
+        const revealed = frame.greeting.length > 0 || frame.draft.length > 0;
+        if (!revealed) continue;
+        expect(frame.greeting).toBe(greeting);
+        expect(frame.draft).toBe("Keep this draft across reload");
+      }
+    });
+  }
+
   test("deleting only sid keeps the previous account name and draft off first paint", async ({
     page,
   }) => {
@@ -962,18 +1101,180 @@ test.describe("preboot welcome shell", () => {
     await field.click();
     await field.pressSequentially("typed first", { delay: 5 });
     await expect(field).toHaveValue("typed first");
+    await field.evaluate((node) => {
+      const area = node as HTMLTextAreaElement;
+      area.setSelectionRange(5, 5);
+    });
     release();
     await waitForBootstrap(page);
-    await expect(field).toHaveValue("typed first");
+    await expect(field).toHaveValue("saved account draft\ntyped first");
+    const caret = await field.evaluate((node) => {
+      const area = node as HTMLTextAreaElement;
+      return [area.selectionStart, area.selectionEnd];
+    });
+    expect(caret).toEqual([
+      "saved account draft\n".length + 5,
+      "saved account draft\n".length + 5,
+    ]);
+    await field.press("!");
+    await expect(field).toHaveValue("saved account draft\ntyped! first");
     await expect
       .poll(async () =>
-        page.evaluate(async () => {
+        page.evaluate(() => {
           const stored = localStorage.getItem("olune.prebootDraft") ?? "";
           const fallbacks = localStorage.getItem("olune.draftFallbacks") ?? "";
           return `${stored}\n${fallbacks}`;
         }),
       )
       .toContain("saved account draft");
+  });
+
+  test("IME composition before the account draft appears waits for compositionend", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await expect(field).toHaveValue("");
+    await field.click();
+    await page.evaluate(() => {
+      const state = { started: false, ended: false };
+      (window as Window & { __ime?: typeof state }).__ime = state;
+      document.addEventListener(
+        "compositionstart",
+        (event) => {
+          if ((event.target as HTMLElement | null)?.id === "composer-input") {
+            state.started = true;
+          }
+        },
+        true,
+      );
+      document.addEventListener(
+        "compositionend",
+        (event) => {
+          if ((event.target as HTMLElement | null)?.id === "composer-input") {
+            state.ended = true;
+          }
+        },
+        true,
+      );
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", {
+      text: "にほん",
+      selectionStart: 3,
+      selectionEnd: 3,
+    });
+    await expect(field).toHaveValue("にほん");
+    const before = await page.evaluate(() => {
+      const state = (window as Window & {
+        __ime?: { started: boolean; ended: boolean };
+      }).__ime;
+      return state ?? { started: false, ended: false };
+    });
+    expect(before.started).toBe(true);
+    expect(before.ended).toBe(false);
+    const bootstrapDone = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/bootstrap") && response.ok(),
+    );
+    release();
+    await bootstrapDone;
+    const during = await page.evaluate(() => {
+      const field = document.getElementById("composer-input");
+      const state = (window as Window & {
+        __ime?: { started: boolean; ended: boolean };
+      }).__ime;
+      return {
+        ended: state?.ended ?? false,
+        value: field instanceof HTMLTextAreaElement ? field.value : "",
+      };
+    });
+    if (!during.ended) {
+      expect(during.value).toBe("にほん");
+    }
+    if (!during.ended) {
+      await cdp.send("Input.insertText", { text: "にほん" });
+    }
+    await expect(field).toHaveValue("saved account draft\nにほん");
+    await waitForBootstrap(page);
+    const caret = await field.evaluate((node) =>
+      node instanceof HTMLTextAreaElement ? node.selectionStart : -1,
+    );
+    expect(caret).toBe("saved account draft\nにほん".length);
+  });
+
+  test("sending early typed text restores the saved account draft", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    const sendEarly = page.waitForFunction(() => {
+      const field = document.getElementById("composer-input");
+      const send = document.querySelector('[data-testid="composer-send"]');
+      if (
+        field instanceof HTMLTextAreaElement &&
+        field.value === "typed first" &&
+        send instanceof HTMLButtonElement &&
+        !send.disabled
+      ) {
+        send.click();
+        return true;
+      }
+      return false;
+    });
+    release();
+    await sendEarly;
+    await expect(page.getByTestId("user-message-text")).toHaveText("typed first");
+    await expect(field).toHaveValue("saved account draft");
+  });
+
+  test("a mismatched owner keeps only the text typed before ready", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    await dropSidCookie(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
+    await expect(page.getByText("saved account draft")).toHaveCount(0);
   });
 
   test("a guest owner marker expires no later than the session cookie", async ({

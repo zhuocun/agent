@@ -71,9 +71,13 @@ import {
 } from "@/lib/offline-store";
 import {
   clearPrebootDraft,
+  composerIsComposing,
+  confirmedSavedDraft,
   getPrebootText,
   hasPrebootSend,
   prebootDraftConsumed,
+  prebootTypedVisit,
+  setPendingComposerCombine,
 } from "@/lib/preboot-draft";
 import {
   currentDraftGeneration,
@@ -157,6 +161,9 @@ interface ComposerProps {
   onRestoreDraftTools?: (tools: DraftTools) => void;
   onDraftChange?: (draft: ComposerDraft | null) => void;
   onDraftSaveIssue?: (result: "quota" | "quota-text-only" | "unavailable") => void;
+  // Signed-in first paint keeps the reserved greeting and draft space until
+  // the saved draft is in the composer. The thread then reveals both together.
+  onPrebootHandover?: () => void;
   // The model/mode picker, rendered inside the composer toolbar (Lovable-style
   // "model" dropdown next to the "+" disclosure). Passed as a slot — the parent
   // owns the picker's state wiring — so the composer stays decoupled from the
@@ -349,6 +356,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       onRestoreDraftTools,
       onDraftChange,
       onDraftSaveIssue,
+      onPrebootHandover,
       modelPicker,
       heroGlow = false,
       appReady = true,
@@ -432,6 +440,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const pendingTemplateCaretRef = useRef<{
       value: string;
       caret: number;
+    } | null>(null);
+    const prebootCombinedRef = useRef(false);
+    const pendingPrebootCaretRef = useRef<{
+      value: string;
+      start: number;
+      end: number;
     } | null>(null);
     const slashListboxId = useId();
     const dictateHintId = useId();
@@ -711,6 +725,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       pendingTemplateCaretRef.current = null;
     }, [autoGrow, value]);
 
+    useLayoutEffect(() => {
+      const pending = pendingPrebootCaretRef.current;
+      if (!pending || pending.value !== value) return;
+      const ta = ref.current;
+      if (!ta) return;
+      ta.setSelectionRange(pending.start, pending.end);
+      pendingPrebootCaretRef.current = null;
+    }, [value]);
+
     // Insert a chosen template's body into the composer (pure prefill — no
     // model/cost/provider change). Mirrors `pickCommand`'s focus + rAF
     // selection, but parks the cursor on the FIRST `{{…}}` placeholder (or
@@ -778,6 +801,21 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
 
     const persistence: DraftPersistence =
       draftPersistence ?? (persistDrafts ? "persist" : "off");
+
+    useLayoutEffect(() => {
+      if (!onPrebootHandover) return;
+      const root = document.documentElement;
+      if (!root.hasAttribute("data-ap") || root.hasAttribute("data-app-ready")) {
+        return;
+      }
+      if (persistence !== "persist") return;
+      const key = draftKey ?? NEW_CHAT_DRAFT_KEY;
+      if (restoredKeyRef.current !== key) return;
+      if (composerIsComposing()) return;
+      const saved = confirmedSavedDraft();
+      if (saved && !value.includes(saved)) return;
+      onPrebootHandover();
+    }, [draftKey, onPrebootHandover, persistence, value]);
 
     const snapshotDraft = (): ComposerDraft => ({
       text: valueRef.current,
@@ -968,13 +1006,94 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         // new-chat draft. The reader typed it on this visit, before send
         // was ready.
         const preboot = currentKey === NEW_CHAT_DRAFT_KEY ? getPrebootText() : "";
+        const savedSameOwner =
+          currentKey === NEW_CHAT_DRAFT_KEY
+            ? opened.stored?.text || confirmedSavedDraft()
+            : "";
+        const fieldNow = document.getElementById("composer-input");
+        const typedEarly =
+          currentKey === NEW_CHAT_DRAFT_KEY && prebootTypedVisit()
+            ? (fieldNow instanceof HTMLTextAreaElement ? fieldNow.value : "") ||
+              preboot
+            : "";
         if (
           currentKey === NEW_CHAT_DRAFT_KEY &&
           (hasPrebootSend() || prebootDraftConsumed())
         ) {
-          // A send is already queued or already taken. Leave the composer
-          // empty so the queued send does not put the same text back.
-          applyIfCurrent(null);
+          // A send already took the early text. Put the saved draft back
+          // when the owner still matches.
+          if (savedSameOwner && opened.stored) {
+            applyIfCurrent(opened.stored);
+          } else if (savedSameOwner) {
+            applyIfCurrent({
+              text: savedSameOwner,
+              attachments: [],
+              tools: toolsRef.current,
+            });
+          } else {
+            applyIfCurrent(null);
+          }
+        } else if (
+          typedEarly &&
+          savedSameOwner &&
+          !typedEarly.startsWith(savedSameOwner)
+        ) {
+          const combine = () => {
+            if (opened.generation !== currentDraftGeneration()) {
+              return;
+            }
+            if (composerIsComposing()) {
+              setPendingComposerCombine(combine);
+              if (!composerIsComposing()) {
+                setPendingComposerCombine(null);
+                combine();
+              }
+              return;
+            }
+            const field = document.getElementById("composer-input");
+            if (!(field instanceof HTMLTextAreaElement)) return;
+            const typed = field.value;
+            if (typed.startsWith(`${savedSameOwner}\n`)) {
+              prebootCombinedRef.current = true;
+              return;
+            }
+            const start =
+              field instanceof HTMLTextAreaElement
+                ? field.selectionStart
+                : typed.length;
+            const end =
+              field instanceof HTMLTextAreaElement
+                ? field.selectionEnd
+                : typed.length;
+            const text = `${savedSameOwner}\n${typed}`;
+            const carried = {
+              text,
+              attachments: opened.stored?.attachments ?? [],
+              tools: opened.stored?.tools ?? toolsRef.current,
+            };
+            pendingPrebootCaretRef.current = {
+              value: text,
+              start: savedSameOwner.length + 1 + start,
+              end: savedSameOwner.length + 1 + end,
+            };
+            applyIfCurrent(carried);
+            prebootCombinedRef.current = true;
+            clearPrebootDraft();
+            if (persistenceRef.current === "persist") {
+              persistSnapshot(null, carried);
+            }
+            restoredKeyRef.current = currentKey;
+          };
+          if (composerIsComposing()) {
+            setPendingComposerCombine(combine);
+            if (!composerIsComposing()) {
+              setPendingComposerCombine(null);
+              combine();
+            }
+            return;
+          }
+          combine();
+          return;
         } else if (preboot) {
           const carried = {
             text: preboot,
@@ -985,12 +1104,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           clearPrebootDraft();
           // Restore marks the text untouched, so the save effect skips it.
           // Persist now, under the same rules as any other draft.
-          // Typed text stays in the composer. A saved draft stays in storage
-          // until the reader edits after ready.
-          if (
-            persistenceRef.current === "persist" &&
-            !(opened.stored && document.documentElement.hasAttribute("data-preboot-typed"))
-          ) {
+          if (persistenceRef.current === "persist") {
             persistSnapshot(null, carried);
           }
         } else if (opened.stored) {
@@ -1114,12 +1228,32 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       setAttachments([]);
       setAttachmentNotice(null);
       // The turn is being sent — drop the persisted draft for this key.
-      if (persistence !== "off") {
+      // Early typed text can leave before the saved draft is combined.
+      // Keep that saved draft and put it back in the empty composer.
+      const earlySaved =
+        !prebootCombinedRef.current &&
+        prebootTypedVisit() &&
+        (draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
+          ? confirmedSavedDraft()
+          : "";
+      if (persistence !== "off" && !earlySaved) {
         void discardDraft(draftKey ?? null, persistence);
         if ((draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
           publishNewChatDraft(null);
           onDraftChangeRef.current?.(null);
         }
+      } else if (earlySaved) {
+        const restored = {
+          text: earlySaved,
+          attachments: [],
+          tools: toolsRef.current,
+        };
+        prevValueRef.current = earlySaved;
+        valueRef.current = earlySaved;
+        setValue(earlySaved);
+        restoredDraftRef.current = restored;
+        prebootCombinedRef.current = true;
+        if (persistence !== "off") persistSnapshot(null, restored);
       }
       requestAnimationFrame(() => {
         if (ref.current) ref.current.style.height = "auto";

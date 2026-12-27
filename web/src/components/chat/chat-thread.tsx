@@ -55,7 +55,9 @@ import {
 } from "@/components/chat/chat-list-area";
 import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
 import {
+  accountDraftHoldPending,
   markAppReady,
+  releaseAccountDraftHold,
   writePrebootDraft,
   writePrebootHints,
   writePrebootSession,
@@ -673,6 +675,11 @@ function buildSubagentParts(
 export function ChatThread() {
   // Bootstrap-derived state. `null` until `fetchBootstrap()` resolves.
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
+  const [accountDraftReleased, setAccountDraftReleased] = useState(false);
+  const settleAccountDraft = useCallback(() => {
+    releaseAccountDraftHold();
+    setAccountDraftReleased(true);
+  }, []);
   const [bootstrapError, setBootstrapError] = useState<ApiError | null>(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
@@ -1128,14 +1135,12 @@ export function ChatThread() {
   const account: AccountInfo | null = bootstrap?.account ?? null;
   const preferences: UserPreferences | null = bootstrap?.preferences ?? null;
   const usage: UsageBudget | null = bootstrap?.usage ?? null;
-  useEffect(() => {
+  const holdAccountDraft =
+    !accountDraftReleased &&
+    accountDraftHoldPending() &&
+    !(account && isAnonymousAccount(account));
+  useLayoutEffect(() => {
     if (!bootstrap || !account || !preferences) return;
-    markAppReady();
-    if (isAnonymousAccount(account)) {
-      const root = document.documentElement;
-      root.removeAttribute("data-ap");
-      root.style.removeProperty("--dh");
-    }
     const named =
       !isAnonymousAccount(account) && account.name.trim()
         ? account.name.trim().split(/\s+/)[0] ?? null
@@ -1146,6 +1151,15 @@ export function ChatThread() {
       greetingName: named,
       accountName: account.name,
     });
+    if (isAnonymousAccount(account)) {
+      const root = document.documentElement;
+      root.removeAttribute("data-ap");
+      root.style.removeProperty("--dh");
+      markAppReady();
+      return;
+    }
+    if (accountDraftHoldPending()) return;
+    markAppReady();
   }, [bootstrap, account, preferences]);
   const usageLimitNotice = usage ? getUsageLimitNotice(usage) : null;
   const usageLimitActive = usageLimitNotice !== null;
@@ -5166,6 +5180,7 @@ export function ChatThread() {
       return;
     }
     if (!shellReady || !prebootActionsAppliedRef.current) return;
+    if (holdAccountDraft) return;
     // Mark ready before the synthetic menu clicks. The boot script still
     // captures clicks until that mark, and would swallow the queued action.
     markAppReady();
@@ -5197,7 +5212,7 @@ export function ChatThread() {
     pendingPrebootDomActionsRef.current = [];
     clearPrebootActions();
     applyPrebootWaitingAria();
-  }, [bootstrapError, shellReady]);
+  }, [holdAccountDraft, bootstrapError, shellReady]);
 
   useEffect(() => {
     if (!shellReady || bootstrapError) return;
@@ -5548,7 +5563,7 @@ export function ChatThread() {
             />
           ) : showWelcome ? (
             <ComposerWelcome
-              userName={firstName}
+              userName={holdAccountDraft ? undefined : firstName}
               exiting={welcomeExiting}
               suggestions={suggestions}
               compact={
@@ -5664,6 +5679,7 @@ export function ChatThread() {
                 }
                 draftTools={draftTools}
                 onRestoreDraftTools={restoreDraftTools}
+                onPrebootHandover={settleAccountDraft}
                 onDraftChange={(draft) => {
                   if (activeConversationId === null && !isTemporary) {
                     publishNewChatDraft(draft);

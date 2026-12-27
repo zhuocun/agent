@@ -54,3 +54,19 @@ export function writePrebootDraft(text: string): void {
 export function markAppReady(): void {
   document.documentElement.setAttribute("data-app-ready", "");
 }
+
+export function accountDraftHoldPending(): boolean {
+  if (typeof document === "undefined") return false;
+  const root = document.documentElement;
+  return (
+    root.hasAttribute("data-ap") &&
+    root.hasAttribute("data-preboot-draft") &&
+    !root.hasAttribute("data-app-ready")
+  );
+}
+
+export function releaseAccountDraftHold(): void {
+  const root = document.documentElement;
+  root.removeAttribute("data-ap");
+  markAppReady();
+}

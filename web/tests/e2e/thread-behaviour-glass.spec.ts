@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import { disableGlass, enableGlass, expectGlassOff, gotoWithGlass } from "./glass-helpers";
-import { modelModeTrigger, waitForBootstrap } from "./helpers";
+import { modelModeTrigger, signInAsNewAccount, waitForBootstrap } from "./helpers";
 
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
   await modelModeTrigger(page).click();
@@ -50,6 +50,7 @@ test.describe("thread behaviour with the glass flag off", () => {
     await disableGlass(page);
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await expectGlassOff(page);
     await expect(page.getByText("Olune", { exact: true }).first()).toBeVisible();
 
@@ -83,6 +84,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     const preference = page.waitForResponse(
       (response) =>
@@ -133,6 +135,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await setWebSearch(page, true);
 
     await send(page, "SLOW: write a long answer");
@@ -302,6 +305,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await setWebSearch(page, true);
 
     await send(page, "FORCE_ERROR: keep search on retry");

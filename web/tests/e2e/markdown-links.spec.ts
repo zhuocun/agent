@@ -4,7 +4,7 @@
 
 import { expect, test, type Page, type Route } from "./coverage-fixture";
 
-import { BE_URL, modelModeTrigger, waitForBootstrap } from "./helpers";
+import { BE_URL, modelModeTrigger, signInAsNewAccount, waitForBootstrap } from "./helpers";
 
 const GUIDE_LINK =
   "See [the guide](https://example.com/docs/page) and [paypal.com](https://evil.example/phish).";
@@ -193,6 +193,7 @@ test.describe("answer links", () => {
     await rewriteAnswer(page, "LINK_CITE", CITATION_AND_LINK);
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableWebSearch(page);
 
     const assistant = await sendAndSettle(page, "LINK_CITE: cite and link");

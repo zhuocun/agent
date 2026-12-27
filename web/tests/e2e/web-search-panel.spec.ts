@@ -5,7 +5,7 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { modelModeTrigger, waitForBootstrap } from "./helpers";
+import { modelModeTrigger, signInAsNewAccount, waitForBootstrap } from "./helpers";
 
 async function enableWebSearch(page: Page): Promise<void> {
   await modelModeTrigger(page).click();
@@ -23,6 +23,7 @@ test.describe("web search panel consolidation", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableWebSearch(page);
 
     const composer = page.getByTestId("composer-textarea");
@@ -60,6 +61,7 @@ test.describe("web search panel consolidation", () => {
   test("multiple web-search queries fold into one panel", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableWebSearch(page);
 
     const composer = page.getByTestId("composer-textarea");

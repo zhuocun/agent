@@ -1103,6 +1103,13 @@ export function ChatThread() {
   // while bootstrap is pending. Selection handlers clear it when moving to a
   // tier/provider that cannot search, and send paths still gate on this flag.
   const selectedTierSupportsSearch = selectedModelTier?.supportsWebSearch === true;
+  // Guest rule: bootstrap says search is unavailable because the caller is a
+  // guest. A stale BE that omits the field still blocks an anonymous account.
+  const guestSearchBlocked =
+    bootstrap?.webSearchUnavailableReason === "guest" ||
+    (account != null &&
+      isAnonymousAccount(account) &&
+      bootstrap?.webSearchAvailable !== true);
   const selectedTierSupportsAttachments =
     selectedModelTier?.supportsAttachments === true;
   // Whether the selected tier can interpret images. DISTINCT from attachment
@@ -1111,7 +1118,8 @@ export function ChatThread() {
   // bootstrap is pending so we never spuriously strip images mid-load.
   const selectedTierSupportsVision = selectedModelTier?.supportsVision !== false;
   // Effective, gated view used by every consumer.
-  const effectiveSearchEnabled = searchEnabled && selectedTierSupportsSearch;
+  const effectiveSearchEnabled =
+    searchEnabled && selectedTierSupportsSearch && !guestSearchBlocked;
   // Whether the server's agentic seam is on (AGENTIC_ENABLED && TOOLS_ENABLED,
   // surfaced on bootstrap). Gates the picker's Deep Research toggle AND every
   // send path, so the mode is never sent to a server that would ignore it.
@@ -2465,7 +2473,8 @@ export function ChatThread() {
       .reverse()
       .find((message) => message.role === "assistant");
     const reusedTools = glass ? lastAssistant?.turnTools : undefined;
-    searchAtSendRef.current = reusedTools?.webSearch ?? effectiveSearchEnabled;
+    searchAtSendRef.current =
+      (reusedTools?.webSearch ?? effectiveSearchEnabled) && !guestSearchBlocked;
     effortAtSendRef.current = effectiveReasoningEffort;
     jsonModeAtSendRef.current = reusedTools?.jsonMode ?? jsonModeEnabled;
     deepResearchAtSendRef.current =
@@ -2530,7 +2539,9 @@ export function ChatThread() {
       ? effectiveTierForProvider(chosenTier, resolvedProviderId)
       : undefined;
     searchAtSendRef.current =
-      searchEnabled && chosenEffectiveTier?.supportsWebSearch === true;
+      searchEnabled &&
+      chosenEffectiveTier?.supportsWebSearch === true &&
+      !guestSearchBlocked;
     // Effort rides only when the chosen provider honours it (Anthropic ignores).
     effortAtSendRef.current =
       resolvedProviderId !== "anthropic" ? selectedReasoningEffortId : "auto";
@@ -2588,7 +2599,7 @@ export function ChatThread() {
       jsonMode: boolean;
       deepResearch: boolean;
     }) => {
-      searchAtSendRef.current = continueTools.webSearch;
+      searchAtSendRef.current = continueTools.webSearch && !guestSearchBlocked;
       effortAtSendRef.current = effectiveReasoningEffort;
       jsonModeAtSendRef.current = continueTools.jsonMode;
       deepResearchAtSendRef.current = continueTools.deepResearch;
@@ -2828,7 +2839,7 @@ export function ChatThread() {
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
     if (reusedTools) {
-      searchAtSendRef.current = reusedTools.webSearch;
+      searchAtSendRef.current = reusedTools.webSearch && !guestSearchBlocked;
       jsonModeAtSendRef.current = reusedTools.jsonMode;
       deepResearchAtSendRef.current = reusedTools.deepResearch;
     } else if (!glass) {
@@ -3971,15 +3982,26 @@ export function ChatThread() {
       });
   };
 
-  // Sign-in / account-creation success: close the dialog and full-reload so
-  // bootstrap re-runs against the now-registered session. A reload (rather than
-  // a local re-fetch) is the correct call here — login swaps identity wholesale
-  // (conversations, prefs, usage, account), and the conversation list only
-  // hydrates once per mount (see `conversationsHydratedRef`), so a partial
-  // re-fetch would leave the sidebar showing the guest's chats. This mirrors
-  // `handleSignOut` exactly, keeping both identity transitions on one path.
-  const handleAuthSuccess = () => {
+  // Sign-in / account-creation success. Creating an account upgrades the
+  // current guest in place: refresh bootstrap so search becomes available
+  // without a reload, and keep the saved preference. Signing into a different
+  // account still reloads, because that swap replaces conversations, prefs,
+  // and usage wholesale, and the conversation list hydrates once per mount.
+  const handleAuthSuccess = (next: AccountInfo) => {
     setLiveMessage("Signed in");
+    if (account?.id === next.id) {
+      void fetchBootstrap()
+        .then(async (refreshed) => {
+          await bindDraftOwner(refreshed.account);
+          setBootstrap(refreshed);
+          seedFromPreferences(refreshed.preferences);
+          setAuthOpen(false);
+        })
+        .catch(() => {
+          reloadAfterIdentityChange();
+        });
+      return;
+    }
     // Reload without closing the dialog first: a close would history.back()
     // in the same turn as the reload, and boot would restore the guest page
     // from the back-forward cache.
@@ -5155,6 +5177,10 @@ export function ChatThread() {
                 effortSupported={effortSupported}
                 searchEnabled={searchEnabled}
                 onToggleSearch={handleToggleSearch}
+                searchUnavailableReason={guestSearchBlocked ? "guest" : null}
+                onRequestSignIn={() => {
+                  setAuthOpen(true);
+                }}
                 jsonModeEnabled={jsonModeEnabled}
                 onToggleJsonMode={handleToggleJsonMode}
                 showDeepResearch={agenticEnabled}

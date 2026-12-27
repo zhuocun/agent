@@ -18,6 +18,7 @@ from app.db.models import Message, UsageRollup
 from app.messages.continue_in_place import merge_continue_parts
 from app.providers.pricing import set_pricing_clock
 from app.runtime.answer_policy import EMPTY_REPLY_FALLBACK
+from tests.conftest import sign_in
 from tests.test_messages_stream import (
     _collect_sse,
     _current_user_id,
@@ -71,6 +72,8 @@ async def _stop_after(
     extra: dict[str, object] | None = None,
 ) -> tuple[object, str, str, Message]:
     await client.get("/api/bootstrap")
+    if extra and extra.get("webSearch") is True:
+        await sign_in(client)
     user_id = await _current_user_id(session_factory)
     conv_id = await _seed_conversation(session_factory, user_id=user_id)
     body: dict[str, object] = {

@@ -20,7 +20,7 @@ from app.config import get_settings
 from app.db.models import User
 from app.db.repositories import conversations, preferences, projects, tags, usage
 from app.db.session import get_db
-from app.providers.tiers import list_tiers
+from app.providers.tiers import list_tiers, web_search_unavailable_reason
 from app.schemas.bootstrap import BootstrapResponse
 from app.schemas.project import ProjectSummary
 from app.schemas.tag import Tag
@@ -84,4 +84,8 @@ async def bootstrap(
             for row in tag_rows
         ],
         agentic_enabled=settings.agentic_enabled and settings.tools_enabled,
+        web_search_available=not user.is_anonymous,
+        web_search_unavailable_reason=web_search_unavailable_reason(
+            is_anonymous=user.is_anonymous
+        ),
     )

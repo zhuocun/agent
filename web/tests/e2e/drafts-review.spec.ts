@@ -146,10 +146,8 @@ async function signUp(page: Page, email: string, password: string): Promise<void
   await page.getByRole("button", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
-  await Promise.all([
-    page.waitForEvent("load"),
-    page.getByRole("button", { name: "Create account", exact: true }).click(),
-  ]);
+  // Creating an account upgrades the guest in place, so the page does not reload.
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
   await waitForSignedIn(page);
 }
 

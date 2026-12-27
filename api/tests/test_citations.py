@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.search.fake as fake_search
 from app.db.models import Conversation, Message, User
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -120,7 +121,7 @@ async def test_web_search_zero_sources_marks_ungrounded(
 
     monkeypatch.setattr(fake_search.FakeSearchProvider, "search", _empty_search)
 
-    await client.get("/api/bootstrap")
+    await sign_in(client)
     user_id = await _current_user_id(session_factory)
     conv_id = await _seed_conversation(session_factory, user_id=user_id)
 
@@ -178,7 +179,7 @@ async def test_web_search_no_sources_event_synthesizes_ungrounded(
 
     monkeypatch.setattr(fake_provider.FakeProvider, "stream", _stream_without_sources)
 
-    await client.get("/api/bootstrap")
+    await sign_in(client)
     user_id = await _current_user_id(session_factory)
     conv_id = await _seed_conversation(session_factory, user_id=user_id)
 
@@ -213,7 +214,7 @@ async def test_web_search_grounded_carries_provenance_and_requested(
 ) -> None:
     """A grounded turn persists items with provenance=web + requested=true, and
     both survive reload (GET conversation)."""
-    await client.get("/api/bootstrap")
+    await sign_in(client)
     user_id = await _current_user_id(session_factory)
     conv_id = await _seed_conversation(session_factory, user_id=user_id)
 
@@ -258,7 +259,7 @@ async def test_web_sources_retained_on_public_share(
 ) -> None:
     """A web source's title/url/domain/snippet + provenance + requested are
     RETAINED on the public-by-link share (model-identity-class data, not cost)."""
-    await client.get("/api/bootstrap")
+    await sign_in(client)
     user_id = await _current_user_id(session_factory)
     conv_id = await _seed_conversation(session_factory, user_id=user_id)
 

@@ -13,6 +13,7 @@ import tempfile
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -143,3 +144,16 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
         transport=transport, base_url="http://testserver"
     ) as client_:
         yield client_
+
+
+async def sign_in(client: AsyncClient) -> None:
+    """Upgrade the current anonymous session so web search is allowed."""
+    await client.get("/api/bootstrap")
+    response = await client.post(
+        "/api/auth/upgrade",
+        json={
+            "email": f"search-{uuid4().hex}@example.com",
+            "password": "supersecret",
+        },
+    )
+    assert response.status_code == 200, response.text

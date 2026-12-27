@@ -3,9 +3,8 @@
 Compare uses the same temporary message route as a normal send. These tests
 cover a signed-in pair of searches, a guest pair that must not search, one
 side whose search fails, one side that skips search, and the message rate
-limit that already applies to that route. Temporary turns still do not
-increment the usage meter or consult the monthly budget gate, which is the
-existing temporary-chat rule. Each terminal still reports that side's cost.
+limit that already applies to that route. Signed-in Compare turns record
+usage on the monthly rollup. Each terminal still reports that side's cost.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from collections.abc import AsyncIterator, Iterator
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.providers.fake as fake_provider
@@ -124,6 +123,7 @@ async def test_signed_in_compare_sides_each_search_and_report_cost(
         )
 
     left, right = await asyncio.gather(send("fast"), send("smart"))
+    costs: list[float] = []
     for frames in (left, right):
         sources = _sources(frames)
         assert sources, "each compare side should return its own sources"
@@ -132,15 +132,14 @@ async def test_signed_in_compare_sides_each_search_and_report_cost(
         assert terminal.get("status") == "done"
         attribution = terminal.get("attribution")
         assert isinstance(attribution, dict)
-        assert float(attribution["costUsd"]) > 0
+        cost = float(attribution["costUsd"])
+        assert cost > 0
+        costs.append(cost)
 
     async with session_factory() as session:
-        count = int(
-            (
-                await session.execute(select(func.count()).select_from(UsageRollup))
-            ).scalar_one()
-        )
-    assert count == 0
+        rollup = (await session.execute(select(UsageRollup))).scalar_one()
+    assert rollup.used == 2
+    assert float(rollup.cost_usd) == pytest.approx(sum(costs))
 
 
 async def test_guest_compare_sides_never_search(

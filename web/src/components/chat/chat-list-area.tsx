@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 
 import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import type { CommandAction } from "@/components/chat/command-palette";
+import { ChatListLoadFailure } from "@/components/chat/chat-list-load-failure";
 import { Sidebar, type SidebarProps } from "@/components/chat/sidebar";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,48 +27,30 @@ export type ChatListSidebarProps = SidebarProps & {
   onRetryList?: () => void;
 };
 
-function ChatListLoadFailure({
-  onRetryList,
-}: {
-  onRetryList?: () => void;
-}) {
-  return (
-    <div role="alert">
-      <p>Couldn&apos;t Load Your Chats</p>
-      <button type="button" onClick={() => onRetryList?.()}>
-        Try Again
-      </button>
-    </div>
-  );
-}
-
 export function ChatListSidebar(props: ChatListSidebarProps) {
   const Glass = (useGlassArea("sidebar") as ComponentType<
         ChatListSidebarProps & { current: typeof Sidebar }
       > | null);
-  const failure = props.listFailed ? (
-    <ChatListLoadFailure onRetryList={props.onRetryList} />
-  ) : null;
 
   if (Glass) {
     const View = Glass;
-    return (
-      <>
-        {failure}
-        <View current={Sidebar} {...props} />
-      </>
-    );
+    return <View current={Sidebar} {...props} />;
   }
   const {
     listLoading: _listLoading,
-    listFailed: _listFailed,
-    onRetryList: _onRetryList,
+    listFailed,
+    onRetryList,
     ...sidebarProps
   } = props;
   void _listLoading;
-  void _listFailed;
-  void _onRetryList;
-  return <Sidebar {...sidebarProps} />;
+  const current = <Sidebar {...sidebarProps} hideEmptyChats={!!listFailed} />;
+  if (!listFailed) return current;
+  return (
+    <div data-chat-list-failed="">
+      <ChatListLoadFailure onRetryList={onRetryList} />
+      {current}
+    </div>
+  );
 }
 
 export interface ChatListSearchProps {

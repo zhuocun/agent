@@ -92,6 +92,79 @@ test("flag on keeps the shell when the chat list fails to load", async ({
   );
   await expect(page.getByTestId("composer-textarea")).toHaveValue("");
 
+  await page.getByRole("button", { name: "Try Again" }).click();
+  await expect(page.getByText("Couldn't Load Your Chats")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "Try Again" })).toBeVisible();
+
+  await page.unroute("**/api/bootstrap");
+  await page.getByRole("button", { name: "Try Again" }).click();
+  await waitForBootstrap(page);
+  await expect(page.getByText("Couldn't Load Your Chats")).toHaveCount(0);
+});
+
+async function expectFailedListFallback(page: Page): Promise<void> {
+  await expect(page.getByText("Couldn't Load Your Chats")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "Try Again" })).toBeVisible();
+  await expect(page.getByText("No chats yet")).toHaveCount(0);
+  await expect(page.getByTestId("composer-textarea")).toBeVisible();
+  await expect(page.getByTestId("sidebar-new-chat")).toBeVisible();
+}
+
+test("flag on shows list failure while sidebar glass is held", async ({
+  page,
+}) => {
+  let releaseSidebar: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    releaseSidebar = resolve;
+  });
+  await page.route("**/*", async (route) => {
+    if (route.request().url().includes("sidebar-glass")) {
+      await held;
+    }
+    await route.continue();
+  });
+  await enableGlass(page);
+  await page.route("**/api/bootstrap", (route) => route.abort("failed"));
+  await page.goto("/?glass=1", { waitUntil: "commit" });
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toHaveCount(0);
+  await expectFailedListFallback(page);
+
+  releaseSidebar?.();
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+    timeout: 15_000,
+  });
+  await expectFailedListFallback(page);
+  await expect(page.getByText("Couldn't Load Your Chats")).toHaveCount(1);
+
+  await page.unroute("**/api/bootstrap");
+  await page.getByRole("button", { name: "Try Again" }).click();
+  await waitForBootstrap(page);
+  await expect(page.getByText("Couldn't Load Your Chats")).toHaveCount(0);
+});
+
+test("flag on shows list failure when sidebar glass is aborted", async ({
+  page,
+}) => {
+  await page.route("**/*", async (route) => {
+    if (route.request().url().includes("sidebar-glass")) {
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+  await enableGlass(page);
+  await page.route("**/api/bootstrap", (route) => route.abort("failed"));
+  await page.goto("/?glass=1", { waitUntil: "commit" });
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toHaveCount(0);
+  await expectFailedListFallback(page);
+
+  await page.getByRole("button", { name: "Try Again" }).click();
+  await expectFailedListFallback(page);
+
   await page.unroute("**/api/bootstrap");
   await page.getByRole("button", { name: "Try Again" }).click();
   await waitForBootstrap(page);

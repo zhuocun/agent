@@ -37,6 +37,7 @@ from app.db.models import Conversation, User
 from app.db.repositories import billing as billing_repo
 from app.db.session import get_db
 from app.observability.tracing import execute_tool_span, invoke_agent_span
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -111,6 +112,7 @@ def agentic_app(
 async def agentic_client(agentic_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=agentic_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 

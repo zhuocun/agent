@@ -1211,7 +1211,7 @@ async def _drive_stubbed_orchestrator(
     assert binding is not None
 
     async with session_factory() as session:  # type: ignore[operator]
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)

@@ -45,9 +45,7 @@ class SearchSpy:
         max_results: int = 5,
     ) -> list[SourceItem]:
         self.calls.append(query)
-        return await _ORIGINAL_FAKE_SEARCH(
-            FakeSearchProvider(), query, max_results=max_results
-        )
+        return await _ORIGINAL_FAKE_SEARCH(FakeSearchProvider(), query, max_results=max_results)
 
 
 @pytest.fixture
@@ -79,9 +77,7 @@ async def _collect_sse(
                 event_name = line[len("event:") :].strip()
             elif line.startswith("data:"):
                 fragment = line[len("data:") :].strip()
-                data_payload = (
-                    fragment if data_payload is None else data_payload + fragment
-                )
+                data_payload = fragment if data_payload is None else data_payload + fragment
         if event_name is None or data_payload is None:
             continue
         try:
@@ -123,9 +119,7 @@ def _assert_answered_without_search(
 ) -> None:
     names = [name for name, _ in frames]
     answer = "".join(
-        str(payload.get("text", ""))
-        for name, payload in frames
-        if name == "answer_delta"
+        str(payload.get("text", "")) for name, payload in frames if name == "answer_delta"
     )
     assert spy.calls == []
     assert "sources" not in names
@@ -323,9 +317,7 @@ async def test_guest_edit_never_searches(
     assert first[-1][0] == "terminal"
     listed = await client.get(f"/api/conversations/{conv_id}")
     user_message_id = next(
-        message["id"]
-        for message in listed.json()["messages"]
-        if message["role"] == "user"
+        message["id"] for message in listed.json()["messages"] if message["role"] == "user"
     )
     frames = await _collect_sse(
         client,
@@ -352,9 +344,7 @@ async def test_signed_in_edit_still_searches(
     )
     listed = await client.get(f"/api/conversations/{conv_id}")
     user_message_id = next(
-        message["id"]
-        for message in listed.json()["messages"]
-        if message["role"] == "user"
+        message["id"] for message in listed.json()["messages"] if message["role"] == "user"
     )
     search_spy.calls.clear()
     await _collect_sse(
@@ -412,9 +402,7 @@ async def test_signed_in_regenerate_still_searches(
     _assert_searched(search_spy)
 
 
-async def _mark_stopped(
-    session_factory: async_sessionmaker[AsyncSession], conv_id: str
-) -> None:
+async def _mark_stopped(session_factory: async_sessionmaker[AsyncSession], conv_id: str) -> None:
     async with session_factory() as session:
         assistant = (
             await session.execute(
@@ -628,8 +616,7 @@ async def test_guest_resume_never_searches(
     paused, resumed = await _pause_then_resume(
         tools_client,
         conv_id,
-        text="DEEP_RESEARCH: TOOL_APPROVE schedule kickoff | sibling housing effects",
-        agentic_mode="deep_research",
+        text="TOOL_APPROVE: schedule kickoff",
     )
     assert search_spy.calls == []
     assert "sources" not in [name for name, _ in paused]
@@ -667,12 +654,11 @@ async def test_guest_deep_research_never_searches(
     )
     names = [name for name, _ in frames]
     answer = "".join(
-        str(payload.get("text", ""))
-        for name, payload in frames
-        if name == "answer_delta"
+        str(payload.get("text", "")) for name, payload in frames if name == "answer_delta"
     )
     assert search_spy.calls == []
     assert "sources" not in names
+    assert "subagent_started" not in names
     assert "Based on the sources" not in answer
     assert "answer_delta" in names
     assert names[-1] == "terminal"

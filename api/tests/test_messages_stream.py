@@ -4134,7 +4134,7 @@ async def test_reasoning_part_persists_duration(
         provider = _StubProvider()
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)

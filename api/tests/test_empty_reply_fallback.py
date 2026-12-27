@@ -39,6 +39,7 @@ from app.runtime.answer_policy import (
 from app.streaming.empty_reply_retry import run_chat_with_empty_retry
 from app.streaming.handler import stream_and_persist
 from app.tools.agent_loop import run_agent_loop
+from tests.conftest import sign_in
 
 from .test_agentic_fanout import (
     _collect_sse,
@@ -143,6 +144,7 @@ def tools_app(
 async def tools_client(tools_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=tools_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 
@@ -191,6 +193,7 @@ def agentic_app(
 async def agentic_client(agentic_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=agentic_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 

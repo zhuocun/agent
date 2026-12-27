@@ -140,7 +140,7 @@ async def _seed_conversation(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> tuple[UUID, UUID]:
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)

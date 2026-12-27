@@ -40,6 +40,7 @@ from app.providers.tiers import get_binding
 from app.runtime.run_receipt import CostLedger, RunReceipt, decode_run_receipt
 from app.schemas.message import AgenticRunSummaryPart
 from app.streaming import turn_reducer as turn_reducer_module
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -152,6 +153,7 @@ async def plan_client(
 ) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=plan_approval_app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
+        await sign_in(client)
         yield client
 
 
@@ -475,7 +477,7 @@ async def test_single_mode_pause_terminal_reports_tokens_and_receipt(
     assert binding is not None
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)
@@ -682,6 +684,7 @@ def fanout_app(
 async def fanout_client(fanout_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=fanout_app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
+        await sign_in(client)
         yield client
 
 

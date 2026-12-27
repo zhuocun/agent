@@ -23,6 +23,7 @@ from app.search.factory import search_enabled
 
 ProviderRouteStatus = Literal["available", "pending", "unavailable"]
 WebSearchUnavailableReason = Literal["guest"]
+DeepResearchUnavailableReason = Literal["guest"]
 
 # Where a provider route stands in our data-handling / privacy review (T07).
 # Distinct from `status` (does an adapter exist + is it operationally usable):
@@ -715,6 +716,30 @@ def web_search_allowed_for_caller(
     if web_search_unavailable_reason(is_anonymous=is_anonymous) is not None:
         return False
     return web_search_available_for_binding(binding, settings=settings)
+
+
+def deep_research_unavailable_reason(
+    *,
+    is_anonymous: bool,
+) -> DeepResearchUnavailableReason | None:
+    """Why this caller cannot start Deep Research, or None when the guest rule is off.
+
+    Guests are blocked even when the server has agentic mode on. Signed-in
+    callers get None here. After sign-in, Deep Research uses the platform key
+    and does not require Pro or a user-supplied key.
+    """
+    if is_anonymous:
+        return "guest"
+    return None
+
+
+def deep_research_allowed_for_caller(*, is_anonymous: bool) -> bool:
+    """Whether this caller may start, resume, or approve a Deep Research run.
+
+    The guest rule lives here so every send path shares one gate. A guest
+    request is answered as an ordinary message.
+    """
+    return deep_research_unavailable_reason(is_anonymous=is_anonymous) is None
 
 
 def tier_requires_pro(tier_id: ModelTierId) -> bool:

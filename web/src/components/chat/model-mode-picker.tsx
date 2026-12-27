@@ -69,6 +69,9 @@ export interface ModelModePickerProps {
   // the glass composer use this same control.
   searchUnavailableReason?: "guest" | null;
   onRequestSignIn?: () => void;
+  // When Deep Research is unavailable because the caller is a guest, show the
+  // row with a sign-in action instead of a dead switch. Both UIs use this.
+  deepResearchUnavailableReason?: "guest" | null;
   // JSON-mode (structured-output) toggle. Unlike web search this is NOT
   // tier-gated — every tier accepts it (the BE handles provider-specific
   // best-effort), so the "JSON output" section always renders.
@@ -116,6 +119,7 @@ export function ModelModePicker({
   onToggleSearch,
   searchUnavailableReason = null,
   onRequestSignIn,
+  deepResearchUnavailableReason = null,
   jsonModeEnabled,
   onToggleJsonMode,
   showDeepResearch = false,
@@ -138,6 +142,7 @@ export function ModelModePicker({
   // this is a pure display gate.
   const showWebSearch = tier?.supportsWebSearch === true;
   const guestSearchBlocked = searchUnavailableReason === "guest";
+  const guestDeepResearchBlocked = deepResearchUnavailableReason === "guest";
   const availableProviderCount = providerOptions.filter(
     (p) => p.status === "available",
   ).length;
@@ -274,14 +279,21 @@ export function ModelModePicker({
               )
             ) : null}
             {showDeepResearch && onToggleDeepResearch ? (
-              <ToggleRow
-                icon={Telescope}
-                label="Deep Research"
-                description="Fan out parallel research agents and synthesize their findings."
-                checked={deepResearchEnabled}
-                onToggle={onToggleDeepResearch}
-                testId="deep-research-toggle"
-              />
+              guestDeepResearchBlocked ? (
+                <GuestDeepResearchRow
+                  onRequestSignIn={onRequestSignIn}
+                  variant="menu"
+                />
+              ) : (
+                <ToggleRow
+                  icon={Telescope}
+                  label="Deep Research"
+                  description="Fan out parallel research agents and synthesize their findings."
+                  checked={deepResearchEnabled}
+                  onToggle={onToggleDeepResearch}
+                  testId="deep-research-toggle"
+                />
+              )
             ) : null}
             <ToggleRow
               icon={Braces}
@@ -449,13 +461,20 @@ export function ModelModePicker({
                 )
               ) : null}
               {showDeepResearch && onToggleDeepResearch ? (
-                <SheetToggleRow
-                  label="Deep Research"
-                  description="Fan out parallel research agents and synthesize their findings."
-                  checked={deepResearchEnabled}
-                  onCheckedChange={onToggleDeepResearch}
-                  testId="deep-research-toggle"
-                />
+                guestDeepResearchBlocked ? (
+                  <GuestDeepResearchRow
+                    onRequestSignIn={onRequestSignIn}
+                    variant="sheet"
+                  />
+                ) : (
+                  <SheetToggleRow
+                    label="Deep Research"
+                    description="Fan out parallel research agents and synthesize their findings."
+                    checked={deepResearchEnabled}
+                    onCheckedChange={onToggleDeepResearch}
+                    testId="deep-research-toggle"
+                  />
+                )
               ) : null}
               <SheetToggleRow
                 label="JSON output"
@@ -699,6 +718,79 @@ function GuestSearchRow({
       return (
         <DropdownMenuItem
           data-testid="web-search-guest"
+          className="items-start py-1.5"
+          onClick={() => {
+            haptic("selection");
+            onRequestSignIn?.();
+          }}
+        >
+          {body}
+        </DropdownMenuItem>
+      );
+    default: {
+      const _exhaustive: never = variant;
+      return _exhaustive;
+    }
+  }
+}
+
+// Guest sessions cannot use Deep Research. Same pattern as Web search: say
+// why, and offer sign-in. Signing in is enough; Pro and a user key are not
+// required for a signed-in account.
+function GuestDeepResearchRow({
+  onRequestSignIn,
+  variant,
+}: {
+  onRequestSignIn?: () => void;
+  variant: "menu" | "sheet";
+}): JSX.Element {
+  const body = (
+    <>
+      <Telescope
+        aria-hidden
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">Deep Research</span>
+          <span className="ui-caption text-muted-foreground">Unavailable</span>
+        </div>
+        <p className="ui-caption leading-snug text-muted-foreground">
+          Sign in to use Deep Research.
+        </p>
+        {onRequestSignIn ? (
+          <span className="mt-1 inline-flex text-sm font-medium text-foreground">
+            Sign in
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+
+  switch (variant) {
+    case "sheet":
+      return (
+        <li>
+          <button
+            type="button"
+            data-testid="deep-research-guest"
+            onClick={() => {
+              haptic("selection");
+              onRequestSignIn?.();
+            }}
+            className={cn(
+              "flex min-h-11 w-full items-start gap-3 rounded-xl px-4 py-2.5 text-left transition-colors",
+              "hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
+            )}
+          >
+            {body}
+          </button>
+        </li>
+      );
+    case "menu":
+      return (
+        <DropdownMenuItem
+          data-testid="deep-research-guest"
           className="items-start py-1.5"
           onClick={() => {
             haptic("selection");

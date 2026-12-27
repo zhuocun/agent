@@ -65,7 +65,7 @@ from app.agentic.continuation import (
 from app.agentic.orchestrator import run_orchestrator, run_single
 from app.agentic.retry import is_retryable_provider_error
 from app.config import get_settings
-from app.db.models import AnalyticsEvent, Conversation, Message
+from app.db.models import AnalyticsEvent, Conversation, Message, User
 from app.db.repositories import analytics as analytics_repo
 from app.db.repositories import conversations as conversations_repo
 from app.db.repositories import memory_facts as memory_facts_repo
@@ -105,7 +105,11 @@ from app.providers.protocol import (
     ToolResult,
     UsageUpdate,
 )
-from app.providers.tiers import TierBinding, get_binding
+from app.providers.tiers import (
+    TierBinding,
+    deep_research_allowed_for_caller,
+    get_binding,
+)
 from app.runtime.answer_policy import (
     EMPTY_REPLY_FALLBACK,
     empty_reply_retry_nudge,
@@ -1269,6 +1273,14 @@ async def stream_and_persist(
     ):
         # Legacy continuations without an explicit pin default to deep_research.
         agentic_mode = "deep_research"
+    # The route already clears the mode for a guest. Re-check here because a
+    # resume seed can restore the checkpoint mode after that clear.
+    if user_id is not None:
+        caller = await db.get(User, user_id)
+        if caller is not None and not deep_research_allowed_for_caller(
+            is_anonymous=caller.is_anonymous
+        ):
+            agentic_mode = None
     agentic_active = (
         tools_active and handler_settings.agentic_enabled and agentic_mode is not None
     )

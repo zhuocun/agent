@@ -41,7 +41,7 @@ async def _seed_user_and_stream(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> tuple[UUID, UUID]:
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)
@@ -380,7 +380,7 @@ async def _persisted_parts_for_turn(
         provider = _StubProvider(_make_events)
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)

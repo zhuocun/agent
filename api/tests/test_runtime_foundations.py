@@ -71,6 +71,7 @@ from app.runtime.run_receipt import (
 )
 from app.streaming import handler as handler_mod
 from app.streaming import replay_registry
+from tests.conftest import sign_in
 
 # Probing helpers --------------------------------------------------------------
 
@@ -283,6 +284,7 @@ async def test_lifecycle_sessions_use_the_request_database(
     with _agentic_env(resumable=resumable):
         async with _route_client(session_factory) as client:
             await client.get("/api/bootstrap")
+            await sign_in(client)
             conv_id = await _seed_user_and_conversation(session_factory)
 
             entered = asyncio.Event()

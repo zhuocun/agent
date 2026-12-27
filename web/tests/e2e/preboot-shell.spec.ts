@@ -3,6 +3,19 @@ import { expect, test, type Page } from "./coverage-fixture";
 import { BE_URL, waitForBootstrap } from "./helpers";
 import { disableGlass, enableGlass, gotoWithGlass } from "./glass-helpers";
 
+async function enableTemporaryByDefault(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("switch", { name: "Temporary chats by default" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await waitForBootstrap(page);
+  await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+}
+
 async function holdLoad(page: Page): Promise<() => void> {
   let release: (() => void) | undefined;
   const held = new Promise<void>((resolve) => {
@@ -173,6 +186,160 @@ test.describe("preboot welcome shell", () => {
     await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
     release();
     await waitForBootstrap(page);
+  });
+
+  test("text typed before ready is saved as a draft when the app takes over", async ({
+    page,
+  }) => {
+    const release = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("Typed before the app was ready", { delay: 5 });
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("Typed before the app was ready");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const preboot = localStorage.getItem("olune.prebootDraft") ?? "";
+          const fallbacks = localStorage.getItem("olune.draftFallbacks") ?? "";
+          return `${preboot}\n${fallbacks}`;
+        }),
+      )
+      .toContain("Typed before the app was ready");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "Typed before the app was ready",
+    );
+  });
+
+  test("a temporary chat never stores text typed before ready", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "olune.preboot",
+        JSON.stringify({
+          hasChats: false,
+          temporary: true,
+          greetingName: null,
+          accountName: "Guest",
+        }),
+      );
+    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await enableTemporaryByDefault(page);
+
+    const release = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await field.click();
+    await field.pressSequentially("Temporary words stay off disk", { delay: 5 });
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("Temporary words stay off disk");
+    await page.waitForTimeout(700);
+    const stored = await page.evaluate(() => ({
+      preboot: localStorage.getItem("olune.prebootDraft"),
+      fallbacks: localStorage.getItem("olune.draftFallbacks"),
+    }));
+    expect(stored.preboot).toBeNull();
+    expect(stored.fallbacks ?? "").not.toContain("Temporary words stay off disk");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+  });
+
+  test("Open sidebar, Connect, and Turn off tapped before ready run once the app is ready", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const releaseSidebar = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    releaseSidebar();
+    await waitForBootstrap(page);
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const releaseConnect = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByRole("button", { name: /Connect your API key/ })).toBeVisible();
+    await page.getByRole("button", { name: /Connect your API key/ }).click();
+    releaseConnect();
+    await waitForBootstrap(page);
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("Turn off tapped before ready leaves temporary mode once the app is ready", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await enableTemporaryByDefault(page);
+
+    const release = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await page.getByRole("button", { name: "Turn off" }).click();
+    release();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
+  });
+
+  test("Search, New chat, and Chat menu tapped before ready run once the app is ready", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const releaseSearch = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await page.getByRole("button", { name: "Search and commands" }).click();
+    releaseSearch();
+    await waitForBootstrap(page);
+    await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.setViewportSize({ width: 1280, height: 844 });
+    const releaseMenu = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    releaseMenu();
+    await waitForBootstrap(page);
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "Temporary chat" }),
+    ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("sidebar search and Advanced search tapped before ready still work once the app is ready", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const release = await holdLoad(page);
+    await page.goto("/", { waitUntil: "commit" });
+    const search = page.getByRole("searchbox", { name: "Search conversations" });
+    await expect(search).toBeVisible();
+    await search.fill("kept search");
+    await page.getByTestId("sidebar-advanced-search").click({ force: true });
+    release();
+    await waitForBootstrap(page);
+    await expect(search).toHaveValue("kept search");
+    await expect(page.getByRole("dialog", { name: "Search history" })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test("a saved draft is in the composer on the first painted frame", async ({

@@ -17,7 +17,7 @@ import {
 } from "@/lib/shortcut-defaults";
 import type { ShortcutId } from "@/lib/types";
 import type { ShortcutKeys } from "@/lib/use-keyboard-shortcuts";
-import { KeyCapsMount } from "@/lib/glass-area-mounts";
+import { KeyCapsMount } from "@/lib/glass-mounts/key-caps";
 
 export interface ShortcutRow {
   // Stable id — present for rebindable rows (every dialog row is rebindable in

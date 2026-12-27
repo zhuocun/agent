@@ -2,10 +2,8 @@
 
 import type { ConversationAreaProps } from "@/components/chat/conversation-area";
 import { MessageListGlass } from "@/components/chat/message-list-glass";
-import {
-  AssistantMessageMount,
-  UserMessageMount,
-} from "@/lib/glass-area-mounts";
+import { AssistantMessageMount } from "@/lib/glass-mounts/assistant-message";
+import { UserMessageMount } from "@/lib/glass-mounts/user-message";
 
 export function ConversationAreaGlass({
   messages,

@@ -23,11 +23,9 @@ import type { ModelAttribution, SubagentOutcome } from "@/lib/types";
 import { panelAnswerForSection } from "@/lib/agentic-layout";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import type { MessagePart } from "@/lib/types";
-import {
-  ToolGroupPanelMount,
-  ToolPartViewMount,
-  WebSearchPanelMount,
-} from "@/lib/glass-area-mounts";
+import { ToolGroupPanelMount } from "@/lib/glass-mounts/tool-group-panel";
+import { ToolPartViewMount } from "@/lib/glass-mounts/tool-part";
+import { WebSearchPanelMount } from "@/lib/glass-mounts/web-search-panel";
 
 // One orchestrator subagent's section, shape-compatible with the live
 // `SubagentActivity` from stream-client AND derivable from a persisted

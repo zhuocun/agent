@@ -1,8 +1,8 @@
 "use client";
 
-import type { Ref } from "react";
+import { useEffect, useState, type Ref } from "react";
 
-import { CompareViewMount } from "@/lib/glass-area-mounts";
+import type { CompareViewMount as CompareViewMountType } from "@/lib/glass-mounts/compare-view";
 import type {
   CompareTurn,
   CompareViewHandle,
@@ -47,6 +47,21 @@ export function CompareArea({
 }: CompareAreaProps) {
   void layout;
 
+  // Keep the compare-view mount off the welcome load. The gate treats that
+  // name as the compare implementation.
+  const [CompareViewMount, setCompareViewMount] = useState<
+    typeof CompareViewMountType | null
+  >(null);
+  useEffect(() => {
+    let cancelled = false;
+    void import("@/lib/glass-mounts/compare-view").then((mod) => {
+      if (!cancelled) setCompareViewMount(() => mod.CompareViewMount);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div
       className={cn(
@@ -60,14 +75,16 @@ export function CompareArea({
         usageLimit,
       })}
     >
-      <CompareViewMount
-        tiers={tiers}
-        userMessage={userMessage}
-        turn={turn}
-        defaultReasoningOpen={defaultReasoningOpen}
-        handleRef={handleRef}
-        onStreamingChange={onStreamingChange}
-      />
+      {CompareViewMount ? (
+        <CompareViewMount
+          tiers={tiers}
+          userMessage={userMessage}
+          turn={turn}
+          defaultReasoningOpen={defaultReasoningOpen}
+          handleRef={handleRef}
+          onStreamingChange={onStreamingChange}
+        />
+      ) : null}
     </div>
   );
 }

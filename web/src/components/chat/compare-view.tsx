@@ -19,11 +19,9 @@ import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, ModelTier, ModelTierId } from "@/lib/types";
 import { type CompareColumnHandle } from "@/components/chat/compare-column";
-import {
-  CompareColumnMount,
-  TierPickerMount,
-  UserMessageMount,
-} from "@/lib/glass-area-mounts";
+import { CompareColumnMount } from "@/lib/glass-mounts/compare-column";
+import { TierPickerMount } from "@/lib/glass-mounts/tier-picker";
+import { UserMessageMount } from "@/lib/glass-mounts/user-message";
 
 // Two-slot tier selector shown above the composer in compare mode. Reuses the
 // existing single TierPicker twice (one per column), so the desktop dropdown /

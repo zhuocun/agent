@@ -72,18 +72,16 @@ import {
 import type { ProjectUpdateInput } from "@/lib/apiClient";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
-import {
-  ActivityBodyMount,
-  ByokFormMount,
-  MemoryBodyMount,
-  ModelDirectoryBodyMount,
-  ShortcutsBodyMount,
-  SpendAnalyticsPanelMount,
-  TemplateLibraryBodyMount,
-  ThemeToggleMount,
-  TierPickerMount,
-  UsageMeterMount,
-} from "@/lib/glass-area-mounts";
+import { ActivityBodyMount } from "@/lib/glass-mounts/activity-dialog";
+import { ByokFormMount } from "@/lib/glass-mounts/byok-form";
+import { MemoryBodyMount } from "@/lib/glass-mounts/memory-dialog";
+import { ModelDirectoryBodyMount } from "@/lib/glass-mounts/model-directory-dialog";
+import { ShortcutsBodyMount } from "@/lib/glass-mounts/shortcuts-dialog";
+import { SpendAnalyticsPanelMount } from "@/lib/glass-mounts/spend-analytics-panel";
+import { TemplateLibraryBodyMount } from "@/lib/glass-mounts/template-library-dialog";
+import { ThemeToggleMount } from "@/lib/glass-mounts/theme-toggle";
+import { TierPickerMount } from "@/lib/glass-mounts/tier-picker";
+import { UsageMeterMount } from "@/lib/glass-mounts/usage-meter";
 
 /**
  * SSR-safe breakpoint hook for the md (768px) boundary. Returns `true` at

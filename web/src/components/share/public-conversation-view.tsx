@@ -19,11 +19,9 @@ import type {
   PublicConversation,
   PublicMessage,
 } from "@/lib/types";
-import {
-  AgenticAssistantPartsMount,
-  PublicAttributionRowMount,
-  ThemeToggleMount,
-} from "@/lib/glass-area-mounts";
+import { AgenticAssistantPartsMount } from "@/lib/glass-mounts/agentic-assistant-parts";
+import { PublicAttributionRowMount } from "@/lib/glass-mounts/public-attribution-row";
+import { ThemeToggleMount } from "@/lib/glass-mounts/theme-toggle";
 
 // Read-only public-by-link snapshot. NO composer, NO sidebar, NO message
 // actions (copy/regenerate/feedback), NO edit — anyone with the link reads a

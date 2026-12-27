@@ -57,7 +57,7 @@ import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
-import { ResearchAreaMount } from "@/lib/glass-area-mounts";
+import { ResearchAreaMount } from "@/lib/glass-mounts/research-area";
 import {
   SettingsAccountAuth,
   SettingsAccountDeleteDialog,

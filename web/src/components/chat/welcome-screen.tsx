@@ -18,7 +18,7 @@ import {
   readAiDisclosureShown,
   subscribeAiDisclosureShown,
 } from "@/components/chat/ai-disclosure";
-import { AiDisclosureMount } from "@/lib/glass-area-mounts";
+import { AiDisclosureMount } from "@/lib/glass-mounts/ai-disclosure";
 
 export interface WelcomeScreenProps {
   userName?: string;
@@ -34,6 +34,9 @@ export interface WelcomeScreenProps {
   // recency / next-step affordances (e.g. the conversation list is non-empty),
   // so the welcome state shouldn't double-up with banner + prompt rails.
   compact?: boolean;
+  // Flagged welcome reads these. The current screen ignores them.
+  temporary?: boolean;
+  onTurnOffTemporary?: () => void;
 }
 
 // Stable icon-key → glyph map for bootstrap suggestions. Exhaustive over the

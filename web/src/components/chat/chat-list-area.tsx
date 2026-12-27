@@ -2,10 +2,8 @@
 
 import type { CommandAction } from "@/components/chat/command-palette";
 import type { SidebarProps } from "@/components/chat/sidebar";
-import {
-  CommandPaletteMount,
-  SidebarMount,
-} from "@/lib/glass-area-mounts";
+import { CommandPaletteMount } from "@/lib/glass-mounts/command-palette";
+import { SidebarMount } from "@/lib/glass-mounts/sidebar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

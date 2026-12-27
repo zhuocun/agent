@@ -1,0 +1,435 @@
+/* Area C composer. Loaded with the glass composer. Scoped to the flag. */
+
+html[data-glass] .g-composer-host {
+  position: relative;
+  z-index: var(--z-chrome);
+  width: min(100% - 32px, 720px);
+  margin-inline: auto;
+  pointer-events: auto;
+}
+
+html[data-glass] .g-composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: clip;
+  color: var(--label);
+}
+
+html[data-glass] .g-composer .lg-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+html[data-glass] .g-composer-acc {
+  min-width: 0;
+}
+
+html[data-glass] .g-composer-slash {
+  margin: 0;
+  padding: 8px 8px 0;
+  max-height: 236px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+html[data-glass] .g-composer-slash-row {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  align-items: baseline;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+html[data-glass] .g-composer-slash-row.hot {
+  background: var(--lg-fill);
+}
+
+html[data-glass] .g-composer-slash-row b {
+  font-weight: 600;
+  font-size: min(16px, 23px);
+  flex: none;
+}
+
+html[data-glass] .g-composer-slash-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: min(14px, 23px);
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-slash-empty,
+html[data-glass] .g-composer-template-empty {
+  padding: 12px 16px;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-tray {
+  display: flex;
+  gap: 8px;
+  padding: 12px 12px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 16px;
+}
+
+html[data-glass] .g-composer-chip {
+  height: 48px;
+  border-radius: 16px;
+  background: var(--lg-fill);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 0 12px;
+  flex: none;
+  max-width: 240px;
+}
+
+html[data-glass] .g-composer-chip-name {
+  min-width: 0;
+}
+
+html[data-glass] .g-composer-chip-name b {
+  display: block;
+  font-size: min(14px, 23px);
+  line-height: 18px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-glass] .g-composer-chip-name span {
+  display: block;
+  font-size: max(12px, min(12px, 23px));
+  line-height: 15px;
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-chip-name .org {
+  color: var(--orange);
+}
+
+html[data-glass] .g-composer-cost {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 18px 0;
+  color: var(--label);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+
+html[data-glass] .g-composer-cost svg {
+  color: var(--orange);
+  flex: none;
+}
+
+html[data-glass] .g-composer-field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  resize: none;
+  background: transparent;
+  color: var(--label);
+  font-size: max(16px, var(--cbd));
+  line-height: var(--cbd-l);
+  padding: 0;
+  max-height: 40dvh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+html[data-glass] .g-composer-field::placeholder {
+  color: var(--label2);
+  opacity: 1;
+}
+
+html[data-glass] .g-composer[data-expanded="false"] .g-composer-field {
+  position: absolute;
+  left: 48px;
+  right: calc(var(--g-composer-pill, 88px) + 48px);
+  top: 50%;
+  transform: translateY(-50%);
+  height: var(--cbd-l);
+  max-height: var(--cbd-l);
+}
+
+html[data-glass] .g-composer[data-expanded="true"] .g-composer-field {
+  padding: 14px 16px 0 18px;
+}
+
+html[data-glass] .g-composer-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--ct);
+  padding: 0 4px 4px;
+  gap: 0;
+}
+
+html[data-glass] .g-composer[data-expanded="false"] .g-composer-row {
+  height: 52px;
+  padding: 4px;
+}
+
+html[data-glass] .g-composer-tools {
+  flex: 1;
+  min-width: 0;
+  height: var(--ct);
+  display: flex;
+  align-items: center;
+}
+
+html[data-glass] .g-composer-tool {
+  height: var(--ct);
+  min-width: var(--ct);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  font-size: min(15px, 23px);
+  font-weight: 500;
+  color: var(--tint);
+  position: relative;
+  flex: 0 1 auto;
+  isolation: isolate;
+  border: 0;
+  background: transparent;
+}
+
+html[data-glass] .g-composer-tool::before {
+  content: "";
+  position: absolute;
+  inset: 5px 2px;
+  border-radius: 17px;
+  background: var(--tint-soft);
+  z-index: -1;
+}
+
+html[data-glass] .g-composer-tool span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-glass] .g-composer-model {
+  flex: none;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+html[data-glass] .g-composer-model [data-testid="model-mode-trigger"] {
+  height: var(--ct);
+  max-width: min(12rem, 46vw);
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: min(15px, 23px);
+  font-weight: 500;
+  color: var(--label);
+}
+
+html[data-glass] .g-composer-send {
+  width: var(--ct);
+  height: var(--ct);
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  padding: 0;
+}
+
+html[data-glass] .g-composer-send i {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  transition: background 0.18s, color 0.18s, transform 0.3s var(--ease);
+}
+
+html[data-glass] .g-composer-send.on i {
+  background: var(--tint);
+  color: var(--on-tint);
+}
+
+html[data-glass] .g-composer-send:active i {
+  transform: scale(0.9);
+}
+
+html[data-glass] .g-composer-send:disabled i {
+  background: var(--lg-fill);
+  color: var(--label3);
+}
+
+html[data-glass] .g-composer-stop {
+  width: 13px;
+  height: 13px;
+  border-radius: 3.5px;
+  background: currentColor;
+}
+
+html[data-glass] .g-composer-dict {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  gap: 8px;
+}
+
+html[data-glass] .g-composer-hear {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  display: flex;
+  justify-content: flex-end;
+  font-size: var(--cbd);
+}
+
+html[data-glass] .g-composer-hear .sec {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-wave {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 26px;
+  flex: none;
+}
+
+html[data-glass] .g-composer-wave i {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--label);
+  height: 5px;
+}
+
+html[data-glass] .g-composer-blocked,
+html[data-glass] .g-composer-notice {
+  margin: 0 8px 6px;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer :focus-visible {
+  outline-offset: 0;
+}
+
+html[data-glass] .g-composer-template-list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: min(420px, 60dvh);
+  overflow-y: auto;
+}
+
+html[data-glass] .g-composer-template-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+html[data-glass] .g-composer-template-row.hot {
+  background: var(--lg-fill);
+}
+
+html[data-glass] .g-composer-template-title {
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+  font-weight: 600;
+}
+
+html[data-glass] .g-composer-template-desc {
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-composer-field {
+    font-size: var(--cbd);
+  }
+
+  html[data-glass] .g-composer-slash-row {
+    min-height: 36px;
+    padding: 7px 12px;
+    border-radius: 12px;
+  }
+
+  html[data-glass] .g-composer-chip {
+    height: 44px;
+  }
+
+  html[data-glass] .g-composer-send i {
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+  }
+
+  html[data-glass] .g-composer-tool {
+    font-size: min(14px, 23px);
+  }
+
+  html[data-glass] .g-composer-tool::before {
+    inset: 3px 2px;
+  }
+
+  html[data-glass] .g-composer-model [data-testid="model-mode-trigger"] {
+    font-size: min(14px, 23px);
+    padding: 0 10px;
+  }
+
+  html[data-glass] .g-composer[data-expanded="false"] .g-composer-row {
+    height: 48px;
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-glass] .g-composer,
+  html[data-glass] .g-composer-chip,
+  html[data-glass] .g-composer-slash-row.hot,
+  html[data-glass] .g-composer-send i {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  html[data-glass] .g-composer-send.on i {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+html[data-glass].rm .g-composer-send i {
+  transition: none;
+}

@@ -2369,9 +2369,10 @@ export function ChatThread() {
     });
     setLiveMessage("Comparing two models");
     const token = ++compareTokenRef.current;
-    // Compare search is a separate change. This PR leaves Compare as it is
-    // today: neither side sends web search.
-    const searchForCompare = false;
+    // The new UI follows the chat's current search setting. The current UI
+    // still leaves Compare without search. Each column then drops the flag
+    // when that side's tier cannot search.
+    const searchForCompare = glass && effectiveSearchEnabled;
     void (async () => {
       try {
         const created = await createConversation({

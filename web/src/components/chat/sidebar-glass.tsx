@@ -1122,15 +1122,7 @@ export function SidebarGlass({
           </>
         ) : (
           <>
-            {phone ? (
-              <IconButtonGlass label="Settings" onClick={onOpenSettings}>
-                {anonymous ? (
-                  <User aria-hidden className="size-5" />
-                ) : (
-                  <span className="g-ava">{initials(account.name)}</span>
-                )}
-              </IconButtonGlass>
-            ) : onCollapse ? (
+            {phone ? null : onCollapse ? (
               <IconButtonGlass
                 label="Collapse sidebar"
                 data-sidebar-collapse=""
@@ -1240,6 +1232,47 @@ export function SidebarGlass({
                 <MenuGlassItem onClick={onOpenSettings}>Settings</MenuGlassItem>
               </MenuGlassContent>
             </MenuGlass>
+            {phone ? (
+              <MenuGlass>
+                <MenuGlassTrigger
+                  className="g-ibtn g-acct-phone"
+                  aria-label={`${account.name}, ${account.planLabel}, Account menu`}
+                >
+                  {anonymous ? (
+                    <User aria-hidden className="size-5" />
+                  ) : (
+                    <span className="g-ava">{initials(account.name)}</span>
+                  )}
+                </MenuGlassTrigger>
+                <MenuGlassContent>
+                  {anonymous ? (
+                    <MenuGlassItem
+                      icon={<LogIn className="size-4" />}
+                      onClick={onSignIn}
+                    >
+                      Sign in
+                    </MenuGlassItem>
+                  ) : null}
+                  <MenuGlassItem
+                    icon={<Settings className="size-4" />}
+                    onClick={onOpenSettings}
+                  >
+                    Settings
+                  </MenuGlassItem>
+                  {!anonymous ? (
+                    <>
+                      <MenuGlassSeparator />
+                      <MenuGlassItem
+                        icon={<LogOut className="size-4" />}
+                        onClick={onSignOut}
+                      >
+                        Sign out
+                      </MenuGlassItem>
+                    </>
+                  ) : null}
+                </MenuGlassContent>
+              </MenuGlass>
+            ) : null}
             {!phone ? (
               <IconButtonGlass
                 label="New chat"
@@ -1402,15 +1435,12 @@ export function SidebarGlass({
         aria-busy={listLoading || (searching && searchPending) || undefined}
       >
         <div className="g-list-body">
-          <h2 className="sr-only">
-            {phone && searching ? "Search" : (filterName ?? "Chats")}
-          </h2>
           {listLoading ? (
             <ListSkeleton phone={phone} />
           ) : listFailed ? (
             <div className="g-empty g-list-fail" role="alert">
               <CloudOff aria-hidden className="size-6" />
-              <Heading>Couldn&apos;t Load Your Chats</Heading>
+              <p className="g-empty-title">Couldn&apos;t Load Your Chats</p>
               <p>Check your connection, then try again.</p>
               <ButtonGlass
                 type="button"
@@ -1479,13 +1509,13 @@ export function SidebarGlass({
               {visible.length === 0 && !(showNewChatDraft && draftPreview) ? (
                 <div className="g-empty" data-sidebar-empty-chats="">
                   <MessageSquare aria-hidden className="size-6" />
-                  <Heading>
+                  <p className="g-empty-title">
                     {filter.type === "all"
                       ? "No Chats Yet"
                       : filter.type === "arch"
                         ? "Nothing Archived"
                         : "No Chats Here"}
-                  </Heading>
+                  </p>
                   <p>
                     {filter.type === "all"
                       ? "Your saved conversations will appear here."

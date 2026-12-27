@@ -31,6 +31,7 @@ html[data-glass] .g-list-phone .g-list-top {
   padding: 0 16px 0;
   justify-content: space-between;
 }
+html[data-glass] .g-list-phone .g-acct-phone { order: -1; }
 html[data-glass] .g-list-top b,
 html[data-glass] .g-list-select-title {
   padding-left: 12px;
@@ -286,6 +287,14 @@ html[data-glass] .g-empty {
 }
 html[data-glass] .g-list:not(.g-list-phone) .g-empty { padding: 56px 20px 0; }
 html[data-glass] .g-empty p { max-width: 300px; color: var(--label2); }
+html[data-glass] .g-empty .g-empty-title {
+  margin: 0;
+  max-width: none;
+  color: var(--label);
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
+}
 html[data-glass] .g-empty.g-list-fail {
   justify-content: center;
   min-height: 300px;
@@ -622,6 +631,10 @@ html[data-glass] .g-list-top .g-ibtn {
 }
 html[data-glass] .g-list-phone .g-phone-dock .g-ibtn {
   background: var(--lg-fill);
+}
+/* The current phone drawer sits at z-50 until the glass shell loads. */
+html[data-glass]:not(:has([data-testid="app-shell-glass"])) .g-menu-phone-host {
+  z-index: 60 !important;
 }
 
 @media (forced-colors: active) {

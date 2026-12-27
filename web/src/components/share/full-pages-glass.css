@@ -1,0 +1,348 @@
+/* Area G full pages. Imported only by the glass full-page views. */
+
+:root[data-glass]:has(.fp-page) .chrome-frost {
+  display: none;
+}
+
+/* Menus opened from a full page must sit above the page layer. */
+:root[data-glass]:has(.fp-page) {
+  --z-menu: 51;
+}
+
+:root[data-glass] .fp-page {
+  position: relative;
+  z-index: var(--z-full);
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--label);
+  font-family: var(--font);
+}
+
+:root[data-glass] .fp-scroll {
+  min-height: 100dvh;
+  scroll-padding-block: 84px 24px;
+}
+
+:root[data-glass] .fp-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 2px) 16px 10px 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--sep);
+}
+
+:root[data-glass] .fp-lock {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 24px;
+  max-width: 132px;
+  border-radius: 4px;
+}
+
+:root[data-glass] .fp-lock img {
+  height: 24px;
+  width: auto;
+  max-width: 132px;
+  object-fit: contain;
+  object-position: left;
+}
+
+:root[data-glass] .fp-lock-dark {
+  display: none;
+}
+
+:root[data-glass].dark .fp-lock-light {
+  display: none;
+}
+
+:root[data-glass].dark .fp-lock-dark {
+  display: block;
+}
+
+:root[data-glass] .fp-head-label {
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+  font-weight: 600;
+  color: var(--label2);
+  white-space: nowrap;
+}
+
+:root[data-glass] .fp-head-gap {
+  flex: 1;
+}
+
+:root[data-glass] .fp-head .g-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+:root[data-glass] .fp-col {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 24px 20px calc(env(safe-area-inset-bottom, 0px) + 48px);
+}
+
+:root[data-glass] .fp-title {
+  margin: 0;
+}
+
+:root[data-glass] .fp-lead {
+  margin: 4px 0 8px;
+  color: var(--label2);
+}
+
+:root[data-glass] .fp-empty-copy {
+  margin: 0;
+  color: var(--label2);
+}
+
+:root[data-glass] .fp-thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+:root[data-glass] .fp-msg {
+  min-height: calc(100dvh - 160px);
+  padding: 0 40px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+:root[data-glass] .fp-msg p {
+  max-width: 380px;
+}
+
+:root[data-glass] .fp-msg h1 {
+  max-width: 460px;
+}
+
+:root[data-glass] .fp-msg .g-btn {
+  margin-top: 12px;
+}
+
+:root[data-glass] .fp-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 18px 0 4px 34px;
+}
+
+:root[data-glass] .fp-bubble {
+  max-width: 100%;
+  min-width: 0;
+  background: var(--bubble);
+  border-radius: 22px;
+  padding: 10px 15px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+}
+
+:root[data-glass] .fp-answer {
+  padding-top: 10px;
+  padding-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+:root[data-glass] .fp-answer .chat-md,
+:root[data-glass] .fp-answer [data-testid="public-assistant-answer"] {
+  font-size: var(--bd);
+  line-height: calc(var(--bd) * 1.53);
+}
+
+:root[data-glass] .fp-attr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 12px 0 6px;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+
+:root[data-glass] .fp-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  font-weight: 500;
+}
+
+:root[data-glass] .fp-attach {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 16px;
+}
+
+:root[data-glass] .fp-attach-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: var(--c1);
+  line-height: var(--c1-l);
+}
+
+:root[data-glass] .fp-disc {
+  margin: 28px 0 0;
+  color: var(--label2);
+}
+
+:root[data-glass] .fp-status-hero {
+  padding: 44px 0 32px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-glass] .fp-status-hero p {
+  max-width: 380px;
+  margin: 0;
+}
+
+:root[data-glass] .fp-status-card {
+  margin: 0 0 28px;
+}
+
+:root[data-glass] .fp-status-card .g-row .fp-row-label {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-glass] .fp-status-card .g-row .fp-row-value {
+  color: var(--label2);
+  text-align: right;
+  max-width: 55%;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-glass] .fp-status-note {
+  margin: 8px 0 0;
+  padding: 0 16px;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: calc(var(--fn) * 1.42);
+}
+
+:root[data-glass] .fp-status-back {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+:root[data-glass] .fp-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+:root[data-glass] .fp-skel-user {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 18px;
+}
+
+:root[data-glass] .fp-page .org {
+  color: var(--orange);
+}
+
+:root[data-glass] .fp-page .grn {
+  color: var(--green);
+}
+
+:root[data-glass] .fp-failed {
+  margin: 0;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .fp-user {
+    padding-left: 20%;
+  }
+
+  :root[data-glass] .fp-bubble {
+    max-width: 560px;
+    border-radius: 19px;
+  }
+
+  :root[data-glass] .fp-status-card {
+    margin-bottom: 20px;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  :root[data-glass] .fp-head-label,
+  :root[data-glass] .fp-own-wide {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .fp-own-phone {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .fp-head,
+  :root[data-glass] .fp-bubble,
+  :root[data-glass] .fp-chip,
+  :root[data-glass] .fp-attach-chip,
+  :root[data-glass] .fp-status-card {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+@media print {
+  :root[data-glass] .fp-head,
+  :root[data-glass] .fp-status-back,
+  :root[data-glass] .chrome-frost {
+    display: none !important;
+  }
+
+  :root[data-glass] .fp-page,
+  :root[data-glass] .fp-scroll,
+  :root[data-glass] .fp-col {
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  :root[data-glass] .fp-user,
+  :root[data-glass] .fp-answer {
+    break-inside: avoid;
+  }
+}

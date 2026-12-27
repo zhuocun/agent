@@ -1,0 +1,473 @@
+import { expect, test, type Page } from "./coverage-fixture";
+
+import {
+  disableGlass,
+  enableGlass,
+  expectGlassOff,
+  gotoWithGlass,
+} from "./glass-helpers";
+
+const SHARE_TOKEN = "glass-share-token";
+const LONG_TOKEN = "glass-long-share-token";
+
+const PUBLIC_CONVERSATION = {
+  id: "share-convo",
+  title: "Shared planning notes",
+  messages: [
+    {
+      id: "m1",
+      role: "user",
+      parts: [{ type: "text", text: "Hello from the shared page" }],
+      createdAt: "2026-12-01T00:00:00.000Z",
+    },
+    {
+      id: "m2",
+      role: "assistant",
+      status: "done",
+      parts: [{ type: "text", text: "Here is the shared answer." }],
+      createdAt: "2026-12-01T00:00:01.000Z",
+      attribution: {
+        requestedTierId: "fast",
+        servedTierId: "fast",
+        servedModelLabel: "DeepSeek Chat",
+        isByok: false,
+      },
+    },
+  ],
+};
+
+const OPERATIONAL_STATUS = {
+  status: "operational",
+  windowSeconds: 900,
+  sampleSize: 1284,
+  errorCount: 3,
+  updatedAt: "2026-12-01T12:34:00.000Z",
+};
+
+async function stubShare(
+  page: Page,
+  token: string,
+  body: unknown,
+  status = 200,
+): Promise<void> {
+  await page.route(`**/api/share/${token}`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+}
+
+async function measureBox(page: Page, selector: string) {
+  return page.locator(selector).first().evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    return {
+      width: box.width,
+      height: box.height,
+      top: box.top,
+      fontSize: style.fontSize,
+      lineHeight: style.lineHeight,
+      borderRadius: style.borderRadius,
+      maxWidth: style.maxWidth,
+    };
+  });
+}
+
+test.describe("glass full pages", () => {
+  test("flag off keeps the current share, status and not-found pages", async ({
+    page,
+  }) => {
+    await disableGlass(page);
+    await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await page.goto(`/share/${SHARE_TOKEN}`);
+    await expectGlassOff(page);
+    await expect(page.locator("[data-glass-mount]")).toHaveCount(0);
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible();
+
+    await page.goto("/status");
+    await expectGlassOff(page);
+    await expect(page.getByTestId("platform-status")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.goto("/this-page-does-not-exist");
+    await expectGlassOff(page);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await expect(page.getByText("404")).toBeVisible();
+  });
+
+  test("shared chat matches the glass header and hides cost", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("public-conversation-title")).toHaveText(
+      "Shared planning notes",
+    );
+    await expect(page.getByTestId("public-user-message")).toContainText(
+      "Hello from the shared page",
+    );
+    await expect(page.getByTestId("public-attribution")).toContainText(
+      "Answered with DeepSeek Chat",
+    );
+    const bodyText = (await page.locator("body").innerText()) ?? "";
+    expect(bodyText).not.toMatch(/\$\s?\d/);
+    await expect(page.getByTestId("composer-textarea")).toHaveCount(0);
+
+    const lockup = await measureBox(page, ".fp-lock img.fp-lock-light");
+    expect(lockup.height).toBeGreaterThanOrEqual(23);
+    expect(lockup.height).toBeLessThanOrEqual(25);
+    expect(lockup.width).toBeLessThanOrEqual(132);
+
+    const column = await measureBox(page, ".fp-col");
+    expect(column.maxWidth).toBe("680px");
+
+    const title = await measureBox(page, "[data-testid='public-conversation-title']");
+    expect(title.fontSize).toBe("23px");
+
+    const theme = page.getByRole("button", { name: "Change theme" });
+    await expect(theme).toBeVisible();
+    const themeBox = await theme.boundingBox();
+    expect(themeBox?.height).toBeGreaterThanOrEqual(35);
+    await theme.click();
+    await expect(page.getByRole("menuitemradio", { name: "Light" })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "System" })).toBeVisible();
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+  });
+
+  test("phone shared chat hides the header label and uses New Chat", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator(".fp-head-label")).toBeHidden();
+    await expect(page.getByRole("button", { name: "New Chat" })).toBeVisible();
+    const title = await measureBox(page, "[data-testid='public-conversation-title']");
+    expect(title.fontSize).toBe("28px");
+    const theme = page.getByRole("button", { name: "Change theme" });
+    const themeBox = await theme.boundingBox();
+    expect(themeBox?.height).toBeGreaterThanOrEqual(43);
+  });
+
+  test("a removed share link shows the glass empty state", async ({ page }) => {
+    await enableGlass(page);
+    await stubShare(
+      page,
+      "missing-token",
+      { error: { code: "NOT_FOUND", title: "Missing", body: "gone" } },
+      404,
+    );
+    await gotoWithGlass(page, "/share/missing-token");
+    await expect(page.getByTestId("public-unavailable")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByRole("heading", {
+        name: "This Shared Conversation Is No Longer Available",
+      }),
+    ).toBeVisible();
+  });
+
+  test("status page keeps the heading sentence, date and appearance menu", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await page.route("**/api/status", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(OPERATIONAL_STATUS),
+      });
+    });
+    await gotoWithGlass(page, "/status");
+    const status = page.getByTestId("platform-status");
+    await expect(status).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByRole("heading", { name: "All Systems Operational" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Recent requests are completing normally. There are no known platform issues right now.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("Recent Requests", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Updated /)).toBeVisible();
+    await page.getByRole("button", { name: "Change theme" }).click();
+    await expect(page.getByRole("menuitemradio", { name: "System" })).toBeVisible();
+  });
+
+  test("not found uses the glass header and Page Not Found heading", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page, "/this-page-does-not-exist");
+    await expect(page.locator('[data-glass-mount="not-found-glass"]')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByRole("heading", { name: "Page Not Found" }),
+    ).toBeVisible();
+    await expect(page.getByText("404")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Change theme" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to Chat" })).toBeVisible();
+  });
+
+  test("print keeps the shared title and messages and hides the header", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator(".fp-head")).toBeHidden();
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible();
+    await expect(page.getByTestId("public-user-message")).toBeVisible();
+    await expect(page.getByTestId("public-assistant-answer")).toBeVisible();
+  });
+
+  test("a long shared chat renders every turn", async ({ page }) => {
+    const messages = Array.from({ length: 40 }, (_, index) => {
+      const n = index + 1;
+      if (n % 2 === 1) {
+        return {
+          id: `u${n}`,
+          role: "user",
+          parts: [{ type: "text", text: `Question ${n}` }],
+          createdAt: "2026-12-01T00:00:00.000Z",
+        };
+      }
+      return {
+        id: `a${n}`,
+        role: "assistant",
+        status: "done",
+        parts: [{ type: "text", text: `Answer ${n}` }],
+        createdAt: "2026-12-01T00:00:01.000Z",
+        attribution: {
+          requestedTierId: "fast",
+          servedTierId: "fast",
+          servedModelLabel: "DeepSeek Chat",
+          isByok: false,
+        },
+      };
+    });
+    await enableGlass(page);
+    await stubShare(page, LONG_TOKEN, {
+      id: "long-convo",
+      title: "Long shared chat",
+      messages,
+    });
+    await gotoWithGlass(page, `/share/${LONG_TOKEN}`);
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible();
+    await expect(page.getByTestId("public-user-message")).toHaveCount(20);
+    await expect(page.getByTestId("public-assistant-message")).toHaveCount(20);
+    await expect(page.getByText("Answer 40")).toBeAttached();
+    await page.getByText("Answer 40").scrollIntoViewIfNeeded();
+    await expect(page.getByText("Answer 40")).toBeVisible();
+  });
+
+  test("a citation opens the source list and moves focus to that source", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, {
+      id: "cite-convo",
+      title: "Cited shared chat",
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          parts: [{ type: "text", text: "Where is the guide?" }],
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+        {
+          id: "m2",
+          role: "assistant",
+          status: "done",
+          parts: [
+            { type: "text", text: "See the guide [1]." },
+            {
+              type: "sources",
+              searched: true,
+              items: [
+                {
+                  id: 1,
+                  title: "Example guide",
+                  url: "https://example.com/docs",
+                  domain: "example.com",
+                },
+              ],
+            },
+          ],
+          createdAt: "2026-12-01T00:00:01.000Z",
+          attribution: {
+            requestedTierId: "fast",
+            servedTierId: "fast",
+            servedModelLabel: "DeepSeek Chat",
+            isByok: false,
+          },
+        },
+      ],
+    });
+    await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    const citation = page.getByTestId("citation-marker").first();
+    await expect(citation).toBeVisible({ timeout: 15_000 });
+    await citation.click();
+    const source = page.getByTestId("source-card").first();
+    await expect(source).toBeVisible();
+    await expect(source).toBeFocused();
+  });
+
+  test("shared chat loading and fetch error keep the header and retry", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let mode: "hold" | "fail" | "ok" = "hold";
+    await page.route(`**/api/share/${SHARE_TOKEN}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      if (mode === "hold") await held;
+      if (mode !== "ok") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "INTERNAL", title: "Error", body: "fail" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(PUBLIC_CONVERSATION),
+      });
+    });
+    await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    await expect(page.locator(".fp-head")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('p[role="status"]')).toHaveText("Loading chat");
+    mode = "fail";
+    release?.();
+    await expect(
+      page.getByRole("heading", { name: "Couldn't Load This Conversation" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Something went wrong reaching the server. Check your connection and try again.",
+      ),
+    ).toBeVisible();
+    mode = "ok";
+    await page.getByRole("button", { name: "Try Again" }).click();
+    await expect(page.getByTestId("public-conversation-title")).toHaveText(
+      "Shared planning notes",
+    );
+  });
+
+  test("status loading and fetch error keep the header and retry", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let mode: "hold" | "fail" | "ok" = "hold";
+    await page.route("**/api/status", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      if (mode === "hold") await held;
+      if (mode !== "ok") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "INTERNAL", title: "Error", body: "fail" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(OPERATIONAL_STATUS),
+      });
+    });
+    await gotoWithGlass(page, "/status");
+    await expect(page.locator(".fp-head")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('p[role="status"]')).toHaveText(
+      "Loading platform status",
+    );
+    mode = "fail";
+    release?.();
+    await expect(
+      page.getByRole("heading", { name: "Couldn't Load Platform Status" }),
+    ).toBeVisible();
+    mode = "ok";
+    await page.getByRole("button", { name: "Try Again" }).click();
+    await expect(
+      page.getByRole("heading", { name: "All Systems Operational" }),
+    ).toBeVisible();
+  });
+
+  test("tablet keeps the shared-chat header label and wide action", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator(".fp-head-label")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Start Your Own Chat" }),
+    ).toBeVisible();
+  });
+
+  test("appearance menu works from the keyboard and in dark mode", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible({
+      timeout: 15_000,
+    });
+    const theme = page.getByRole("button", { name: "Change theme" });
+    await theme.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitemradio", { name: "Light" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Change theme" }).click();
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.locator(".fp-lock-dark")).toBeVisible();
+    await expect(page.locator(".fp-lock-light")).toBeHidden();
+  });
+});

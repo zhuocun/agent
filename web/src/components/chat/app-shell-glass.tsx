@@ -145,17 +145,45 @@ export function AppShellGlass({
       main?.removeAttribute("inert");
       const back = returnFocusRef.current;
       returnFocusRef.current = null;
-      if (back?.isConnected) {
-        back.focus();
-        return;
-      }
-      // The header swaps to its glass chunk after first paint. If that swap
-      // replaced the button that opened the list, return focus to the button
-      // that is on screen now.
-      document
-        .querySelector<HTMLElement>('[aria-label="Open sidebar"]')
-        ?.focus();
-      return;
+      const focusOpener = () => {
+        if (back?.isConnected) {
+          back.focus();
+          return document.activeElement === back;
+        }
+        // The header swaps to its glass chunk after first paint. If that swap
+        // replaced the button that opened the list, return focus to the button
+        // that is on screen now.
+        const opener = document.querySelector<HTMLElement>(
+          '[aria-label="Open sidebar"]',
+        );
+        opener?.focus();
+        return opener != null && document.activeElement === opener;
+      };
+      focusOpener();
+      // A list close can land on the current opener, then the glass header
+      // replaces that button and focus falls to BODY. Keep returning focus
+      // until the opener on screen has it, unless the user moved elsewhere.
+      if (!back) return;
+      const observer = new MutationObserver(() => {
+        const active = document.activeElement;
+        const opener = document.querySelector('[aria-label="Open sidebar"]');
+        if (
+          active &&
+          active !== document.body &&
+          active !== back &&
+          active !== opener
+        ) {
+          observer.disconnect();
+          return;
+        }
+        focusOpener();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      const timer = window.setTimeout(() => observer.disconnect(), 2000);
+      return () => {
+        observer.disconnect();
+        window.clearTimeout(timer);
+      };
     }
     returnFocusRef.current =
       document.activeElement instanceof HTMLElement

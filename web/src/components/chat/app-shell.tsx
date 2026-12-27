@@ -80,6 +80,94 @@ function useStableHost(className: string): HTMLDivElement | null {
   return host;
 }
 
+const BOTTOM_SLACK_PX = 8;
+
+interface HeldScroll {
+  node: HTMLElement;
+  top: number;
+  left: number;
+  atBottom: boolean;
+}
+
+interface HeldState {
+  focus: HTMLElement | null;
+  selectionStart: number | null;
+  selectionEnd: number | null;
+  selectionDirection: "forward" | "backward" | "none" | null;
+  scrolls: HeldScroll[];
+}
+
+function captureHeldState(host: HTMLElement): HeldState {
+  const active = document.activeElement;
+  const focus =
+    active instanceof HTMLElement && host.contains(active) ? active : null;
+  const field =
+    focus instanceof HTMLTextAreaElement || focus instanceof HTMLInputElement
+      ? focus
+      : null;
+  const scrolls: HeldScroll[] = [];
+  const nodes = [host, ...host.querySelectorAll<HTMLElement>("*")];
+  for (const node of nodes) {
+    const canScroll =
+      node.scrollHeight > node.clientHeight + 1 ||
+      node.scrollWidth > node.clientWidth + 1;
+    if (!canScroll && node.scrollTop === 0 && node.scrollLeft === 0) continue;
+    scrolls.push({
+      node,
+      top: node.scrollTop,
+      left: node.scrollLeft,
+      atBottom:
+        node.scrollHeight - node.scrollTop - node.clientHeight <= BOTTOM_SLACK_PX,
+    });
+  }
+  return {
+    focus,
+    selectionStart: field?.selectionStart ?? null,
+    selectionEnd: field?.selectionEnd ?? null,
+    selectionDirection: field?.selectionDirection ?? null,
+    scrolls,
+  };
+}
+
+function restoreHeldState(state: HeldState): void {
+  for (const item of state.scrolls) {
+    if (!item.node.isConnected) continue;
+    item.node.scrollTop = item.atBottom
+      ? item.node.scrollHeight - item.node.clientHeight
+      : item.top;
+    item.node.scrollLeft = item.left;
+  }
+  const focus = state.focus;
+  if (!focus?.isConnected) return;
+  focus.focus({ preventScroll: true });
+  if (
+    (focus instanceof HTMLTextAreaElement || focus instanceof HTMLInputElement) &&
+    state.selectionStart != null &&
+    state.selectionEnd != null
+  ) {
+    focus.setSelectionRange(
+      state.selectionStart,
+      state.selectionEnd,
+      state.selectionDirection ?? undefined,
+    );
+  }
+}
+
+function moveHeldHost(host: HTMLElement, slot: HTMLElement, saved: HeldState | null): void {
+  // Unmounting the old slot detaches the host before this move runs, and that
+  // detach already drops focus and scrollTop. Prefer the snapshot taken while
+  // the host was still connected.
+  const live = host.isConnected ? captureHeldState(host) : null;
+  const state = saved ?? live;
+  slot.appendChild(host);
+  if (state) restoreHeldState(state);
+  // A later layout effect can blur the field or reset a scroller. Put the
+  // recorded state back after those effects.
+  if (state) {
+    window.setTimeout(() => restoreHeldState(state), 0);
+  }
+}
+
 function AppShellHeld(props: AppShellProps): React.JSX.Element {
   const [GlassShell, setGlassShell] = useState<ComponentType<AppShellSlotProps> | null>(
     null,
@@ -88,6 +176,8 @@ function AppShellHeld(props: AppShellProps): React.JSX.Element {
   const [mainSlot, setMainSlot] = useState<HTMLDivElement | null>(null);
   const sideHost = useStableHost("flex h-full min-h-0 flex-col");
   const mainHost = useStableHost("flex min-h-0 min-w-0 flex-1 flex-col");
+  const sideSaved = useRef<HeldState | null>(null);
+  const mainSaved = useRef<HeldState | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,18 +189,73 @@ function AppShellHeld(props: AppShellProps): React.JSX.Element {
     };
   }, []);
 
+  // The shell swap detaches the host during the DOM update, before this
+  // component can read it. Record focus and scroll while the host is still
+  // connected, then restore that record after the move.
+  useEffect(() => {
+    const hosts = [mainHost, sideHost].filter(
+      (host): host is HTMLDivElement => host != null,
+    );
+    const save = () => {
+      for (const host of hosts) {
+        if (!host.isConnected) continue;
+        const saved = host === mainHost ? mainSaved : sideSaved;
+        const next = captureHeldState(host);
+        const previous = saved.current;
+        // Detach blurs the field before the host moves. Keep the control that
+        // still lives in the host when nothing else inside it took focus.
+        const focus =
+          next.focus ??
+          (previous?.focus && host.contains(previous.focus) ? previous.focus : null);
+        const keepPreviousFocus = focus != null && focus === previous?.focus && !next.focus;
+        saved.current = {
+          focus,
+          selectionStart: keepPreviousFocus
+            ? (previous?.selectionStart ?? null)
+            : next.selectionStart,
+          selectionEnd: keepPreviousFocus
+            ? (previous?.selectionEnd ?? null)
+            : next.selectionEnd,
+          selectionDirection: keepPreviousFocus
+            ? (previous?.selectionDirection ?? null)
+            : next.selectionDirection,
+          scrolls: next.scrolls.length > 0 ? next.scrolls : (previous?.scrolls ?? []),
+        };
+      }
+    };
+    save();
+    for (const host of hosts) {
+      host.addEventListener("focusin", save);
+      host.addEventListener("scroll", save, true);
+    }
+    document.addEventListener("selectionchange", save);
+    return () => {
+      for (const host of hosts) {
+        host.removeEventListener("focusin", save);
+        host.removeEventListener("scroll", save, true);
+      }
+      document.removeEventListener("selectionchange", save);
+    };
+  }, [mainHost, sideHost]);
+
   // The portal target stays the same node. Only the slot around it moves when
   // the current shell is replaced, so the chat column and sidebar keep state.
+  // Moving a focused node blurs it, and detaching a scroller drops scrollTop,
+  // so both are restored in the same turn as the move.
   useLayoutEffect(() => {
     if (mainHost && mainSlot && mainHost.parentNode !== mainSlot) {
-      mainSlot.appendChild(mainHost);
+      moveHeldHost(mainHost, mainSlot, mainSaved.current);
+      mainSaved.current = null;
     }
   }, [mainHost, mainSlot]);
 
   useLayoutEffect(() => {
     if (!sideHost) return;
     if (sideSlot) {
-      if (sideHost.parentNode !== sideSlot) sideSlot.appendChild(sideHost);
+      if (sideHost.parentNode !== sideSlot) {
+        moveHeldHost(sideHost, sideSlot, sideSaved.current);
+        sideSaved.current = null;
+      }
       return;
     }
     sideHost.remove();

@@ -6,8 +6,9 @@ import {
   Download,
   FileText,
   Ghost,
-  Menu,
   MoreHorizontal,
+  PanelLeft,
+  X,
   Printer,
   Search,
   Share,
@@ -45,6 +46,7 @@ export function AppHeaderGlass({
   isTemporary,
   sidebarOpen,
   title,
+  compareSlot,
 }: AppHeaderProps & { title?: string }) {
   const shell = useGlassShell();
   const layout = useLayout({
@@ -55,6 +57,7 @@ export function AppHeaderGlass({
   });
   const phone = layout.mode === "phone";
   const listHidden = phone || layout.list === "hidden";
+  const compareOpen = shell?.compareOpen ?? false;
   const observedTitle = useSyncExternalStore(
     subscribeToolbarTitle,
     readToolbarTitle,
@@ -68,10 +71,11 @@ export function AppHeaderGlass({
     !phone && !listHidden
       ? 0
       : (listHidden ? 1 : 0) + (onOpenCommandPalette ? 1 : 0) + (phone ? 0 : 1);
-  const rightCount =
-    1 +
-    (phone ? 1 : 0) +
-    (onShareConversation && canShareConversation && !phone ? 1 : 0);
+  const rightCount = compareOpen && !phone
+    ? 1
+    : 1 +
+      (phone ? 1 : 0) +
+      (onShareConversation && canShareConversation && !phone ? 1 : 0);
   const plateGap = phone ? 4 : 6;
   const plate = (count: number) =>
     Math.max(1, count) * layout.controlSize + (count > 1 ? plateGap : 0);
@@ -109,7 +113,7 @@ export function AppHeaderGlass({
                 else onOpenSidebar?.();
               }}
             >
-              <Menu aria-hidden className="size-5" />
+              <PanelLeft aria-hidden className="size-5" />
             </IconButtonGlass>
           ) : null}
           {onOpenCommandPalette ? (
@@ -126,6 +130,9 @@ export function AppHeaderGlass({
             </IconButtonGlass>
           ) : null}
         </Glass>
+      ) : null}
+      {compareOpen && !phone && compareSlot ? (
+        <div className="g-compare-slot">{compareSlot}</div>
       ) : null}
       {liveTitle ? (
         <h1
@@ -146,69 +153,79 @@ export function AppHeaderGlass({
         className="g-tb-plate right"
         style={{ width: plate(rightCount) }}
       >
-        {phone ? (
+        {compareOpen && !phone ? (
+          <IconButtonGlass
+            label="Close Compare"
+            onClick={() => shell?.setCompareOpen(false)}
+          >
+            <X aria-hidden className="size-5" />
+          </IconButtonGlass>
+        ) : null}
+        {phone && !compareOpen ? (
           <IconButtonGlass label="New chat" onClick={onNewChat}>
             <SquarePen aria-hidden className="size-5" />
           </IconButtonGlass>
         ) : null}
-        {onShareConversation && canShareConversation && !phone ? (
+        {onShareConversation && canShareConversation && !phone && !compareOpen ? (
           <IconButtonGlass label="Share chat" onClick={onShareConversation}>
             <Share aria-hidden className="size-5" />
           </IconButtonGlass>
         ) : null}
-        <MenuGlass>
-          <MenuGlassTrigger className="g-ibtn" aria-label="Chat menu">
-            <MoreHorizontal aria-hidden className="size-5" />
-          </MenuGlassTrigger>
-          <MenuGlassContent>
-            <MenuGlassItem
-              icon={<Ghost aria-hidden className="size-4" />}
-              onClick={onToggleTemporary}
-            >
-              {isTemporary ? "Turn off temporary chat" : "Temporary chat"}
-            </MenuGlassItem>
-            {onCopyConversation && canCopyConversation ? (
+        {compareOpen && !phone ? null : (
+          <MenuGlass>
+            <MenuGlassTrigger className="g-ibtn" aria-label="Chat menu">
+              <MoreHorizontal aria-hidden className="size-5" />
+            </MenuGlassTrigger>
+            <MenuGlassContent>
               <MenuGlassItem
-                icon={<ClipboardCopy aria-hidden className="size-4" />}
-                onClick={onCopyConversation}
+                icon={<Ghost aria-hidden className="size-4" />}
+                onClick={onToggleTemporary}
               >
-                Copy conversation
+                {isTemporary ? "Turn off temporary chat" : "Temporary chat"}
               </MenuGlassItem>
-            ) : null}
-            {onDownloadConversation && canDownloadConversation ? (
-              <MenuGlassItem
-                icon={<Download aria-hidden className="size-4" />}
-                onClick={onDownloadConversation}
-              >
-                Download Markdown
-              </MenuGlassItem>
-            ) : null}
-            {onDownloadDocx && canDownloadConversation ? (
-              <MenuGlassItem
-                icon={<FileText aria-hidden className="size-4" />}
-                onClick={onDownloadDocx}
-              >
-                Download Word (.docx)
-              </MenuGlassItem>
-            ) : null}
-            {onPrintConversation && canDownloadConversation ? (
-              <MenuGlassItem
-                icon={<Printer aria-hidden className="size-4" />}
-                onClick={onPrintConversation}
-              >
-                Save as PDF
-              </MenuGlassItem>
-            ) : null}
-            {onShareConversation && canShareConversation && phone ? (
-              <MenuGlassItem
-                icon={<Share aria-hidden className="size-4" />}
-                onClick={onShareConversation}
-              >
-                Share chat
-              </MenuGlassItem>
-            ) : null}
-          </MenuGlassContent>
-        </MenuGlass>
+              {onCopyConversation && canCopyConversation ? (
+                <MenuGlassItem
+                  icon={<ClipboardCopy aria-hidden className="size-4" />}
+                  onClick={onCopyConversation}
+                >
+                  Copy conversation
+                </MenuGlassItem>
+              ) : null}
+              {onDownloadConversation && canDownloadConversation ? (
+                <MenuGlassItem
+                  icon={<Download aria-hidden className="size-4" />}
+                  onClick={onDownloadConversation}
+                >
+                  Download Markdown
+                </MenuGlassItem>
+              ) : null}
+              {onDownloadDocx && canDownloadConversation ? (
+                <MenuGlassItem
+                  icon={<FileText aria-hidden className="size-4" />}
+                  onClick={onDownloadDocx}
+                >
+                  Download Word (.docx)
+                </MenuGlassItem>
+              ) : null}
+              {onPrintConversation && canDownloadConversation ? (
+                <MenuGlassItem
+                  icon={<Printer aria-hidden className="size-4" />}
+                  onClick={onPrintConversation}
+                >
+                  Save as PDF
+                </MenuGlassItem>
+              ) : null}
+              {onShareConversation && canShareConversation && phone ? (
+                <MenuGlassItem
+                  icon={<Share aria-hidden className="size-4" />}
+                  onClick={onShareConversation}
+                >
+                  Share chat
+                </MenuGlassItem>
+              ) : null}
+            </MenuGlassContent>
+          </MenuGlass>
+        )}
       </Glass>
     </header>
   );

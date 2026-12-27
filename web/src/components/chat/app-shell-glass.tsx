@@ -20,7 +20,9 @@ import { GlassShellProvider } from "@/lib/glass-shell-context";
 import { haptic } from "@/lib/use-haptic";
 import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
+import { SPRING, Spring } from "@/lib/use-spring";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
+import { prefersReducedMotion } from "@/lib/motion";
 
 const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;
@@ -33,6 +35,10 @@ export function AppShellGlass({
   onMobileNavOpenChange,
   detailsOpen: detailsOpenProp = false,
   compareOpen: compareOpenProp = false,
+  details,
+  compare,
+  onDetailsOpenChange,
+  onCompareOpenChange,
   children,
 }: AppShellProps) {
   const [listFloated, setListFloated] = useState(false);
@@ -40,6 +46,9 @@ export function AppShellGlass({
   const [compareFromArea, setCompareFromArea] = useState(false);
   const [underTop, setUnderTop] = useState(false);
   const listScreenRef = useRef<HTMLDivElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const listSpringRef = useRef<Spring | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const detailsOpen = detailsOpenProp || detailsFromArea;
   const compareOpen = compareOpenProp || compareFromArea;
@@ -98,15 +107,95 @@ export function AppShellGlass({
     void import("@/components/ui/toast-glass");
   }, []);
 
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    let observed: HTMLElement | null = null;
+    const measure = () => {
+      const composer = document
+        .querySelector('[data-testid="composer-textarea"]')
+        ?.closest(".group\\/composer");
+      if (!(composer instanceof HTMLElement)) return;
+      if (observed !== composer) {
+        if (observed) resize.unobserve(observed);
+        resize.observe(composer);
+        observed = composer;
+      }
+      const box = composer.getBoundingClientRect();
+      const view = window.visualViewport;
+      const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
+      const dockb = Math.max(0, viewBottom - box.top);
+      shell.style.setProperty("--dockb", `${Math.round(dockb)}px`);
+      shell.style.setProperty("--ch", `${Math.round(box.height)}px`);
+    };
+    const resize = new ResizeObserver(measure);
+    const mutations = new MutationObserver(measure);
+    measure();
+    mutations.observe(shell, { childList: true, subtree: true });
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("scroll", measure);
+    return () => {
+      resize.disconnect();
+      mutations.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("scroll", measure);
+    };
+  }, []);
+
+  useEffect(() => {
+    const node = listRef.current;
+    if (!node || layout.mode === "phone") return;
+    const width = layout.listWidth;
+    const apply = (value: number) => {
+      node.style.width = `${Math.max(0, value) * width}px`;
+      node.style.transform = `translateX(${(value - 1) * (width + 12)}px)`;
+      node.style.visibility =
+        value < 0.01 && layout.list !== "docked" ? "hidden" : "visible";
+    };
+    if (!listSpringRef.current) {
+      listSpringRef.current = new Spring(
+        layout.list === "docked" ? 1 : 0,
+        apply,
+        SPRING.panel,
+      );
+      apply(listSpringRef.current.v);
+      return;
+    }
+    listSpringRef.current.on = apply;
+    const target = layout.list === "docked" ? 1 : 0;
+    if (prefersReducedMotion()) listSpringRef.current.set(target);
+    else listSpringRef.current.to(target);
+  }, [layout.list, layout.listWidth, layout.mode]);
+
   const phone = layout.mode === "phone";
   const listDocked = layout.list === "docked";
   const listFloating = layout.list === "floating";
   const phoneListOpen = phone && mobileNavOpen;
+  const phoneCompareOpen = phone && compareOpen;
+  const detailsDocked = layout.details === "docked";
+  const detailsFloating = layout.details === "floating";
+  const detailsSheet = layout.details === "sheet";
 
   useOverlayHistory({
     id: "glass-mobile-nav",
     open: phoneListOpen,
     setOpen: setNav,
+  });
+  useOverlayHistory({
+    id: "glass-compare",
+    open: phoneCompareOpen,
+    setOpen: (open) => {
+      if (!open) onCompareOpenChange?.(false);
+    },
+  });
+  useOverlayHistory({
+    id: "glass-details",
+    open: detailsSheet || detailsFloating,
+    setOpen: (open) => {
+      if (!open) onDetailsOpenChange?.(false);
+    },
   });
   const edgeSwipe = useEdgeSwipe(
     useCallback(() => {
@@ -116,15 +205,35 @@ export function AppShellGlass({
   );
 
   useEffect(() => {
-    if (!listFloating && !phoneListOpen) return;
+    if (
+      !listFloating &&
+      !phoneListOpen &&
+      !detailsFloating &&
+      !detailsSheet &&
+      !phoneCompareOpen
+    ) {
+      return;
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (listFloating) closeFloat();
       if (phoneListOpen) setNav(false);
+      if (detailsFloating || detailsSheet) onDetailsOpenChange?.(false);
+      if (phoneCompareOpen) onCompareOpenChange?.(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeFloat, listFloating, phoneListOpen, setNav]);
+  }, [
+    closeFloat,
+    detailsFloating,
+    detailsSheet,
+    listFloating,
+    onCompareOpenChange,
+    onDetailsOpenChange,
+    phoneCompareOpen,
+    phoneListOpen,
+    setNav,
+  ]);
 
   useEffect(() => {
     const main = document.getElementById("glass-main");
@@ -141,20 +250,33 @@ export function AppShellGlass({
         : null;
     main?.setAttribute("inert", "");
     const screen = listScreenRef.current;
+    const focusSelector =
+      'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
-      const first = screen?.querySelector<HTMLElement>(
-        'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      );
-      (first ?? screen)?.focus();
+      if (!screen) return;
+      if (
+        screen.contains(document.activeElement) &&
+        document.activeElement !== screen
+      ) {
+        return;
+      }
+      const first = screen.querySelector<HTMLElement>(focusSelector);
+      (first ?? screen).focus();
     };
     focusFirst();
+    const observer = screen
+      ? new MutationObserver(() => {
+          if (!screen.contains(document.activeElement)) focusFirst();
+        })
+      : null;
+    if (screen && observer) {
+      observer.observe(screen, { childList: true, subtree: true });
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !screen) return;
       const nodes = [
-        ...screen.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-        ),
-      ].filter((node) => node.offsetParent !== null || node === screen);
+        ...screen.querySelectorAll<HTMLElement>(focusSelector),
+      ].filter((node) => node.getClientRects().length > 0 || node === screen);
       if (nodes.length === 0) {
         event.preventDefault();
         screen.focus();
@@ -172,6 +294,7 @@ export function AppShellGlass({
     };
     screen?.addEventListener("keydown", onKey);
     return () => {
+      observer?.disconnect();
       screen?.removeEventListener("keydown", onKey);
       main?.removeAttribute("inert");
     };
@@ -218,14 +341,29 @@ export function AppShellGlass({
       closeFloat,
       detailsOpen,
       compareOpen,
-      setDetailsOpen: setDetailsFromArea,
-      setCompareOpen: setCompareFromArea,
+      setDetailsOpen: (open: boolean) => {
+        setDetailsFromArea(open);
+        onDetailsOpenChange?.(open);
+      },
+      setCompareOpen: (open: boolean) => {
+        setCompareFromArea(open);
+        onCompareOpenChange?.(open);
+      },
     }),
-    [closeFloat, compareOpen, detailsOpen, floatList, listFloated],
+    [
+      closeFloat,
+      compareOpen,
+      detailsOpen,
+      floatList,
+      listFloated,
+      onCompareOpenChange,
+      onDetailsOpenChange,
+    ],
   );
 
   const onMainPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     edgeSwipe.onPointerDown(event);
+    if (detailsFloating) onDetailsOpenChange?.(false);
     if (!listFloating) return;
     const target = event.target;
     if (!(target instanceof Node)) return;
@@ -235,6 +373,7 @@ export function AppShellGlass({
   };
 
   const onMainFocusCapture = (event: React.FocusEvent<HTMLElement>) => {
+    if (detailsFloating) onDetailsOpenChange?.(false);
     if (!listFloating) return;
     const target = event.target;
     if (!(target instanceof Node)) return;
@@ -248,14 +387,17 @@ export function AppShellGlass({
       <div
         className={underTop ? "g-shell under-t" : "g-shell"}
         data-testid="app-shell-glass"
+        ref={shellRef}
         style={{
           ...shellStyle,
           ["--list-w" as string]: `${layout.listWidth}px`,
+          ["--details-w" as string]: `${layout.detailsWidth}px`,
           ["--dockb" as string]: "68px",
+          ["--ch" as string]: "52px",
           ["--toolbar" as string]: "52px",
         }}
       >
-        {pageTitle && !conversationTitle ? (
+        {pageTitle && !conversationTitle && !phoneListOpen && !phoneCompareOpen ? (
           <h1 className="g-page-title">{pageTitle}</h1>
         ) : null}
         <a
@@ -269,37 +411,50 @@ export function AppShellGlass({
           Skip to message
         </a>
         {!phone ? (
-          <aside
-            aria-label="Chats"
+          <div
+            ref={listRef}
             aria-hidden={!listDocked}
             inert={!listDocked ? true : undefined}
             className="g-shell-list"
-            hidden={!listDocked}
-            style={{ width: listDocked ? layout.listWidth : 0 }}
           >
-            <Glass level="opaque" radius={20} style={{ height: "100%" }}>
-              {sidebar}
-            </Glass>
-          </aside>
+            <div className="g-shell-list-in" style={{ width: layout.listWidth }}>
+              <Glass level="opaque" radius={20} style={{ height: "100%" }}>
+                {sidebar}
+              </Glass>
+            </div>
+          </div>
         ) : null}
         {phoneListOpen ? (
           <div
             ref={listScreenRef}
             className="g-shell-list-screen"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Chats"
             tabIndex={-1}
           >
+            <h1 className="g-chats-title">Chats</h1>
             {sidebar}
           </div>
         ) : null}
+        {phoneCompareOpen ? (
+          <div className="g-shell-compare-screen" aria-label="Compare">
+            <div className="g-compare-bar">
+              <button
+                type="button"
+                className="g-btn"
+                onClick={() => onCompareOpenChange?.(false)}
+              >
+                Back
+              </button>
+              <h1>Compare</h1>
+            </div>
+            {compare}
+          </div>
+        ) : null}
         {!phone && listFloating ? (
-          <aside aria-label="Chats" className="g-shell-list-float">
+          <div className="g-shell-list-float">
             <Glass level="opaque" radius={20} style={{ height: "100%" }}>
               {sidebar}
             </Glass>
-          </aside>
+          </div>
         ) : null}
         <main
           id="glass-main"
@@ -314,8 +469,34 @@ export function AppShellGlass({
             <i className="g-edge-blur" />
             <i className="g-edge-fade" />
           </div>
-          {children}
+          {phoneCompareOpen ? null : children}
         </main>
+        {detailsDocked ? (
+          <aside aria-label="Details" className="g-shell-details">
+            <Glass level="opaque" radius={20} style={{ height: "100%" }}>
+              {details}
+            </Glass>
+          </aside>
+        ) : null}
+        {detailsFloating ? (
+          <aside aria-label="Details" className="g-shell-details-float">
+            <Glass level="opaque" radius={20} style={{ height: "100%" }}>
+              {details}
+            </Glass>
+          </aside>
+        ) : null}
+        {detailsSheet ? (
+          <div className="g-shell-details-sheet" aria-label="Details">
+            <button
+              type="button"
+              className="g-btn"
+              onClick={() => onDetailsOpenChange?.(false)}
+            >
+              Close details
+            </button>
+            {details}
+          </div>
+        ) : null}
       </div>
     </GlassShellProvider>
   );

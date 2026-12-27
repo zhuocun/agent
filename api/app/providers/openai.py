@@ -160,6 +160,10 @@ _MAX_SEARCH_ROUNDS = 4
 # model can emit an arbitrarily long `query` argument; bound it so a runaway
 # value can't bloat the upstream request.
 _MAX_SEARCH_QUERY_CHARS = 512
+# Default paid-call cap for one stream when the constructor is not given a
+# setting. Matches `Settings.search_max_calls_per_message`.
+_DEFAULT_MAX_SEARCH_CALLS = 12
+_SEARCH_LIMIT_REACHED = "Search limit reached."
 
 
 def _b64(data: bytes) -> str:
@@ -588,6 +592,7 @@ class OpenAIProvider:
         base_url: str | None = None,
         max_tokens: int = 16000,
         search_provider: SearchProvider | None = None,
+        max_search_calls: int = _DEFAULT_MAX_SEARCH_CALLS,
     ):
         self._default_api_key = api_key
         self._base_url = base_url
@@ -596,6 +601,10 @@ class OpenAIProvider:
         # (no tools advertised) — identical to a pre-web-search build. Injected
         # at the construction site (see app/providers/factory.py) from settings.
         self._search_provider = search_provider
+        # Paid searches allowed in ONE `stream()` call. Empty queries do not
+        # count. A later stream (Continue, regenerate, a Compare side, or the
+        # next agent-loop invocation) starts a new count.
+        self._max_search_calls = max(1, max_search_calls)
         self._client = AsyncOpenAI(api_key=api_key, base_url=base_url)
 
     def _client_for(self, api_key: str | None) -> AsyncOpenAI:
@@ -853,6 +862,7 @@ class OpenAIProvider:
 
         accumulated_sources: list[SourceItem] = []
         answer_relayed = False
+        paid_search_calls = 0
         for round_index in range(_MAX_SEARCH_ROUNDS):
             is_final_round = round_index == _MAX_SEARCH_ROUNDS - 1
             # Advertise the tools every round so structured parsing holds. On the
@@ -946,13 +956,21 @@ class OpenAIProvider:
                 call_id = call.id or f"web_search_{round_index}_{i}"
                 query = _parse_query(call.arguments)
                 error: str | None = None
+                items: list[SourceItem] = []
                 if not query.strip():
                     # Malformed / empty tool arguments: there's nothing to
                     # search. Skip the live backend call and feed an empty
                     # result so the second completion answers from the model's
-                    # own knowledge.
+                    # own knowledge. Empty queries never cost money, so they
+                    # do not count against the paid-call cap.
                     items = []
+                elif paid_search_calls >= self._max_search_calls:
+                    # Over the per-answer cap: do not call the search backend.
+                    # Still answer this tool call so the model can finish.
+                    items = []
+                    error = _SEARCH_LIMIT_REACHED
                 else:
+                    paid_search_calls += 1
                     try:
                         items = await self._search_provider.search(
                             query, max_results=_MAX_SEARCH_RESULTS
@@ -960,7 +978,8 @@ class OpenAIProvider:
                     except Exception as exc:  # degrade gracefully on backend failure
                         # The search backend raised (transport / non-200). Don't
                         # fail the whole turn: log and feed empty results so the
-                        # model answers from its own knowledge.
+                        # model answers from its own knowledge. The backend was
+                        # reached, so this call still counts as paid.
                         _log.warning("web_search.backend_failed", error=str(exc))
                         items = []
                         error = "Search backend unavailable."
@@ -1015,12 +1034,17 @@ class OpenAIProvider:
                 )
             )
             messages.append(assistant_message)
-            for _call, call_id, _query, items, _error in results_by_call:
+            for _call, call_id, _query, items, error in results_by_call:
+                tool_payload: dict[str, Any] = {
+                    "results": [item.model_dump() for item in items]
+                }
+                if error == _SEARCH_LIMIT_REACHED:
+                    tool_payload["error"] = error
                 messages.append(
                     {
                         "role": "tool",
                         "tool_call_id": call_id,
-                        "content": json.dumps({"results": [item.model_dump() for item in items]}),
+                        "content": json.dumps(tool_payload),
                     }
                 )
 

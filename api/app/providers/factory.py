@@ -85,6 +85,7 @@ def build_provider(
             # without opening the model's 384K ceiling.
             max_tokens=65536,
             search_provider=search_provider,
+            max_search_calls=s.search_max_calls_per_message,
         )
     if s.provider_backend == "anthropic":
         key = api_key or s.anthropic_api_key
@@ -126,5 +127,6 @@ def build_provider(
             api_key=key,
             base_url=s.openai_base_url,
             search_provider=search_provider,
+            max_search_calls=s.search_max_calls_per_message,
         )
     return FakeProvider()

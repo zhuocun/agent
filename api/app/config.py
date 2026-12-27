@@ -117,6 +117,13 @@ class Settings(BaseSettings):
     # `search_backend == "tavily"` (fail-loud); non-prod keeps the silent
     # degrade-to-no-search behavior in `app/search/factory.py`.
     tavily_api_key: str | None = Field(default=None, alias="TAVILY_API_KEY")
+    # Paid `web_search` calls allowed in one OpenAI-compatible provider stream.
+    # Empty queries never reach the search backend and do not count. Calls over
+    # the limit are refused with a tool result so the model answers with what
+    # it has. Default 12. Not a secret — a missing env var keeps the default.
+    search_max_calls_per_message: int = Field(
+        default=12, ge=1, alias="SEARCH_MAX_CALLS_PER_MESSAGE"
+    )
 
     # User attachment intake. Payload bytes are accepted only on the current
     # request, validated at the route boundary, passed transiently to providers,

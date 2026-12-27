@@ -1242,6 +1242,58 @@ test.describe("glass shared UI", () => {
     expect(drawn.titleRight).toBeLessThanOrEqual(drawn.plateRight + 1);
   });
 
+  test("AX5 phone confirm shows the title and both actions when it opens", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByLabel("Text size").selectOption("AX5");
+    const trigger = page.getByRole("button", { name: "Delete chat" });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    const plate = page.getByRole("alertdialog", {
+      name: "Delete conversation?",
+    });
+    await expect(plate).toBeVisible();
+    await waitMenuSettled(page);
+    const drawn = await plate.evaluate((node) => {
+      const body = node.querySelector(".lg-body");
+      const plateBox = (body instanceof HTMLElement ? body : node).getBoundingClientRect();
+      const inside = (el: Element | null | undefined) => {
+        if (!(el instanceof HTMLElement)) return false;
+        const box = el.getBoundingClientRect();
+        return (
+          box.top >= plateBox.top - 1 &&
+          box.bottom <= plateBox.bottom + 1 &&
+          box.top >= -1 &&
+          box.bottom <= window.innerHeight + 1
+        );
+      };
+      const title = node.querySelector("h2");
+      const buttons = [...node.querySelectorAll("button")];
+      const style = title ? getComputedStyle(title) : null;
+      return {
+        title: inside(title),
+        action: inside(buttons.find((button) => button.textContent === "Delete")),
+        cancel: inside(buttons.find((button) => button.textContent === "Cancel")),
+        font: style?.fontSize ?? "",
+        line: style?.lineHeight ?? "",
+        wrap: style?.whiteSpace ?? "",
+        scrollTop: body instanceof HTMLElement ? body.scrollTop : -1,
+        focused: document.activeElement === node,
+      };
+    });
+    expect(drawn.title).toBe(true);
+    expect(drawn.action).toBe(true);
+    expect(drawn.cancel).toBe(true);
+    expect(Number.parseFloat(drawn.font)).toBeLessThanOrEqual(28);
+    expect(drawn.wrap).toBe("normal");
+    expect(drawn.scrollTop).toBe(0);
+    expect(drawn.focused).toBe(true);
+  });
+
   test("paged host is a sheet on the phone and a dialog on wide", async ({
     page,
   }) => {

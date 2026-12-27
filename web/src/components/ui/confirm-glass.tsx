@@ -113,6 +113,13 @@ export function ConfirmGlassContent({
   };
 
   useLayoutEffect(() => {
+    if (!phone || !popupNode) return;
+    motion?.remeasure();
+    const body = popupNode.querySelector(".lg-body");
+    if (body instanceof HTMLElement) body.scrollTop = 0;
+  }, [motion, phone, popupNode]);
+
+  useLayoutEffect(() => {
     const node = popupNode;
     if (!node) {
       return;
@@ -130,8 +137,11 @@ export function ConfirmGlassContent({
     };
     const focus = () => {
       if (userMoved) return;
-      if (phone) node.focus({ preventScroll: true });
-      else cancelRef.current?.focus({ preventScroll: true });
+      if (phone) {
+        const body = node.querySelector(".lg-body");
+        if (body instanceof HTMLElement) body.scrollTop = 0;
+        node.focus({ preventScroll: true });
+      } else cancelRef.current?.focus({ preventScroll: true });
     };
     const keepPlate = (event: FocusEvent) => {
       if (!phone || userMoved) return;
@@ -139,6 +149,8 @@ export function ConfirmGlassContent({
       if (!(event.target instanceof Node) || !node.contains(event.target)) {
         return;
       }
+      const body = node.querySelector(".lg-body");
+      if (body instanceof HTMLElement) body.scrollTop = 0;
       node.focus({ preventScroll: true });
     };
     node.addEventListener("pointerdown", markUser);

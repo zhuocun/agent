@@ -201,9 +201,18 @@ function neutralizePositioner(node: HTMLElement): void {
   node.style.pointerEvents = "auto";
 }
 
-function listHeight(node: HTMLElement): number {
+function listHeight(node: HTMLElement, width?: number): number {
   const list = node.querySelector(".lg-body");
-  return list instanceof HTMLElement ? list.scrollHeight : node.scrollHeight;
+  if (!(list instanceof HTMLElement)) return node.scrollHeight;
+  if (width === undefined || width <= 0) return list.scrollHeight;
+  const prevNodeWidth = node.style.width;
+  const prevListWidth = list.style.width;
+  node.style.width = `${width}px`;
+  list.style.width = `${width}px`;
+  const height = list.scrollHeight;
+  node.style.width = prevNodeWidth;
+  list.style.width = prevListWidth;
+  return height;
 }
 
 function measureLiftMenu(node: HTMLElement): PhoneMenuGeom {
@@ -215,7 +224,7 @@ function measureLiftMenu(node: HTMLElement): PhoneMenuGeom {
   const bot = H - safe.bottom - 8;
   const asked = Number(node.dataset.menuWidth);
   const w = Number.isFinite(asked) && asked > 0 ? asked : 258;
-  const h = Math.min(listHeight(node), bot - top, H - 24);
+  const h = Math.min(listHeight(node, w), bot - top, H - 24);
   if (!lift) {
     return measurePhoneMenuFromTrigger(node);
   }
@@ -276,10 +285,10 @@ function measurePhoneMenuFromTrigger(node: HTMLElement): PhoneMenuGeom {
   const safe = readSafeArea();
   const top = safe.top + 4;
   const bot = H - safe.bottom - 8;
-  const h = Math.min(listHeight(node), bot - top, H - 24);
   const asked = Number(node.dataset.menuWidth);
   const fallback = node.dataset.confirm === "1" ? Math.min(300, W - 32) : 258;
   const w = Number.isFinite(asked) && asked > 0 ? asked : fallback;
+  const h = Math.min(listHeight(node, w), bot - top, H - 24);
   const up = a.y + a.h / 2 > H * 0.5;
   const right = a.x + a.w / 2 > W / 2;
   const fx = clamp(right ? a.x + a.w - w : a.x, 12, W - 12 - w);

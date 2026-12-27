@@ -836,7 +836,7 @@ html[data-glass] .g-lifted:not(.g-btn) {
 
 html[data-glass] .g-conf { padding: 20px 16px 16px; display: grid; gap: 10px; }
 html[data-glass] .g-conf h2 {
-  font-size: min(var(--hl), 28px); line-height: min(var(--hl-l), 34px); font-weight: 650;
+  font-size: min(var(--hl), 28px); line-height: min(var(--hl-l), 36px); font-weight: 650;
   padding: 0 6px; margin: 0; overflow-wrap: anywhere; white-space: normal;
 }
 html[data-glass] .g-conf p {

@@ -65,6 +65,28 @@ export function applyPrebootWaitingAria(): void {
   }
 }
 
+export function currentPrebootWaits(): PrebootAction[] {
+  if (typeof document === "undefined") return [];
+  const waits = document.documentElement.getAttribute("data-preboot-wait");
+  if (!waits) return [];
+  return waits.split(/\s+/).filter(isPrebootAction);
+}
+
+export function settlePrebootWait(action: PrebootAction): void {
+  if (typeof document === "undefined") return;
+  const remaining = currentPrebootWaits().filter((wait) => wait !== action);
+  const button = findPrebootWaitButton(action);
+  if (button) {
+    button.removeAttribute("aria-busy");
+    button.removeAttribute("data-preboot-busy");
+  }
+  if (remaining.length === 0) {
+    clearPrebootWaiting();
+    return;
+  }
+  document.documentElement.setAttribute("data-preboot-wait", remaining.join(" "));
+}
+
 export function clearPrebootWaiting(): void {
   if (typeof document === "undefined") return;
   document.documentElement.removeAttribute("data-preboot-wait");
@@ -77,6 +99,47 @@ export function clearPrebootWaiting(): void {
   if (typeof window === "undefined") return;
   const host = window as Window & { __olunePrebootWaits?: unknown };
   host.__olunePrebootWaits = [];
+}
+
+function dialogNamed(name: string): boolean {
+  for (const node of document.querySelectorAll('[role="dialog"]')) {
+    const label = node.getAttribute("aria-label");
+    if (label === name) return true;
+    const labelledBy = node.getAttribute("aria-labelledby");
+    if (labelledBy) {
+      const title = document.getElementById(labelledBy);
+      if ((title?.textContent ?? "").includes(name)) return true;
+    }
+    if ((node.textContent ?? "").includes(name)) return true;
+  }
+  return false;
+}
+
+export function prebootActionResultVisible(action: PrebootAction): boolean {
+  if (typeof document === "undefined") return false;
+  switch (action) {
+    case "sidebar":
+      return dialogNamed("Navigation");
+    case "connect":
+      return dialogNamed("Settings");
+    case "palette":
+      return dialogNamed("Command palette");
+    case "advanced":
+      return dialogNamed("Search history");
+    case "menu":
+      return document.querySelector('[role="menu"]') !== null;
+    case "turn-off":
+      return document.querySelector('[data-testid="temporary-chat-banner"]') === null;
+    case "new-chat":
+    case "collapse":
+    case "select":
+    case "collections":
+      return document.documentElement.hasAttribute("data-app-ready");
+    default: {
+      const exhaustive: never = action;
+      throw new Error(`Unhandled preboot action: ${exhaustive}`);
+    }
+  }
 }
 
 function findPrebootWaitButton(action: PrebootAction): HTMLElement | null {
@@ -148,4 +211,4 @@ export function takePrebootSearch(): string {
     : "";
 }
 
-export const PREBOOT_BOOT = `(function(){try{var r=document.documentElement;var known=false;try{var raw=localStorage.getItem("olune.preboot");if(raw){var h=JSON.parse(raw);if(h&&typeof h.hasChats==="boolean"&&typeof h.temporary==="boolean"){known=true;if(h.hasChats)r.setAttribute("data-preboot-compact","");else r.setAttribute("data-preboot-first-run","");if(h.temporary)r.setAttribute("data-preboot-temporary","");if(h.greetingName)r.setAttribute("data-preboot-name",String(h.greetingName));if(h.accountName)r.setAttribute("data-preboot-account",String(h.accountName));}}}catch(e){}if(!known){var returning=false;try{returning=!!localStorage.getItem("olune.draftUserId")}catch(e){}if(returning)r.setAttribute("data-preboot-unknown","");else r.setAttribute("data-preboot-first-run","")}var draft="";try{draft=localStorage.getItem("olune.prebootDraft")||""}catch(e){}if(!draft){try{var map=JSON.parse(localStorage.getItem("olune.draftFallbacks")||"{}");var owner=localStorage.getItem("olune.draftOwner");if(owner&&map){for(var k in map){var row=map[k];if(row&&row.owner===owner&&row.slot==="__new_chat__"&&!row.deleted&&row.text){draft=row.text;break}}}}catch(e){}}r.setAttribute("data-preboot-shown","");var fill=function(){var field=document.getElementById("composer-input");if(field&&draft&&!field.value)field.value=draft;var name=r.getAttribute("data-preboot-name");if(name){var heading=document.querySelector("[data-preboot-greeting]");if(heading)heading.textContent="Got an idea, "+name+"?"}};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fill);else fill();document.addEventListener("keydown",function(e){if(r.hasAttribute("data-app-ready"))return;if(e.key!=="Enter"||e.shiftKey)return;if(e.isComposing||e.keyCode===229)return;var t=e.target;if(!t||t.id!=="composer-input")return;e.preventDefault()},true);var findWait=function(action){if(action==="sidebar")return document.querySelector('button[aria-label="Open sidebar"]');if(action==="connect")return document.querySelector("[data-welcome-first-run]");if(action==="turn-off"){var banner=document.querySelector("[data-testid=temporary-chat-banner]");if(!banner)return null;var buttons=banner.querySelectorAll("button");for(var i=0;i<buttons.length;i++){if((buttons[i].textContent||"").indexOf("Turn off")>=0)return buttons[i]}return null}if(action==="palette")return document.querySelector('button[aria-label="Search and commands"]');if(action==="new-chat")return document.querySelector('button[aria-label="New chat"],[data-testid="sidebar-new-chat"]');if(action==="menu")return document.querySelector('button[aria-label="Chat menu"]');if(action==="collapse")return document.querySelector("[data-sidebar-collapse]");if(action==="advanced")return document.querySelector('[data-testid="sidebar-advanced-search"]');if(action==="select")return document.querySelector('[data-testid="sidebar-select-toggle"]');if(action==="collections")return document.querySelector('[data-testid="sidebar-collections-toggle"]');return null};var announce=function(btn){var live=document.getElementById("olune-preboot-status");if(!live){live=document.createElement("div");live.id="olune-preboot-status";live.setAttribute("role","status");live.setAttribute("aria-live","polite");live.setAttribute("aria-atomic","true");live.style.cssText="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";(document.body||r).appendChild(live)}var name=(btn.getAttribute("aria-label")||btn.textContent||"Control").replace(/\\s+/g," ").trim();live.textContent=name+" waiting"};var markWait=function(btn,action){var cur=r.getAttribute("data-preboot-wait")||"";if((" "+cur+" ").indexOf(" "+action+" ")<0)r.setAttribute("data-preboot-wait",cur?cur+" "+action:action);if(r.hasAttribute("data-preboot-hydrated")){btn.setAttribute("aria-busy","true");btn.setAttribute("data-preboot-busy",action)}announce(btn)};document.addEventListener("click",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||!t.closest)return;var btn=t.closest("button");if(!btn||btn.disabled)return;var action=null;var label=btn.getAttribute("aria-label");if(label==="Open sidebar")action="sidebar";else if(btn.hasAttribute("data-welcome-first-run"))action="connect";else if(btn.closest("[data-testid=temporary-chat-banner]")&&(btn.textContent||"").indexOf("Turn off")>=0)action="turn-off";else if(label==="Search and commands")action="palette";else if(label==="New chat"||btn.getAttribute("data-testid")==="sidebar-new-chat")action="new-chat";else if(label==="Chat menu")action="menu";else if(btn.hasAttribute("data-sidebar-collapse"))action="collapse";else if(btn.getAttribute("data-testid")==="sidebar-advanced-search")action="advanced";else if(btn.getAttribute("data-testid")==="sidebar-select-toggle")action="select";else if(btn.getAttribute("data-testid")==="sidebar-collections-toggle")action="collections";if(!action)return;e.preventDefault();e.stopPropagation();var q=window.__olunePrebootActions;if(!q){q=[];window.__olunePrebootActions=q}q.push(action);var waits=window.__olunePrebootWaits;if(!waits){waits=[];window.__olunePrebootWaits=waits}waits.push(action);markWait(btn,action)},true);document.addEventListener("input",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||t.getAttribute("aria-label")!=="Search conversations")return;window.__olunePrebootSearch=t.value},true)}catch(e){}})();`;
+export const PREBOOT_BOOT = `(function(){try{var r=document.documentElement;var known=false;try{var raw=localStorage.getItem("olune.preboot");if(raw){var h=JSON.parse(raw);if(h&&typeof h.hasChats==="boolean"&&typeof h.temporary==="boolean"){known=true;if(h.hasChats)r.setAttribute("data-preboot-compact","");else r.setAttribute("data-preboot-first-run","");if(h.temporary)r.setAttribute("data-preboot-temporary","");if(h.greetingName)r.setAttribute("data-preboot-name",String(h.greetingName));if(h.accountName)r.setAttribute("data-preboot-account",String(h.accountName));}}}catch(e){}if(!known){var returning=false;try{returning=!!localStorage.getItem("olune.draftUserId")}catch(e){}if(returning)r.setAttribute("data-preboot-unknown","");else r.setAttribute("data-preboot-first-run","")}var draft="";try{draft=localStorage.getItem("olune.prebootDraft")||""}catch(e){}if(!draft){try{var map=JSON.parse(localStorage.getItem("olune.draftFallbacks")||"{}");var owner=localStorage.getItem("olune.draftOwner");if(owner&&map){for(var k in map){var row=map[k];if(row&&row.owner===owner&&row.slot==="__new_chat__"&&!row.deleted&&row.text){draft=row.text;break}}}}catch(e){}}r.setAttribute("data-preboot-shown","");var fill=function(){var field=document.getElementById("composer-input");if(field&&draft&&!field.value)field.value=draft;var name=r.getAttribute("data-preboot-name");if(name){var heading=document.querySelector("[data-preboot-greeting]");if(heading)heading.textContent="Got an idea, "+name+"?"}};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fill);else fill();document.addEventListener("keydown",function(e){if(r.hasAttribute("data-app-ready"))return;if(e.key!=="Enter"||e.shiftKey)return;if(e.isComposing||e.keyCode===229)return;var t=e.target;if(!t||t.id!=="composer-input")return;e.preventDefault()},true);var findWait=function(action){if(action==="sidebar")return document.querySelector('button[aria-label="Open sidebar"]');if(action==="connect")return document.querySelector("[data-welcome-first-run]");if(action==="turn-off"){var banner=document.querySelector("[data-testid=temporary-chat-banner]");if(!banner)return null;var buttons=banner.querySelectorAll("button");for(var i=0;i<buttons.length;i++){if((buttons[i].textContent||"").indexOf("Turn off")>=0)return buttons[i]}return null}if(action==="palette")return document.querySelector('button[aria-label="Search and commands"]');if(action==="new-chat")return document.querySelector('button[aria-label="New chat"],[data-testid="sidebar-new-chat"]');if(action==="menu")return document.querySelector('button[aria-label="Chat menu"]');if(action==="collapse")return document.querySelector("[data-sidebar-collapse]");if(action==="advanced")return document.querySelector('[data-testid="sidebar-advanced-search"]');if(action==="select")return document.querySelector('[data-testid="sidebar-select-toggle"]');if(action==="collections")return document.querySelector('[data-testid="sidebar-collections-toggle"]');return null};var announce=function(btn){var live=document.getElementById("olune-preboot-status");if(!live){live=document.createElement("div");live.id="olune-preboot-status";live.setAttribute("role","status");live.setAttribute("aria-live","polite");live.setAttribute("aria-atomic","true");live.style.cssText="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";(document.body||r).appendChild(live)}var name=(btn.getAttribute("aria-label")||btn.textContent||"Control").replace(/\\s+/g," ").trim();if(live.textContent===name+" waiting")return;live.textContent=name+" waiting"};var markWait=function(btn,action){var cur=r.getAttribute("data-preboot-wait")||"";if((" "+cur+" ").indexOf(" "+action+" ")<0)r.setAttribute("data-preboot-wait",cur?cur+" "+action:action);if(r.hasAttribute("data-preboot-hydrated")){btn.setAttribute("aria-busy","true");btn.setAttribute("data-preboot-busy",action)}announce(btn)};var loadAction=function(action){var load=window.__oluneLoadPrebootAction;if(typeof load==="function")load(action)};document.addEventListener("click",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||!t.closest)return;var btn=t.closest("button");if(!btn||btn.disabled)return;var action=null;var label=btn.getAttribute("aria-label");if(label==="Open sidebar")action="sidebar";else if(btn.hasAttribute("data-welcome-first-run"))action="connect";else if(btn.closest("[data-testid=temporary-chat-banner]")&&(btn.textContent||"").indexOf("Turn off")>=0)action="turn-off";else if(label==="Search and commands")action="palette";else if(label==="New chat"||btn.getAttribute("data-testid")==="sidebar-new-chat")action="new-chat";else if(label==="Chat menu")action="menu";else if(btn.hasAttribute("data-sidebar-collapse"))action="collapse";else if(btn.getAttribute("data-testid")==="sidebar-advanced-search")action="advanced";else if(btn.getAttribute("data-testid")==="sidebar-select-toggle")action="select";else if(btn.getAttribute("data-testid")==="sidebar-collections-toggle")action="collections";if(!action)return;e.preventDefault();e.stopPropagation();var q=window.__olunePrebootActions;if(!q){q=[];window.__olunePrebootActions=q}q.push(action);var waits=window.__olunePrebootWaits;if(!waits){waits=[];window.__olunePrebootWaits=waits}waits.push(action);markWait(btn,action);loadAction(action)},true);document.addEventListener("input",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||t.getAttribute("aria-label")!=="Search conversations")return;window.__olunePrebootSearch=t.value},true)}catch(e){}})();`;

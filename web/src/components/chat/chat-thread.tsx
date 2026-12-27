@@ -63,10 +63,24 @@ import {
   applyPrebootWaitingAria,
   clearPrebootActions,
   clearPrebootWaiting,
+  currentPrebootWaits,
   dropPrebootActions,
+  prebootActionResultVisible,
+  settlePrebootWait,
   takePrebootActions,
   takePrebootSearch,
+  type PrebootAction,
 } from "@/lib/preboot-boot";
+import {
+  loadCommandPalette,
+  loadDialogImpl,
+  loadDrawerImpl,
+  loadMenuImpl,
+  loadPopoverImpl,
+  loadSettingsDialog,
+  peekLoaderFailure,
+  subscribeLazyModules,
+} from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
@@ -5170,7 +5184,77 @@ export function ChatThread() {
     }
     pendingPrebootDomActionsRef.current = [];
     clearPrebootActions();
-    clearPrebootWaiting();
+    applyPrebootWaitingAria();
+  }, [bootstrapError, shellReady]);
+
+  useEffect(() => {
+    if (!shellReady || bootstrapError) return;
+    if (currentPrebootWaits().length === 0) return;
+
+    const actionFailed = (action: PrebootAction): boolean => {
+      switch (action) {
+        case "sidebar":
+          return (
+            peekLoaderFailure(loadDrawerImpl) !== null ||
+            peekLoaderFailure(loadDialogImpl) !== null
+          );
+        case "connect":
+          return (
+            peekLoaderFailure(loadSettingsDialog) !== null ||
+            peekLoaderFailure(loadDialogImpl) !== null
+          );
+        case "palette":
+        case "advanced":
+          return (
+            peekLoaderFailure(loadCommandPalette) !== null ||
+            peekLoaderFailure(loadDialogImpl) !== null
+          );
+        case "menu":
+          return peekLoaderFailure(loadMenuImpl) !== null;
+        case "select":
+        case "collections":
+          return peekLoaderFailure(loadPopoverImpl) !== null;
+        case "turn-off":
+        case "new-chat":
+        case "collapse":
+          return false;
+        default: {
+          const exhaustive: never = action;
+          throw new Error(`Unhandled preboot action: ${exhaustive}`);
+        }
+      }
+    };
+
+    const settleReadyWaits = () => {
+      applyPrebootWaitingAria();
+      for (const action of currentPrebootWaits()) {
+        if (prebootActionResultVisible(action) || actionFailed(action)) {
+          settlePrebootWait(action);
+        }
+      }
+    };
+
+    const cancelWaits = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (currentPrebootWaits().length === 0) return;
+      setMobileNavOpen(false);
+      setSidebarOpen(false);
+      setPaletteOpen(false);
+      settingsOpenRef.current = false;
+      setSettingsOpen(false);
+      clearPrebootWaiting();
+    };
+
+    settleReadyWaits();
+    const observer = new MutationObserver(settleReadyWaits);
+    observer.observe(document.body, { childList: true, subtree: true });
+    const unsubscribe = subscribeLazyModules(settleReadyWaits);
+    window.addEventListener("keydown", cancelWaits);
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+      window.removeEventListener("keydown", cancelWaits);
+    };
   }, [bootstrapError, shellReady]);
 
   // --- Render guards ------------------------------------------------------

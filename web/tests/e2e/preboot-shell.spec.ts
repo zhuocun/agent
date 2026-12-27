@@ -32,6 +32,47 @@ async function holdLoad(page: Page): Promise<() => void> {
   return () => release?.();
 }
 
+async function holdBootstrap(page: Page): Promise<() => void> {
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/bootstrap", async (route) => {
+    await held;
+    await route.continue();
+  });
+  return () => release?.();
+}
+
+const OVERLAY_SCRIPT =
+  /drawer-impl|dialog-impl|dropdown-menu-impl|settings-dialog|command-palette/;
+
+async function delayOverlayScripts(page: Page, ms: number): Promise<void> {
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    if (OVERLAY_SCRIPT.test(route.request().url())) {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    await route.continue();
+  });
+}
+
+async function failOverlayScripts(page: Page): Promise<void> {
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    if (OVERLAY_SCRIPT.test(route.request().url())) {
+      await route.fulfill({ status: 404, body: "missing" });
+      return;
+    }
+    await route.continue();
+  });
+}
+
+async function blockIdleOverlayPreload(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 1;
+    window.cancelIdleCallback = () => {};
+  });
+}
+
 test.describe("preboot welcome shell", () => {
   test("server HTML includes the composer placeholder and starts one bootstrap", async ({
     page,
@@ -466,6 +507,164 @@ test.describe("preboot welcome shell", () => {
     });
     await expect(page.locator("html")).not.toHaveAttribute("data-preboot-wait");
     await expect(page.locator("#olune-preboot-status")).toHaveText("");
+  });
+
+  test("waiting stays after ready until the queued overlay is on screen", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await delayOverlayScripts(page, 2500);
+    const release = await holdBootstrap(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    release();
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 15_000,
+    });
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    await expect(page.locator("#olune-preboot-status")).toHaveText(
+      "Open sidebar waiting",
+    );
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator("html")).not.toHaveAttribute("data-preboot-wait");
+    await expect(page.locator("#olune-preboot-status")).toHaveText("");
+  });
+
+  test("a failed overlay script clears the waiting state", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await blockIdleOverlayPreload(page);
+    let failScripts = false;
+    await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+      if (!OVERLAY_SCRIPT.test(route.request().url())) {
+        await route.continue();
+        return;
+      }
+      if (!failScripts) {
+        await new Promise((resolve) => setTimeout(resolve, 8000));
+      }
+      if (failScripts) {
+        await route.fulfill({ status: 404, body: "missing" });
+        return;
+      }
+      await route.continue();
+    });
+    const release = await holdBootstrap(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    release();
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 15_000,
+    });
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    failScripts = true;
+    await expect(page.locator("html")).not.toHaveAttribute("data-preboot-wait", {
+      timeout: 20_000,
+    });
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
+    await expect(page.locator("#olune-preboot-status")).toHaveText("");
+  });
+
+  test("Escape while the queued overlay is still loading clears the wait", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await delayOverlayScripts(page, 4000);
+    const release = await holdBootstrap(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    release();
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 15_000,
+    });
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.locator("html")).not.toHaveAttribute("data-preboot-wait");
+    await expect(page.locator("#olune-preboot-status")).toHaveText("");
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
+  });
+
+  test("an early tap announces waiting only once", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await delayOverlayScripts(page, 1500);
+    const release = await holdBootstrap(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as Window & { __waitAnnouncements?: string[] }).__waitAnnouncements =
+        seen;
+      const note = () => {
+        const live = document.getElementById("olune-preboot-status");
+        const text = live?.textContent ?? "";
+        if (text && seen[seen.length - 1] !== text) seen.push(text);
+      };
+      new MutationObserver(note).observe(document.documentElement, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    release();
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible({
+      timeout: 15_000,
+    });
+    const announcements = await page.evaluate(
+      () =>
+        (window as Window & { __waitAnnouncements?: string[] })
+          .__waitAnnouncements ?? [],
+    );
+    expect(announcements).toEqual(["Open sidebar waiting"]);
+  });
+
+  test("a tap starts the overlay script before the app is ready", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await blockIdleOverlayPreload(page);
+    const overlayRequests: string[] = [];
+    page.on("request", (req) => {
+      if (OVERLAY_SCRIPT.test(req.url())) overlayRequests.push(req.url());
+    });
+    const html = await page.request.get("/");
+    expect(await html.text()).not.toMatch(OVERLAY_SCRIPT);
+    const release = await holdBootstrap(page);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect
+      .poll(() => overlayRequests.some((url) => url.includes("drawer-impl")), {
+        timeout: 5_000,
+      })
+      .toBe(true);
+    expect(overlayRequests.some((url) => url.includes("settings-dialog"))).toBe(
+      false,
+    );
+    await expect(page.locator("html")).not.toHaveAttribute("data-app-ready", "");
+    release();
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test("flag off and flag on both paint the welcome composer", async ({

@@ -1015,6 +1015,17 @@ test.describe("glass shared UI", () => {
       .toBe("matrix(0, 1, -1, 0, 0, 0)");
   });
 
+  test("silent skeleton bars leave one Loading chat status", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await expect(page.getByRole("status", { name: "Loading chat" })).toHaveCount(
+      1,
+    );
+    await expect(page.locator("[data-slot='skeleton']")).toHaveCount(2);
+  });
 
 
   test("segment options keep caller test ids", async ({ page }) => {

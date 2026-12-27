@@ -1,0 +1,19 @@
+import type { ApiError } from "@/lib/apiClient";
+import type {
+  AgenticCoercionState,
+  RunCostState,
+} from "@/lib/stream-client";
+import type { AttachmentPart, ChatMessage } from "@/lib/types";
+
+// In-memory message variant. ChatMessage is the canonical wire/persisted shape.
+// Live turns attach `error` from the stream error frame; a reload hydrates the
+// same field from the private GET envelope.
+export type LocalChatMessage = Omit<ChatMessage, "error"> & {
+  error?: ApiError;
+  runCost?: RunCostState | null;
+  agenticCoercion?: AgenticCoercionState | null;
+  // Plain-send replay while this row still has a local- id. `submitted`
+  // replaces that id and drops both fields; retry then regenerates.
+  clientMessageId?: string;
+  sendAttachments?: AttachmentPart[];
+};

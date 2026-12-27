@@ -37,29 +37,39 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { AppShell } from "@/components/chat/app-shell";
-import { Sidebar } from "@/components/chat/sidebar";
 import { AppHeader } from "@/components/chat/app-header";
-import { ModelModePicker } from "@/components/chat/model-mode-picker";
-import { MessageList } from "@/components/chat/message-list";
-import { UserMessage } from "@/components/chat/user-message";
-import { AssistantMessage } from "@/components/chat/assistant-message";
-import { WelcomeScreen } from "@/components/chat/welcome-screen";
+import {
+  ChatListCreateDialog,
+  ChatListDeleteConversationDialog,
+  ChatListDeleteDraftDialog,
+  ChatListSearch,
+  ChatListSidebar,
+} from "@/components/chat/chat-list-area";
+import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
+import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
+import { ConversationArea } from "@/components/chat/conversation-area";
+import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
+import { ResearchArea } from "@/components/chat/research-area";
+import {
+  SettingsAccountAuth,
+  SettingsAccountDeleteDialog,
+  SettingsAccountSettings,
+  SettingsAccountShare,
+} from "@/components/chat/settings-account-area";
+import { useComposerTools } from "@/components/chat/use-composer-tools";
+import { resolveContinueTurnTools } from "@/components/chat/use-continue-turn";
+import { useQuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
 import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosure";
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
 import { DegradedStatusBanner } from "@/components/chat/degraded-status-banner";
 import { OfflineBanner } from "@/components/chat/offline-banner";
 import { UsageLimitBanner } from "@/components/chat/usage-limit-banner";
-import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import { reloadAfterIdentityChange } from "@/lib/use-overlay-history";
-import { SettingsDialog } from "@/components/chat/lazy-chat-surfaces";
 import type { SettingsTab } from "@/components/chat/settings-dialog";
 import { getUsageLimitNotice } from "@/components/chat/usage-presentation";
-import { AuthDialog } from "@/components/chat/auth-dialog";
-import { ShareDialog } from "@/components/chat/share-dialog";
-import { Composer, type ComposerHandle } from "@/components/chat/composer";
+import { type ComposerHandle } from "@/components/chat/composer";
 import {
   bindDraftOwner,
   blockDraftSlot,
@@ -85,22 +95,13 @@ import {
   dropPendingDraftWrites,
   flushDraftSave,
 } from "@/lib/draft-session";
-import {
-  CompareTierBar,
-  CompareView,
-} from "@/components/chat/lazy-chat-surfaces";
 import type {
   CompareTurn,
   CompareViewHandle,
 } from "@/components/chat/compare-view";
 import { LiveRegion } from "@/components/chat/live-region";
 import { showToast } from "@/components/ui/toast";
-import {
-  CHAT_CHROME_PAD_CLASS,
-  topChromePaddingStyle,
-} from "@/lib/chat-chrome-padding";
 import { cn } from "@/lib/utils";
-import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import { preloadMarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
 import type { CommandAction } from "@/components/chat/command-palette";
 import type { ShortcutSection } from "@/components/chat/shortcuts-dialog";
@@ -120,8 +121,6 @@ import {
 } from "@/lib/shortcut-defaults";
 import {
   useApiStream,
-  type AgenticCoercionState,
-  type RunCostState,
   type SubagentActivity,
   type TerminalResult,
 } from "@/lib/stream-client";
@@ -155,7 +154,6 @@ import {
   type BootstrapResponse,
   type ProjectUpdateInput,
 } from "@/lib/apiClient";
-import { REASONING_EFFORTS } from "@/lib/reasoning-efforts";
 import { reportTelemetry } from "@/lib/telemetry";
 import { isAnonymousAccount } from "@/lib/types";
 import type {
@@ -336,19 +334,6 @@ const REBINDABLE_IDS: ShortcutId[] = SHORTCUT_DIALOG_SECTIONS.flatMap(
 // crypto.randomUUID() instead). Replaced on terminal via reconciliation.
 let localIdCounter = 0;
 const localId = (): string => `local-${Date.now()}-${localIdCounter++}`;
-
-// In-memory message variant. ChatMessage is the canonical wire/persisted shape.
-// Live turns attach `error` from the stream error frame; a reload hydrates the
-// same field from the private GET envelope.
-type LocalChatMessage = Omit<ChatMessage, "error"> & {
-  error?: ApiError;
-  runCost?: RunCostState | null;
-  agenticCoercion?: AgenticCoercionState | null;
-  // Plain-send replay while this row still has a local- id. `submitted`
-  // replaces that id and drops both fields; retry then regenerates.
-  clientMessageId?: string;
-  sendAttachments?: AttachmentPart[];
-};
 
 // Messages removed on screen before the server accepts an edit, regenerate,
 // or local-id retry. `fresh` is set at the cut and stamped with beginTurn's
@@ -629,35 +614,29 @@ export function ChatThread() {
   );
   const [selectedReasoningEffortId, setSelectedReasoningEffortId] =
     useState<ReasoningEffortId>("auto");
-  // Composer web-search toggle. Only ever sent (and only ever togglable) when
-  // the selected tier supports web search; switching to a non-supporting tier
-  // clears it (see the effect below), so an off-tier turn can never carry it.
-  const [searchEnabled, setSearchEnabled] = useState(false);
+  // Composer tool flags live in a hook ChatThread owns. Toggle still writes
+  // the saved default. A later flagged change can reset them after send
+  // without changing that default.
+  const {
+    searchEnabled,
+    jsonModeEnabled,
+    deepResearchEnabled,
+    setSearchEnabled,
+    setJsonModeEnabled,
+    setDeepResearchEnabled,
+    draftTools,
+    applyTools,
+    seedFromPreferences,
+    clearSearchIfUnsupported,
+  } = useComposerTools();
+  const { policy: questionScrollPolicy, pinnedQuestionId } =
+    useQuestionScrollPolicy();
   // Captured at send-time alongside the tier so a mid-stream toggle can't
   // retroactively change what this turn requested.
   const searchAtSendRef = useRef(false);
-  // Composer JSON-mode (structured-output) toggle. Unlike web search this is
-  // NOT tier-gated — every tier accepts it (the BE handles provider-specific
-  // best-effort), so there is no clearing-on-tier-switch effect. Purely
-  // ephemeral session state, mirroring `searchEnabled`.
-  const [jsonModeEnabled, setJsonModeEnabled] = useState(false);
   // Captured at send-time so a mid-stream toggle can't retroactively change
   // what this turn requested (mirrors `searchAtSendRef`).
   const jsonModeAtSendRef = useRef(false);
-  // Composer Deep Research (agentic) toggle. Only offered — and only ever
-  // sent — when the bootstrap advertised `agenticEnabled`; against a flag-off
-  // server the picker hides the toggle and the wire never carries the mode.
-  // Not tier-gated (any tier can orchestrate), so no clearing-on-tier-switch
-  // effect. Ephemeral session state, mirroring `jsonModeEnabled`.
-  const [deepResearchEnabled, setDeepResearchEnabled] = useState(false);
-  const draftTools = useMemo(
-    () => ({
-      webSearch: searchEnabled,
-      jsonMode: jsonModeEnabled,
-      deepResearch: deepResearchEnabled,
-    }),
-    [deepResearchEnabled, jsonModeEnabled, searchEnabled],
-  );
   // Captured at send-time so a mid-stream toggle can't retroactively change
   // what this turn requested (mirrors `searchAtSendRef`).
   const deepResearchAtSendRef = useRef(false);
@@ -940,9 +919,7 @@ export function ChatThread() {
         setSelectedReasoningEffortId(
           result.preferences.defaultReasoningEffortId ?? "auto",
         );
-        setSearchEnabled(result.preferences.webSearchDefault ?? false);
-        setJsonModeEnabled(result.preferences.jsonModeDefault ?? false);
-        setDeepResearchEnabled(result.preferences.deepResearchDefault ?? false);
+        seedFromPreferences(result.preferences);
         setIsTemporary(result.preferences.temporaryByDefault);
       } catch (cause) {
         // Aborted: either our timeout fired (surface the retry UI) or the effect
@@ -997,7 +974,7 @@ export function ChatThread() {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [bootstrapAttempt]);
+  }, [bootstrapAttempt, seedFromPreferences]);
 
   // Stable derived bootstrap views — read once per render with `null` fallbacks
   // so the rest of the handler graph stays simple. The render guards below
@@ -1139,12 +1116,12 @@ export function ChatThread() {
         ? effectiveTierForProvider(nextBaseTier, nextProvider?.providerId)
         : undefined;
       setSelectedProviderId(nextProvider?.providerId);
-      if (nextTier?.supportsWebSearch !== true) setSearchEnabled(false);
+      if (nextTier?.supportsWebSearch !== true) clearSearchIfUnsupported();
       if (nextTier?.supportsAttachments !== true) {
         composerRef.current?.clearAttachments("unsupported");
       }
     },
-    [],
+    [clearSearchIfUnsupported],
   );
 
   useEffect(() => {
@@ -1716,7 +1693,7 @@ export function ChatThread() {
       // we don't double-fire the chat-surface event reported just above).
       persistPopupDefault({ defaultTierId: id });
     }
-    if (nextTier?.supportsWebSearch !== true) setSearchEnabled(false);
+    if (nextTier?.supportsWebSearch !== true) clearSearchIfUnsupported();
     if (nextTier?.supportsAttachments !== true) {
       composerRef.current?.clearAttachments("unsupported");
     }
@@ -1744,7 +1721,7 @@ export function ChatThread() {
       });
       persistPopupDefault({ defaultProviderId: id });
     }
-    if (nextTier?.supportsWebSearch !== true) setSearchEnabled(false);
+    if (nextTier?.supportsWebSearch !== true) clearSearchIfUnsupported();
     if (nextTier?.supportsAttachments !== true) {
       composerRef.current?.clearAttachments("unsupported");
     }
@@ -2514,10 +2491,18 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
-    searchAtSendRef.current = effectiveSearchEnabled;
+    const continueTools = resolveContinueTurnTools({
+      composer: {
+        webSearch: effectiveSearchEnabled,
+        jsonMode: jsonModeEnabled,
+        deepResearch: effectiveDeepResearch,
+      },
+      stoppedAnswer: stopped,
+    });
+    searchAtSendRef.current = continueTools.webSearch;
     effortAtSendRef.current = effectiveReasoningEffort;
-    jsonModeAtSendRef.current = jsonModeEnabled;
-    deepResearchAtSendRef.current = effectiveDeepResearch;
+    jsonModeAtSendRef.current = continueTools.jsonMode;
+    deepResearchAtSendRef.current = continueTools.deepResearch;
     setPendingId(continueId);
     setLiveMessage("Continuing response");
     void beginTurn({
@@ -2909,13 +2894,9 @@ export function ChatThread() {
       // chat seeds tools from the saved defaults.
       const newChatDraft = readNewChatDraft();
       if (newChatDraft && draftHasContent(newChatDraft)) {
-        setSearchEnabled(newChatDraft.tools.webSearch);
-        setJsonModeEnabled(newChatDraft.tools.jsonMode);
-        setDeepResearchEnabled(newChatDraft.tools.deepResearch);
+        applyTools(newChatDraft.tools);
       } else {
-        setSearchEnabled(preferences.webSearchDefault ?? false);
-        setJsonModeEnabled(preferences.jsonModeDefault ?? false);
-        setDeepResearchEnabled(preferences.deepResearchDefault ?? false);
+        seedFromPreferences(preferences);
       }
     }
     setMobileNavOpen(false);
@@ -2973,9 +2954,7 @@ export function ChatThread() {
       // Same saved-default reset as handleNewChat — starting a temporary chat
       // reopens the popup in the user's persisted state, not hardcoded off.
       setSelectedReasoningEffortId(preferences.defaultReasoningEffortId ?? "auto");
-      setSearchEnabled(preferences.webSearchDefault ?? false);
-      setJsonModeEnabled(preferences.jsonModeDefault ?? false);
-      setDeepResearchEnabled(preferences.deepResearchDefault ?? false);
+      seedFromPreferences(preferences);
     }
     // Persistence switches to memory on the next render. Clearing here would
     // still write the empty composer into IndexedDB and wipe the saved draft.
@@ -3017,9 +2996,7 @@ export function ChatThread() {
     // has a draft, the composer restore overwrites these with the draft tools.
     const savedTools = preferencesConfirmedRef.current ?? preferences;
     if (savedTools) {
-      setSearchEnabled(savedTools.webSearchDefault ?? false);
-      setJsonModeEnabled(savedTools.jsonModeDefault ?? false);
-      setDeepResearchEnabled(savedTools.deepResearchDefault ?? false);
+      seedFromPreferences(savedTools);
     }
     // Show empty until the server payload lands; then populate. A faster
     // subsequent selection will overwrite `selectConversationToken`, and the
@@ -4696,7 +4673,7 @@ export function ChatThread() {
     <>
       <AppShell
         sidebar={
-          <Sidebar
+          <ChatListSidebar
             conversations={conversations}
             activeId={activeConversationId}
             account={account}
@@ -4888,209 +4865,91 @@ export function ChatThread() {
               scroll (its internal `<ol>` has matching pt/pb that clears the
               chrome). */}
           {compareMode && compareTierA && compareTierB ? (
-            <div
-              className={cn(
-                "relative min-h-0 flex-1 overflow-y-auto overscroll-contain pr-[env(safe-area-inset-right)] pb-[calc(var(--bottom-inset)+12rem)] pl-[env(safe-area-inset-left)]",
-                CHAT_CHROME_PAD_CLASS,
-              )}
-              style={topChromePaddingStyle("compare", {
-                isTemporary,
-                statusBannerActive: degradedActive,
-                offline: !online,
-                usageLimit: usageLimitActive,
-              })}
-            >
-              <CompareView
-                tiers={[compareTierA, compareTierB]}
-                userMessage={compareUserMessage}
-                turn={compareTurn}
-                defaultReasoningOpen={preferences.autoExpandReasoning}
-                handleRef={compareViewRef}
-                onStreamingChange={setCompareStreaming}
-              />
-            </div>
+            <CompareArea
+              tiers={[compareTierA, compareTierB]}
+              userMessage={compareUserMessage}
+              turn={compareTurn}
+              defaultReasoningOpen={preferences.autoExpandReasoning}
+              handleRef={compareViewRef}
+              onStreamingChange={setCompareStreaming}
+              isTemporary={isTemporary}
+              statusBannerActive={degradedActive}
+              offline={!online}
+              usageLimit={usageLimitActive}
+            />
           ) : showWelcome ? (
-            // Welcome state is the personality surface (Decision 11).
-            // Padding on each side equals the chrome floor it must clear, so the
-            // greeting sits at the true visual center of the uncovered area —
-            // not biased toward either the header or the composer.
-            <div
-              className={cn(
-                "relative min-h-0 flex-1 overflow-y-auto overscroll-contain pr-[env(safe-area-inset-right)] pb-[calc(var(--bottom-inset)+20rem)] pl-[env(safe-area-inset-left)] md:pb-[calc(var(--bottom-inset)+12rem)]",
-                CHAT_CHROME_PAD_CLASS,
-              )}
-              style={topChromePaddingStyle("welcome", {
-                isTemporary,
-                statusBannerActive: degradedActive,
-                offline: !online,
-                usageLimit: usageLimitActive,
-              })}
-            >
-              <WelcomeScreen
-                userName={firstName}
-                exiting={welcomeExiting}
-                onPromptSelect={handlePromptSelect}
-                suggestions={suggestions}
-                onConnect={() => openSettings()}
-                compact={
-                  conversations.length > 0 ||
-                  (bootstrap?.conversations.length ?? 0) > 0
-                }
-              />
-              {welcomeExiting ? (
-                <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom-inset)+10rem)] flex justify-center">
-                  <TypingIndicator />
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div
-              className={
-                welcomeSeamLanding
-                  ? "relative flex min-h-0 flex-1 flex-col animate-welcome-enter"
-                  : "relative flex min-h-0 flex-1 flex-col"
+            <ComposerWelcome
+              userName={firstName}
+              exiting={welcomeExiting}
+              suggestions={suggestions}
+              compact={
+                conversations.length > 0 ||
+                (bootstrap?.conversations.length ?? 0) > 0
               }
-            >
-              <MessageList
-                isTemporary={isTemporary}
-                statusBannerActive={degradedActive}
-                offline={!online}
-                usageLimit={usageLimitActive}
-              >
-                {messages.map((m, index) => {
-                  let precedingUserIsLocal = false;
-                  if (m.role === "assistant") {
-                    for (let i = index - 1; i >= 0; i--) {
-                      if (messages[i].role === "user") {
-                        precedingUserIsLocal = messages[i].id.startsWith(
-                          "local-",
-                        );
-                        break;
-                      }
+              isTemporary={isTemporary}
+              statusBannerActive={degradedActive}
+              offline={!online}
+              usageLimit={usageLimitActive}
+              onPromptSelect={handlePromptSelect}
+              onConnect={() => openSettings()}
+            />
+          ) : (
+            <ConversationArea
+              messages={messages}
+              pendingTurn={
+                pendingMessage
+                  ? {
+                      message: pendingMessage,
+                      status: state.status,
+                      reasoningStreaming: state.reasoningStreaming,
+                      liveSubagents: state.subagents,
+                      liveRunCost: state.runCost,
+                      agenticCoercion: state.agenticCoercion,
                     }
-                  }
-                  const canBranchMessage =
-                    !!activeConversationId &&
-                    !isTemporary &&
-                    !isStreaming &&
-                    !m.id.startsWith("local-");
-                  if (
-                    pendingMessage &&
-                    continueTargetIdRef.current &&
-                    (m.id === continueTargetIdRef.current ||
-                      (m.role === "assistant" &&
-                        m.status === "stopped" &&
-                        m.id === lastAssistantId))
-                  ) {
-                    return null;
-                  }
-                  return m.role === "user" ? (
-                    <UserMessage
-                      key={m.id}
-                      message={m}
-                      canEdit={
-                        !isTemporary &&
-                        !isStreaming &&
-                        !m.id.startsWith("local-")
-                      }
-                      canBranch={canBranchMessage}
-                      isBranching={branchingMessageId === m.id}
-                      onEdit={(newText) => handleEditUserMessage(m.id, newText)}
-                      onBranch={
-                        canBranchMessage
-                          ? () => handleBranchFromMessage(m.id)
-                          : undefined
-                      }
-                    />
-                  ) : (
-                    <AssistantMessage
-                      key={m.id}
-                      message={m}
-                      status={m.status ?? "done"}
-                      canBranch={canBranchMessage}
-                      isBranching={branchingMessageId === m.id}
-                      canRegenerate={
-                        !isTemporary &&
-                        !isStreaming &&
-                        m.id === lastAssistantId &&
-                        ((m.status ?? "done") === "done" || m.status === "stopped")
-                      }
-                      canContinue={
-                        !isTemporary &&
-                        !isStreaming &&
-                        m.id === lastAssistantId &&
-                        m.status === "stopped"
-                      }
-                      isAwaitingApproval={
-                        !isStreaming &&
-                        m.status === "awaiting_approval" &&
-                        !messages
-                          .slice(index + 1)
-                          .some(
-                            (later) =>
-                              later.role === "assistant" &&
-                              later.status !== "error",
-                          )
-                      }
-                      onBranch={
-                        canBranchMessage
-                          ? () => handleBranchFromMessage(m.id)
-                          : undefined
-                      }
-                      onRegenerate={handleRegenerate}
-                      onErrorRetry={
-                        isTemporary && !precedingUserIsLocal
-                          ? null
-                          : m.status === "stopped"
-                            ? () => handleContinue()
-                            : () => handleErrorRetry(m.id)
-                      }
-                      onRegenerateWith={isTemporary ? undefined : handleRegenerateWith}
-                      regenerateOptions={{
-                        tiers: modelTiers,
-                        providerOptions,
-                        selectedTierId,
-                      }}
-                      onContinue={handleContinue}
-                      onToolDecision={(d) => handleToolDecision(m.id, d)}
-                      onFeedback={(f) => setFeedback(m.id, f)}
-                      onFollowUp={handlePromptSelect}
-                      showFollowUps={
-                        !isStreaming && m.id === lastAssistantId
-                      }
-                      onMemoryOpen={() => openSettings("memory")}
-                      onViewSpend={() => openSettings("general", "spend")}
-                      defaultReasoningOpen={preferences.autoExpandReasoning}
-                      error={m.error}
-                      liveRunCost={m.runCost ?? null}
-                      agenticCoercion={m.agenticCoercion ?? null}
-                      onOpenSettings={() => openSettings("general")}
-                      onDismissError={() =>
-                        setMessages((prev) =>
-                          prev.map((row) =>
-                            row.id === m.id ? { ...row, error: undefined } : row,
-                          ),
-                        )
-                      }
-                    />
-                  );
-                })}
-
-                {pendingMessage ? (
-                  <AssistantMessage
-                    message={pendingMessage}
-                    status={state.status}
-                    reasoningStreaming={state.reasoningStreaming}
-                    // Agentic mode: live per-worker activity + run-cost meter
-                    // for the streaming bubble. Empty / null on non-agentic turns.
-                    liveSubagents={state.subagents}
-                    liveRunCost={state.runCost}
-                    agenticCoercion={state.agenticCoercion}
-                  />
-                ) : null}
-              </MessageList>
-            </div>
+                  : null
+              }
+              continueTargetId={continueTargetIdRef.current}
+              lastAssistantId={lastAssistantId}
+              isStreaming={isStreaming}
+              isTemporary={isTemporary}
+              activeConversationId={activeConversationId}
+              branchingMessageId={branchingMessageId}
+              welcomeSeamLanding={welcomeSeamLanding}
+              statusBannerActive={degradedActive}
+              offline={!online}
+              usageLimit={usageLimitActive}
+              defaultReasoningOpen={preferences.autoExpandReasoning}
+              modelTiers={modelTiers}
+              providerOptions={providerOptions}
+              selectedTierId={selectedTierId}
+              scrollPolicy={questionScrollPolicy}
+              pinnedQuestionId={pinnedQuestionId}
+              onEditUserMessage={handleEditUserMessage}
+              onBranchFromMessage={handleBranchFromMessage}
+              onRegenerate={handleRegenerate}
+              onErrorRetry={handleErrorRetry}
+              onRegenerateWith={handleRegenerateWith}
+              onContinue={handleContinue}
+              onToolDecision={handleToolDecision}
+              onFeedback={setFeedback}
+              onFollowUp={handlePromptSelect}
+              onMemoryOpen={() => openSettings("memory")}
+              onViewSpend={() => openSettings("general", "spend")}
+              onOpenSettings={() => openSettings("general")}
+              onDismissError={(id) =>
+                setMessages((prev) =>
+                  prev.map((row) =>
+                    row.id === id ? { ...row, error: undefined } : row,
+                  ),
+                )
+              }
+            />
           )}
+          <ResearchArea
+            liveSubagents={state.subagents}
+            liveRunCost={state.runCost}
+            agenticCoercion={state.agenticCoercion}
+          />
 
           {/* Bottom chrome strip — mirror of the top: a masked backdrop-blur
               frosts the messages scrolling beneath the composer, and a LIGHT
@@ -5111,22 +4970,18 @@ export function ChatThread() {
             />
             <div className="pointer-events-auto">
               {compareMode ? (
-                <CompareTierBar
+                <CompareComposerBar
                   tiers={compareModelTiers}
                   compareTierIds={compareTierIds}
                   onSelect={handleSelectCompareTier}
                 />
               ) : null}
-              <Composer
-                ref={composerRef}
+              <ComposerArea
+                composerRef={composerRef}
                 isStreaming={isBusy}
                 onSend={handleSend}
                 onStop={handleStop}
                 readTurnGeneration={() => turnGenerationRef.current}
-                // Offline draft persistence is keyed to the active conversation
-                // (null ⇒ the new-chat slot) so an in-progress message survives
-                // reloads and conversation switches (T02). Temporary chats are
-                // intentionally not persisted — they're off-the-record.
                 draftKey={activeConversationId}
                 carryDraftToKey={carryDraftToKey}
                 persistDrafts={!isTemporary && !compareMode}
@@ -5134,11 +4989,7 @@ export function ChatThread() {
                   compareMode ? "off" : isTemporary ? "memory" : "persist"
                 }
                 draftTools={draftTools}
-                onRestoreDraftTools={(tools) => {
-                  setSearchEnabled(tools.webSearch);
-                  setJsonModeEnabled(tools.jsonMode);
-                  setDeepResearchEnabled(tools.deepResearch);
-                }}
+                onRestoreDraftTools={applyTools}
                 onDraftChange={(draft) => {
                   if (activeConversationId === null && !isTemporary) {
                     publishNewChatDraft(draft);
@@ -5166,51 +5017,35 @@ export function ChatThread() {
                 }}
                 sendOnEnter={preferences.sendOnEnter}
                 sendBlockedReason={sendBlockedReason}
-                // Attachments aren't offered in compare mode — the compare
-                // toggle takes the contextual slot and a 2-up transient view
-                // doesn't carry per-column attachments in MVP.
                 supportsAttachments={
                   !compareMode && selectedTierSupportsAttachments
                 }
                 supportsVision={selectedTierSupportsVision}
-                // Pre-send estimate uses the provider-effective selected tier;
-                // suppressed in compare mode (two tiers, no single estimate).
                 estimateTier={compareMode ? undefined : selectedModelTier}
-                // The model/mode picker now lives in the composer toolbar
-                // (Lovable-style) — the same component instance the header
-                // used to host, so every testid/aria contract is unchanged.
-                modelPicker={
-                  <ModelModePicker
-                    tiers={modelTiers}
-                    selectedTierId={selectedTierId}
-                    onSelectTier={handleSelectTier}
-                    providerOptions={providerOptions}
-                    selectedProviderId={effectiveProviderId}
-                    onSelectProvider={handleSelectProvider}
-                    efforts={REASONING_EFFORTS}
-                    selectedEffortId={selectedReasoningEffortId}
-                    onSelectEffort={handleSelectEffort}
-                    effortSupported={effortSupported}
-                    searchEnabled={searchEnabled}
-                    onToggleSearch={handleToggleSearch}
-                    jsonModeEnabled={jsonModeEnabled}
-                    onToggleJsonMode={handleToggleJsonMode}
-                    showDeepResearch={agenticEnabled}
-                    deepResearchEnabled={deepResearchEnabled}
-                    onToggleDeepResearch={handleToggleDeepResearch}
-                  />
-                }
-                // Resting hero glow on the first-run welcome surface only;
-                // fades at the welcome→thread exit seam alongside the
-                // ambient halo.
                 heroGlow={showWelcome && !welcomeExiting}
+                tiers={modelTiers}
+                selectedTierId={selectedTierId}
+                onSelectTier={handleSelectTier}
+                providerOptions={providerOptions}
+                selectedProviderId={effectiveProviderId}
+                onSelectProvider={handleSelectProvider}
+                selectedEffortId={selectedReasoningEffortId}
+                onSelectEffort={handleSelectEffort}
+                effortSupported={effortSupported}
+                searchEnabled={searchEnabled}
+                onToggleSearch={handleToggleSearch}
+                jsonModeEnabled={jsonModeEnabled}
+                onToggleJsonMode={handleToggleJsonMode}
+                showDeepResearch={agenticEnabled}
+                deepResearchEnabled={deepResearchEnabled}
+                onToggleDeepResearch={handleToggleDeepResearch}
               />
             </div>
           </div>
         </div>
       </AppShell>
 
-      <SettingsDialog
+      <SettingsAccountSettings
         open={settingsOpen}
         onOpenChange={handleSettingsOpenChange}
         initialTab={settingsInitialTab}
@@ -5274,20 +5109,20 @@ export function ChatThread() {
         }}
       />
 
-      <AuthDialog
+      <SettingsAccountAuth
         open={authOpen}
         onOpenChange={setAuthOpen}
         onSuccess={handleAuthSuccess}
       />
 
-      <ShareDialog
+      <SettingsAccountShare
         open={shareOpen}
         onOpenChange={setShareOpen}
         conversationId={activeConversationId}
         conversationTitle={activeConversationTitle}
       />
 
-      <CommandPalette
+      <ChatListSearch
         open={paletteOpen}
         onOpenChange={(next) => {
           setPaletteOpen(next);
@@ -5299,84 +5134,23 @@ export function ChatThread() {
         conversations={conversations}
         activeId={activeConversationId}
         onSelectConversation={handleSelectConversation}
-        // Filter-mode (folded advanced search) data sources.
         projects={projects}
         tags={tags}
         openInFilterMode={paletteFilterMode}
       />
 
-      {/* Quick-create surface for the palette's "New project" / "New tag"
-          actions. Uses the shared Base UI Dialog so focus trap, Esc-to-close,
-          focus-restore to the invoker, and the reduced-motion transition are all
-          inherited (no bespoke a11y plumbing). Submit reuses the existing
-          create handlers — no logic duplicated. */}
-      <Dialog
-        open={paletteCreate !== null}
-        onOpenChange={(next) => {
-          if (next) {
-            if (lastPaletteCreateRef.current) {
-              setPaletteCreate(lastPaletteCreateRef.current);
-            }
-            return;
-          }
+      <ChatListCreateDialog
+        kind={paletteCreate}
+        lastKind={lastPaletteCreateRef.current}
+        draft={paletteCreateDraft}
+        onDraftChange={setPaletteCreateDraft}
+        onOpenKind={setPaletteCreate}
+        onClose={() => {
           setPaletteCreate(null);
           setPaletteCreateDraft("");
         }}
-      >
-        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>
-              {paletteCreate === "tag" ? "New tag" : "New project"}
-            </DialogTitle>
-            <DialogDescription>
-              {paletteCreate === "tag"
-                ? "Name the tag. You can apply it to conversations from the sidebar."
-                : "Name the project. You can file conversations into it from the sidebar."}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handlePaletteCreateSubmit();
-            }}
-          >
-            <Input
-              type="text"
-              autoComplete="off"
-              autoFocus
-              value={paletteCreateDraft}
-              onChange={(e) => setPaletteCreateDraft(e.target.value)}
-              data-testid="palette-create-name-input"
-              aria-label={
-                paletteCreate === "tag" ? "Tag name" : "Project name"
-              }
-              placeholder={paletteCreate === "tag" ? "Tag name" : "Project name"}
-              className="rounded-2xl border-0 bg-muted/50"
-            />
-            <DialogFooter className="mt-4">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setPaletteCreate(null);
-                  setPaletteCreateDraft("");
-                }}
-                className="rounded-full"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={paletteCreateDraft.trim().length === 0}
-                data-testid="palette-create-submit"
-                className="rounded-full"
-              >
-                Create
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        onSubmit={handlePaletteCreateSubmit}
+      />
 
       <Dialog
         open={discardTemporaryOpen}
@@ -5420,151 +5194,46 @@ export function ChatThread() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <ChatListDeleteDraftDialog
         open={pendingDeleteDraft}
         onOpenChange={setPendingDeleteDraft}
-      >
-        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Delete this draft?</DialogTitle>
-            <DialogDescription>This can&apos;t be undone.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setPendingDeleteDraft(false)}
-              className="rounded-full"
-              autoFocus
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              className="rounded-full"
-              data-testid="confirm-delete-draft"
-              onClick={() => {
-                void discardDraft(null, "persist");
-                publishNewChatDraft(null);
-                if (activeConversationId === null && !isTemporary) {
-                  composerRef.current?.clearComposer();
-                }
-                setPendingDeleteDraft(false);
-              }}
-            >
-              Delete Draft
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={pendingDeleteConversationId !== null}
-        onOpenChange={(next) => {
-          if (next) {
-            if (lastPendingDeleteConversationIdRef.current) {
-              setPendingDeleteConversationId(
-                lastPendingDeleteConversationIdRef.current,
-              );
-            }
-            return;
+        onConfirm={() => {
+          void discardDraft(null, "persist");
+          publishNewChatDraft(null);
+          if (activeConversationId === null && !isTemporary) {
+            composerRef.current?.clearComposer();
           }
-          setPendingDeleteConversationId(null);
+          setPendingDeleteDraft(false);
         }}
-      >
-        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Delete conversation?</DialogTitle>
-            <DialogDescription>
-              {pendingDeleteConversation
-                ? `This will delete "${pendingDeleteConversation.title}" permanently. This can't be undone.`
-                : null}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setPendingDeleteConversationId(null)}
-              className="rounded-full"
-              autoFocus
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={confirmPendingDelete}
-              className="rounded-full"
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      />
 
-      <Dialog
+      <ChatListDeleteConversationDialog
+        open={pendingDeleteConversationId !== null}
+        title={pendingDeleteConversation?.title ?? null}
+        lastPendingId={lastPendingDeleteConversationIdRef.current}
+        onRestorePending={setPendingDeleteConversationId}
+        onClose={() => setPendingDeleteConversationId(null)}
+        onConfirm={confirmPendingDelete}
+      />
+
+      <SettingsAccountDeleteDialog
         open={pendingDeleteAccount}
+        confirmText={deleteConfirmText}
+        expected={deleteConfirmExpected}
+        matches={deleteConfirmMatches}
         onOpenChange={(open) => {
           setPendingDeleteAccount(open);
           if (!open) setDeleteConfirmText("");
         }}
-      >
-        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Delete account?</DialogTitle>
-            <DialogDescription>
-              This permanently deletes your account and all your conversations.
-              This can&apos;t be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <p className="ui-body text-muted-foreground">
-              Type{" "}
-              <span className="font-medium text-foreground">
-                {deleteConfirmExpected}
-              </span>{" "}
-              to confirm.
-            </p>
-            <Input
-              type="text"
-              autoComplete="off"
-              autoFocus
-              value={deleteConfirmText}
-              onChange={(e) => setDeleteConfirmText(e.target.value)}
-              data-testid="delete-account-confirm-input"
-              aria-label={`Type ${deleteConfirmExpected} to confirm account deletion`}
-              className="rounded-2xl border-0 bg-muted/50"
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setPendingDeleteAccount(false)}
-              className="rounded-full"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={!deleteConfirmMatches}
-              data-testid="confirm-delete-account"
-              onClick={() => {
-                const value = deleteConfirmText.trim();
-                setPendingDeleteAccount(false);
-                setDeleteConfirmText("");
-                handleDeleteAccount(value);
-              }}
-              className="rounded-full"
-            >
-              Delete account
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onCancel={() => setPendingDeleteAccount(false)}
+        onConfirmTextChange={setDeleteConfirmText}
+        onConfirm={() => {
+          const value = deleteConfirmText.trim();
+          setPendingDeleteAccount(false);
+          setDeleteConfirmText("");
+          handleDeleteAccount(value);
+        }}
+      />
 
       <LiveRegion message={liveMessage} />
     </>

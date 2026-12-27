@@ -12,6 +12,7 @@ import {
 } from "@/lib/chat-chrome-padding";
 import type { ComposerDraft, DraftTools } from "@/lib/offline-store";
 import { REASONING_EFFORTS } from "@/lib/reasoning-efforts";
+import type { ComposerSearchState } from "@/lib/composer-search-state";
 import { cn } from "@/lib/utils";
 import type {
   AttachmentPart,
@@ -117,6 +118,8 @@ export interface ComposerAreaProps {
   searchUnavailableReason?: "guest" | null;
   onRequestSignIn?: () => void;
   deepResearchUnavailableReason?: "guest" | null;
+  // New-composer state for the screen worker. The current picker ignores it.
+  composerSearch?: ComposerSearchState;
   jsonModeEnabled: boolean;
   onToggleJsonMode: (next: boolean) => void;
   showDeepResearch: boolean;
@@ -143,6 +146,7 @@ export function ComposerArea({
   searchUnavailableReason = null,
   onRequestSignIn,
   deepResearchUnavailableReason = null,
+  composerSearch,
   jsonModeEnabled,
   onToggleJsonMode,
   showDeepResearch,
@@ -152,6 +156,7 @@ export function ComposerArea({
   ...composerProps
 }: ComposerAreaProps) {
   void resetToolsAfterSend;
+  void composerSearch;
 
   return (
     <Composer

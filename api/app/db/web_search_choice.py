@@ -46,6 +46,11 @@ def resolve_choice(
     incoming_boolean: bool | None,
 ) -> WebSearchChoice:
     if incoming_choice is not None:
+        # A remembered on or off is an explicit choice. A stale client that
+        # still holds "unset" must not erase it. Only Settings, or an explicit
+        # on/off write, changes a remembered choice.
+        if incoming_choice == "unset" and existing_choice in ("on", "off"):
+            return existing_choice
         return incoming_choice
     if incoming_boolean is None:
         return existing_choice

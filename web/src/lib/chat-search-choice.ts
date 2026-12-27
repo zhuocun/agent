@@ -86,8 +86,20 @@ export function writeChatSearchChoice(
   conversationId: string | null,
   temporary: boolean,
   value: boolean,
+  defaultOn: boolean,
 ): void {
   const slot = slotFor(conversationId);
+  // A chat keeps a choice only while it differs from the saved default.
+  // Matching the default removes the stored choice, so the chat follows
+  // Settings again.
+  if (value === defaultOn) {
+    if (temporary) {
+      temporaryChoices.delete(slot);
+      return;
+    }
+    clearStoredSlot(slot);
+    return;
+  }
   if (temporary) {
     temporaryChoices.set(slot, value);
     return;
@@ -100,11 +112,30 @@ export function writeChatSearchChoice(
   writeStore(store);
 }
 
-export function adoptNewChatSearchChoice(conversationId: string): void {
+function clearStoredSlot(slot: string): void {
+  const owner = readOwner();
+  if (!owner) return;
+  const store = readStore();
+  const current = store[owner];
+  if (!current || !(slot in current)) return;
+  const next = { ...current };
+  delete next[slot];
+  if (Object.keys(next).length === 0) {
+    delete store[owner];
+  } else {
+    store[owner] = next;
+  }
+  writeStore(store);
+}
+
+export function adoptNewChatSearchChoice(
+  conversationId: string,
+  defaultOn: boolean,
+): void {
   const choice = readChatSearchChoice(null, false);
   clearNewChatSearchChoice();
   if (choice === null) return;
-  writeChatSearchChoice(conversationId, false, choice);
+  writeChatSearchChoice(conversationId, false, choice, defaultOn);
 }
 
 export function clearNewChatSearchChoice(): void {

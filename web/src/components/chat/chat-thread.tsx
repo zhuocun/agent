@@ -171,6 +171,10 @@ import {
 } from "@/lib/apiClient";
 import { reportTelemetry } from "@/lib/telemetry";
 import { isAnonymousAccount } from "@/lib/types";
+import {
+  anyProviderCanSearch,
+  composerSearchState,
+} from "@/lib/composer-search-state";
 import { composerSearchSeed } from "@/lib/web-search-seed";
 import type {
   AccountInfo,
@@ -769,6 +773,9 @@ export function ChatThread() {
   // not to that aborted optimistic edit.
   const preferencesConfirmedRef = useRef<UserPreferences | null>(null);
   const preferencesPendingRef = useRef<UserPreferences | null>(null);
+  // Set only when this save is an explicit change of the saved Web Search
+  // default. Incidental saves leave it null so the PUT omits the choice.
+  const preferencesSearchChoiceRef = useRef<"on" | "off" | null>(null);
   // Latest in-flight `fetchConversation` request id; the load callback drops
   // its response if a faster selection has since superseded it.
   const selectConversationTokenRef = useRef<string | null>(null);
@@ -1142,6 +1149,19 @@ export function ChatThread() {
   // Effective, gated view used by every consumer.
   const effectiveSearchEnabled =
     searchEnabled && selectedTierSupportsSearch && !guestSearchBlocked;
+  // Exposed for the composer screen worker. The current picker still hides
+  // the toggle when the selected route cannot search.
+  const searchControl = composerSearchState({
+    guest: guestSearchBlocked,
+    wantsSearch: searchEnabled,
+    selectedSupportsSearch: selectedTierSupportsSearch,
+    anyProviderCanSearch: anyProviderCanSearch(baseModelTiers),
+    providerName:
+      providerOptions.find((option) => option.providerId === effectiveProviderId)
+        ?.label ??
+      selectedModelTier?.providerLabel ??
+      "",
+  });
   // Whether the server's agentic seam is on (AGENTIC_ENABLED && TOOLS_ENABLED,
   // surfaced on bootstrap). Gates the picker's Deep Research toggle AND every
   // send path, so the mode is never sent to a server that would ignore it.
@@ -1223,12 +1243,14 @@ export function ChatThread() {
         ? effectiveTierForProvider(nextBaseTier, nextProvider?.providerId)
         : undefined;
       setSelectedProviderId(nextProvider?.providerId);
-      if (nextTier?.supportsWebSearch !== true) clearSearchIfUnsupported();
+      if (!glass && nextTier?.supportsWebSearch !== true) {
+        clearSearchIfUnsupported();
+      }
       if (nextTier?.supportsAttachments !== true) {
         composerRef.current?.clearAttachments("unsupported");
       }
     },
-    [clearSearchIfUnsupported],
+    [clearSearchIfUnsupported, glass],
   );
 
   useEffect(() => {
@@ -1809,7 +1831,9 @@ export function ChatThread() {
       // we don't double-fire the chat-surface event reported just above).
       persistPopupDefault({ defaultTierId: id });
     }
-    if (nextTier?.supportsWebSearch !== true) clearSearchIfUnsupported();
+    if (!glass && nextTier?.supportsWebSearch !== true) {
+      clearSearchIfUnsupported();
+    }
     if (nextTier?.supportsAttachments !== true) {
       composerRef.current?.clearAttachments("unsupported");
     }
@@ -1837,7 +1861,9 @@ export function ChatThread() {
       });
       persistPopupDefault({ defaultProviderId: id });
     }
-    if (nextTier?.supportsWebSearch !== true) clearSearchIfUnsupported();
+    if (!glass && nextTier?.supportsWebSearch !== true) {
+      clearSearchIfUnsupported();
+    }
     if (nextTier?.supportsAttachments !== true) {
       composerRef.current?.clearAttachments("unsupported");
     }
@@ -1981,10 +2007,28 @@ export function ChatThread() {
             if (isTemporary) {
               const pending = readChatSearchChoice(null, true);
               if (pending !== null) {
-                writeChatSearchChoice(conversationId, true, pending);
+                writeChatSearchChoice(
+                  conversationId,
+                  true,
+                  pending,
+                  composerSearchSeed({
+                    guest: guestSearchBlocked,
+                    glass: true,
+                    preferences: preferences ?? {
+                      webSearchDefault: false,
+                    },
+                  }),
+                );
               }
             } else {
-              adoptNewChatSearchChoice(conversationId);
+              adoptNewChatSearchChoice(
+                conversationId,
+                composerSearchSeed({
+                  guest: guestSearchBlocked,
+                  glass: true,
+                  preferences: preferences ?? { webSearchDefault: false },
+                }),
+              );
             }
           }
           // Temporary chats get a synthetic id but bootstrap won't list them;
@@ -2100,7 +2144,7 @@ export function ChatThread() {
         agenticMode: args.agenticMode,
       });
     },
-    [activeConversationId, glass, isTemporary, start],
+    [activeConversationId, glass, guestSearchBlocked, isTemporary, preferences, start],
   );
 
   const handleSend = (
@@ -2319,7 +2363,9 @@ export function ChatThread() {
     });
     setLiveMessage("Comparing two models");
     const token = ++compareTokenRef.current;
-    const searchForCompare = glass && effectiveSearchEnabled;
+    // Compare search is a separate change. This PR leaves Compare as it is
+    // today: neither side sends web search.
+    const searchForCompare = false;
     void (async () => {
       try {
         const created = await createConversation({
@@ -2516,8 +2562,10 @@ export function ChatThread() {
       .reverse()
       .find((message) => message.role === "assistant");
     const reusedTools = glass ? lastAssistant?.turnTools : undefined;
-    searchAtSendRef.current =
-      (reusedTools?.webSearch ?? effectiveSearchEnabled) && !guestSearchBlocked;
+    // Regenerate follows the chat's current search setting, not the earlier
+    // turn. JSON Output and Deep Research still reuse that turn when the
+    // glass flag is on.
+    searchAtSendRef.current = effectiveSearchEnabled;
     effortAtSendRef.current = effectiveReasoningEffort;
     jsonModeAtSendRef.current = reusedTools?.jsonMode ?? jsonModeEnabled;
     deepResearchAtSendRef.current =
@@ -2884,13 +2932,12 @@ export function ChatThread() {
     const reusedTools = glass ? failedAssistant?.turnTools : undefined;
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
+    searchAtSendRef.current = effectiveSearchEnabled;
     if (reusedTools) {
-      searchAtSendRef.current = reusedTools.webSearch && !guestSearchBlocked;
       jsonModeAtSendRef.current = reusedTools.jsonMode;
       deepResearchAtSendRef.current =
         reusedTools.deepResearch && !guestDeepResearchBlocked;
-    } else if (!glass) {
-      searchAtSendRef.current = effectiveSearchEnabled;
+    } else {
       jsonModeAtSendRef.current = jsonModeEnabled;
       deepResearchAtSendRef.current = effectiveDeepResearch;
     }
@@ -3761,10 +3808,15 @@ export function ChatThread() {
             ? preferencesBaseRef.current
             : snapshot.updatedAt;
         try {
+          const explicitChoice = preferencesSearchChoiceRef.current;
           const result = await putPreferences(snapshot, {
             ...(base !== undefined ? { baseUpdatedAt: base } : {}),
+            ...(explicitChoice ? { webSearchChoice: explicitChoice } : {}),
             signal: controller.signal,
           });
+          if (preferencesSearchChoiceRef.current === explicitChoice) {
+            preferencesSearchChoiceRef.current = null;
+          }
           preferencesConfirmedRef.current = result.updatedAt
             ? { ...snapshot, updatedAt: result.updatedAt }
             : snapshot;
@@ -3792,7 +3844,31 @@ export function ChatThread() {
               typeof metaUpdatedAt === "string" ? metaUpdatedAt : null;
             if (!preferencesPendingRef.current && staleRetries < 1) {
               staleRetries += 1;
-              preferencesPendingRef.current = snapshot;
+              // Reload before retrying. Replaying this tab's old snapshot
+              // would put a stale Web Search choice back on the wire.
+              try {
+                const fresh = await fetchBootstrap();
+                const confirmed = preferencesConfirmedRef.current;
+                const retry: UserPreferences = { ...fresh.preferences };
+                if (confirmed) {
+                  (Object.keys(snapshot) as Array<keyof UserPreferences>).forEach(
+                    (key) => {
+                      if (key === "updatedAt" || key === "webSearchChoice") return;
+                      if (snapshot[key] !== confirmed[key]) {
+                        retry[key] = snapshot[key] as never;
+                      }
+                    },
+                  );
+                }
+                preferencesConfirmedRef.current = fresh.preferences;
+                preferencesBaseRef.current = fresh.preferences.updatedAt ?? null;
+                preferencesPendingRef.current = retry;
+                setBootstrap((prev) =>
+                  prev ? { ...prev, preferences: retry } : prev,
+                );
+              } catch {
+                preferencesPendingRef.current = snapshot;
+              }
             } else {
               staleRetries = 0;
             }
@@ -3841,11 +3917,15 @@ export function ChatThread() {
     }
   }
 
-  const commitPreferences = (next: UserPreferences) => {
+  const commitPreferences = (
+    next: UserPreferences,
+    searchChoice?: "on" | "off",
+  ) => {
     if (!bootstrap) return;
     if (preferencesConfirmedRef.current === null) {
       preferencesConfirmedRef.current = bootstrap.preferences;
     }
+    if (searchChoice) preferencesSearchChoiceRef.current = searchChoice;
     setBootstrap({ ...bootstrap, preferences: next });
     preferencesPendingRef.current = next;
     if (preferencesFlightRef.current || preferencesLoopRef.current) {
@@ -3866,16 +3946,42 @@ export function ChatThread() {
         surface: "settings",
       });
     }
-    commitPreferences(next);
+    const previousChoice = previous.webSearchChoice;
+    const nextChoice = next.webSearchChoice;
+    const explicitSearch =
+      nextChoice === "on" || nextChoice === "off"
+        ? nextChoice !== previousChoice
+          ? nextChoice
+          : undefined
+        : undefined;
+    commitPreferences(next, explicitSearch);
+    if (glass && bootstrap) {
+      const stored = readChatSearchChoice(
+        activeConversationId,
+        isTemporary || compareMode,
+      );
+      if (stored === null && !guestSearchBlocked) {
+        setSearchEnabled(
+          composerSearchSeed({
+            guest: false,
+            glass: true,
+            preferences: next,
+          }),
+        );
+      }
+    }
   };
 
   // Durably mirror a Model & Reasoning popup control to the saved preferences.
   // The popup handlers below drive the ephemeral per-turn session state AND call
   // this so the choice becomes the persisted default (survives reloads, syncs
   // across devices) through the same optimistic flow as the settings panel.
-  const persistPopupDefault = (patch: Partial<UserPreferences>): void => {
+  const persistPopupDefault = (
+    patch: Partial<UserPreferences>,
+    searchChoice?: "on" | "off",
+  ): void => {
     if (!bootstrap) return;
-    commitPreferences({ ...bootstrap.preferences, ...patch });
+    commitPreferences({ ...bootstrap.preferences, ...patch }, searchChoice);
   };
 
   const handleSelectEffort = (id: ReasoningEffortId): void => {
@@ -3890,16 +3996,25 @@ export function ChatThread() {
     }
     setSearchEnabled(next);
     if (!glass) {
-      persistPopupDefault({
-        webSearchDefault: next,
-        webSearchChoice: next ? "on" : "off",
-      });
+      persistPopupDefault(
+        {
+          webSearchDefault: next,
+          webSearchChoice: next ? "on" : "off",
+        },
+        next ? "on" : "off",
+      );
       return;
     }
+    const defaultOn = composerSearchSeed({
+      guest: false,
+      glass: true,
+      preferences: preferences ?? { webSearchDefault: false },
+    });
     writeChatSearchChoice(
       activeConversationId,
       isTemporary || compareMode,
       next,
+      defaultOn,
     );
   };
 
@@ -3910,11 +4025,23 @@ export function ChatThread() {
       return;
     }
     if (!glass) return;
+    // Search is not part of a draft. A stored chat choice wins; otherwise the
+    // chat follows the saved default.
     const storedSearch = readChatSearchChoice(
       activeConversationId,
       isTemporary || compareMode,
     );
-    if (storedSearch !== null) setSearchEnabled(storedSearch);
+    if (storedSearch !== null) {
+      setSearchEnabled(storedSearch);
+      return;
+    }
+    setSearchEnabled(
+      composerSearchSeed({
+        guest: false,
+        glass: true,
+        preferences: preferences ?? { webSearchDefault: false },
+      }),
+    );
   };
 
   const handleToggleJsonMode = (next: boolean): void => {
@@ -3980,9 +4107,22 @@ export function ChatThread() {
               account: refreshed.account,
               usage: refreshed.usage,
               modelTiers: refreshed.modelTiers,
+              preferences: refreshed.preferences,
+              webSearchAvailable: refreshed.webSearchAvailable,
+              webSearchUnavailableReason: refreshed.webSearchUnavailableReason,
             }
           : refreshed,
       );
+      const signedIn = !isAnonymousAccount(refreshed.account);
+      if (signedIn) {
+        setSearchEnabled(
+          composerSearchSeed({
+            guest: false,
+            glass,
+            preferences: refreshed.preferences,
+          }),
+        );
+      }
       reconcileProviderAvailability(
         refreshed.modelTiers,
         selectedProviderIdRef.current ?? readStoredPreferredProviderId(),
@@ -5287,6 +5427,7 @@ export function ChatThread() {
                 searchEnabled={searchEnabled}
                 onToggleSearch={handleToggleSearch}
                 searchUnavailableReason={guestSearchBlocked ? "guest" : null}
+                composerSearch={searchControl}
                 onRequestSignIn={() => {
                   setAuthOpen(true);
                 }}

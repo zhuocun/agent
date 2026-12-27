@@ -881,3 +881,36 @@ async def test_explicit_choice_is_kept_after_a_later_boolean_echo(
     assert prefs["webSearchChoice"] == "off"
     assert prefs["webSearchDefault"] is False
 
+
+async def test_stale_unset_cannot_erase_a_remembered_choice(
+    client: AsyncClient,
+) -> None:
+    """A client that still holds unset must not turn off or on back into unset."""
+    await client.get("/api/bootstrap")
+    off = dict(_VALID_BODY)
+    off["webSearchDefault"] = False
+    off["webSearchChoice"] = "off"
+    assert (await client.put("/api/preferences", json=off)).status_code == 204
+
+    stale = dict(_VALID_BODY)
+    stale["webSearchDefault"] = False
+    stale["webSearchChoice"] = "unset"
+    stale["sendOnEnter"] = True
+    assert (await client.put("/api/preferences", json=stale)).status_code == 204
+
+    boot = await client.get("/api/bootstrap")
+    prefs = boot.json()["preferences"]
+    assert prefs["webSearchChoice"] == "off"
+    assert prefs["webSearchDefault"] is False
+    assert prefs["sendOnEnter"] is True
+
+    on = dict(_VALID_BODY)
+    on["webSearchChoice"] = "on"
+    assert (await client.put("/api/preferences", json=on)).status_code == 204
+    stale_on = dict(_VALID_BODY)
+    stale_on["webSearchChoice"] = "unset"
+    stale_on["webSearchDefault"] = True
+    assert (await client.put("/api/preferences", json=stale_on)).status_code == 204
+    boot = await client.get("/api/bootstrap")
+    assert boot.json()["preferences"]["webSearchChoice"] == "on"
+

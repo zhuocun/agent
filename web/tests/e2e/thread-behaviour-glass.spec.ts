@@ -205,7 +205,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     expect(await searchIsOn(page)).toBe(true);
   });
 
-  test("Regenerate keeps the last answer's Web Search after the composer turns it off", async ({
+  test("Regenerate uses the chat's current Web Search setting", async ({
     page,
   }) => {
     await enableGlass(page);
@@ -228,7 +228,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await page.getByRole("menuitem", { name: "Regenerate" }).click();
     expect(
       ((await regenerated).postDataJSON() as { webSearch?: boolean }).webSearch,
-    ).toBe(true);
+    ).toBeUndefined();
   });
 
   test("turning Web Search off lasts for that chat and survives a draft reload", async ({
@@ -478,7 +478,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     ).toBe(true);
   });
 
-  test("a compare send carries Web Search on both columns", async ({ page }) => {
+  test("a compare send does not search while Compare search is a separate change", async ({ page }) => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
@@ -501,8 +501,8 @@ test.describe("thread behaviour with the glass flag on", () => {
     await expect
       .poll(() => bodies.length, { timeout: 15_000 })
       .toBeGreaterThanOrEqual(2);
-    expect(bodies[0]?.webSearch).toBe(true);
-    expect(bodies[1]?.webSearch).toBe(true);
+    expect(bodies[0]?.webSearch).toBeUndefined();
+    expect(bodies[1]?.webSearch).toBeUndefined();
     expect(await searchIsOn(page)).toBe(true);
   });
 
@@ -713,7 +713,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
   });
 
-  test("Retry after a failed first send reuses that send's web search", async ({
+  test("Retry uses the chat's current Web Search setting", async ({
     page,
   }) => {
     await enableGlass(page);
@@ -727,7 +727,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await expect(assistant).toHaveAttribute("data-status", "error", {
       timeout: 15_000,
     });
-    expect(await searchIsOn(page)).toBe(true);
+    await setWebSearch(page, false);
 
     const retried = page.waitForRequest((request) => {
       if (request.method() !== "POST") return false;
@@ -736,7 +736,41 @@ test.describe("thread behaviour with the glass flag on", () => {
     await assistant.getByTestId("assistant-error-retry").click();
     const request = await retried;
     const body = request.postDataJSON() as { webSearch?: boolean };
-    expect(body.webSearch).toBe(true);
+    expect(body.webSearch).toBeUndefined();
+  });
+
+  test("a chat stores Web Search only while it differs from the default", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await send(page, "Default search stays on");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    const conversationId = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(conversationId).toBeTruthy();
+    if (!conversationId) throw new Error("missing conversation id");
+
+    await setWebSearch(page, false);
+    const storedOff = await page.evaluate(
+      () => window.localStorage.getItem("olune.chatSearch") ?? "",
+    );
+    expect(storedOff).toContain(conversationId);
+    expect(storedOff).toContain("false");
+
+    await setWebSearch(page, true);
+    const storedOn = await page.evaluate(
+      () => window.localStorage.getItem("olune.chatSearch") ?? "",
+    );
+    expect(storedOn).not.toContain(conversationId);
   });
 
   test("a guest cannot turn Web Search on", async ({ page }) => {

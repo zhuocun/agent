@@ -1,0 +1,292 @@
+/* Compare area styles. Imported only by the glass compare files. */
+
+html[data-glass] .g-compare {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  color: var(--label);
+}
+
+html[data-glass] .g-compare-phone-tools {
+  padding: 6px 16px 4px;
+}
+
+html[data-glass] .g-compare-phone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 20px 8px;
+  gap: 8px;
+}
+
+html[data-glass] .g-compare-phone-meta .g-compare-meta-tx {
+  flex: 1 1 150px;
+  min-width: 0;
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-phone-meta .g-mini {
+  padding-right: 0;
+}
+
+html[data-glass] .g-compare-empty {
+  padding: 15vh 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+
+html[data-glass] .g-compare-empty p {
+  max-width: 320px;
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-empty svg {
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-q {
+  display: flex;
+  justify-content: flex-end;
+  padding: 18px 18px 4px 34px;
+}
+
+html[data-glass] .g-compare-cols {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  padding: 0 18px 18px;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-cols {
+  grid-template-columns: 1fr 1fr;
+  gap: 36px;
+  width: min(100% - 48px, 1160px);
+  margin: 0 auto;
+  padding: 0 0 18px;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-q,
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-stale,
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-empty {
+  width: min(100% - 48px, 1160px);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-q {
+  padding: 18px 0 12px;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-empty {
+  min-height: calc(100dvh - 260px);
+  padding-top: 0;
+}
+
+html[data-glass] .g-compare-col-slot[hidden] {
+  display: none;
+}
+
+html[data-glass] .g-compare-col {
+  min-width: 0;
+  padding: 10px 0 18px;
+  position: relative;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone)
+  .g-compare-col-slot
+  + .g-compare-col-slot
+  .g-compare-col::before {
+  content: "";
+  position: absolute;
+  left: -18px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--sep);
+}
+
+html[data-glass] .g-compare-col-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+html[data-glass] .g-compare-wait,
+html[data-glass] .g-compare-note,
+html[data-glass] .g-compare-stale {
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-note {
+  margin: 0;
+}
+
+html[data-glass] .g-compare-stale {
+  padding: 8px 20px 0;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-stale {
+  padding: 8px 0 0;
+}
+
+html[data-glass] .g-compare-col[data-empty="true"] [aria-label="Copy"],
+html[data-glass] .g-compare-col[data-empty="true"] [data-testid="message-attribution"] {
+  display: none;
+}
+
+html[data-glass]:has([data-testid="compare-view"]) [aria-label="Helpful"],
+html[data-glass]:has([data-testid="compare-view"]) [aria-label="Not helpful"],
+html[data-glass]:has([data-testid="compare-view"]) [aria-label="Regenerate"] {
+  display: none;
+}
+
+html[data-glass] .g-compare-slot > :not([data-compare-glass-bar]),
+html[data-glass] [data-compare-current-bar] {
+  display: none !important;
+}
+
+html[data-glass] .g-compare-tier-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html[data-glass] .g-compare-pill {
+  min-width: 120px;
+  max-width: 280px;
+}
+
+html[data-glass] .g-compare-pill .lg-body {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+html[data-glass] .g-compare-pill-btn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-weight: 500;
+}
+
+html[data-glass] .g-compare-pill-btn .g-compare-mdl {
+  font-weight: 400;
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-pill-btn .g-compare-clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-glass] .g-compare-phone-tools .g-seg > i {
+  width: calc((100% - 6px) / 2);
+}
+
+html[data-glass] .g-compare-phone-tools .g-seg[data-active="0"] > i {
+  left: 3px;
+}
+
+html[data-glass] .g-compare-phone-tools .g-seg[data-active="1"] > i {
+  left: calc(3px + (100% - 6px) / 2);
+}
+
+html[data-glass] .g-compare-models-note {
+  padding: 0 32px 16px;
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-models {
+  display: grid;
+  gap: 16px;
+  padding: 0 16px 16px;
+}
+
+html[data-glass] .g-compare-model-name {
+  display: block;
+}
+
+html[data-glass] .g-compare-model-note {
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-models-done {
+  padding: 0 16px 16px;
+}
+
+html[data-glass] .g-compare-models h3 {
+  padding: 0 16px 8px;
+  font-weight: 500;
+  color: var(--label2);
+}
+
+html[data-glass] .g-compare-models .g-row {
+  width: 100%;
+  justify-content: space-between;
+}
+
+html[data-glass] .g-compare-models .g-row[aria-checked="true"] .g-compare-check {
+  color: var(--tint);
+}
+
+html[data-glass] .g-compare-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+html[data-glass] .g-compare-pending-cols {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-compare-pill-btn:hover {
+    background: var(--lg-fill);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-glass] .g-compare-pill-btn,
+  html[data-glass] .g-compare-phone-tools button {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-glass]
+    .g-compare:not(.g-compare-phone)
+    .g-compare-col-slot
+    + .g-compare-col-slot
+    .g-compare-col::before {
+    background: CanvasText;
+  }
+
+  html[data-glass] .g-compare-pill-btn,
+  html[data-glass] .g-compare-models .g-row {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

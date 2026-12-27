@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/toast";
 import { bootstrapBootScript } from "@/lib/bootstrap-boot";
 import { CHUNK_MAP_BOOT } from "@/lib/chunk-map-boot";
 import { GLASS_FLAG_BOOT } from "@/lib/glass-flag-boot";
+import { PREBOOT_BOOT, PREBOOT_CSS } from "@/lib/preboot-boot";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
 import {
   GLASSBELL_RELEASED,
@@ -134,6 +135,14 @@ export default async function RootLayout({
               process.env.NEXT_PUBLIC_API_BASE_URL ?? "",
             ),
           }}
+        />
+        <script
+          id="olune-preboot"
+          dangerouslySetInnerHTML={{ __html: PREBOOT_BOOT }}
+        />
+        <style
+          id="olune-preboot-css"
+          dangerouslySetInnerHTML={{ __html: PREBOOT_CSS }}
         />
       </head>
       <body className="min-h-full flex flex-col">

@@ -163,6 +163,9 @@ export function modelModeTrigger(page: Page | { locator: Page["locator"] }): Loc
  */
 export async function waitForBootstrap(page: Page): Promise<void> {
   await expect(page.getByTestId("composer-textarea")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+    timeout: 15_000,
+  });
 }
 
 /** Create an account from the guest session so signed-in search stays available. */

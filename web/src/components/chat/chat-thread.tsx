@@ -53,7 +53,11 @@ import {
   ChatListSidebar,
 } from "@/components/chat/chat-list-area";
 import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
-import { PrebootShell } from "@/components/chat/preboot-shell";
+import {
+  markAppReady,
+  writePrebootDraft,
+  writePrebootHints,
+} from "@/lib/preboot-hints";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
@@ -98,7 +102,6 @@ import {
   publishNewChatDraft,
   readNewChatDraft,
 } from "@/lib/new-chat-draft-store";
-import { consumePrebootDraft, hasPrebootSend } from "@/lib/preboot-draft";
 import {
   discardDraft,
   dropPendingDraftWrites,
@@ -861,6 +864,21 @@ export function ChatThread() {
   const [authOpen, setAuthOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
+  const prebootTemporary = useSyncExternalStore(
+    () => () => {},
+    () => document.documentElement.hasAttribute("data-preboot-temporary"),
+    () => false,
+  );
+  const prebootCompact = useSyncExternalStore(
+    () => () => {},
+    () => document.documentElement.hasAttribute("data-preboot-compact"),
+    () => false,
+  );
+  const prebootName = useSyncExternalStore(
+    () => () => {},
+    () => document.documentElement.getAttribute("data-preboot-name"),
+    () => null,
+  );
   const [discardTemporaryOpen, setDiscardTemporaryOpen] = useState(false);
   const pendingTemporaryLeaveRef = useRef<(() => void) | null>(null);
   const [pendingDeleteDraft, setPendingDeleteDraft] = useState(false);
@@ -1078,21 +1096,26 @@ export function ChatThread() {
     };
   }, [bootstrapAttempt, seedFromPreferences, setSearchEnabled]);
 
-  useEffect(() => {
-    if (!bootstrap) return;
-    if (!hasPrebootSend()) return;
-    const text = consumePrebootDraft().trim();
-    composerRef.current?.clearComposer();
-    if (!text) return;
-    handleSendRef.current?.(text, []);
-  }, [bootstrap]);
-
   // Stable derived bootstrap views — read once per render with `null` fallbacks
   // so the rest of the handler graph stays simple. The render guards below
   // ensure these are never read while `bootstrap === null`.
   const account: AccountInfo | null = bootstrap?.account ?? null;
   const preferences: UserPreferences | null = bootstrap?.preferences ?? null;
   const usage: UsageBudget | null = bootstrap?.usage ?? null;
+  useEffect(() => {
+    if (!bootstrap || !account || !preferences) return;
+    markAppReady();
+    const named =
+      !isAnonymousAccount(account) && account.name.trim()
+        ? account.name.trim().split(/\s+/)[0] ?? null
+        : null;
+    writePrebootHints({
+      hasChats: bootstrap.conversations.length > 0,
+      temporary: preferences.temporaryByDefault,
+      greetingName: named,
+      accountName: account.name,
+    });
+  }, [bootstrap, account, preferences]);
   const usageLimitNotice = usage ? getUsageLimitNotice(usage) : null;
   const usageLimitActive = usageLimitNotice !== null;
   const sendBlockedReason = usageLimitNotice?.sendBlocked
@@ -1213,6 +1236,19 @@ export function ChatThread() {
       setConversations(bootstrap.conversations);
     }
   }, [bootstrap]);
+  useEffect(() => {
+    if (!bootstrap || !account || !preferences) return;
+    const named =
+      !isAnonymousAccount(account) && account.name.trim()
+        ? account.name.trim().split(/\s+/)[0] ?? null
+        : null;
+    writePrebootHints({
+      hasChats: conversations.length > 0,
+      temporary: preferences.temporaryByDefault,
+      greetingName: named,
+      accountName: account.name,
+    });
+  }, [bootstrap, account, preferences, conversations.length]);
 
   // Projects/Spaces. Same hydrate-once-then-own-locally discipline as the
   // conversation list. `Project` (the full shape) is a superset of the bootstrap
@@ -1293,7 +1329,7 @@ export function ChatThread() {
   }, [conversationSearch]);
 
   const firstName = useMemo(() => {
-    if (!account?.name) return undefined;
+    if (!account?.name) return prebootName ?? undefined;
     // Anonymous accounts carry a server-minted placeholder name ("Guest").
     // A bare greeting ("Got an idea?") is warmer than naming a stranger, so
     // suppress the name entirely for guests — only registered users keep theirs.
@@ -1301,7 +1337,7 @@ export function ChatThread() {
     const trimmed = account.name.trim();
     if (!trimmed) return undefined;
     return trimmed.split(/\s+/)[0];
-  }, [account]);
+  }, [account, prebootName]);
 
   // Commit the finished assistant turn when the stream terminates. We
   // reconcile both the user and assistant ids HERE (terminal-time) rather than
@@ -4098,10 +4134,12 @@ export function ChatThread() {
     setSettingsInitialFocus(focus);
     if (!settingsOpenRef.current) {
       settingsOpenRef.current = true;
-      reportTelemetry(preferences, "settings.opened");
-      reportTelemetry(preferences, "usage.viewed", {
-        isByok: usage?.isByok ?? null,
-      });
+      if (preferences) {
+        reportTelemetry(preferences, "settings.opened");
+        reportTelemetry(preferences, "usage.viewed", {
+          isByok: usage?.isByok ?? null,
+        });
+      }
     }
     setSettingsOpen(true);
   };
@@ -5056,14 +5094,18 @@ export function ChatThread() {
     );
   }
 
-  if (!bootstrap || !account || !preferences || !usage) {
-    return <PrebootShell />;
-  }
-
-  const suggestions = bootstrap.suggestions;
+  const appReady = Boolean(bootstrap && account && preferences && usage);
+  const shellAccount: AccountInfo = account ?? {
+    name: "Guest",
+    email: "",
+    planLabel: "Free",
+    byokEnabled: false,
+    isAnonymous: true,
+  };
+  const suggestions = bootstrap?.suggestions ?? [];
   // Delete-account requires the user to type their email (or "DELETE" when
   // anonymous), matching the BE's confirmation contract.
-  const deleteConfirmExpected = account.email || "DELETE";
+  const deleteConfirmExpected = shellAccount.email || "DELETE";
   const deleteConfirmMatches =
     deleteConfirmText.trim() === deleteConfirmExpected;
 
@@ -5074,7 +5116,7 @@ export function ChatThread() {
           <ChatListSidebar
             conversations={conversations}
             activeId={activeConversationId}
-            account={account}
+            account={shellAccount}
             search={conversationSearch}
             searchResults={visibleConversationSearchResults}
             searchPending={conversationSearchPending}
@@ -5150,7 +5192,7 @@ export function ChatThread() {
             <div
               aria-hidden
               className={cn(
-                "pointer-events-none absolute inset-0 [background:var(--welcome-ambient),var(--hero-gradient)] transition-opacity duration-700 ease-out starting:opacity-0 motion-reduce:transition-none",
+                "pointer-events-none absolute inset-0 [background:var(--welcome-ambient),var(--hero-gradient)] transition-opacity duration-700 ease-out motion-reduce:transition-none",
                 welcomeExiting ? "opacity-0" : "opacity-100",
               )}
             />
@@ -5197,7 +5239,7 @@ export function ChatThread() {
                 // binding.
                 onOpenCommandPalette={() => runAction("palette")}
                 paletteShortcut={effectiveBindings["palette"]}
-                isTemporary={isTemporary}
+                isTemporary={isTemporary || (!appReady && prebootTemporary)}
                 onToggleTemporary={handleToggleTemporary}
                 onCopyConversation={handleCopyConversation}
                 canCopyConversation={messages.length > 0}
@@ -5221,7 +5263,7 @@ export function ChatThread() {
                     <span
                       aria-hidden
                       className={cn(
-                        "text-xl font-medium tracking-tight text-foreground transition-opacity duration-200 ease-[var(--ease-welcome)] starting:opacity-0 motion-reduce:transition-none",
+                        "text-xl font-medium tracking-tight text-foreground transition-opacity duration-200 ease-[var(--ease-welcome)] motion-reduce:transition-none",
                         welcomeExiting ? "opacity-0" : "opacity-100",
                       )}
                     >
@@ -5232,7 +5274,12 @@ export function ChatThread() {
               />
               {/* Offline hides degraded. Temporary stays visible with either. */}
               {online ? null : <OfflineBanner />}
-              {isTemporary ? (
+              {!appReady ? (
+                <div data-preboot-temporary-banner="" suppressHydrationWarning>
+                  <TemporaryChatBanner onTurnOff={() => {}} />
+                </div>
+              ) : null}
+              {appReady && isTemporary ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner
@@ -5267,11 +5314,11 @@ export function ChatThread() {
               tiers={[compareTierA, compareTierB]}
               userMessage={compareUserMessage}
               turn={compareTurn}
-              defaultReasoningOpen={preferences.autoExpandReasoning}
+              defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
               requireSearchRanForUngrounded={glass}
-              isTemporary={isTemporary}
+              isTemporary={isTemporary || (!appReady && prebootTemporary)}
               statusBannerActive={degradedActive}
               offline={!online}
               usageLimit={usageLimitActive}
@@ -5283,9 +5330,10 @@ export function ChatThread() {
               suggestions={suggestions}
               compact={
                 conversations.length > 0 ||
-                (bootstrap?.conversations.length ?? 0) > 0
+                (bootstrap?.conversations.length ?? 0) > 0 ||
+                (!bootstrap && prebootCompact)
               }
-              isTemporary={isTemporary}
+              isTemporary={isTemporary || (!appReady && prebootTemporary)}
               statusBannerActive={degradedActive}
               offline={!online}
               usageLimit={usageLimitActive}
@@ -5310,14 +5358,14 @@ export function ChatThread() {
               continueTargetId={continueTargetIdRef.current}
               lastAssistantId={lastAssistantId}
               isStreaming={isStreaming}
-              isTemporary={isTemporary}
+              isTemporary={isTemporary || (!appReady && prebootTemporary)}
               activeConversationId={activeConversationId}
               branchingMessageId={branchingMessageId}
               welcomeSeamLanding={welcomeSeamLanding}
               statusBannerActive={degradedActive}
               offline={!online}
               usageLimit={usageLimitActive}
-              defaultReasoningOpen={preferences.autoExpandReasoning}
+              defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
               modelTiers={modelTiers}
               providerOptions={providerOptions}
               selectedTierId={selectedTierId}
@@ -5383,15 +5431,20 @@ export function ChatThread() {
                 readTurnGeneration={() => turnGenerationRef.current}
                 draftKey={activeConversationId}
                 carryDraftToKey={carryDraftToKey}
-                persistDrafts={!isTemporary && !compareMode}
+                persistDrafts={appReady && !isTemporary && !compareMode}
                 draftPersistence={
-                  compareMode ? "off" : isTemporary ? "memory" : "persist"
+                  !appReady || compareMode
+                    ? "off"
+                    : isTemporary
+                      ? "memory"
+                      : "persist"
                 }
                 draftTools={draftTools}
                 onRestoreDraftTools={restoreDraftTools}
                 onDraftChange={(draft) => {
                   if (activeConversationId === null && !isTemporary) {
                     publishNewChatDraft(draft);
+                    writePrebootDraft(draft?.text ?? "");
                   }
                 }}
                 onDraftSaveIssue={(result) => {
@@ -5414,7 +5467,8 @@ export function ChatThread() {
                     });
                   }
                 }}
-                sendOnEnter={preferences.sendOnEnter}
+                sendOnEnter={preferences?.sendOnEnter ?? true}
+                appReady={appReady}
                 sendBlockedReason={sendBlockedReason}
                 supportsAttachments={
                   !compareMode && selectedTierSupportsAttachments
@@ -5453,6 +5507,7 @@ export function ChatThread() {
         </div>
       </AppShell>
 
+      {preferences && account && usage ? (
       <SettingsAccountSettings
         open={settingsOpen}
         onOpenChange={handleSettingsOpenChange}
@@ -5516,6 +5571,7 @@ export function ChatThread() {
           handleShortcutsChange(resetAllOverrides());
         }}
       />
+      ) : null}
 
       <SettingsAccountAuth
         open={authOpen}

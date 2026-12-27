@@ -1277,7 +1277,10 @@ function SidebarEmptyChats({
     // read as an intentional resting composition, not a block jammed
     // under the search field. The two copy lines group tight
     // (space-y-1) while the glyph keeps its own breathing room.
-    <div className="flex flex-col items-center gap-3 px-4 pb-8 pt-14 text-center">
+    <div
+      data-sidebar-empty-chats=""
+      className="flex flex-col items-center gap-3 px-4 pb-8 pt-14 text-center"
+    >
       <MessageSquare
         aria-hidden
         className="size-8 text-muted-foreground/40"
@@ -2465,6 +2468,7 @@ export function Sidebar({
             render={
               <button
                 type="button"
+                data-sidebar-account=""
                 aria-label={`${account.name}, ${account.planLabel}, Account menu`}
                 className="flex min-h-11 w-full select-none items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[transform,background-color] duration-100 ease-ios-spring touch-manipulation hover:bg-muted/60 focus-visible:shadow-[var(--focus-ring)] aria-expanded:bg-muted/60 active:not-aria-[haspopup]:scale-[0.97] motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100"
               >

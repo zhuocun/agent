@@ -7,6 +7,7 @@ import {
   mergeContinueParts,
   rewriteContinuationMarkers,
 } from "../../src/lib/continue-in-place";
+import { shouldShowUngroundedMarker } from "../../src/lib/ungrounded-marker";
 import type { MessagePart } from "../../src/lib/types";
 
 type MergeCase = {
@@ -123,4 +124,28 @@ test.describe("continue-in-place merge shared cases", () => {
       });
     });
   }
+});
+
+test("continue leaves searched unset on an older answer that still has a search step", () => {
+  const merged = mergeContinueParts(
+    [
+      {
+        type: "tool_call",
+        id: "fake_web_search_1",
+        name: "web_search",
+        status: "succeeded",
+      },
+      { type: "text", text: "Stopped after search." },
+      { type: "sources", items: [], requested: true },
+    ],
+    [
+      { type: "text", text: " Continued." },
+      { type: "sources", items: [], requested: true, searched: false },
+    ],
+  );
+  const sources = merged.find((part) => part.type === "sources");
+  expect(sources?.type).toBe("sources");
+  if (sources?.type !== "sources") throw new Error("missing sources");
+  expect(sources.searched).toBeUndefined();
+  expect(shouldShowUngroundedMarker(sources, merged, true)).toBe(true);
 });

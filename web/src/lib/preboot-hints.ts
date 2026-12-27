@@ -7,6 +7,8 @@ export const PREBOOT_DRAFT_KEY = "olune.prebootDraft";
 export const PREBOOT_DRAFT_OWNER_KEY = "olune.prebootDraftOwner";
 export const DRAFT_OWNER_CHANGED_KEY = "olune.draftOwnerChanged";
 const PREBOOT_SESSION_COOKIE = "olune.draftOwner";
+// sid lasts 30 days. The guest marker must not outlive that cookie.
+const PREBOOT_SESSION_MAX_AGE = 60 * 60 * 24 * 30 - 300;
 
 export interface PrebootHints {
   hasChats: boolean;
@@ -26,7 +28,11 @@ export function writePrebootHints(hints: PrebootHints): void {
 
 export function writePrebootSession(owner: string): void {
   document.cookie =
-    PREBOOT_SESSION_COOKIE + "=" + owner + (owner ? "" : "; max-age=0");
+    PREBOOT_SESSION_COOKIE +
+    "=" +
+    owner +
+    ";max-age=" +
+    (owner ? PREBOOT_SESSION_MAX_AGE : 0);
 }
 
 export function writePrebootDraft(text: string): void {

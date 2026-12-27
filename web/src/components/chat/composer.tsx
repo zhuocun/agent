@@ -985,7 +985,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           clearPrebootDraft();
           // Restore marks the text untouched, so the save effect skips it.
           // Persist now, under the same rules as any other draft.
-          if (persistenceRef.current === "persist") {
+          // Typed text stays in the composer. A saved draft stays in storage
+          // until the reader edits after ready.
+          if (
+            persistenceRef.current === "persist" &&
+            !(opened.stored && document.documentElement.hasAttribute("data-preboot-typed"))
+          ) {
             persistSnapshot(null, carried);
           }
         } else if (opened.stored) {

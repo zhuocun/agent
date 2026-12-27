@@ -1,7 +1,41 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
 import { expect, test, type Page, type Route } from "./coverage-fixture";
 
 import { BE_URL, signInAsNewAccount, waitForBootstrap } from "./helpers";
 import { disableGlass, enableGlass, gotoWithGlass } from "./glass-helpers";
+import { DB_PATH } from "./shared-config";
+
+const execFileAsync = promisify(execFile);
+
+async function dropSidCookie(page: Page): Promise<void> {
+  const cookies = await page.context().cookies();
+  await page.context().clearCookies();
+  await page
+    .context()
+    .addCookies(cookies.filter((cookie) => cookie.name !== "sid"));
+}
+
+async function expireSessionRows(page: Page): Promise<void> {
+  const userId = await page.evaluate(() =>
+    localStorage.getItem("olune.draftUserId"),
+  );
+  if (!userId) throw new Error("missing draft user id");
+  await execFileAsync("python3", [
+    "-c",
+    "import sqlite3,sys; con=sqlite3.connect(sys.argv[1]); con.execute(\"update sessions set expires_at='2000-01-01 00:00:00' where user_id=?\", (sys.argv[2],)); con.commit()",
+    DB_PATH,
+    userId,
+  ]);
+}
+
+async function hiddenAccountText(page: Page, name: string, draft: string) {
+  await expect(page.locator("[data-preboot-greeting]")).toHaveText("");
+  await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+  await expect(page.getByText(name, { exact: false })).toHaveCount(0);
+  await expect(page.getByText(draft, { exact: true })).toHaveCount(0);
+}
 
 async function enableTemporaryByDefault(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Account menu" }).click();
@@ -767,7 +801,7 @@ test.describe("preboot welcome shell", () => {
     }
   });
 
-  test("a signed-in first frame already shows the account greeting and draft", async ({
+  test("a signed-in first frame reserves the greeting and draft without showing them", async ({
     page,
   }) => {
     await page.goto("/");
@@ -781,57 +815,182 @@ test.describe("preboot welcome shell", () => {
         page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
       )
       .toBe("Keep this draft across reload");
-    const greeting = (await page.locator("[data-preboot-greeting]").textContent()) ?? "";
+    const greeting =
+      (await page.locator("[data-preboot-greeting]").textContent()) ?? "";
     expect(greeting).toMatch(/^Got an idea, .+\?$/);
-
-    await page.addInitScript(() => {
-      const snap = () => {
-        const heading = document.querySelector("[data-preboot-greeting]");
-        const field = document.getElementById("composer-input");
-        if (!heading || !(field instanceof HTMLTextAreaElement)) {
-          requestAnimationFrame(snap);
-          return;
-        }
-        const host = window as Window & {
-          __oluneFirstFrame?: { greeting: string; draft: string };
-        };
-        if (host.__oluneFirstFrame) return;
-        host.__oluneFirstFrame = {
-          greeting: heading.textContent ?? "",
-          draft: field.value,
-        };
-      };
-      snap();
-      requestAnimationFrame(snap);
-    });
+    const name = greeting.replace(/^Got an idea, /, "").replace(/\?$/, "");
 
     const release = await holdBootstrap(page);
     await page.reload({ waitUntil: "commit" });
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
-    await expect
-      .poll(async () =>
-        page.evaluate(
-          () =>
-            (
-              window as Window & {
-                __oluneFirstFrame?: { greeting: string; draft: string };
-              }
-            ).__oluneFirstFrame ?? null,
-        ),
-      )
-      .toEqual({
-        greeting,
-        draft: "Keep this draft across reload",
-      });
+    await hiddenAccountText(page, name, "Keep this draft across reload");
+    await page.waitForTimeout(1000);
+    await hiddenAccountText(page, name, "Keep this draft across reload");
+    const reservedGreeting = await page
+      .locator("[data-preboot-greeting]")
+      .boundingBox();
+    const reservedComposer = await page.locator(".group\\/composer").boundingBox();
+    expect(reservedGreeting?.height ?? 0).toBeGreaterThan(20);
+    release();
+    await waitForBootstrap(page);
     await expect(page.locator("[data-preboot-greeting]")).toHaveText(greeting);
     await expect(page.getByTestId("composer-textarea")).toHaveValue(
       "Keep this draft across reload",
     );
-    release();
-    await waitForBootstrap(page);
+    const readyGreeting = await page
+      .locator("[data-preboot-greeting]")
+      .boundingBox();
+    const readyComposer = await page.locator(".group\\/composer").boundingBox();
+    expect(
+      Math.abs((readyGreeting?.y ?? 0) - (reservedGreeting?.y ?? 0)),
+    ).toBeLessThan(2);
+    expect(
+      Math.abs((readyComposer?.y ?? 0) - (reservedComposer?.y ?? 0)),
+    ).toBeLessThan(2);
   });
 
-  test("a signed-in draft keeps the composer, send, and token line still through takeover", async ({
+  test("deleting only sid keeps the previous account name and draft off first paint", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("expired session draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("expired session draft");
+    const greeting =
+      (await page.locator("[data-preboot-greeting]").textContent()) ?? "";
+    const name = greeting.replace(/^Got an idea, /, "").replace(/\?$/, "");
+    await dropSidCookie(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await hiddenAccountText(page, name, "expired session draft");
+    release();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.locator("[data-preboot-greeting]")).toHaveText(
+      "Got an idea?",
+    );
+    const owner = (await page.context().cookies()).find(
+      (cookie) => cookie.name === "olune.draftOwner",
+    );
+    expect(owner?.value.startsWith("guest:")).toBe(true);
+  });
+
+  test("an expired session row keeps the previous account name and draft off first paint", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("db expired session draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("db expired session draft");
+    const greeting =
+      (await page.locator("[data-preboot-greeting]").textContent()) ?? "";
+    const name = greeting.replace(/^Got an idea, /, "").replace(/\?$/, "");
+    await expireSessionRows(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await hiddenAccountText(page, name, "db expired session draft");
+    release();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.locator("[data-preboot-greeting]")).toHaveText(
+      "Got an idea?",
+    );
+    const owner = (await page.context().cookies()).find(
+      (cookie) => cookie.name === "olune.draftOwner",
+    );
+    expect(owner?.value.startsWith("guest:")).toBe(true);
+  });
+
+  test("a failed bootstrap never shows the previous account name or draft", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("failed bootstrap draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("failed bootstrap draft");
+    const greeting =
+      (await page.locator("[data-preboot-greeting]").textContent()) ?? "";
+    const name = greeting.replace(/^Got an idea, /, "").replace(/\?$/, "");
+    await page.route("**/api/bootstrap", (route) => route.abort("failed"));
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText(name, { exact: false })).toHaveCount(0);
+    await expect(
+      page.getByText("failed bootstrap draft", { exact: true }),
+    ).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-ap",
+    );
+  });
+
+  test("typing before the account draft appears keeps the typed text and the saved draft", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await expect(field).toHaveValue("");
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    await expect(field).toHaveValue("typed first");
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const stored = localStorage.getItem("olune.prebootDraft") ?? "";
+          const fallbacks = localStorage.getItem("olune.draftFallbacks") ?? "";
+          return `${stored}\n${fallbacks}`;
+        }),
+      )
+      .toContain("saved account draft");
+  });
+
+  test("a guest owner marker expires no later than the session cookie", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const cookies = await context.cookies();
+    const owner = cookies.find((cookie) => cookie.name === "olune.draftOwner");
+    const sid = cookies.find((cookie) => cookie.name === "sid");
+    expect(owner?.value.startsWith("guest:")).toBe(true);
+    expect(owner?.expires ?? 0).toBeGreaterThan(Date.now() / 1000);
+    expect(owner?.expires ?? 0).toBeLessThanOrEqual((sid?.expires ?? 0) + 5);
+  });
+
+  test("a signed-in draft keeps the composer still through takeover", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -850,11 +1009,10 @@ test.describe("preboot welcome shell", () => {
     const release = await holdBootstrap(page);
     await page.reload({ waitUntil: "commit" });
     const field = page.getByTestId("composer-textarea");
-    await expect(field).toHaveValue("Keep this draft across reload");
+    await expect(field).toHaveValue("");
     await field.click();
     const composer = page.locator(".group\\/composer");
     const send = page.getByTestId("composer-send");
-    const tokens = page.getByTestId("cost-estimate");
     const reservedTokens = async () =>
       composer.evaluate((node) => getComputedStyle(node, "::after").content);
     await expect.poll(reservedTokens).toBe('"8 tokens in"');
@@ -866,8 +1024,8 @@ test.describe("preboot welcome shell", () => {
     await waitForBootstrap(page);
     await field.click();
     await expect(field).toHaveValue("Keep this draft across reload");
-    await expect(tokens).toHaveText("8 tokens in");
-    expect(await sendFill()).toBe(beforeFill);
+    await expect(page.getByTestId("cost-estimate")).toHaveText("8 tokens in");
+    await expect.poll(sendFill).toBe(beforeFill);
     const after = await composer.boundingBox();
     expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
   });

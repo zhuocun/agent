@@ -63,7 +63,12 @@ export function WelcomeScreen({
   onConnect,
   compact = false,
 }: WelcomeScreenProps) {
-  const heading = buildGreeting(userName);
+  const heading =
+    !userName &&
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute("data-ap")
+      ? ""
+      : buildGreeting(userName);
   // Server snapshot treats the note as already shown so a compact welcome does
   // not flash it for a returning visitor. After hydration, an unseen existing
   // user still gets the one-time note. A user with no conversations always

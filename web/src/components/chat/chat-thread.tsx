@@ -1131,6 +1131,11 @@ export function ChatThread() {
   useEffect(() => {
     if (!bootstrap || !account || !preferences) return;
     markAppReady();
+    if (isAnonymousAccount(account)) {
+      const root = document.documentElement;
+      root.removeAttribute("data-ap");
+      root.style.removeProperty("--dh");
+    }
     const named =
       !isAnonymousAccount(account) && account.name.trim()
         ? account.name.trim().split(/\s+/)[0] ?? null

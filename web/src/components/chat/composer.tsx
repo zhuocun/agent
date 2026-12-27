@@ -75,8 +75,10 @@ import {
   confirmedSavedDraft,
   getPrebootText,
   hasPrebootSend,
+  peekComposerHandover,
   prebootDraftConsumed,
   prebootTypedVisit,
+  rememberComposerHandover,
   setPendingComposerCombine,
 } from "@/lib/preboot-draft";
 import {
@@ -446,6 +448,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       value: string;
       start: number;
       end: number;
+      focus?: boolean;
     } | null>(null);
     const slashListboxId = useId();
     const dictateHintId = useId();
@@ -708,10 +711,33 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
 
     useLayoutEffect(() => {
       const field = document.getElementById("composer-input");
-      if (!(field instanceof HTMLTextAreaElement) || !field.value) return;
-      if (valueRef.current) return;
-      valueRef.current = field.value;
-      setValue(field.value);
+      const handover = peekComposerHandover();
+      const live =
+        field instanceof HTMLTextAreaElement && field.value
+          ? field.value
+          : (handover?.text ?? "");
+      if (live && !valueRef.current) {
+        valueRef.current = live;
+        setValue(live);
+        if (handover && handover.text === live) {
+          pendingPrebootCaretRef.current = {
+            value: live,
+            start: handover.start,
+            end: handover.end,
+            focus: handover.focused,
+          };
+        }
+      }
+      return () => {
+        const current = ref.current;
+        if (!(current instanceof HTMLTextAreaElement)) return;
+        rememberComposerHandover({
+          text: current.value,
+          start: current.selectionStart,
+          end: current.selectionEnd,
+          focused: document.activeElement === current,
+        });
+      };
     }, []);
 
     useLayoutEffect(() => {
@@ -730,6 +756,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (!pending || pending.value !== value) return;
       const ta = ref.current;
       if (!ta) return;
+      if (pending.focus) ta.focus();
       ta.setSelectionRange(pending.start, pending.end);
       pendingPrebootCaretRef.current = null;
     }, [value]);

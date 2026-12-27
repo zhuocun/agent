@@ -12,6 +12,13 @@ let prebootText = "";
 let prebootSend = false;
 let prebootConsumed = false;
 let prebootSettled = false;
+export type ComposerHandover = {
+  text: string;
+  start: number;
+  end: number;
+  focused: boolean;
+};
+let composerHandover: ComposerHandover | null = null;
 type ComposerCompositionHost = Window & {
   __oluneComposerComposing?: number;
   __olunePrebootCombine?: (() => void) | null;
@@ -113,11 +120,30 @@ export function confirmedSavedDraft(): string {
   return restoredDraftAllowed(restored) ? restored : "";
 }
 
+export function rememberComposerHandover(next: ComposerHandover): void {
+  if (
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute("data-app-ready")
+  ) {
+    return;
+  }
+  composerHandover = next;
+  if (next.text) prebootText = next.text;
+}
+
+export function peekComposerHandover(): ComposerHandover | null {
+  return composerHandover;
+}
+
 export function getPrebootText(): string {
   if (prebootConsumed || prebootSettled) return "";
   const typed = thisVisitTypedText();
   if (typed) {
     prebootText = typed;
+    return prebootText;
+  }
+  if (composerHandover?.text) {
+    prebootText = composerHandover.text;
     return prebootText;
   }
   const restored = confirmedSavedDraft();
@@ -152,4 +178,5 @@ export function requestPrebootSend(): void {
 export function clearPrebootDraft(): void {
   prebootText = "";
   prebootSettled = true;
+  composerHandover = null;
 }

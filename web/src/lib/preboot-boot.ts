@@ -127,7 +127,7 @@ export function prebootActionResultVisible(action: PrebootAction): boolean {
   if (typeof document === "undefined") return false;
   switch (action) {
     case "sidebar":
-      return dialogNamed("Navigation");
+      return dialogNamed("Navigation") || dialogNamed("Chats");
     case "connect":
       return dialogNamed("Settings");
     case "palette":

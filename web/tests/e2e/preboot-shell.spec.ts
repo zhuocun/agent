@@ -85,6 +85,46 @@ async function holdBootstrap(page: Page): Promise<() => void> {
   return () => release?.();
 }
 
+async function holdFlaggedSwitch(page: Page): Promise<{
+  releaseScripts: () => void;
+  releaseGlass: () => void;
+  releaseBootstrap: () => void;
+}> {
+  let releaseScripts: (() => void) | undefined;
+  let releaseGlass: (() => void) | undefined;
+  let releaseBootstrap: (() => void) | undefined;
+  const scriptsHeld = new Promise<void>((resolve) => {
+    releaseScripts = resolve;
+  });
+  const glassHeld = new Promise<void>((resolve) => {
+    releaseGlass = resolve;
+  });
+  const bootstrapHeld = new Promise<void>((resolve) => {
+    releaseBootstrap = resolve;
+  });
+  await page.route("**/api/bootstrap", async (route) => {
+    await bootstrapHeld;
+    await route.continue();
+  });
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    if (route.request().url().includes("app-shell-glass")) {
+      await glassHeld;
+    } else {
+      await scriptsHeld;
+    }
+    await route.continue();
+  });
+  await page.route("**/*app-shell-glass*", async (route) => {
+    await glassHeld;
+    await route.continue();
+  });
+  return {
+    releaseScripts: () => releaseScripts?.(),
+    releaseGlass: () => releaseGlass?.(),
+    releaseBootstrap: () => releaseBootstrap?.(),
+  };
+}
+
 const OVERLAY_SCRIPT =
   /drawer-impl|dialog-impl|dropdown-menu-impl|settings-dialog|command-palette/;
 
@@ -1289,6 +1329,66 @@ test.describe("preboot welcome shell", () => {
     expect(owner?.value.startsWith("guest:")).toBe(true);
     expect(owner?.expires ?? 0).toBeGreaterThan(Date.now() / 1000);
     expect(owner?.expires ?? 0).toBeLessThanOrEqual((sid?.expires ?? 0) + 5);
+  });
+
+  test("flag on keeps early typing, focus, and taps across the frame switch", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    const hold = await holdFlaggedSwitch(page);
+    await page.goto("/?glass=1", { waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await expect(page.locator("[data-shell-main]")).toHaveCount(0);
+    await field.click();
+    await field.pressSequentially("typed before the frame", { delay: 5 });
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    await field.click();
+    await field.evaluate((node) => {
+      const area = node as HTMLTextAreaElement;
+      area.setSelectionRange(6, 12);
+    });
+    await expect(field).toBeFocused();
+
+    hold.releaseScripts();
+    await expect(page.locator("[data-shell-main]")).toHaveCount(1);
+    await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
+    await expect(field).toHaveValue("typed before the frame");
+    await expect(field).toBeFocused();
+    expect(
+      await field.evaluate((node) => {
+        const area = node as HTMLTextAreaElement;
+        return [area.selectionStart, area.selectionEnd];
+      }),
+    ).toEqual([6, 12]);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+
+    hold.releaseGlass();
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect(field).toHaveValue("typed before the frame");
+    await expect(field).toBeFocused();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+
+    hold.releaseBootstrap();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed before the frame");
+    await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator("#olune-preboot-status")).toHaveText("");
+    await expect(field).toHaveValue("typed before the frame");
   });
 
   test("a signed-in draft keeps the composer still through takeover", async ({

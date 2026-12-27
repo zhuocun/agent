@@ -280,6 +280,164 @@ test.describe("thread behaviour with the glass flag on", () => {
     );
   });
 
+  test("turning Web Search off lasts for that chat after a reload with no draft", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+
+    await setWebSearch(page, true);
+    await send(page, "Search on for this chat");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    await setWebSearch(page, false);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+
+    const conversationId = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(conversationId).toBeTruthy();
+    if (!conversationId) throw new Error("missing conversation id");
+
+    await reloadIntoConversation(page, conversationId);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    expect(await searchIsOn(page)).toBe(false);
+
+    const sent = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await send(page, "Search stays off after reload");
+    expect(
+      ((await sent).postDataJSON() as { webSearch?: boolean }).webSearch,
+    ).toBeUndefined();
+  });
+
+  test("turning Web Search on lasts for that chat after a reload with no draft", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    expect(await searchIsOn(page)).toBe(false);
+
+    await setWebSearch(page, true);
+    await send(page, "Search on survives reload");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+
+    const conversationId = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(conversationId).toBeTruthy();
+    if (!conversationId) throw new Error("missing conversation id");
+
+    await reloadIntoConversation(page, conversationId);
+    expect(await searchIsOn(page)).toBe(true);
+
+    const sent = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await send(page, "Search stays on after reload");
+    expect(
+      ((await sent).postDataJSON() as { webSearch?: boolean }).webSearch,
+    ).toBe(true);
+  });
+
+  test("each chat keeps its own Web Search choice when switching", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+
+    await setWebSearch(page, true);
+    await send(page, "Chat A keeps search on");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    const chatA = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(chatA).toBeTruthy();
+    if (!chatA) throw new Error("missing chat A");
+
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    expect(await searchIsOn(page)).toBe(false);
+    await send(page, "Chat B keeps search off");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    const chatB = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(chatB).toBeTruthy();
+    if (!chatB) throw new Error("missing chat B");
+    expect(chatB).not.toBe(chatA);
+
+    await page.locator(`[data-conversation-id="${chatA}"]`).getByTestId(
+      "sidebar-conversation-link",
+    ).click();
+    expect(await searchIsOn(page)).toBe(true);
+
+    await page.locator(`[data-conversation-id="${chatB}"]`).getByTestId(
+      "sidebar-conversation-link",
+    ).click();
+    expect(await searchIsOn(page)).toBe(false);
+  });
+
+  test("a temporary chat leaves no stored Web Search choice", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+
+    await setWebSearch(page, true);
+    await send(page, "Temporary search leaves nothing");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    expect(await searchIsOn(page)).toBe(true);
+
+    const storedDuringTemporary = await page.evaluate(() =>
+      window.localStorage.getItem("olune.chatSearch"),
+    );
+    expect(storedDuringTemporary).toBeNull();
+
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
+    expect(await searchIsOn(page)).toBe(false);
+
+    const storedAfterLeave = await page.evaluate(() => ({
+      search: window.localStorage.getItem("olune.chatSearch"),
+      drafts: window.localStorage.getItem("olune.draftFallbacks"),
+    }));
+    expect(storedAfterLeave.search).toBeNull();
+    expect(await page.locator("[data-conversation-id]").count()).toBe(0);
+  });
+
   test("a temporary chat keeps Web Search on after send", async ({ page }) => {
     await enableGlass(page);
     await gotoWithGlass(page);

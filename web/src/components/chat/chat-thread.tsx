@@ -103,6 +103,13 @@ import {
   dropPendingDraftWrites,
   flushDraftSave,
 } from "@/lib/draft-session";
+import {
+  adoptNewChatSearchChoice,
+  clearChatSearchChoice,
+  clearTemporaryChatSearchChoices,
+  readChatSearchChoice,
+  writeChatSearchChoice,
+} from "@/lib/chat-search-choice";
 import type {
   CompareTurn,
   CompareViewHandle,
@@ -991,6 +998,10 @@ export function ChatThread() {
           result.preferences.defaultReasoningEffortId ?? "auto",
         );
         seedFromPreferences(result.preferences);
+        if (glassAttrSnapshot() && !result.preferences.temporaryByDefault) {
+          const storedSearch = readChatSearchChoice(null, false);
+          if (storedSearch !== null) setSearchEnabled(storedSearch);
+        }
         setIsTemporary(result.preferences.temporaryByDefault);
       } catch (cause) {
         // Aborted: either our timeout fired (surface the retry UI) or the effect
@@ -1045,7 +1056,7 @@ export function ChatThread() {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [bootstrapAttempt, seedFromPreferences]);
+  }, [bootstrapAttempt, seedFromPreferences, setSearchEnabled]);
 
   // Stable derived bootstrap views — read once per render with `null` fallbacks
   // so the rest of the handler graph stays simple. The render guards below
@@ -1957,6 +1968,16 @@ export function ChatThread() {
           conversationId = created.id;
           setCarryDraftToKey(true);
           setActiveConversationId(conversationId);
+          if (glass) {
+            if (isTemporary) {
+              const pending = readChatSearchChoice(null, true);
+              if (pending !== null) {
+                writeChatSearchChoice(conversationId, true, pending);
+              }
+            } else {
+              adoptNewChatSearchChoice(conversationId);
+            }
+          }
           // Temporary chats get a synthetic id but bootstrap won't list them;
           // skip sidebar insertion so the rail doesn't gain a row that 404s.
           if (!isTemporary) {
@@ -2070,7 +2091,7 @@ export function ChatThread() {
         agenticMode: args.agenticMode,
       });
     },
-    [activeConversationId, isTemporary, start],
+    [activeConversationId, glass, isTemporary, start],
   );
 
   const handleSend = (
@@ -2980,6 +3001,7 @@ export function ChatThread() {
     }
     if (!composerHasTemporaryDraft()) {
       clearMemoryDrafts();
+      clearTemporaryChatSearchChoices();
       go();
       return;
     }
@@ -2992,6 +3014,7 @@ export function ChatThread() {
     pendingTemporaryLeaveRef.current = null;
     setDiscardTemporaryOpen(false);
     clearMemoryDrafts();
+    clearTemporaryChatSearchChoices();
     composerRef.current?.clearComposer();
     go?.();
   };
@@ -3044,6 +3067,10 @@ export function ChatThread() {
         applyTools(newChatDraft.tools);
       } else {
         seedFromPreferences(preferences);
+      }
+      if (glass && !preferences.temporaryByDefault) {
+        const storedSearch = readChatSearchChoice(null, false);
+        if (storedSearch !== null) setSearchEnabled(storedSearch);
       }
     }
     setMobileNavOpen(false);
@@ -3104,6 +3131,7 @@ export function ChatThread() {
       setSelectedReasoningEffortId(preferences.defaultReasoningEffortId ?? "auto");
       seedFromPreferences(preferences);
     }
+    clearTemporaryChatSearchChoices();
     // Persistence switches to memory on the next render. Clearing here would
     // still write the empty composer into IndexedDB and wipe the saved draft.
     setIsTemporary(true);
@@ -3146,6 +3174,10 @@ export function ChatThread() {
     const savedTools = preferencesConfirmedRef.current ?? preferences;
     if (savedTools) {
       seedFromPreferences(savedTools);
+    }
+    if (glass) {
+      const storedSearch = readChatSearchChoice(id, false);
+      if (storedSearch !== null) setSearchEnabled(storedSearch);
     }
     // Show empty until the server payload lands; then populate. A faster
     // subsequent selection will overwrite `selectConversationToken`, and the
@@ -3223,6 +3255,7 @@ export function ChatThread() {
       .then(async () => {
         blockDraftSlot(id);
         await discardDraft(id, "persist");
+        if (glass) clearChatSearchChoice(id);
         if (id !== activeConversationIdRef.current) return;
         cancelWelcomeTimers();
         setWelcomeExiting(false);
@@ -3822,7 +3855,25 @@ export function ChatThread() {
 
   const handleToggleSearch = (next: boolean): void => {
     setSearchEnabled(next);
-    if (!glass) persistPopupDefault({ webSearchDefault: next });
+    if (!glass) {
+      persistPopupDefault({ webSearchDefault: next });
+      return;
+    }
+    writeChatSearchChoice(
+      activeConversationId,
+      isTemporary || compareMode,
+      next,
+    );
+  };
+
+  const restoreDraftTools = (tools: Parameters<typeof applyTools>[0]): void => {
+    applyTools(tools);
+    if (!glass) return;
+    const storedSearch = readChatSearchChoice(
+      activeConversationId,
+      isTemporary || compareMode,
+    );
+    if (storedSearch !== null) setSearchEnabled(storedSearch);
   };
 
   const handleToggleJsonMode = (next: boolean): void => {
@@ -5149,7 +5200,7 @@ export function ChatThread() {
                   compareMode ? "off" : isTemporary ? "memory" : "persist"
                 }
                 draftTools={draftTools}
-                onRestoreDraftTools={applyTools}
+                onRestoreDraftTools={restoreDraftTools}
                 onDraftChange={(draft) => {
                   if (activeConversationId === null && !isTemporary) {
                     publishNewChatDraft(draft);

@@ -8,6 +8,16 @@ import { Glass } from "@/components/glass/glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
 import {
+  CollapsibleGlass,
+  CollapsibleGlassContent,
+  CollapsibleGlassTrigger,
+} from "@/components/ui/collapsible-glass";
+import {
+  ConfirmGlass,
+  ConfirmGlassContent,
+  ConfirmGlassTrigger,
+} from "@/components/ui/confirm-glass";
+import {
   DialogGlass,
   DialogGlassContent,
   DialogGlassTitle,
@@ -35,6 +45,14 @@ import {
   PopoverGlassTrigger,
 } from "@/components/ui/popover-glass";
 import { SegmentGlass } from "@/components/ui/segment-glass";
+import {
+  SheetGlass,
+  SheetGlassContent,
+  SheetGlassPage,
+  SheetGlassPages,
+  SheetGlassTrigger,
+  useSheetGlassPages,
+} from "@/components/ui/sheet-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { SwitchGlass } from "@/components/ui/switch-glass";
 import {
@@ -49,6 +67,26 @@ import { useGlass } from "@/lib/use-glass";
 import { useLayout } from "@/lib/use-layout";
 import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
 import { SPRING, useSpring } from "@/lib/use-spring";
+
+function PagedSheetRoot() {
+  const pages = useSheetGlassPages();
+  return (
+    <CardGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Usage">
+              <p className="t-bd">Usage page</p>
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Usage
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
 
 export function GlassGallery() {
   const [text, setText] = useState<TypeStep>("L");
@@ -205,6 +243,7 @@ export function GlassGallery() {
           Disabled control
         </button>
         <ActivityGlass label="Still working" />
+        <ActivityGlass label="Typing" hidden />
         <Glass level="thick" radius={22} className="g-palette" style={{ padding: 16 }}>
           Command palette
         </Glass>
@@ -271,9 +310,9 @@ export function GlassGallery() {
           value={period}
           onChange={setPeriod}
           options={[
-            { value: "7", label: "7 Days" },
-            { value: "30", label: "30 Days" },
-            { value: "90", label: "90 Days" },
+            { value: "7", label: "7 Days", testId: "period-7" },
+            { value: "30", label: "30 Days", testId: "period-30" },
+            { value: "90", label: "90 Days", testId: "period-90" },
           ]}
         />
       </section>
@@ -291,6 +330,22 @@ export function GlassGallery() {
 
       <section style={{ maxWidth: 360 }}>
         <FieldGlass placeholder="Email" aria-label="Email" />
+        <FieldGlass
+          outline="always"
+          placeholder="Answer"
+          aria-label="Answer"
+        />
+      </section>
+
+      <section style={{ maxWidth: 360 }}>
+        <CollapsibleGlass>
+          <CollapsibleGlassTrigger>
+            Thought for 12 s · 3 searches · approved
+          </CollapsibleGlassTrigger>
+          <CollapsibleGlassContent>
+            Search and tool detail
+          </CollapsibleGlassContent>
+        </CollapsibleGlass>
       </section>
 
       <CardGlass style={{ maxWidth: 360 }}>
@@ -440,6 +495,14 @@ export function GlassGallery() {
         </MenuGlass>
         <PopoverGlass sheet>
           <PopoverGlassTrigger className="g-btn sm">
+            Open share
+          </PopoverGlassTrigger>
+          <PopoverGlassContent title="Share" width={380}>
+            <p className="t-bd">Create a public link.</p>
+          </PopoverGlassContent>
+        </PopoverGlass>
+        <PopoverGlass sheet>
+          <PopoverGlassTrigger className="g-btn sm">
             Open model picker
           </PopoverGlassTrigger>
           <PopoverGlassContent title="Models">
@@ -484,6 +547,37 @@ export function GlassGallery() {
             <MenuGlassItem destructive>Delete</MenuGlassItem>
           </MenuGlassContent>
         </ContextMenuGlass>
+        <ConfirmGlass>
+          <ConfirmGlassTrigger className="g-btn sm">
+            Delete chat
+          </ConfirmGlassTrigger>
+          <ConfirmGlassContent
+            title="Delete conversation?"
+            body="This will delete this chat permanently."
+            action="Delete"
+          />
+        </ConfirmGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open plus sheet
+          </DialogGlassTrigger>
+          <DialogGlassContent sheet actionLabel="Add" actionIcon="plus">
+            <DialogGlassTitle>Memory</DialogGlassTitle>
+            <p className="t-bd">Add a fact.</p>
+          </DialogGlassContent>
+        </DialogGlass>
+        <SheetGlass>
+          <SheetGlassTrigger className="g-btn sm">
+            Open paged sheet
+          </SheetGlassTrigger>
+          <SheetGlassContent>
+            <SheetGlassPages>
+              <SheetGlassPage title="Settings">
+                <PagedSheetRoot />
+              </SheetGlassPage>
+            </SheetGlassPages>
+          </SheetGlassContent>
+        </SheetGlass>
         <DialogGlass>
           <DialogGlassTrigger className="g-btn sm">
             Open sheet card
@@ -548,6 +642,7 @@ export function GlassGallery() {
 
       <section>
         <SkeletonGlass width={180} label="Loading chat" />
+        <SkeletonGlass width={140} announce={false} />
       </section>
     </main>
   );

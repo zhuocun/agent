@@ -879,8 +879,14 @@ html[data-glass] .g-stp {
   display: flex; align-items: center; gap: 7px; min-height: 44px;
   color: var(--label2); width: 100%; background: none; border: 0;
   padding: 0; text-align: left;
+  font-size: var(--sh); line-height: var(--sh-l);
 }
-html[data-glass] .g-stp-label { flex: 1; min-width: 0; }
+html[data-glass] .g-stp-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+html[data-glass].ax .g-stp { align-items: flex-start; }
+html[data-glass].ax .g-stp-label { white-space: normal; }
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-stp { min-height: 34px; }
+}
 html[data-glass] .g-stp-chev { transition: transform .3s var(--ease); opacity: .8; }
 html[data-glass] .g-stp[aria-expanded="true"] .g-stp-chev,
 html[data-glass] .g-stp[data-panel-open] .g-stp-chev { transform: rotate(90deg); }

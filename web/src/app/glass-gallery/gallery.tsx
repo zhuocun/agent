@@ -339,7 +339,9 @@ export function GlassGallery() {
 
       <section style={{ maxWidth: 360 }}>
         <CollapsibleGlass>
-          <CollapsibleGlassTrigger>Work line</CollapsibleGlassTrigger>
+          <CollapsibleGlassTrigger>
+            Thought for 12 s · 3 searches · approved
+          </CollapsibleGlassTrigger>
           <CollapsibleGlassContent>
             Search and tool detail
           </CollapsibleGlassContent>

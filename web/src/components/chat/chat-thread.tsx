@@ -58,6 +58,7 @@ import {
   markAppReady,
   writePrebootDraft,
   writePrebootHints,
+  writePrebootSession,
 } from "@/lib/preboot-hints";
 import {
   applyPrebootWaitingAria,
@@ -4237,6 +4238,7 @@ export function ChatThread() {
         blockDraftWrites();
         composerRef.current?.clearComposer();
         writePrebootDraft("");
+        writePrebootSession("");
         setLiveMessage("Signed out");
         reloadAfterIdentityChange();
       })
@@ -4298,6 +4300,7 @@ export function ChatThread() {
         blockDraftWrites();
         composerRef.current?.clearComposer();
         writePrebootDraft("");
+        writePrebootSession("");
         await deleteOwnerDrafts(emailOwner ? [emailOwner] : []);
         setLiveMessage("Account deleted");
         reloadAfterIdentityChange();
@@ -5146,7 +5149,7 @@ export function ChatThread() {
           break;
         default: {
           const exhaustive: never = action;
-          throw new Error(`Unhandled preboot action: ${exhaustive}`);
+          throw new Error(exhaustive);
         }
       }
     }
@@ -5182,7 +5185,7 @@ export function ChatThread() {
           break;
         default: {
           const exhaustive: never = action;
-          throw new Error(`Unhandled preboot action: ${exhaustive}`);
+          throw new Error(exhaustive);
         }
       }
     }
@@ -5224,7 +5227,7 @@ export function ChatThread() {
           return false;
         default: {
           const exhaustive: never = action;
-          throw new Error(`Unhandled preboot action: ${exhaustive}`);
+          throw new Error(exhaustive);
         }
       }
     };

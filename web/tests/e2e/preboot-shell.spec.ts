@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "./coverage-fixture";
 
-import { BE_URL, waitForBootstrap } from "./helpers";
+import { BE_URL, signInAsNewAccount, waitForBootstrap } from "./helpers";
 import { disableGlass, enableGlass, gotoWithGlass } from "./glass-helpers";
 
 async function enableTemporaryByDefault(page: Page): Promise<void> {
@@ -228,6 +228,7 @@ test.describe("preboot welcome shell", () => {
     page,
   }) => {
     await page.addInitScript(() => {
+      localStorage.setItem("olune.draftOwner", "guest:temporary");
       localStorage.setItem(
         "olune.preboot",
         JSON.stringify({
@@ -237,6 +238,8 @@ test.describe("preboot welcome shell", () => {
           accountName: "Guest",
         }),
       );
+      document.cookie =
+        "olune.draftOwner=guest:temporary; path=/";
     });
     const release = await holdLoad(page);
     await page.goto("/", { waitUntil: "commit" });
@@ -278,6 +281,7 @@ test.describe("preboot welcome shell", () => {
   }) => {
     test.setTimeout(60_000);
     await page.addInitScript(() => {
+      localStorage.setItem("olune.draftOwner", "guest:temporary");
       localStorage.setItem(
         "olune.preboot",
         JSON.stringify({
@@ -287,6 +291,8 @@ test.describe("preboot welcome shell", () => {
           accountName: "Guest",
         }),
       );
+      document.cookie =
+        "olune.draftOwner=guest:temporary; path=/";
     });
     await page.goto("/");
     await waitForBootstrap(page);
@@ -425,11 +431,16 @@ test.describe("preboot welcome shell", () => {
   test("a saved draft is in the composer on the first painted frame", async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem("olune.prebootDraft", "Saved before reload");
-    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("Saved before reload");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("Saved before reload");
     const release = await holdLoad(page);
-    await page.goto("/", { waitUntil: "commit" });
+    await page.reload({ waitUntil: "commit" });
     await expect(page.getByTestId("composer-textarea")).toHaveValue(
       "Saved before reload",
     );
@@ -705,6 +716,160 @@ test.describe("preboot welcome shell", () => {
     await page.reload();
     await waitForBootstrap(page);
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
+  });
+
+  test("cookie clear keeps the previous draft off the first paint", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("cookie clear draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("cookie clear draft");
+    await context.clearCookies();
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+    await expect(page.locator("[data-preboot-greeting]")).toHaveText(
+      "Got an idea?",
+    );
+    release();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
+  });
+
+  test("flag off keeps the suggestion rail at the production height", async ({
+    page,
+  }) => {
+    await disableGlass(page);
+    await page.goto("/?glass=0");
+    await waitForBootstrap(page);
+    const rail = page.getByRole("list", { name: "Suggested prompts" });
+    await expect(rail).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(async () => (await rail.boundingBox())?.height ?? 0)
+      .toBeGreaterThan(200);
+    expect((await rail.boundingBox())?.height ?? 0).toBeLessThan(230);
+
+    for (const width of [768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect
+        .poll(async () => (await rail.boundingBox())?.height ?? 0)
+        .toBeLessThan(110);
+      expect((await rail.boundingBox())?.height ?? 0).toBeGreaterThan(70);
+    }
+  });
+
+  test("a signed-in first frame already shows the account greeting and draft", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page
+      .getByTestId("composer-textarea")
+      .fill("Keep this draft across reload");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("Keep this draft across reload");
+    const greeting = (await page.locator("[data-preboot-greeting]").textContent()) ?? "";
+    expect(greeting).toMatch(/^Got an idea, .+\?$/);
+
+    await page.addInitScript(() => {
+      const snap = () => {
+        const heading = document.querySelector("[data-preboot-greeting]");
+        const field = document.getElementById("composer-input");
+        if (!heading || !(field instanceof HTMLTextAreaElement)) {
+          requestAnimationFrame(snap);
+          return;
+        }
+        const host = window as Window & {
+          __oluneFirstFrame?: { greeting: string; draft: string };
+        };
+        if (host.__oluneFirstFrame) return;
+        host.__oluneFirstFrame = {
+          greeting: heading.textContent ?? "",
+          draft: field.value,
+        };
+      };
+      snap();
+      requestAnimationFrame(snap);
+    });
+
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as Window & {
+                __oluneFirstFrame?: { greeting: string; draft: string };
+              }
+            ).__oluneFirstFrame ?? null,
+        ),
+      )
+      .toEqual({
+        greeting,
+        draft: "Keep this draft across reload",
+      });
+    await expect(page.locator("[data-preboot-greeting]")).toHaveText(greeting);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "Keep this draft across reload",
+    );
+    release();
+    await waitForBootstrap(page);
+  });
+
+  test("a signed-in draft keeps the composer, send, and token line still through takeover", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page
+      .getByTestId("composer-textarea")
+      .fill("Keep this draft across reload");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("Keep this draft across reload");
+
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toHaveValue("Keep this draft across reload");
+    await field.click();
+    const composer = page.locator(".group\\/composer");
+    const send = page.getByTestId("composer-send");
+    const tokens = page.getByTestId("cost-estimate");
+    const reservedTokens = async () =>
+      composer.evaluate((node) => getComputedStyle(node, "::after").content);
+    await expect.poll(reservedTokens).toBe('"8 tokens in"');
+    const sendFill = async () =>
+      send.evaluate((node) => getComputedStyle(node).backgroundColor);
+    const beforeFill = await sendFill();
+    const before = await composer.boundingBox();
+    release();
+    await waitForBootstrap(page);
+    await field.click();
+    await expect(field).toHaveValue("Keep this draft across reload");
+    await expect(tokens).toHaveText("8 tokens in");
+    expect(await sendFill()).toBe(beforeFill);
+    const after = await composer.boundingBox();
+    expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
   });
 });
 

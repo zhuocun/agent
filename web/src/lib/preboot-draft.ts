@@ -4,8 +4,8 @@
 
 import {
   DRAFT_OWNER_CHANGED_KEY,
+  PREBOOT_DRAFT_KEY,
   PREBOOT_DRAFT_OWNER_KEY,
-  readPrebootDraft,
 } from "@/lib/preboot-hints";
 
 let prebootText = "";
@@ -28,9 +28,12 @@ function thisVisitTypedText(): string {
 function restoredDraftAllowed(text: string): boolean {
   if (!text) return false;
   try {
-    const owner = localStorage.getItem(PREBOOT_DRAFT_OWNER_KEY) ?? "";
     const current = localStorage.getItem("olune.draftOwner") ?? "";
-    if (owner) return Boolean(current) && owner === current;
+    if (!current || !document.cookie.includes("olune.draftOwner=" + current)) {
+      return false;
+    }
+    const owner = localStorage.getItem(PREBOOT_DRAFT_OWNER_KEY) ?? "";
+    if (owner) return owner === current;
     return localStorage.getItem(DRAFT_OWNER_CHANGED_KEY) !== "1";
   } catch {
     return false;
@@ -44,7 +47,12 @@ export function getPrebootText(): string {
     prebootText = typed;
     return prebootText;
   }
-  const restored = readPrebootDraft();
+  let restored = "";
+  try {
+    restored = localStorage.getItem(PREBOOT_DRAFT_KEY) ?? "";
+  } catch {
+    // A blocked store leaves the composer empty until bootstrap.
+  }
   if (restoredDraftAllowed(restored)) {
     prebootText = restored;
     return prebootText;

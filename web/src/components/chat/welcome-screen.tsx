@@ -172,7 +172,7 @@ export function WelcomeScreen({
         <ul
           data-welcome-suggestions=""
           aria-label="Suggested prompts"
-          className="mt-6 flex min-h-[13.5rem] w-full flex-wrap items-center justify-center gap-2 min-[400px]:mt-8 min-[400px]:gap-3 md:mt-12"
+          className="mt-6 flex min-h-54 w-full flex-wrap items-center justify-center gap-2 min-[400px]:mt-8 min-[400px]:gap-3 md:mt-12 md:min-h-23"
         >
           {/* The server cannot know the final suggestion set. Leave the rail
               empty until bootstrap returns. Flag-on hides the rail entirely. */}

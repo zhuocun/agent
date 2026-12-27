@@ -18,6 +18,12 @@
 // a safe no-op / empty result rather than throwing, so the UI path never breaks
 // on a storage failure.
 
+import {
+  DRAFT_OWNER_CHANGED_KEY,
+  PREBOOT_DRAFT_KEY,
+  PREBOOT_DRAFT_OWNER_KEY,
+  writePrebootSession,
+} from "@/lib/preboot-hints";
 import type { AccountInfo, AttachmentPart } from "@/lib/types";
 
 const DB_NAME = "olune-offline";
@@ -27,9 +33,7 @@ const QUEUE_STORE = "queue";
 const OWNER_STORAGE_KEY = "olune.draftOwner";
 const USER_ID_STORAGE_KEY = "olune.draftUserId";
 const UNCONFIRMED_OWNER_KEY = "olune.draftOwnerUnconfirmed";
-const OWNER_CHANGED_KEY = "olune.draftOwnerChanged";
-const PREBOOT_DRAFT_KEY = "olune.prebootDraft";
-const PREBOOT_DRAFT_OWNER_KEY = "olune.prebootDraftOwner";
+const OWNER_CHANGED_KEY = DRAFT_OWNER_CHANGED_KEY;
 const FALLBACK_STORAGE_KEY = "olune.draftFallbacks";
 const LEGACY_FALLBACK_STORAGE_KEY = "olune.draftFallback";
 const EDIT_SEQ_KEY = "olune.draftEditSeq";
@@ -675,10 +679,12 @@ export async function bindDraftOwner(
     writeLocal(OWNER_CHANGED_KEY, "1");
     removeLocal(PREBOOT_DRAFT_KEY);
     removeLocal(PREBOOT_DRAFT_OWNER_KEY);
+    writePrebootSession("");
     return { owner: "", keptAccountDraft: false };
   }
   draftOwner = next;
   writeLocal(OWNER_STORAGE_KEY, next);
+  writePrebootSession(next);
   if (previous && previous !== next) {
     writeLocal(OWNER_CHANGED_KEY, "1");
     removeLocal(PREBOOT_DRAFT_KEY);

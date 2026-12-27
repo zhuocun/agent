@@ -6,33 +6,13 @@ export const PREBOOT_HINTS_KEY = "olune.preboot";
 export const PREBOOT_DRAFT_KEY = "olune.prebootDraft";
 export const PREBOOT_DRAFT_OWNER_KEY = "olune.prebootDraftOwner";
 export const DRAFT_OWNER_CHANGED_KEY = "olune.draftOwnerChanged";
+const PREBOOT_SESSION_COOKIE = "olune.draftOwner";
 
 export interface PrebootHints {
   hasChats: boolean;
   temporary: boolean;
   greetingName: string | null;
   accountName: string | null;
-}
-
-export function readPrebootHints(): PrebootHints | null {
-  if (typeof localStorage === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(PREBOOT_HINTS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PrebootHints>;
-    if (typeof parsed.hasChats !== "boolean") return null;
-    if (typeof parsed.temporary !== "boolean") return null;
-    return {
-      hasChats: parsed.hasChats,
-      temporary: parsed.temporary,
-      greetingName:
-        typeof parsed.greetingName === "string" ? parsed.greetingName : null,
-      accountName:
-        typeof parsed.accountName === "string" ? parsed.accountName : null,
-    };
-  } catch {
-    return null;
-  }
 }
 
 export function writePrebootHints(hints: PrebootHints): void {
@@ -42,6 +22,11 @@ export function writePrebootHints(hints: PrebootHints): void {
     // Storage can be blocked. The next first paint then shows only the
     // parts that are true in every state.
   }
+}
+
+export function writePrebootSession(owner: string): void {
+  document.cookie =
+    PREBOOT_SESSION_COOKIE + "=" + owner + (owner ? "" : "; max-age=0");
 }
 
 export function writePrebootDraft(text: string): void {
@@ -57,14 +42,6 @@ export function writePrebootDraft(text: string): void {
     }
   } catch {
     // Same as hints: a blocked store just means the draft waits for IndexedDB.
-  }
-}
-
-export function readPrebootDraft(): string {
-  try {
-    return localStorage.getItem(PREBOOT_DRAFT_KEY) ?? "";
-  } catch {
-    return "";
   }
 }
 

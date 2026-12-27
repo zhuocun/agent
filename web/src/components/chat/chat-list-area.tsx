@@ -22,19 +22,51 @@ import type { ConversationSummary, Project, Tag } from "@/lib/types";
 
 export type ChatListSidebarProps = SidebarProps & {
   listLoading?: boolean;
+  listFailed?: boolean;
+  onRetryList?: () => void;
 };
+
+function ChatListLoadFailure({
+  onRetryList,
+}: {
+  onRetryList?: () => void;
+}) {
+  return (
+    <div role="alert">
+      <p>Couldn&apos;t Load Your Chats</p>
+      <button type="button" onClick={() => onRetryList?.()}>
+        Try Again
+      </button>
+    </div>
+  );
+}
 
 export function ChatListSidebar(props: ChatListSidebarProps) {
   const Glass = (useGlassArea("sidebar") as ComponentType<
         ChatListSidebarProps & { current: typeof Sidebar }
       > | null);
+  const failure = props.listFailed ? (
+    <ChatListLoadFailure onRetryList={props.onRetryList} />
+  ) : null;
 
   if (Glass) {
     const View = Glass;
-    return <View current={Sidebar} {...props} />;
+    return (
+      <>
+        {failure}
+        <View current={Sidebar} {...props} />
+      </>
+    );
   }
-  const { listLoading: _listLoading, ...sidebarProps } = props;
+  const {
+    listLoading: _listLoading,
+    listFailed: _listFailed,
+    onRetryList: _onRetryList,
+    ...sidebarProps
+  } = props;
   void _listLoading;
+  void _listFailed;
+  void _onRetryList;
   return <Sidebar {...sidebarProps} />;
 }
 

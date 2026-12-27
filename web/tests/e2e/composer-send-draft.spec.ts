@@ -413,4 +413,67 @@ test.describe("composer send uses the text visible at gesture start", () => {
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toBe("account send");
   });
+
+  test("releasing the mouse outside Send cancels the send", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("drag off text");
+    const send = page.getByTestId("composer-send");
+    await expect(send).toBeEnabled();
+    const posts = captureMessagePosts(page);
+    const box = await send.boundingBox();
+    if (!box) throw new Error("send button has no box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 40);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    expect(posts).toEqual([]);
+    await expect(field).toHaveValue("drag off text");
+    await expect(page.getByTestId("user-message-text")).toHaveCount(0);
+  });
+
+  test("releasing a touch outside Send cancels the send", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("drag off text");
+    const send = page.getByTestId("composer-send");
+    await expect(send).toBeEnabled();
+    const posts = captureMessagePosts(page);
+    const box = await send.boundingBox();
+    if (!box) throw new Error("send button has no box");
+    const startX = box.x + box.width / 2;
+    const startY = box.y + box.height / 2;
+    const endY = box.y - 40;
+    await send.dispatchEvent("pointerdown", {
+      pointerType: "touch",
+      button: 0,
+      bubbles: true,
+      clientX: startX,
+      clientY: startY,
+    });
+    await page.evaluate(
+      ({ x, y }) => {
+        const target = document.elementFromPoint(x, y) ?? document.body;
+        target.dispatchEvent(
+          new PointerEvent("pointerup", {
+            pointerType: "touch",
+            button: 0,
+            bubbles: true,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      },
+      { x: startX, y: endY },
+    );
+    await page.waitForTimeout(400);
+    expect(posts).toEqual([]);
+    await expect(field).toHaveValue("drag off text");
+    await expect(page.getByTestId("user-message-text")).toHaveCount(0);
+  });
 });

@@ -116,6 +116,7 @@ let liveSendFinished = false;
 let pendingSendFinish = false;
 let sendPointerHeld = false;
 let sendKeyHeld = false;
+let sendReleaseOutside = false;
 let sendGestureListenersBound = false;
 let liveComposerApi: {
   begin: () => void;
@@ -130,6 +131,27 @@ function sendButtonFromEvent(event: Event): Element | null {
     : null;
 }
 
+function sendButtonAtRelease(event: PointerEvent): boolean {
+  const hit = document.elementFromPoint(event.clientX, event.clientY);
+  if (
+    hit instanceof Element &&
+    hit.closest('[data-testid="composer-send"]')
+  ) {
+    return true;
+  }
+  // Synthetic pointer events in tests can omit coordinates.
+  if (event.clientX === 0 && event.clientY === 0) {
+    return Boolean(sendButtonFromEvent(event));
+  }
+  return false;
+}
+
+function cancelLiveSendGesture(): void {
+  liveSendGesture = null;
+  pendingSendFinish = false;
+  liveComposerApi?.cancel();
+}
+
 function bindSendGestureListeners(): void {
   if (sendGestureListenersBound || typeof document === "undefined") return;
   sendGestureListenersBound = true;
@@ -138,6 +160,7 @@ function bindSendGestureListeners(): void {
     (event: PointerEvent) => {
       if (!sendButtonFromEvent(event)) return;
       pendingSendFinish = false;
+      sendReleaseOutside = false;
       sendPointerHeld = true;
       liveComposerApi?.begin();
     },
@@ -145,9 +168,14 @@ function bindSendGestureListeners(): void {
   );
   document.addEventListener(
     "pointerup",
-    () => {
+    (event: PointerEvent) => {
       sendPointerHeld = false;
       if (!liveSendGesture) return;
+      if (!sendButtonAtRelease(event)) {
+        sendReleaseOutside = true;
+        cancelLiveSendGesture();
+        return;
+      }
       pendingSendFinish = true;
       liveComposerApi?.finish();
     },
@@ -155,12 +183,11 @@ function bindSendGestureListeners(): void {
   );
   document.addEventListener(
     "pointercancel",
-    (event: PointerEvent) => {
-      if (!sendButtonFromEvent(event)) return;
+    () => {
+      if (!liveSendGesture && !sendPointerHeld) return;
       sendPointerHeld = false;
-      liveSendGesture = null;
-      pendingSendFinish = false;
-      liveComposerApi?.cancel();
+      sendReleaseOutside = true;
+      cancelLiveSendGesture();
     },
     true,
   );
@@ -168,6 +195,10 @@ function bindSendGestureListeners(): void {
     "click",
     (event: MouseEvent) => {
       if (!sendButtonFromEvent(event)) return;
+      if (sendReleaseOutside) {
+        sendReleaseOutside = false;
+        return;
+      }
       pendingSendFinish = true;
       liveComposerApi?.finish();
     },
@@ -179,6 +210,7 @@ function bindSendGestureListeners(): void {
 // text back into storage. A later restore must join this original text, not
 // the joined draft, or the typed line is added twice.
 let visitSavedDraft = "";
+let visitSavedDraftOwner = "";
 let visitCombineSettled = false;
 
 function visibleComposerText(
@@ -188,28 +220,79 @@ function visibleComposerText(
   return field instanceof HTMLTextAreaElement ? field.value : fallback;
 }
 
+function currentDraftOwner(): string {
+  try {
+    return localStorage.getItem("olune.draftOwner") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function draftOwnerCookieMatches(owner: string): boolean {
+  return Boolean(
+    owner && document.cookie.includes("olune.draftOwner=" + owner),
+  );
+}
+
+function savedDraftOwnerStillCurrent(capturedOwner: string): boolean {
+  const current = currentDraftOwner();
+  return Boolean(
+    capturedOwner &&
+      current &&
+      capturedOwner === current &&
+      draftOwnerCookieMatches(current),
+  );
+}
+
+function rememberVisitSavedDraft(draft: string): string {
+  visitSavedDraft = draft;
+  visitSavedDraftOwner = currentDraftOwner();
+  return draft;
+}
+
+function clearVisitSavedDraft(): void {
+  visitSavedDraft = "";
+  visitSavedDraftOwner = "";
+}
+
+function storedDraftBelongsToCurrentOwner(): boolean {
+  const current = currentDraftOwner();
+  if (!draftOwnerCookieMatches(current)) return false;
+  try {
+    const owner = localStorage.getItem("olune.prebootDraftOwner") ?? "";
+    if (owner) return owner === current;
+    return localStorage.getItem("olune.draftOwnerChanged") !== "1";
+  } catch {
+    return false;
+  }
+}
+
 function savedDraftForCombine(): string {
-  if (visitSavedDraft) return visitSavedDraft;
+  if (visitSavedDraft) {
+    if (savedDraftOwnerStillCurrent(visitSavedDraftOwner)) {
+      return visitSavedDraft;
+    }
+    clearVisitSavedDraft();
+    return "";
+  }
   const confirmed = confirmedSavedDraft();
   if (confirmed) {
-    visitSavedDraft = confirmed;
-    return confirmed;
+    return rememberVisitSavedDraft(confirmed);
   }
   // Account upgrade can leave the owner-changed flag set while the current
   // account draft is already stored for the next first paint. The combine
   // step still joins that draft, so Send must wait for the same text.
   try {
-    const current = localStorage.getItem("olune.draftOwner") ?? "";
+    const current = currentDraftOwner();
     const owner = localStorage.getItem("olune.prebootDraftOwner") ?? "";
     const draft = localStorage.getItem("olune.prebootDraft") ?? "";
     if (
       draft &&
       current &&
       owner === current &&
-      document.cookie.includes("olune.draftOwner=" + current)
+      draftOwnerCookieMatches(current)
     ) {
-      visitSavedDraft = draft;
-      return draft;
+      return rememberVisitSavedDraft(draft);
     }
   } catch {
     return "";
@@ -1181,10 +1264,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         // new-chat draft. The reader typed it on this visit, before send
         // was ready.
         const preboot = currentKey === NEW_CHAT_DRAFT_KEY ? getPrebootText() : "";
+        const liveSavedDraft =
+          currentKey === NEW_CHAT_DRAFT_KEY ? savedDraftForCombine() : "";
+        const storedDraftText = opened.stored?.text || "";
         const savedSameOwner =
-          currentKey === NEW_CHAT_DRAFT_KEY
-            ? savedDraftForCombine() || opened.stored?.text || ""
-            : "";
+          liveSavedDraft ||
+          (storedDraftText && storedDraftBelongsToCurrentOwner()
+            ? storedDraftText
+            : "");
         const fieldNow = document.getElementById("composer-input");
         const typedEarly =
           currentKey === NEW_CHAT_DRAFT_KEY && prebootTypedVisit()
@@ -1411,12 +1498,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       // The turn is being sent — drop the persisted draft for this key.
       // Early typed text can leave before the saved draft is combined.
       // Keep that saved draft and put it back in the empty composer.
+      const liveSavedDraft = savedDraftForCombine();
       const earlySaved = started?.owed
-        ? started.savedDraft
+        ? liveSavedDraft
         : !prebootCombinedRef.current &&
             prebootTypedVisit() &&
             (draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
-          ? savedDraftForCombine()
+          ? liveSavedDraft
           : "";
       if (persistence !== "off" && !earlySaved) {
         void discardDraft(draftKey ?? null, persistence);

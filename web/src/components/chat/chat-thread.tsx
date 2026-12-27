@@ -58,6 +58,11 @@ import {
   writePrebootDraft,
   writePrebootHints,
 } from "@/lib/preboot-hints";
+import {
+  clearPrebootActions,
+  takePrebootActions,
+  takePrebootSearch,
+} from "@/lib/preboot-boot";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
@@ -4765,6 +4770,79 @@ export function ChatThread() {
       keyboardShortcuts: serializeShortcuts(next, DEFAULT_BINDINGS),
     });
   };
+
+  // Taps before the app is ready are queued by the document boot script.
+  // Carry each one out once the shell can honour it.
+  const prebootActionsAppliedRef = useRef(false);
+  const openSettingsRef = useRef(openSettings);
+  const handleToggleTemporaryRef = useRef(handleToggleTemporary);
+  const handleNewChatRef = useRef(handleNewChat);
+  openSettingsRef.current = openSettings;
+  handleToggleTemporaryRef.current = handleToggleTemporary;
+  handleNewChatRef.current = handleNewChat;
+  useEffect(() => {
+    if (!bootstrap || !account || !preferences || !usage) return;
+    if (prebootActionsAppliedRef.current) return;
+    const actions = takePrebootActions();
+    const prebootSearch = takePrebootSearch();
+    prebootActionsAppliedRef.current = true;
+    // Defer the state updates so this effect only reads the queued taps.
+    const timer = window.setTimeout(() => {
+      if (prebootSearch) setConversationSearch(prebootSearch);
+      for (const action of actions) {
+        switch (action) {
+          case "sidebar":
+            setMobileNavOpen(true);
+            setSidebarOpen(true);
+            break;
+          case "connect":
+            openSettingsRef.current();
+            break;
+          case "turn-off":
+            if (isTemporary) handleToggleTemporaryRef.current();
+            break;
+          case "palette":
+            setPaletteFilterMode(false);
+            setPaletteOpen(true);
+            break;
+          case "new-chat":
+            handleNewChatRef.current();
+            break;
+          case "menu":
+            document
+              .querySelector<HTMLElement>('[aria-label="Chat menu"]')
+              ?.click();
+            break;
+          case "collapse":
+            setSidebarOpen(false);
+            setMobileNavOpen(false);
+            break;
+          case "advanced":
+            setPaletteFilterMode(true);
+            setPaletteOpen(true);
+            break;
+          case "select":
+            document
+              .querySelector<HTMLElement>('[data-testid="sidebar-select-toggle"]')
+              ?.click();
+            break;
+          case "collections":
+            document
+              .querySelector<HTMLElement>(
+                '[data-testid="sidebar-collections-toggle"]',
+              )
+              ?.click();
+            break;
+          default: {
+            const exhaustive: never = action;
+            return exhaustive;
+          }
+        }
+      }
+      clearPrebootActions();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [bootstrap, account, preferences, usage, isTemporary]);
 
   // --- Render guards ------------------------------------------------------
   // Bootstrap is the gate: nothing renders the main shell until we have the

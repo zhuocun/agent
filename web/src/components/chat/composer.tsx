@@ -970,12 +970,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           // empty so the queued send does not put the same text back.
           applyIfCurrent(null);
         } else if (preboot) {
-          applyIfCurrent({
+          const carried = {
             text: preboot,
             attachments: opened.stored?.attachments ?? [],
             tools: opened.stored?.tools ?? toolsRef.current,
-          });
+          };
+          applyIfCurrent(carried);
           clearPrebootDraft();
+          // Restore marks the text untouched, so the save effect skips it.
+          // Persist now, under the same rules as any other draft.
+          if (persistenceRef.current === "persist") {
+            persistSnapshot(null, carried);
+          }
         } else if (opened.stored) {
           applyIfCurrent(opened.stored);
         } else if (

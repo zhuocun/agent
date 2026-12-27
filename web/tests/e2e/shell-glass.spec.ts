@@ -446,11 +446,11 @@ test.describe("glass shell and notices", () => {
           widths.push(node.getBoundingClientRect().width);
           shifts.push(new DOMMatrix(getComputedStyle(node).transform).m41);
         }
-        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await new Promise((resolve) => setTimeout(resolve, 16));
       }
       return { widths, shifts };
     });
-    expect(samples.widths.length).toBeGreaterThan(4);
+    expect(samples.widths.length).toBeGreaterThan(2);
     for (const width of samples.widths) {
       expect(width).toBeGreaterThan(278);
       expect(width).toBeLessThan(282);

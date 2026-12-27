@@ -516,10 +516,8 @@ export function AppShellGlass({
   const phoneListOpen = phone && mobileNavOpen;
   const phoneCompareOpen = phone && compareOpen;
 
-  useEffect(() => {
-    if (phoneListOpen) setListScreenHeld(true);
-    else if (!phone) setListScreenHeld(false);
-  }, [phone, phoneListOpen]);
+  if (phoneListOpen && !listScreenHeld) setListScreenHeld(true);
+  if (!phone && listScreenHeld) setListScreenHeld(false);
 
   useLayoutEffect(() => {
     if (!listScreenHeld) {

@@ -675,7 +675,7 @@ test.describe("composer send uses the text visible at gesture start", () => {
     await page.unroute("**/api/bootstrap");
   });
 
-  test("contextmenu ends a held Send press and joins the draft", async ({
+  test("contextmenu during a held Send still sends only the typed text", async ({
     page,
   }) => {
     const posts = captureMessagePosts(page);
@@ -683,21 +683,65 @@ test.describe("composer send uses the text visible at gesture start", () => {
     const release = await holdBootstrap(page);
     await page.reload({ waitUntil: "commit" });
     await typeEarly(page);
-    const field = page.getByTestId("composer-textarea");
-    const send = page.getByTestId("composer-send");
-    await expect(field).toHaveValue(TYPED);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
     await expect
       .poll(async () =>
-        send.evaluate((button) => (button as HTMLButtonElement).disabled),
+        page
+          .getByTestId("composer-send")
+          .evaluate((button) => (button as HTMLButtonElement).disabled),
+      )
+      .toBe(false);
+    await startGesture(page, "click");
+    release();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await page.getByTestId("composer-send").dispatchEvent("contextmenu", {
+      bubbles: true,
+    });
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await finishGesture(page, "click");
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe(TYPED);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(SAVED);
+    await page.unroute("**/api/bootstrap");
+  });
+
+  test("a swallowed menu release joins the draft on the next pointer event", async ({
+    page,
+  }) => {
+    const posts = captureMessagePosts(page);
+    await saveAccountDraft(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await typeEarly(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await expect
+      .poll(async () =>
+        page
+          .getByTestId("composer-send")
+          .evaluate((button) => (button as HTMLButtonElement).disabled),
       )
       .toBe(false);
     await page.keyboard.down("Control");
     await startGesture(page, "click");
     release();
     await waitForBootstrap(page);
-    await expect(field).toHaveValue(TYPED);
-    await send.dispatchEvent("contextmenu", { bubbles: true });
-    await expect(field).toHaveValue(COMBINED, { timeout: 15_000 });
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await page.getByTestId("composer-send").dispatchEvent("contextmenu", {
+      bubbles: true,
+    });
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await page.evaluate(() => {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          buttons: 0,
+        }),
+      );
+    });
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(COMBINED, {
+      timeout: 15_000,
+    });
     expect(posts).toEqual([]);
     await page.mouse.move(0, 0);
     await page.mouse.up();

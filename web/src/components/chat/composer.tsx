@@ -204,18 +204,6 @@ function bindSendHoldListeners(): void {
   document.addEventListener("pointermove", endLostPressIfNoButton, true);
   document.addEventListener("pointerover", endLostPressIfNoButton, true);
   document.addEventListener(
-    "contextmenu",
-    () => {
-      // A macOS Ctrl-click opens the menu and does not fire click. End the
-      // tracked press here and join then.
-      if (!sendPointerHeld && !sendClickPending) return;
-      sendPointerHeld = false;
-      sendClickPending = false;
-      flushPendingSendCombine();
-    },
-    true,
-  );
-  document.addEventListener(
     "pointercancel",
     () => {
       if (!sendPointerHeld && !sendClickPending) return;

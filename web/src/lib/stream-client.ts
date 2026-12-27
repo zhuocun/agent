@@ -90,6 +90,7 @@ export interface SubagentActivity {
   searchStatus?: SearchStatus | null;
   sources?: SourceItem[];
   sourcesRequested?: boolean;
+  sourcesSearched?: boolean;
 }
 
 // Running run-cost subtotal vs the configured per-run cap, from the agentic
@@ -129,6 +130,8 @@ export interface ApiStreamState {
   // Distinguishes the ungrounded state (`sources` empty + `sourcesRequested`)
   // from a plain non-search turn (`sources` empty + `!sourcesRequested`).
   sourcesRequested: boolean;
+  // True once a sources frame reports that a search ran. Undefined until then.
+  sourcesSearched?: boolean;
   // Tool/function transcript parts emitted by the backend tool loop.
   toolParts: ToolTranscriptPart[];
   // Agentic mode: per-subagent live activity in first-seen order. Empty on
@@ -161,6 +164,7 @@ export interface TerminalResult {
   // ungrounded ("Answered without live sources") distinction on the committed
   // message.
   sourcesRequested: boolean;
+  sourcesSearched?: boolean;
   // Final tool/function transcript parts.
   toolParts: ToolTranscriptPart[];
   // Agentic mode: final per-subagent activity (with accumulated reasoning /
@@ -413,6 +417,7 @@ function readProvenance(value: unknown): SourceItem["provenance"] | undefined {
 interface ParsedSources {
   items: SourceItem[];
   requested: boolean;
+  searched?: boolean;
   subagentId?: string;
 }
 
@@ -443,6 +448,11 @@ function parseSources(value: unknown): ParsedSources | null {
   return {
     items: out,
     requested: value.requested === true,
+    ...(value.searched === true
+      ? { searched: true }
+      : value.searched === false
+        ? { searched: false }
+        : {}),
     ...(subagentId !== null ? { subagentId } : {}),
   };
 }
@@ -750,6 +760,7 @@ export function useApiStream(
   const searchStatusRef = useRef<SearchStatus | null>(null);
   const sourcesRef = useRef<SourceItem[]>([]);
   const sourcesRequestedRef = useRef(false);
+  const sourcesSearchedRef = useRef<boolean | undefined>(undefined);
   const toolPartsRef = useRef<ToolTranscriptPart[]>([]);
   // Agentic accumulators — per-subagent activity (first-seen order) + the
   // latest run-cost frame. Entries are replaced immutably so the same array
@@ -855,6 +866,7 @@ export function useApiStream(
         searchStatus: searchStatusRef.current,
         sources: sourcesRef.current,
         sourcesRequested: sourcesRequestedRef.current,
+        sourcesSearched: sourcesSearchedRef.current,
         toolParts: toolPartsRef.current,
         subagents,
         runCost: runCostRef.current,
@@ -874,6 +886,7 @@ export function useApiStream(
     searchStatusRef.current = null;
     sourcesRef.current = [];
     sourcesRequestedRef.current = false;
+    sourcesSearchedRef.current = undefined;
     toolPartsRef.current = [];
     subagentsRef.current = [];
     runCostRef.current = null;
@@ -893,6 +906,7 @@ export function useApiStream(
     searchStatusRef.current = null;
     sourcesRef.current = [];
     sourcesRequestedRef.current = false;
+    sourcesSearchedRef.current = undefined;
     toolPartsRef.current = [];
     subagentsRef.current = [];
     runCostRef.current = null;
@@ -1148,16 +1162,30 @@ export function useApiStream(
               ...s,
               sources: parsed.items,
               sourcesRequested: parsed.requested || s.sourcesRequested === true,
+              sourcesSearched:
+                parsed.searched === true || s.sourcesSearched === true
+                  ? true
+                  : parsed.searched === false
+                    ? false
+                    : s.sourcesSearched,
             }));
             queueState({ subagents: next });
             return false;
           }
           sourcesRef.current = parsed.items;
           if (parsed.requested) sourcesRequestedRef.current = true;
+          if (parsed.searched === true) sourcesSearchedRef.current = true;
+          else if (
+            parsed.searched === false &&
+            sourcesSearchedRef.current !== true
+          ) {
+            sourcesSearchedRef.current = false;
+          }
           const requested = sourcesRequestedRef.current;
           queueState({
             sources: parsed.items,
             sourcesRequested: requested,
+            sourcesSearched: sourcesSearchedRef.current,
           });
           return false;
         }

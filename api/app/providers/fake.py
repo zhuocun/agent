@@ -64,6 +64,12 @@ path keeps `Searching the web…` active for several seconds. The default test
 hold is shorter than a slow first paint, so an e2e that asserts the live label
 can miss it after the turn has already finished.
 
+No search: when `user_text` starts with `NO_SEARCH:`, a web-search turn answers
+without calling the search tool. The request still asked for search.
+
+Failed search: when `user_text` starts with `FAIL_SEARCH:`, the search backend
+raises. The turn still answers, with no sources, and the search step is failed.
+
 Leaked tool-call markup: when `user_text` starts with `LEAK_MARKUP:`, the
 provider emits clean lead-in prose then a raw DSML tool-call block as answer
 content (the shape a stubborn real provider leaks). The fake path bypasses the
@@ -752,7 +758,7 @@ class FakeProvider:
                         "results": [item.model_dump() for item in search_items[:2]],
                     },
                 )
-        elif web_search:
+        elif web_search and not user_text.startswith("NO_SEARCH:"):
             await asyncio.sleep(self._delay)
             yield ToolCall(
                 id="fake_web_search_1",
@@ -762,7 +768,18 @@ class FakeProvider:
                 input={"query": user_text},
             )
             yield StatusUpdate(label="Searching the web…", state="active")
-            search_items = await FakeSearchProvider().search(user_text, max_results=3)
+            search_failed = False
+            try:
+                if user_text.startswith("FAIL_SEARCH:"):
+                    raise RuntimeError("search backend unavailable")
+                search_items = await FakeSearchProvider().search(
+                    user_text, max_results=3
+                )
+            except Exception:
+                # Match the live provider: a failed search still answers, with
+                # no sources, instead of failing the whole turn.
+                search_items = []
+                search_failed = True
             # E2e asserts the active label mid-stream; with the default 20ms
             # delay the turn can finish before the first paint. `HOLD_SEARCH:`
             # keeps that label up long enough for a slow coverage paint.
@@ -779,9 +796,14 @@ class FakeProvider:
                 tool_call_id="fake_web_search_1",
                 name="web_search",
                 label="Search web",
-                status="succeeded",
-                summary=f"{len(search_items)} sources",
+                status="failed" if search_failed else "succeeded",
+                summary=(
+                    "Search backend unavailable."
+                    if search_failed
+                    else f"{len(search_items)} sources"
+                ),
                 output={"results": [item.model_dump() for item in search_items]},
+                error="Search backend unavailable." if search_failed else None,
             )
 
         # Four answer deltas varying by input. On a web_search turn, prepend a

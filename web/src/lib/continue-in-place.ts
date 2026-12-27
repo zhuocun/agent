@@ -99,17 +99,20 @@ function assignContinueSources(
   items: SourceItem[];
   idMap: Map<number, number>;
   requested: boolean;
+  searched: boolean;
   sawSources: boolean;
 } {
   const items: SourceItem[] = [];
   const urlToId = new Map<string, number>();
   const usedIds = new Set<number>();
   let requested = false;
+  let searched = false;
   let sawSources = false;
   for (const part of baseParts) {
     if (part.type !== "sources" || isTagged(part)) continue;
     sawSources = true;
     requested = requested || Boolean(part.requested);
+    searched = searched || part.searched === true;
     for (const item of part.items) {
       items.push(item);
       usedIds.add(item.id);
@@ -122,6 +125,7 @@ function assignContinueSources(
     if (part.type !== "sources" || isTagged(part)) continue;
     sawSources = true;
     requested = requested || Boolean(part.requested);
+    searched = searched || part.searched === true;
     for (const item of part.items) {
       const existing = item.url ? urlToId.get(item.url) : undefined;
       if (existing !== undefined) {
@@ -136,7 +140,7 @@ function assignContinueSources(
       idMap.set(item.id, newId);
     }
   }
-  return { items, idMap, requested, sawSources };
+  return { items, idMap, requested, searched, sawSources };
 }
 
 function collapseRunSummaries(parts: MessagePart[]): MessagePart[] {
@@ -216,6 +220,7 @@ export function mergeContinueParts(
       type: "sources",
       items: sources.items,
       requested: sources.requested,
+      searched: sources.searched,
     });
   }
   const known = new Set([

@@ -73,13 +73,14 @@ def _source_items(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _assign_continue_sources(
     base_flat: list[dict[str, Any]],
     addition_flat: list[dict[str, Any]],
-) -> tuple[list[dict[str, Any]], dict[int, int], bool, bool]:
+) -> tuple[list[dict[str, Any]], dict[int, int], bool, bool, bool]:
     """Keep original source ids and give every new URL the next free number."""
     merged: list[dict[str, Any]] = []
     url_to_id: dict[str, int] = {}
     used_ids: set[int] = set()
     requested = False
     saw_sources = False
+    searched = False
     for item in _source_items(base_flat):
         saw_sources = True
         copied = deepcopy(item)
@@ -97,6 +98,7 @@ def _assign_continue_sources(
             continue
         saw_sources = True
         requested = requested or bool(part.get("requested"))
+        searched = searched or part.get("searched") is True
         raw = part.get("items")
         if not isinstance(raw, list):
             continue
@@ -122,8 +124,9 @@ def _assign_continue_sources(
     for part in base_flat:
         if part.get("type") == "sources":
             requested = requested or bool(part.get("requested"))
+            searched = searched or part.get("searched") is True
             saw_sources = True
-    return merged, id_map, requested, saw_sources
+    return merged, id_map, requested, saw_sources, searched
 
 
 def rewrite_continuation_markers(text: str, id_map: dict[int, int]) -> str:
@@ -271,7 +274,7 @@ def merge_continue_parts(
     if status_part is not None:
         merged.append(deepcopy(status_part))
 
-    source_items, id_map, requested, saw_sources = _assign_continue_sources(
+    source_items, id_map, requested, saw_sources, searched = _assign_continue_sources(
         base_flat, addition_flat
     )
     addition_text = rewrite_continuation_markers(
@@ -283,7 +286,12 @@ def merge_continue_parts(
 
     if saw_sources:
         merged.append(
-            {"type": "sources", "items": source_items, "requested": requested}
+            {
+                "type": "sources",
+                "items": source_items,
+                "requested": requested,
+                "searched": searched,
+            }
         )
 
     known = {

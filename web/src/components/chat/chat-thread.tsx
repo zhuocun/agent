@@ -614,6 +614,9 @@ function buildSubagentParts(
         type: "sources",
         items: sub.sources ?? [],
         requested: sub.sourcesRequested === true,
+        ...(sub.sourcesSearched === true || sub.sourcesSearched === false
+          ? { searched: sub.sourcesSearched }
+          : {}),
         subagentId: sub.subagentId,
       });
     }
@@ -1489,6 +1492,9 @@ export function ChatThread() {
           type: "sources",
           items: result.sources,
           requested: result.sourcesRequested,
+          ...(result.sourcesSearched === true || result.sourcesSearched === false
+            ? { searched: result.sourcesSearched }
+            : {}),
         });
       }
     }
@@ -2448,6 +2454,9 @@ export function ChatThread() {
           type: "sources",
           items: state.sources,
           requested: state.sourcesRequested,
+          ...(state.sourcesSearched === true || state.sourcesSearched === false
+            ? { searched: state.sourcesSearched }
+            : {}),
         });
       }
     }
@@ -5264,6 +5273,7 @@ export function ChatThread() {
               defaultReasoningOpen={preferences.autoExpandReasoning}
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
+              requireSearchRanForUngrounded={glass}
               isTemporary={isTemporary}
               statusBannerActive={degradedActive}
               offline={!online}

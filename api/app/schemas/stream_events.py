@@ -68,6 +68,7 @@ class SourcesEvent(CamelModel):
 
     items: list[SourceItem]
     requested: bool = False
+    searched: bool | None = None
     subagent_id: str | None = None
 
 

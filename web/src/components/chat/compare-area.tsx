@@ -30,6 +30,7 @@ export interface CompareAreaProps {
   // Phone Compare later shows one answer at a time. The current view stays
   // two columns at every width.
   layout?: "columns" | "single";
+  requireSearchRanForUngrounded?: boolean;
 }
 
 export function CompareArea({
@@ -44,6 +45,7 @@ export function CompareArea({
   offline,
   usageLimit,
   layout = "columns",
+  requireSearchRanForUngrounded = false,
 }: CompareAreaProps) {
   void layout;
 
@@ -67,6 +69,7 @@ export function CompareArea({
         defaultReasoningOpen={defaultReasoningOpen}
         handleRef={handleRef}
         onStreamingChange={onStreamingChange}
+        requireSearchRanForUngrounded={requireSearchRanForUngrounded}
       />
     </div>
   );

@@ -156,10 +156,17 @@ def _sources_frame(section: _Section) -> ServerSentEvent | None:
     raw = part.get("items")
     items = [SourceItem.model_validate(it) for it in (raw if isinstance(raw, list) else [])]
     requested = bool(part.get("requested", False))
+    searched_raw = part.get("searched")
+    searched = searched_raw if isinstance(searched_raw, bool) else None
     if not items and not requested:
         return None
     return sse.encode_sources(
-        events.SourcesEvent(items=items, requested=requested, subagent_id=section.subagent_id)
+        events.SourcesEvent(
+            items=items,
+            requested=requested,
+            searched=searched,
+            subagent_id=section.subagent_id,
+        )
     )
 
 

@@ -68,6 +68,9 @@ class SourcesPart(CamelModel):
     # is persisted at all, so this defaults to False for any legacy/non-search
     # part and never has to be backfilled.
     requested: bool = False
+    # True when a web search actually ran. Absent on turns stored before this
+    # field existed, so old clients and old rows stay readable.
+    searched: bool | None = None
     # Agentic mode: owning subagent when sources are per-worker (FE-001).
     subagent_id: str | None = None
 

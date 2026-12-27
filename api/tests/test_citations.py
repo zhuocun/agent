@@ -149,6 +149,7 @@ async def test_web_search_zero_sources_marks_ungrounded(
     sources_part = next(p for p in asst.parts if p["type"] == "sources")
     assert sources_part["items"] == []
     assert sources_part["requested"] is True
+    assert sources_part["searched"] is True
 
     # Reload (GET conversation) round-trips the ungrounded marker.
     body = (await client.get(f"/api/conversations/{conv_id}")).json()
@@ -156,6 +157,7 @@ async def test_web_search_zero_sources_marks_ungrounded(
     sources_wire = next(p for p in asst_msg["parts"] if p["type"] == "sources")
     assert sources_wire["items"] == []
     assert sources_wire["requested"] is True
+    assert sources_wire["searched"] is True
 
 
 async def test_web_search_no_sources_event_synthesizes_ungrounded(
@@ -198,11 +200,13 @@ async def test_web_search_no_sources_event_synthesizes_ungrounded(
     assert sources_frames, "expected a synthesized sources frame with no provider event"
     assert sources_frames[-1]["items"] == []
     assert sources_frames[-1]["requested"] is True
+    assert sources_frames[-1]["searched"] is True
 
     asst = await _assistant_row(session_factory)
     sources_part = next(p for p in asst.parts if p["type"] == "sources")
     assert sources_part["items"] == []
     assert sources_part["requested"] is True
+    assert sources_part["searched"] is True
 
 
 # Grounded (provenance + requested) --------------------------------------------
@@ -296,3 +300,128 @@ async def test_web_sources_retained_on_public_share(
     # ...but cost/token data is structurally absent from the public surface.
     assert "costUsd" not in asst_msg
     assert "breakdown" not in (asst_msg.get("attribution") or {})
+
+
+async def test_requested_search_that_never_ran_is_not_marked_searched(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Search can be on while the model never calls the tool. The empty
+    requested sources part stays for old clients, and `searched` is false."""
+    await sign_in(client)
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+
+    frames = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "NO_SEARCH: answer from memory",
+            "webSearch": True,
+        },
+    )
+
+    sources_frames = [p for n, p in frames if n == "sources"]
+    assert sources_frames, "old clients still receive the requested sources frame"
+    assert sources_frames[-1]["items"] == []
+    assert sources_frames[-1]["requested"] is True
+    assert sources_frames[-1]["searched"] is False
+    assert not any(
+        n in {"tool_call", "tool_result"} and p.get("name") == "web_search"
+        for n, p in frames
+    )
+
+    asst = await _assistant_row(session_factory)
+    sources_part = next(p for p in asst.parts if p["type"] == "sources")
+    assert sources_part["requested"] is True
+    assert sources_part["searched"] is False
+
+    body = (await client.get(f"/api/conversations/{conv_id}")).json()
+    asst_msg = next(m for m in body["messages"] if m["role"] == "assistant")
+    sources_wire = next(p for p in asst_msg["parts"] if p["type"] == "sources")
+    assert sources_wire["searched"] is False
+
+
+async def test_failed_search_is_marked_searched_with_no_usable_sources(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """A search that fails still counts as a search that ran."""
+    await sign_in(client)
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+
+    frames = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "FAIL_SEARCH: backend down",
+            "webSearch": True,
+        },
+    )
+
+    sources_frames = [p for n, p in frames if n == "sources"]
+    assert sources_frames
+    assert sources_frames[-1]["items"] == []
+    assert sources_frames[-1]["requested"] is True
+    assert sources_frames[-1]["searched"] is True
+    failed = [
+        p
+        for n, p in frames
+        if n == "tool_result" and p.get("name") == "web_search"
+    ]
+    assert failed and failed[-1]["status"] == "failed"
+
+    asst = await _assistant_row(session_factory)
+    sources_part = next(p for p in asst.parts if p["type"] == "sources")
+    assert sources_part["searched"] is True
+    assert sources_part["items"] == []
+
+
+async def test_each_compare_side_records_whether_its_own_search_ran(
+    client: AsyncClient,
+) -> None:
+    """Compare sides are independent temporary sends. One side can skip the
+    search tool while the other runs it."""
+    await sign_in(client)
+    created = await client.post(
+        "/api/conversations",
+        json={"selectedTierId": "smart", "isTemporary": True},
+    )
+    assert created.status_code == 201
+    conv_id = str(created.json()["id"])
+
+    skipped = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "fast",
+            "text": "NO_SEARCH: side one",
+            "webSearch": True,
+            "isTemporary": True,
+        },
+    )
+    searched = await _collect_sse(
+        client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": str(uuid4()),
+            "tierId": "smart",
+            "text": "FAIL_SEARCH: side two",
+            "webSearch": True,
+            "isTemporary": True,
+        },
+    )
+
+    skipped_sources = [p for n, p in skipped if n == "sources"][-1]
+    searched_sources = [p for n, p in searched if n == "sources"][-1]
+    assert skipped_sources["requested"] is True
+    assert skipped_sources["searched"] is False
+    assert searched_sources["requested"] is True
+    assert searched_sources["searched"] is True
+    assert searched_sources["items"] == []

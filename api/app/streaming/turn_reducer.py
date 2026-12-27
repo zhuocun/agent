@@ -76,6 +76,7 @@ class ScopeState:
     latest_status: tuple[str, str] | None = None
     search_items: list[Any] = field(default_factory=list)
     saw_sources: bool = False
+    searched: bool = False
     # FL-37: per-scope reasoning wall-clock (monotonic start, closed seconds).
     reasoning_started_at: float | None = None
     reasoning_duration_sec: float | None = None
@@ -103,6 +104,7 @@ class TurnState:
     # being empty, because the honesty rule still needs to know
     # that web search RAN. Set by a tagged event too (FL-35).
     saw_sources: bool = False
+    searched: bool = False
     first_answer_ms: int | None = None
     reasoning_started_at: float | None = None
     reasoning_duration_sec: float | None = None
@@ -158,6 +160,7 @@ class TurnState:
             "latestStatus": self.latest_status,
             "searchItems": list(self.search_items),
             "sawSources": self.saw_sources,
+            "searched": self.searched,
             "answered": self.first_answer_ms is not None,
             "reasoningMeasured": self.reasoning_duration_sec is not None,
             "substitution": (
@@ -187,6 +190,7 @@ class TurnState:
                     "latestStatus": scope.latest_status,
                     "searchItems": list(scope.search_items),
                     "sawSources": scope.saw_sources,
+                    "searched": scope.searched,
                     "reasoningMeasured": scope.reasoning_duration_sec is not None,
                 }
                 for subagent_id, scope in self.scopes.items()
@@ -357,18 +361,28 @@ class TurnReducer:
         elif isinstance(event, Sources):
             # FL-35: the turn is grounded whoever produced the sources.
             state.saw_sources = True
+            state.searched = True
             if scope is None:
                 state.search_items = list(event.items)
             else:
                 scope.search_items = list(event.items)
                 scope.saw_sources = True
+                scope.searched = True
         elif isinstance(event, ToolCall):
             target = state.tool_parts if scope is None else scope.tool_parts
             target.append(tool_call_part(event).model_dump(by_alias=True, exclude_none=True))
+            if event.name == "web_search":
+                state.searched = True
+                if scope is not None:
+                    scope.searched = True
         elif isinstance(event, ToolResult):
             self._fold_tool_result(
                 state.tool_parts if scope is None else scope.tool_parts, event
             )
+            if event.name == "web_search":
+                state.searched = True
+                if scope is not None:
+                    scope.searched = True
         elif isinstance(event, UsageUpdate):
             if scope is None:
                 state.usage = event

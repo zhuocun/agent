@@ -30,6 +30,7 @@ import {
 } from "@/lib/agentic-layout";
 import type { MessagePart } from "@/lib/types";
 import { EMPTY_REPLY_FALLBACK_COPY } from "@/lib/empty-reply";
+import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 import { AlertTriangle } from "lucide-react";
 
 export function AgenticAssistantParts({
@@ -38,6 +39,7 @@ export function AgenticAssistantParts({
   answerTestId = "assistant-answer",
   showEmptyFallback = false,
   status,
+  requireSearchRanForUngrounded = false,
 }: {
   parts: readonly MessagePart[];
   sourcesPanelRef: RefObject<SourcesPanelHandle | null>;
@@ -48,6 +50,7 @@ export function AgenticAssistantParts({
   showEmptyFallback?: boolean;
   /** Persisted turn status; a paused turn never shows the partial chip. */
   status?: string | null;
+  requireSearchRanForUngrounded?: boolean;
 }) {
   const layout = buildAgenticPanelLayout(parts);
   const {
@@ -160,7 +163,13 @@ export function AgenticAssistantParts({
           // share view and the private thread cannot drift (AR-015: a
           // worker-local empty catalog must not brand the synthesis).
           if (part.items.length === 0) {
-            return part.requested ? <UngroundedMarker key={idx} /> : null;
+            return shouldShowUngroundedMarker(
+              part,
+              parts,
+              requireSearchRanForUngrounded === true,
+            ) ? (
+              <UngroundedMarker key={idx} />
+            ) : null;
           }
           return (
             <SourcesPanel key={idx} ref={sourcesPanelRef} items={part.items} />

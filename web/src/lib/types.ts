@@ -284,6 +284,8 @@ export type MessagePart =
       type: "sources";
       items: SourceItem[];
       requested?: boolean;
+      // True when a search actually ran. Absent on older stored turns.
+      searched?: boolean;
       subagentId?: string;
     }
   // User attachment metadata. Outgoing send requests may add transient payload

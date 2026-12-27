@@ -200,8 +200,9 @@ test.describe("glass flag on", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await enableGlass(page);
     await page.goto("/glass-gallery");
-    await expect(page.locator(".g-activity")).toContainText("Still working");
-    const motion = await page.locator(".g-activity .spin").evaluate((el) => {
+    const activity = page.getByRole("status").filter({ hasText: "Still working" });
+    await expect(activity).toContainText("Still working");
+    const motion = await activity.locator(".spin").evaluate((el) => {
       const style = getComputedStyle(el);
       return {
         name: style.animationName,

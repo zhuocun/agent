@@ -964,6 +964,21 @@ test.describe("glass shared UI", () => {
 
 
 
+  test("work line opens in place and turns the chevron", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const work = page.getByRole("button", { name: "Work line" });
+    await expect(work).toHaveAttribute("aria-expanded", "false");
+    await work.click();
+    await expect(work).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("Search and tool detail")).toBeVisible();
+    await expect
+      .poll(async () =>
+        work.locator(".g-stp-chev").evaluate((el) => getComputedStyle(el).transform),
+      )
+      .toBe("matrix(0, 1, -1, 0, 0, 0)");
+  });
 
 
 

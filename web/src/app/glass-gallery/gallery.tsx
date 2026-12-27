@@ -8,6 +8,11 @@ import { Glass } from "@/components/glass/glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
 import {
+  CollapsibleGlass,
+  CollapsibleGlassContent,
+  CollapsibleGlassTrigger,
+} from "@/components/ui/collapsible-glass";
+import {
   ConfirmGlass,
   ConfirmGlassContent,
   ConfirmGlassTrigger,
@@ -324,6 +329,15 @@ export function GlassGallery() {
 
       <section style={{ maxWidth: 360 }}>
         <FieldGlass placeholder="Email" aria-label="Email" />
+      </section>
+
+      <section style={{ maxWidth: 360 }}>
+        <CollapsibleGlass>
+          <CollapsibleGlassTrigger>Work line</CollapsibleGlassTrigger>
+          <CollapsibleGlassContent>
+            Search and tool detail
+          </CollapsibleGlassContent>
+        </CollapsibleGlass>
       </section>
 
       <CardGlass style={{ maxWidth: 360 }}>

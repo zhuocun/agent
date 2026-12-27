@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,7 +22,6 @@ import {
   FileText,
   FolderPlus,
   KeyRound,
-  LoaderCircle,
   MessageSquarePlus,
   Mic,
   PanelLeft,
@@ -54,6 +54,36 @@ import {
   ChatListSidebar,
 } from "@/components/chat/chat-list-area";
 import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
+import {
+  accountDraftHoldPending,
+  markAppReady,
+  releaseAccountDraftHold,
+  writePrebootDraft,
+  writePrebootHints,
+  writePrebootSession,
+} from "@/lib/preboot-hints";
+import {
+  applyPrebootWaitingAria,
+  clearPrebootActions,
+  clearPrebootWaiting,
+  currentPrebootWaits,
+  dropPrebootActions,
+  prebootActionResultVisible,
+  settlePrebootWait,
+  takePrebootActions,
+  takePrebootSearch,
+  type PrebootAction,
+} from "@/lib/preboot-boot";
+import {
+  loadCommandPalette,
+  loadDialogImpl,
+  loadDrawerImpl,
+  loadMenuImpl,
+  loadPopoverImpl,
+  loadSettingsDialog,
+  peekLoaderFailure,
+  subscribeLazyModules,
+} from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
@@ -86,6 +116,7 @@ import {
   clearMemoryDrafts,
   deleteOwnerDrafts,
   draftHasContent,
+  draftWritesAreBlocked,
   getDraftOwner,
   isDraftOwnerRevoked,
   loadNewChatDraft,
@@ -644,6 +675,11 @@ function buildSubagentParts(
 export function ChatThread() {
   // Bootstrap-derived state. `null` until `fetchBootstrap()` resolves.
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
+  const [accountDraftReleased, setAccountDraftReleased] = useState(false);
+  const settleAccountDraft = useCallback(() => {
+    releaseAccountDraftHold();
+    setAccountDraftReleased(true);
+  }, []);
   const [bootstrapError, setBootstrapError] = useState<ApiError | null>(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
@@ -860,6 +896,21 @@ export function ChatThread() {
   const [authOpen, setAuthOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
+  const prebootTemporary = useSyncExternalStore(
+    () => () => {},
+    () => document.documentElement.hasAttribute("data-preboot-temporary"),
+    () => false,
+  );
+  const prebootCompact = useSyncExternalStore(
+    () => () => {},
+    () => document.documentElement.hasAttribute("data-preboot-compact"),
+    () => false,
+  );
+  const prebootName = useSyncExternalStore(
+    () => () => {},
+    () => document.documentElement.getAttribute("data-preboot-name"),
+    () => null,
+  );
   const [discardTemporaryOpen, setDiscardTemporaryOpen] = useState(false);
   const pendingTemporaryLeaveRef = useRef<(() => void) | null>(null);
   const [pendingDeleteDraft, setPendingDeleteDraft] = useState(false);
@@ -917,6 +968,7 @@ export function ChatThread() {
       dropPendingDraftWrites();
       composerRef.current?.clearComposer();
       publishNewChatDraft(null);
+      writePrebootDraft("");
     };
     const dropRevokedOwnerDraft = () => {
       if (!isDraftOwnerRevoked()) return;
@@ -968,14 +1020,30 @@ export function ChatThread() {
     let timedOut = false;
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
-      controller.abort();
+      // Show retry, but do not abort the shared bootstrap. A late success
+      // still belongs to this visit, and a second request could mint another
+      // guest account.
+      setBootstrapError(
+        new ApiError(
+          {
+            code: "TIMEOUT",
+            severity: "error",
+            title: "Taking longer than usual",
+            body:
+              "The server is taking a while to respond — this can happen on the first visit after a quiet spell. Try again.",
+          },
+          0,
+        ),
+      );
     }, BOOTSTRAP_TIMEOUT_MS);
     void (async () => {
       try {
-        const result = await fetchBootstrap(controller.signal);
-        if (controller.signal.aborted) return;
+        // Reuse the document's in-flight bootstrap. Do not pass the abort
+        // signal into that request: a timeout or StrictMode cleanup must not
+        // cancel the one guest-creating call and start a second.
+        const result = await fetchBootstrap();
         const bound = await bindDraftOwner(result.account);
-        if (controller.signal.aborted) return;
+        if (bootstrapControllerRef.current !== controller) return;
         if (bound.keptAccountDraft) {
           showToast({
             severity: "info",
@@ -984,7 +1052,7 @@ export function ChatThread() {
           });
         }
         const storedNewChatDraft = await loadNewChatDraft();
-        if (controller.signal.aborted) return;
+        if (bootstrapControllerRef.current !== controller) return;
         publishNewChatDraft(storedNewChatDraft);
         setBootstrap(result);
         setBootstrapError(null);
@@ -1026,23 +1094,8 @@ export function ChatThread() {
         // Aborted: either our timeout fired (surface the retry UI) or the effect
         // was torn down / superseded by an explicit retry (stay silent — the
         // re-run owns the next fetch).
-        if (controller.signal.aborted) {
-          if (timedOut) {
-            setBootstrapError(
-              new ApiError(
-                {
-                  code: "TIMEOUT",
-                  severity: "error",
-                  title: "Taking longer than usual",
-                  body:
-                    "The server is taking a while to respond — this can happen on the first visit after a quiet spell. Try again.",
-                },
-                0,
-              ),
-            );
-          }
-          return;
-        }
+        if (bootstrapControllerRef.current !== controller) return;
+        if (timedOut) return;
         if (cause instanceof ApiError) {
           setBootstrapError(cause);
         } else if (cause instanceof ApiNetworkError) {
@@ -1073,7 +1126,6 @@ export function ChatThread() {
     })();
     return () => {
       window.clearTimeout(timeoutId);
-      controller.abort();
     };
   }, [bootstrapAttempt, seedFromPreferences, setSearchEnabled]);
 
@@ -1083,6 +1135,32 @@ export function ChatThread() {
   const account: AccountInfo | null = bootstrap?.account ?? null;
   const preferences: UserPreferences | null = bootstrap?.preferences ?? null;
   const usage: UsageBudget | null = bootstrap?.usage ?? null;
+  const holdAccountDraft =
+    !accountDraftReleased &&
+    accountDraftHoldPending() &&
+    !(account && isAnonymousAccount(account));
+  useLayoutEffect(() => {
+    if (!bootstrap || !account || !preferences) return;
+    const named =
+      !isAnonymousAccount(account) && account.name.trim()
+        ? account.name.trim().split(/\s+/)[0] ?? null
+        : null;
+    writePrebootHints({
+      hasChats: bootstrap.conversations.length > 0,
+      temporary: preferences.temporaryByDefault,
+      greetingName: named,
+      accountName: account.name,
+    });
+    if (isAnonymousAccount(account)) {
+      const root = document.documentElement;
+      root.removeAttribute("data-ap");
+      root.style.removeProperty("--dh");
+      markAppReady();
+      return;
+    }
+    if (accountDraftHoldPending()) return;
+    markAppReady();
+  }, [bootstrap, account, preferences]);
   const usageLimitNotice = usage ? getUsageLimitNotice(usage) : null;
   const usageLimitActive = usageLimitNotice !== null;
   const sendBlockedReason = usageLimitNotice?.sendBlocked
@@ -1203,6 +1281,19 @@ export function ChatThread() {
       setConversations(bootstrap.conversations);
     }
   }, [bootstrap]);
+  useEffect(() => {
+    if (!bootstrap || !account || !preferences) return;
+    const named =
+      !isAnonymousAccount(account) && account.name.trim()
+        ? account.name.trim().split(/\s+/)[0] ?? null
+        : null;
+    writePrebootHints({
+      hasChats: conversations.length > 0,
+      temporary: preferences.temporaryByDefault,
+      greetingName: named,
+      accountName: account.name,
+    });
+  }, [bootstrap, account, preferences, conversations.length]);
 
   // Projects/Spaces. Same hydrate-once-then-own-locally discipline as the
   // conversation list. `Project` (the full shape) is a superset of the bootstrap
@@ -1283,7 +1374,7 @@ export function ChatThread() {
   }, [conversationSearch]);
 
   const firstName = useMemo(() => {
-    if (!account?.name) return undefined;
+    if (!account?.name) return prebootName ?? undefined;
     // Anonymous accounts carry a server-minted placeholder name ("Guest").
     // A bare greeting ("Got an idea?") is warmer than naming a stranger, so
     // suppress the name entirely for guests — only registered users keep theirs.
@@ -1291,7 +1382,7 @@ export function ChatThread() {
     const trimmed = account.name.trim();
     if (!trimmed) return undefined;
     return trimmed.split(/\s+/)[0];
-  }, [account]);
+  }, [account, prebootName]);
 
   // Commit the finished assistant turn when the stream terminates. We
   // reconcile both the user and assistant ids HERE (terminal-time) rather than
@@ -4087,10 +4178,12 @@ export function ChatThread() {
     setSettingsInitialFocus(focus);
     if (!settingsOpenRef.current) {
       settingsOpenRef.current = true;
-      reportTelemetry(preferences, "settings.opened");
-      reportTelemetry(preferences, "usage.viewed", {
-        isByok: usage?.isByok ?? null,
-      });
+      if (preferences) {
+        reportTelemetry(preferences, "settings.opened");
+        reportTelemetry(preferences, "usage.viewed", {
+          isByok: usage?.isByok ?? null,
+        });
+      }
     }
     setSettingsOpen(true);
   };
@@ -4162,6 +4255,8 @@ export function ChatThread() {
         }
         blockDraftWrites();
         composerRef.current?.clearComposer();
+        writePrebootDraft("");
+        writePrebootSession("");
         setLiveMessage("Signed out");
         reloadAfterIdentityChange();
       })
@@ -4222,6 +4317,8 @@ export function ChatThread() {
           : null;
         blockDraftWrites();
         composerRef.current?.clearComposer();
+        writePrebootDraft("");
+        writePrebootSession("");
         await deleteOwnerDrafts(emailOwner ? [emailOwner] : []);
         setLiveMessage("Account deleted");
         reloadAfterIdentityChange();
@@ -4268,6 +4365,27 @@ export function ChatThread() {
   const showWelcome =
     !compareMode &&
     ((messages.length === 0 && !pendingMessage) || welcomeExiting);
+
+  // One release for the signed-in draft hold. Welcome restore still calls
+  // settleAccountDraft when the saved draft is in the composer. Every other
+  // way off that hold comes through here: a failed bootstrap, a conversation
+  // switch, an early send that leaves welcome, and unmount.
+  useLayoutEffect(() => {
+    if (!(bootstrapError || !showWelcome)) return;
+    releaseAccountDraftHold();
+    queueMicrotask(() => setAccountDraftReleased(true));
+  }, [bootstrapError, showWelcome]);
+  useEffect(() => {
+    return () => {
+      // Strict Mode remounts in the same turn. Release only if the chat
+      // stays gone, so a remount does not drop the hold before the draft.
+      window.setTimeout(() => {
+        if (!document.querySelector("[data-testid='composer-textarea']")) {
+          releaseAccountDraftHold();
+        }
+      }, 0);
+    };
+  }, []);
 
   // Clear the pending welcome-exit timer if the component unmounts mid-seam
   // (e.g. user closes the tab during the 200ms exit).
@@ -4997,6 +5115,197 @@ export function ChatThread() {
     });
   };
 
+  // Taps before the app is ready are queued by the document boot script.
+  // Carry each one out in the ready render, so the overlay opens with the
+  // rest of the shell rather than after the suggestions and send arrow.
+  // Render-phase updates keep this clear of react-hooks/set-state-in-effect.
+  const prebootActionsAppliedRef = useRef(false);
+  const pendingPrebootDomActionsRef = useRef<
+    Array<"menu" | "select" | "collections">
+  >([]);
+  const openSettingsRef = useRef(openSettings);
+  const handleToggleTemporaryRef = useRef(handleToggleTemporary);
+  const handleNewChatRef = useRef(handleNewChat);
+  openSettingsRef.current = openSettings;
+  handleToggleTemporaryRef.current = handleToggleTemporary;
+  handleNewChatRef.current = handleNewChat;
+  const shellReady = Boolean(bootstrap && account && preferences && usage);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-preboot-hydrated", "");
+    if (shellReady || bootstrapError) return;
+    applyPrebootWaitingAria();
+  }, [shellReady, bootstrapError]);
+  const prebootHost =
+    typeof window === "undefined"
+      ? null
+      : (window as Window & { __olunePrebootApplied?: boolean });
+  if (
+    prebootHost &&
+    shellReady &&
+    !bootstrapError &&
+    !prebootActionsAppliedRef.current &&
+    !prebootHost.__olunePrebootApplied
+  ) {
+    prebootActionsAppliedRef.current = true;
+    prebootHost.__olunePrebootApplied = true;
+    const actions = takePrebootActions();
+    const prebootSearch = takePrebootSearch();
+    const domActions: Array<"menu" | "select" | "collections"> = [];
+    if (prebootSearch) setConversationSearch(prebootSearch);
+    for (const action of actions) {
+      switch (action) {
+        case "sidebar":
+          setMobileNavOpen(true);
+          setSidebarOpen(true);
+          break;
+        case "connect":
+          openSettingsRef.current();
+          break;
+        case "turn-off":
+          if (isTemporary || preferences?.temporaryByDefault) {
+            handleToggleTemporaryRef.current();
+          }
+          break;
+        case "palette":
+          setPaletteFilterMode(false);
+          setPaletteOpen(true);
+          break;
+        case "new-chat":
+          handleNewChatRef.current();
+          break;
+        case "menu":
+        case "select":
+        case "collections":
+          domActions.push(action);
+          break;
+        case "collapse":
+          setSidebarOpen(false);
+          setMobileNavOpen(false);
+          break;
+        case "advanced":
+          setPaletteFilterMode(true);
+          setPaletteOpen(true);
+          break;
+        default: {
+          const exhaustive: never = action;
+          throw new Error(exhaustive);
+        }
+      }
+    }
+    pendingPrebootDomActionsRef.current = domActions;
+  }
+  useLayoutEffect(() => {
+    if (bootstrapError) {
+      releaseAccountDraftHold();
+      queueMicrotask(() => setAccountDraftReleased(true));
+      dropPrebootActions();
+      return;
+    }
+    if (!shellReady || !prebootActionsAppliedRef.current) return;
+    if (holdAccountDraft) return;
+    // Mark ready before the synthetic menu clicks. The boot script still
+    // captures clicks until that mark, and would swallow the queued action.
+    markAppReady();
+    for (const action of pendingPrebootDomActionsRef.current) {
+      switch (action) {
+        case "menu":
+          document
+            .querySelector<HTMLElement>('[aria-label="Chat menu"]')
+            ?.click();
+          break;
+        case "select":
+          document
+            .querySelector<HTMLElement>('[data-testid="sidebar-select-toggle"]')
+            ?.click();
+          break;
+        case "collections":
+          document
+            .querySelector<HTMLElement>(
+              '[data-testid="sidebar-collections-toggle"]',
+            )
+            ?.click();
+          break;
+        default: {
+          const exhaustive: never = action;
+          throw new Error(exhaustive);
+        }
+      }
+    }
+    pendingPrebootDomActionsRef.current = [];
+    clearPrebootActions();
+    applyPrebootWaitingAria();
+  }, [holdAccountDraft, bootstrapError, shellReady]);
+
+  useEffect(() => {
+    if (!shellReady || bootstrapError) return;
+    if (currentPrebootWaits().length === 0) return;
+
+    const actionFailed = (action: PrebootAction): boolean => {
+      switch (action) {
+        case "sidebar":
+          return (
+            peekLoaderFailure(loadDrawerImpl) !== null ||
+            peekLoaderFailure(loadDialogImpl) !== null
+          );
+        case "connect":
+          return (
+            peekLoaderFailure(loadSettingsDialog) !== null ||
+            peekLoaderFailure(loadDialogImpl) !== null
+          );
+        case "palette":
+        case "advanced":
+          return (
+            peekLoaderFailure(loadCommandPalette) !== null ||
+            peekLoaderFailure(loadDialogImpl) !== null
+          );
+        case "menu":
+          return peekLoaderFailure(loadMenuImpl) !== null;
+        case "select":
+        case "collections":
+          return peekLoaderFailure(loadPopoverImpl) !== null;
+        case "turn-off":
+        case "new-chat":
+        case "collapse":
+          return false;
+        default: {
+          const exhaustive: never = action;
+          throw new Error(exhaustive);
+        }
+      }
+    };
+
+    const settleReadyWaits = () => {
+      applyPrebootWaitingAria();
+      for (const action of currentPrebootWaits()) {
+        if (prebootActionResultVisible(action) || actionFailed(action)) {
+          settlePrebootWait(action);
+        }
+      }
+    };
+
+    const cancelWaits = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (currentPrebootWaits().length === 0) return;
+      setMobileNavOpen(false);
+      setSidebarOpen(false);
+      setPaletteOpen(false);
+      settingsOpenRef.current = false;
+      setSettingsOpen(false);
+      clearPrebootWaiting();
+    };
+
+    settleReadyWaits();
+    const observer = new MutationObserver(settleReadyWaits);
+    observer.observe(document.body, { childList: true, subtree: true });
+    const unsubscribe = subscribeLazyModules(settleReadyWaits);
+    window.addEventListener("keydown", cancelWaits);
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+      window.removeEventListener("keydown", cancelWaits);
+    };
+  }, [bootstrapError, shellReady]);
+
   // --- Render guards ------------------------------------------------------
   // Bootstrap is the gate: nothing renders the main shell until we have the
   // account + preferences + tier registry. Both states are intentionally tiny
@@ -5031,7 +5340,6 @@ export function ChatThread() {
               // Abort any genuinely in-flight bootstrap and clear the latch so
               // the re-run actually fetches instead of short-circuiting on a
               // stale `inFlight === true`. (P1-5)
-              bootstrapControllerRef.current?.abort();
               bootstrapControllerRef.current = null;
               bootstrapInFlightRef.current = false;
               setBootstrapError(null);
@@ -5046,26 +5354,18 @@ export function ChatThread() {
     );
   }
 
-  if (!bootstrap || !account || !preferences || !usage) {
-    return (
-      <div
-        role="status"
-        aria-busy="true"
-        className="flex h-full min-h-svh items-center justify-center"
-      >
-        <LoaderCircle
-          aria-hidden
-          className="size-6 text-muted-foreground motion-safe:animate-spin"
-        />
-        <span className="sr-only">Loading {PRODUCT_NAME}…</span>
-      </div>
-    );
-  }
-
-  const suggestions = bootstrap.suggestions;
+  const appReady = Boolean(bootstrap && account && preferences && usage);
+  const shellAccount: AccountInfo = account ?? {
+    name: "Guest",
+    email: "",
+    planLabel: "Free",
+    byokEnabled: false,
+    isAnonymous: true,
+  };
+  const suggestions = bootstrap?.suggestions ?? [];
   // Delete-account requires the user to type their email (or "DELETE" when
   // anonymous), matching the BE's confirmation contract.
-  const deleteConfirmExpected = account.email || "DELETE";
+  const deleteConfirmExpected = shellAccount.email || "DELETE";
   const deleteConfirmMatches =
     deleteConfirmText.trim() === deleteConfirmExpected;
 
@@ -5076,7 +5376,7 @@ export function ChatThread() {
           <ChatListSidebar
             conversations={conversations}
             activeId={activeConversationId}
-            account={account}
+            account={shellAccount}
             search={conversationSearch}
             searchResults={visibleConversationSearchResults}
             searchPending={conversationSearchPending}
@@ -5152,7 +5452,7 @@ export function ChatThread() {
             <div
               aria-hidden
               className={cn(
-                "pointer-events-none absolute inset-0 [background:var(--welcome-ambient),var(--hero-gradient)] transition-opacity duration-700 ease-out starting:opacity-0 motion-reduce:transition-none",
+                "pointer-events-none absolute inset-0 [background:var(--welcome-ambient),var(--hero-gradient)] transition-opacity duration-700 ease-out motion-reduce:transition-none",
                 welcomeExiting ? "opacity-0" : "opacity-100",
               )}
             />
@@ -5199,7 +5499,7 @@ export function ChatThread() {
                 // binding.
                 onOpenCommandPalette={() => runAction("palette")}
                 paletteShortcut={effectiveBindings["palette"]}
-                isTemporary={isTemporary}
+                isTemporary={isTemporary || (!appReady && prebootTemporary)}
                 onToggleTemporary={handleToggleTemporary}
                 onCopyConversation={handleCopyConversation}
                 canCopyConversation={messages.length > 0}
@@ -5223,7 +5523,7 @@ export function ChatThread() {
                     <span
                       aria-hidden
                       className={cn(
-                        "text-xl font-medium tracking-tight text-foreground transition-opacity duration-200 ease-[var(--ease-welcome)] starting:opacity-0 motion-reduce:transition-none",
+                        "text-xl font-medium tracking-tight text-foreground transition-opacity duration-200 ease-[var(--ease-welcome)] motion-reduce:transition-none",
                         welcomeExiting ? "opacity-0" : "opacity-100",
                       )}
                     >
@@ -5234,7 +5534,12 @@ export function ChatThread() {
               />
               {/* Offline hides degraded. Temporary stays visible with either. */}
               {online ? null : <OfflineBanner />}
-              {isTemporary ? (
+              {!appReady ? (
+                <div data-preboot-temporary-banner="" suppressHydrationWarning>
+                  <TemporaryChatBanner onTurnOff={() => {}} />
+                </div>
+              ) : null}
+              {appReady && isTemporary ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner
@@ -5269,25 +5574,26 @@ export function ChatThread() {
               tiers={[compareTierA, compareTierB]}
               userMessage={compareUserMessage}
               turn={compareTurn}
-              defaultReasoningOpen={preferences.autoExpandReasoning}
+              defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
               requireSearchRanForUngrounded={glass}
-              isTemporary={isTemporary}
+              isTemporary={isTemporary || (!appReady && prebootTemporary)}
               statusBannerActive={degradedActive}
               offline={!online}
               usageLimit={usageLimitActive}
             />
           ) : showWelcome ? (
             <ComposerWelcome
-              userName={firstName}
+              userName={holdAccountDraft ? undefined : firstName}
               exiting={welcomeExiting}
               suggestions={suggestions}
               compact={
                 conversations.length > 0 ||
-                (bootstrap?.conversations.length ?? 0) > 0
+                (bootstrap?.conversations.length ?? 0) > 0 ||
+                (!bootstrap && prebootCompact)
               }
-              isTemporary={isTemporary}
+              isTemporary={isTemporary || (!appReady && prebootTemporary)}
               statusBannerActive={degradedActive}
               offline={!online}
               usageLimit={usageLimitActive}
@@ -5312,14 +5618,14 @@ export function ChatThread() {
               continueTargetId={continueTargetIdRef.current}
               lastAssistantId={lastAssistantId}
               isStreaming={isStreaming}
-              isTemporary={isTemporary}
+              isTemporary={isTemporary || (!appReady && prebootTemporary)}
               activeConversationId={activeConversationId}
               branchingMessageId={branchingMessageId}
               welcomeSeamLanding={welcomeSeamLanding}
               statusBannerActive={degradedActive}
               offline={!online}
               usageLimit={usageLimitActive}
-              defaultReasoningOpen={preferences.autoExpandReasoning}
+              defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
               modelTiers={modelTiers}
               providerOptions={providerOptions}
               selectedTierId={selectedTierId}
@@ -5385,15 +5691,26 @@ export function ChatThread() {
                 readTurnGeneration={() => turnGenerationRef.current}
                 draftKey={activeConversationId}
                 carryDraftToKey={carryDraftToKey}
-                persistDrafts={!isTemporary && !compareMode}
+                persistDrafts={appReady && !isTemporary && !compareMode}
                 draftPersistence={
-                  compareMode ? "off" : isTemporary ? "memory" : "persist"
+                  !appReady || compareMode
+                    ? "off"
+                    : isTemporary
+                      ? "memory"
+                      : "persist"
                 }
                 draftTools={draftTools}
                 onRestoreDraftTools={restoreDraftTools}
+                onPrebootHandover={settleAccountDraft}
                 onDraftChange={(draft) => {
                   if (activeConversationId === null && !isTemporary) {
                     publishNewChatDraft(draft);
+                    const text = draft?.text ?? "";
+                    // A revoked tab can still type, but that text must not
+                    // become the next first paint for the new owner.
+                    if (!draftWritesAreBlocked() || !text) {
+                      writePrebootDraft(text);
+                    }
                   }
                 }}
                 onDraftSaveIssue={(result) => {
@@ -5416,7 +5733,8 @@ export function ChatThread() {
                     });
                   }
                 }}
-                sendOnEnter={preferences.sendOnEnter}
+                sendOnEnter={preferences?.sendOnEnter ?? true}
+                appReady={appReady}
                 sendBlockedReason={sendBlockedReason}
                 supportsAttachments={
                   !compareMode && selectedTierSupportsAttachments
@@ -5455,6 +5773,7 @@ export function ChatThread() {
         </div>
       </AppShell>
 
+      {preferences && account && usage ? (
       <SettingsAccountSettings
         open={settingsOpen}
         onOpenChange={handleSettingsOpenChange}
@@ -5518,6 +5837,7 @@ export function ChatThread() {
           handleShortcutsChange(resetAllOverrides());
         }}
       />
+      ) : null}
 
       <SettingsAccountAuth
         open={authOpen}
@@ -5610,6 +5930,7 @@ export function ChatThread() {
         onConfirm={() => {
           void discardDraft(null, "persist");
           publishNewChatDraft(null);
+          writePrebootDraft("");
           if (activeConversationId === null && !isTemporary) {
             composerRef.current?.clearComposer();
           }

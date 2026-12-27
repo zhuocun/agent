@@ -44,6 +44,9 @@ import type {
   ReasoningEffortId,
 } from "@/lib/types";
 
+const PICKER_ROW_FOCUS =
+  "hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none";
+
 export interface ModelModePickerProps {
   tiers: ModelTier[];
   selectedTierId: ModelTierId;
@@ -223,6 +226,7 @@ export function ModelModePicker({
             <button
               type="button"
               dir="ltr"
+              disabled={disabled}
               aria-label={triggerLabel}
               data-testid="model-mode-trigger"
               className={cn(TRIGGER_CLASS, "hidden md:inline-flex")}
@@ -399,6 +403,7 @@ export function ModelModePicker({
             <button
               type="button"
               dir="ltr"
+              disabled={disabled}
               aria-label={triggerLabel}
               data-testid="model-mode-trigger"
               className={cn(TRIGGER_CLASS, "md:hidden")}
@@ -707,7 +712,7 @@ function GuestSearchRow({
             }}
             className={cn(
               "flex min-h-11 w-full items-start gap-3 rounded-xl px-4 py-2.5 text-left transition-colors",
-              "hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
+              PICKER_ROW_FOCUS,
             )}
           >
             {body}
@@ -780,7 +785,7 @@ function GuestDeepResearchRow({
             }}
             className={cn(
               "flex min-h-11 w-full items-start gap-3 rounded-xl px-4 py-2.5 text-left transition-colors",
-              "hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
+              PICKER_ROW_FOCUS,
             )}
           >
             {body}
@@ -922,7 +927,7 @@ function SheetToggleRow({
         }}
         className={cn(
           "flex min-h-11 w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left transition-colors",
-          "hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
+          PICKER_ROW_FOCUS,
           checked && "bg-foreground/[0.06]",
         )}
       >
@@ -985,7 +990,8 @@ function SheetRow({
         aria-pressed={selected}
         data-testid={testId}
         className={cn(
-          "flex min-h-11 w-full items-start gap-3 rounded-xl px-4 py-2.5 text-left transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
+          "flex min-h-11 w-full items-start gap-3 rounded-xl px-4 py-2.5 text-left transition-colors",
+          PICKER_ROW_FOCUS,
           selected && "bg-foreground/[0.06]",
           disabled && "cursor-not-allowed opacity-50",
         )}

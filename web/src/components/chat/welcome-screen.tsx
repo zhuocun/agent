@@ -55,19 +55,6 @@ function buildGreeting(userName?: string): string {
   return userName ? `Got an idea, ${userName}?` : "Got an idea?";
 }
 
-interface Prompt {
-  icon: LucideIcon;
-  label: string;
-}
-
-// Quiet objects that hint at variety of use without performing a feature pitch.
-const PROMPTS: readonly Prompt[] = [
-  { icon: Lightbulb, label: "Explain a concept, simply" },
-  { icon: PenLine, label: "Help me draft a message" },
-  { icon: AlignLeft, label: "Summarize something for me" },
-  { icon: Sparkles, label: "Brainstorm ideas with me" },
-];
-
 export function WelcomeScreen({
   userName,
   exiting = false,
@@ -76,7 +63,12 @@ export function WelcomeScreen({
   onConnect,
   compact = false,
 }: WelcomeScreenProps) {
-  const heading = buildGreeting(userName);
+  const heading =
+    !userName &&
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute("data-ap")
+      ? ""
+      : buildGreeting(userName);
   // Server snapshot treats the note as already shown so a compact welcome does
   // not flash it for a returning visitor. After hydration, an unseen existing
   // user still gets the one-time note. A user with no conversations always
@@ -94,13 +86,6 @@ export function WelcomeScreen({
         ? suggestions.slice(0, 2)
         : suggestions
       : null;
-  const fallbackPrompts =
-    suggestions.length > 0
-      ? null
-      : compact
-        ? PROMPTS.slice(0, 2)
-        : PROMPTS;
-
   return (
     // The block centres itself with `my-auto` rather than the column using
     // `justify-center`: auto margins collapse to 0 once the hero is taller
@@ -141,6 +126,7 @@ export function WelcomeScreen({
             size="bare"
             type="button"
             onClick={onConnect}
+            data-welcome-first-run=""
             className="animate-welcome-enter glass-clear mb-5 inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2.5 ui-eyebrow font-medium tracking-wide text-muted-foreground transition-colors duration-200 ease-out md:mb-7 [@media(hover:hover)]:min-h-0 [@media(hover:hover)]:py-1.5 [@media(hover:hover)]:hover:bg-foreground/5 [@media(hover:hover)]:hover:text-foreground active:bg-foreground/[0.08] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
             style={{ animationDelay: "0ms" }}
           >
@@ -158,6 +144,8 @@ export function WelcomeScreen({
             by the document's RTL bidi paragraph direction. */}
         <h2
           dir="ltr"
+          data-preboot-greeting=""
+          suppressHydrationWarning
           className="animate-welcome-enter font-heading text-4xl font-normal tracking-tight text-balance text-foreground min-[400px]:text-5xl md:text-6xl lg:text-7xl"
           style={{ animationDelay: "40ms" }}
         >
@@ -166,6 +154,7 @@ export function WelcomeScreen({
 
         {showDisclosure ? (
           <div
+            data-welcome-disclosure=""
             className="animate-welcome-enter"
             style={{ animationDelay: "80ms" }}
           >
@@ -185,43 +174,30 @@ export function WelcomeScreen({
             globally (globals.css), so the stagger delays are inert there.
             py-3 floors each pill at the 44px iOS touch target on mobile; desktop
             relaxes to py-2.5 (md:) where the cursor doesn't need the extra room. */}
-        {bootstrapPrompts || fallbackPrompts ? (
         <ul
+          data-welcome-suggestions=""
           aria-label="Suggested prompts"
-          className="mt-6 flex w-full flex-wrap items-center justify-center gap-2 min-[400px]:mt-8 min-[400px]:gap-3 md:mt-12"
+          className="mt-6 flex min-h-54 w-full flex-wrap items-center justify-center gap-2 min-[400px]:mt-8 min-[400px]:gap-3 md:mt-12 md:min-h-23"
         >
-          {bootstrapPrompts
-            ? bootstrapPrompts.map((s, index) => {
-                const Icon = SUGGESTION_ICONS[s.icon];
-                return (
-                  <li key={s.id} className="list-none">
-                    <button
-                      type="button"
-                      onClick={() => onPromptSelect?.(s.prompt)}
-                      className="animate-welcome-enter glass-clear inline-flex items-center gap-2 rounded-full px-4 py-3 ui-body text-foreground [@media(hover:hover)]:py-2.5 transition-colors duration-200 ease-out [@media(hover:hover)]:hover:bg-foreground/5 active:bg-foreground/[0.08] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
-                      style={{ animationDelay: `${100 + index * 50}ms` }}
-                    >
-                      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      {s.title}
-                    </button>
-                  </li>
-                );
-              })
-            : fallbackPrompts!.map(({ icon: Icon, label }, index) => (
-                <li key={label} className="list-none">
-                  <button
-                    type="button"
-                    onClick={() => onPromptSelect?.(label)}
-                    className="animate-welcome-enter glass-clear inline-flex items-center gap-2 rounded-full px-4 py-3 ui-body text-foreground [@media(hover:hover)]:py-2.5 transition-colors duration-200 ease-out [@media(hover:hover)]:hover:bg-foreground/5 active:bg-foreground/[0.08] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
-                    style={{ animationDelay: `${100 + index * 50}ms` }}
-                  >
-                    <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    {label}
-                  </button>
-                </li>
-              ))}
+          {/* The server cannot know the final suggestion set. Leave the rail
+              empty until bootstrap returns. Flag-on hides the rail entirely. */}
+          {bootstrapPrompts?.map((s, index) => {
+            const Icon = SUGGESTION_ICONS[s.icon];
+            return (
+              <li key={s.id} className="list-none">
+                <button
+                  type="button"
+                  onClick={() => onPromptSelect?.(s.prompt)}
+                  className="animate-welcome-enter glass-clear inline-flex items-center gap-2 rounded-full px-4 py-3 ui-body text-foreground [@media(hover:hover)]:py-2.5 transition-colors duration-200 ease-out [@media(hover:hover)]:hover:bg-foreground/5 active:bg-foreground/[0.08] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+                  style={{ animationDelay: `${100 + index * 50}ms` }}
+                >
+                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  {s.title}
+                </button>
+              </li>
+            );
+          })}
         </ul>
-        ) : null}
       </div>
     </div>
   );

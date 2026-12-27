@@ -70,6 +70,18 @@ import {
   type DraftTools,
 } from "@/lib/offline-store";
 import {
+  clearPrebootDraft,
+  composerIsComposing,
+  confirmedSavedDraft,
+  getPrebootText,
+  hasPrebootSend,
+  peekComposerHandover,
+  prebootDraftConsumed,
+  prebootTypedVisit,
+  rememberComposerHandover,
+  setPendingComposerCombine,
+} from "@/lib/preboot-draft";
+import {
   currentDraftGeneration,
   discardDraft,
   flushDraftSave,
@@ -151,6 +163,9 @@ interface ComposerProps {
   onRestoreDraftTools?: (tools: DraftTools) => void;
   onDraftChange?: (draft: ComposerDraft | null) => void;
   onDraftSaveIssue?: (result: "quota" | "quota-text-only" | "unavailable") => void;
+  // Signed-in first paint keeps the reserved greeting and draft space until
+  // the saved draft is in the composer. The thread then reveals both together.
+  onPrebootHandover?: () => void;
   // The model/mode picker, rendered inside the composer toolbar (Lovable-style
   // "model" dropdown next to the "+" disclosure). Passed as a slot — the parent
   // owns the picker's state wiring — so the composer stays decoupled from the
@@ -161,6 +176,9 @@ interface ComposerProps {
   // hero-glow halo (Decision 16). The glow fades out on focus so the activated
   // focus glow stays the single moment of full accent illumination.
   heroGlow?: boolean;
+  // False until bootstrap has landed. The field stays editable; send, plus,
+  // and the model picker stay disabled, and a tap is not queued.
+  appReady?: boolean;
 }
 
 export interface ComposerHandle {
@@ -278,21 +296,27 @@ const estimateTokenFmt = new Intl.NumberFormat("en-US");
 //
 // The button itself unmounts/remounts on the isStreaming toggle (the stop side
 // is Tooltip-wrapped, the send side isn't), so a fresh icon would have no prior
-// frame to transition from. We bridge that with a one-frame mount reveal: each
-// MorphSendStopIcon mounts with both glyphs in the "incoming, pre-spring" pose
-// and flips to the rest pose on the next rAF, so the spring fires on every
-// swap. transform/opacity only (GPU-friendly). motion-reduce: collapses to a
-// plain opacity swap with no scale/spring.
+// frame to transition from. After the app is ready, a remount starts in the
+// pre-spring pose and flips to rest on the next rAF, so the spring fires on
+// every swap. The first paint stays at rest so the send arrow is visible
+// before the app is ready. transform/opacity only (GPU-friendly).
+// motion-reduce: collapses to a plain opacity swap with no scale/spring.
 const MORPH_ICON_BASE =
   "absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-300 ease-ios-spring motion-reduce:transition-[opacity] motion-reduce:duration-150 motion-reduce:scale-100";
 
 function MorphSendStopIcon({ isStreaming }: { isStreaming: boolean }) {
-  // false until the frame after mount → drives the from→to spring on swap.
-  const [settled, setSettled] = useState(false);
+  // Server HTML and the first client mount show the resting arrow. After the
+  // app is ready, a Send/Stop remount still starts in the pre-spring pose.
+  const [settled, setSettled] = useState(
+    () =>
+      typeof document === "undefined" ||
+      !document.documentElement.hasAttribute("data-app-ready"),
+  );
   useEffect(() => {
+    if (settled) return;
     const raf = requestAnimationFrame(() => setSettled(true));
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [settled]);
 
   // Resting target: the icon matching the current state is visible, the other
   // is shrunk away. Before `settled`, the visible icon is held in the shrunk
@@ -334,14 +358,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       onRestoreDraftTools,
       onDraftChange,
       onDraftSaveIssue,
+      onPrebootHandover,
       modelPicker,
       heroGlow = false,
+      appReady = true,
     },
     forwardedRef,
   ) {
     const t = useT();
     const locale = useLocale();
     const [value, setValue] = useState("");
+    const [draftRestoreTick, setDraftRestoreTick] = useState(0);
     const [attachments, setAttachments] = useState<AttachmentPart[]>([]);
     const [pendingAttachmentReads, setPendingAttachmentReads] = useState(0);
     const [attachmentNotice, setAttachmentNotice] = useState<string | null>(
@@ -416,6 +443,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const pendingTemplateCaretRef = useRef<{
       value: string;
       caret: number;
+    } | null>(null);
+    const prebootCombinedRef = useRef(false);
+    const pendingPrebootCaretRef = useRef<{
+      value: string;
+      start: number;
+      end: number;
+      focus?: boolean;
     } | null>(null);
     const slashListboxId = useId();
     const dictateHintId = useId();
@@ -677,6 +711,37 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     }, [templatePickerOpen, templatesLoaded]);
 
     useLayoutEffect(() => {
+      const field = document.getElementById("composer-input");
+      const handover = peekComposerHandover();
+      const live =
+        field instanceof HTMLTextAreaElement && field.value
+          ? field.value
+          : (handover?.text ?? "");
+      if (live && !valueRef.current) {
+        valueRef.current = live;
+        setValue(live);
+        if (handover && handover.text === live) {
+          pendingPrebootCaretRef.current = {
+            value: live,
+            start: handover.start,
+            end: handover.end,
+            focus: handover.focused,
+          };
+        }
+      }
+      return () => {
+        const current = ref.current;
+        if (!(current instanceof HTMLTextAreaElement)) return;
+        rememberComposerHandover({
+          text: current.value,
+          start: current.selectionStart,
+          end: current.selectionEnd,
+          focused: document.activeElement === current,
+        });
+      };
+    }, []);
+
+    useLayoutEffect(() => {
       const pending = pendingTemplateCaretRef.current;
       if (!pending || pending.value !== value) return;
       const ta = ref.current;
@@ -686,6 +751,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       autoGrow();
       pendingTemplateCaretRef.current = null;
     }, [autoGrow, value]);
+
+    useLayoutEffect(() => {
+      const pending = pendingPrebootCaretRef.current;
+      if (!pending || pending.value !== value) return;
+      const ta = ref.current;
+      if (!ta) return;
+      if (pending.focus) ta.focus();
+      ta.setSelectionRange(pending.start, pending.end);
+      pendingPrebootCaretRef.current = null;
+    }, [value]);
 
     // Insert a chosen template's body into the composer (pure prefill — no
     // model/cost/provider change). Mirrors `pickCommand`'s focus + rAF
@@ -754,6 +829,21 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
 
     const persistence: DraftPersistence =
       draftPersistence ?? (persistDrafts ? "persist" : "off");
+
+    useLayoutEffect(() => {
+      if (!onPrebootHandover) return;
+      const root = document.documentElement;
+      if (!root.hasAttribute("data-ap") || root.hasAttribute("data-app-ready")) {
+        return;
+      }
+      if (persistence !== "persist") return;
+      const key = draftKey ?? NEW_CHAT_DRAFT_KEY;
+      if (restoredKeyRef.current !== key) return;
+      if (composerIsComposing()) return;
+      const saved = confirmedSavedDraft();
+      if (saved && !value.includes(saved)) return;
+      onPrebootHandover();
+    }, [draftKey, draftRestoreTick, onPrebootHandover, persistence, value]);
 
     const snapshotDraft = (): ComposerDraft => ({
       text: valueRef.current,
@@ -846,6 +936,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       prevPersistenceRef.current = persistence;
       restoredKeyRef.current = null;
       userEditedRef.current = false;
+      const markRestored = () => {
+        restoredKeyRef.current = currentKey;
+        setDraftRestoreTick((tick) => tick + 1);
+      };
 
       const restore = (stored: ComposerDraft | null) => {
         const next = stored?.text ?? "";
@@ -930,21 +1024,122 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           onDraftChangeRef.current?.(null);
           if (draftHasContent(current)) {
             persistSnapshot(draftKey ?? null, current);
-            restoredKeyRef.current = currentKey;
+            markRestored();
             return;
           }
         }
 
         if (persistence === "off") {
-          restoredKeyRef.current = currentKey;
+          markRestored();
           return;
         }
 
-        // A stored draft wins even if the user typed while the load was in
-        // flight. Saving the typed text would replace the chat's own draft.
-        // With no stored draft, keep text typed during this load; otherwise
-        // clear the previous chat's text.
-        if (opened.stored) {
+        // Text typed on the server-rendered composer wins over a stored
+        // new-chat draft. The reader typed it on this visit, before send
+        // was ready.
+        const preboot = currentKey === NEW_CHAT_DRAFT_KEY ? getPrebootText() : "";
+        const savedSameOwner =
+          currentKey === NEW_CHAT_DRAFT_KEY
+            ? opened.stored?.text || confirmedSavedDraft()
+            : "";
+        const fieldNow = document.getElementById("composer-input");
+        const typedEarly =
+          currentKey === NEW_CHAT_DRAFT_KEY && prebootTypedVisit()
+            ? (fieldNow instanceof HTMLTextAreaElement ? fieldNow.value : "") ||
+              preboot
+            : "";
+        if (
+          currentKey === NEW_CHAT_DRAFT_KEY &&
+          (hasPrebootSend() || prebootDraftConsumed())
+        ) {
+          // A send already took the early text. Put the saved draft back
+          // when the owner still matches.
+          if (savedSameOwner && opened.stored) {
+            applyIfCurrent(opened.stored);
+          } else if (savedSameOwner) {
+            applyIfCurrent({
+              text: savedSameOwner,
+              attachments: [],
+              tools: toolsRef.current,
+            });
+          } else {
+            applyIfCurrent(null);
+          }
+        } else if (
+          typedEarly &&
+          savedSameOwner &&
+          !typedEarly.startsWith(savedSameOwner)
+        ) {
+          const combine = () => {
+            if (opened.generation !== currentDraftGeneration()) {
+              return;
+            }
+            if (composerIsComposing()) {
+              setPendingComposerCombine(combine);
+              if (!composerIsComposing()) {
+                setPendingComposerCombine(null);
+                combine();
+              }
+              return;
+            }
+            const field = document.getElementById("composer-input");
+            if (!(field instanceof HTMLTextAreaElement)) return;
+            const typed = field.value;
+            if (typed.startsWith(`${savedSameOwner}\n`)) {
+              prebootCombinedRef.current = true;
+              return;
+            }
+            const start =
+              field instanceof HTMLTextAreaElement
+                ? field.selectionStart
+                : typed.length;
+            const end =
+              field instanceof HTMLTextAreaElement
+                ? field.selectionEnd
+                : typed.length;
+            const text = `${savedSameOwner}\n${typed}`;
+            const carried = {
+              text,
+              attachments: opened.stored?.attachments ?? [],
+              tools: opened.stored?.tools ?? toolsRef.current,
+            };
+            pendingPrebootCaretRef.current = {
+              value: text,
+              start: savedSameOwner.length + 1 + start,
+              end: savedSameOwner.length + 1 + end,
+            };
+            applyIfCurrent(carried);
+            prebootCombinedRef.current = true;
+            clearPrebootDraft();
+            if (persistenceRef.current === "persist") {
+              persistSnapshot(null, carried);
+            }
+            markRestored();
+          };
+          if (composerIsComposing()) {
+            setPendingComposerCombine(combine);
+            if (!composerIsComposing()) {
+              setPendingComposerCombine(null);
+              combine();
+            }
+            return;
+          }
+          combine();
+          return;
+        } else if (preboot) {
+          const carried = {
+            text: preboot,
+            attachments: opened.stored?.attachments ?? [],
+            tools: opened.stored?.tools ?? toolsRef.current,
+          };
+          applyIfCurrent(carried);
+          clearPrebootDraft();
+          // Restore marks the text untouched, so the save effect skips it.
+          // Persist now, under the same rules as any other draft.
+          if (persistenceRef.current === "persist") {
+            persistSnapshot(null, carried);
+          }
+        } else if (opened.stored) {
           applyIfCurrent(opened.stored);
         } else if (
           valueRef.current === valueAtLoadStart &&
@@ -952,8 +1147,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         ) {
           applyIfCurrent(null);
         }
+        if (currentKey === NEW_CHAT_DRAFT_KEY) {
+          // The first restore already decided whether this visit keeps the
+          // painted or typed text. Later persistence changes must not revive it.
+          clearPrebootDraft();
+        }
         if (!cancelled && opened.generation === currentDraftGeneration()) {
-          restoredKeyRef.current = currentKey;
+          markRestored();
         }
       })();
       return () => {
@@ -1042,6 +1242,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     }));
 
     const submit = () => {
+      if (!appReady) return;
       const text = value.trim();
       if ((text.length === 0 && attachments.length === 0) || isStreaming)
         return;
@@ -1059,12 +1260,33 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       setAttachments([]);
       setAttachmentNotice(null);
       // The turn is being sent — drop the persisted draft for this key.
-      if (persistence !== "off") {
+      // Early typed text can leave before the saved draft is combined.
+      // Keep that saved draft and put it back in the empty composer.
+      const earlySaved =
+        !prebootCombinedRef.current &&
+        prebootTypedVisit() &&
+        (draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY
+          ? confirmedSavedDraft()
+          : "";
+      if (persistence !== "off" && !earlySaved) {
         void discardDraft(draftKey ?? null, persistence);
         if ((draftKey ?? NEW_CHAT_DRAFT_KEY) === NEW_CHAT_DRAFT_KEY) {
           publishNewChatDraft(null);
           onDraftChangeRef.current?.(null);
         }
+      } else if (earlySaved) {
+        const restored = {
+          text: earlySaved,
+          attachments: [],
+          tools: toolsRef.current,
+        };
+        prevValueRef.current = earlySaved;
+        valueRef.current = earlySaved;
+        setValue(earlySaved);
+        restoredDraftRef.current = restored;
+        prebootCombinedRef.current = true;
+        if (persistence !== "off") persistSnapshot(null, restored);
+        onPrebootHandover?.();
       }
       requestAnimationFrame(() => {
         if (ref.current) ref.current.style.height = "auto";
@@ -1165,6 +1387,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const attachedSendBlocked = attachments.length > 0 && !supportsAttachments;
     const attachmentReadPending = pendingAttachmentReads > 0;
     const canSubmit =
+      appReady &&
       (value.trim().length > 0 || attachments.length > 0) &&
       !attachedSendBlocked &&
       !attachmentReadPending &&
@@ -1620,6 +1843,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // E2E target: aria-label is localized + role="combobox" collides with
             // multiple test selectors; the testid is the stable handle.
             data-testid="composer-textarea"
+            suppressHydrationWarning
             ref={ref}
             rows={1}
             // iOS shows a generic return key unless the intent is declared.
@@ -1662,7 +1886,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                     type="button"
                     variant="ghost"
                     size="bare"
-                    disabled={isStreaming}
+                    disabled={isStreaming || !appReady}
                     aria-label={t("composer.moreActions")}
                     aria-haspopup="dialog"
                     data-testid="composer-more-actions"

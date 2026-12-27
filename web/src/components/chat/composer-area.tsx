@@ -98,6 +98,7 @@ export interface ComposerAreaProps {
   onDraftSaveIssue: (
     result: "quota" | "quota-text-only" | "unavailable",
   ) => void;
+  onPrebootHandover?: () => void;
   sendOnEnter: boolean;
   sendBlockedReason: string | null;
   supportsAttachments: boolean;
@@ -128,6 +129,7 @@ export interface ComposerAreaProps {
   // The thread owner resets JSON Output and Deep Research after send when
   // the glass flag is on. Web Search stays as the reader left it.
   resetToolsAfterSend?: boolean;
+  appReady?: boolean;
 }
 
 export function ComposerArea({
@@ -153,18 +155,44 @@ export function ComposerArea({
   deepResearchEnabled,
   onToggleDeepResearch,
   resetToolsAfterSend = false,
+  appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
   void resetToolsAfterSend;
   void composerSearch;
+  const pickerTiers: ModelTier[] =
+    tiers.length > 0
+      ? tiers
+      : [
+          {
+            id: "auto",
+            label: "Auto",
+            description: "",
+            speedHint: "balanced",
+            costHint: "medium",
+            contextHint: "",
+            modelLabel: "",
+            supportsWebSearch: false,
+            listPriceInPerM: 0,
+            listPriceOutPerM: 0,
+            supportsAttachments: false,
+            providerRouteStatus: "available",
+            defaultRouteEligible: true,
+            dataPolicy: null,
+            providerId: "auto",
+            providerLabel: "Auto",
+          },
+        ];
 
   return (
     <Composer
       ref={composerRef}
       {...composerProps}
+      appReady={appReady}
       modelPicker={
         <ModelModePicker
-          tiers={tiers}
+          disabled={!appReady}
+          tiers={pickerTiers}
           selectedTierId={selectedTierId}
           onSelectTier={onSelectTier}
           providerOptions={providerOptions}

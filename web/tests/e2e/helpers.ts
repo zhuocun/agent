@@ -29,6 +29,14 @@ export async function reloadIntoConversation(
   const row = page.locator(`[data-conversation-id="${conversationId}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.getByTestId("sidebar-conversation-link").click();
+  await expect(page.getByTestId("user-message-text").first()).toBeVisible({
+    timeout: 15_000,
+  });
+  // The answer slot mounts before the markdown chunk paints. Reload checks
+  // read visible text, so wait until that pending placeholder is gone.
+  await expect(page.locator("[data-markdown-pending]")).toHaveCount(0, {
+    timeout: 15_000,
+  });
 }
 
 /**
@@ -163,6 +171,9 @@ export function modelModeTrigger(page: Page | { locator: Page["locator"] }): Loc
  */
 export async function waitForBootstrap(page: Page): Promise<void> {
   await expect(page.getByTestId("composer-textarea")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+    timeout: 15_000,
+  });
 }
 
 /** Create an account from the guest session so signed-in search stays available. */

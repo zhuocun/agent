@@ -172,6 +172,8 @@ interface ComposerProps {
   // tier/provider/effort prop surface. Absent ⇒ the slot simply doesn't render
   // (e.g. share view embeds).
   modelPicker?: ReactNode;
+  SlashCommandsComponent?: typeof SlashCommandsPopover;
+  TemplatePickerComponent?: typeof TemplatePickerPopover;
   // True on the first-run welcome surface: the card wears the resting
   // hero-glow halo (Decision 16). The glow fades out on focus so the activated
   // focus glow stays the single moment of full accent illumination.
@@ -362,7 +364,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       modelPicker,
       heroGlow = false,
       appReady = true,
+      SlashCommandsComponent = SlashCommandsPopover,
+      TemplatePickerComponent = TemplatePickerPopover,
     },
+
     forwardedRef,
   ) {
     const t = useT();
@@ -1658,7 +1663,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             {sendBlockedReason}
           </p>
         ) : null}
-        <SlashCommandsPopover
+        <SlashCommandsComponent
           open={slashOpen}
           commands={MOCK_COMMANDS}
           query={slashQuery}
@@ -1670,7 +1675,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           optionIdPrefix={slashOptionPrefix}
           anchorRef={composerContainerRef}
         />
-        <TemplatePickerPopover
+        <TemplatePickerComponent
           open={templatePickerOpen}
           items={filteredTemplates}
           query=""

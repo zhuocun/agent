@@ -11,5 +11,10 @@ export const SourcesPanelGlass = forwardRef<
   SourcesPanelHandle,
   ComponentProps<typeof SourcesPanel>
 >(function SourcesPanelGlass(props, ref) {
-  return <SourcesPanel {...props} ref={ref} />;
+  return (
+    <>
+      <span hidden data-glass-mount="sources-panel-glass" />
+      <SourcesPanel {...props} ref={ref} />
+    </>
+  );
 });

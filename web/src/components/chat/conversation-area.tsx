@@ -1,10 +1,10 @@
 "use client";
 
-import { AssistantMessage } from "@/components/chat/assistant-message";
+import { AnswerArea } from "@/components/chat/answer-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
-import { MessageList } from "@/components/chat/message-list";
+import { MessageListArea } from "@/components/chat/message-list-area";
 import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
-import { UserMessage } from "@/components/chat/user-message";
+import { UserMessageArea } from "@/components/chat/user-message-area";
 import type {
   AgenticCoercionState,
   RunCostState,
@@ -69,6 +69,7 @@ export interface ConversationAreaProps {
   onViewSpend: () => void;
   onOpenSettings: () => void;
   onDismissError: (id: string) => void;
+  requireSearchRanForUngrounded?: boolean;
 }
 
 export function ConversationArea({
@@ -103,6 +104,7 @@ export function ConversationArea({
   onViewSpend,
   onOpenSettings,
   onDismissError,
+  requireSearchRanForUngrounded = false,
 }: ConversationAreaProps) {
   // Hold follow-bottom only while a pinned question is waiting for the
   // flag-only list. Opening a chat has no pin, so this list still follows.
@@ -117,12 +119,14 @@ export function ConversationArea({
           : "relative flex min-h-0 flex-1 flex-col"
       }
     >
-      <MessageList
+      <MessageListArea
         isTemporary={isTemporary}
         statusBannerActive={statusBannerActive}
         offline={offline}
         usageLimit={usageLimit}
         followBottom={!holdForPin}
+        scrollPolicy={scrollPolicy}
+        pinnedQuestionId={pinnedQuestionId}
       >
         {messages.map((m, index) => {
           let precedingUserIsLocal = false;
@@ -150,7 +154,7 @@ export function ConversationArea({
             return null;
           }
           return m.role === "user" ? (
-            <UserMessage
+            <UserMessageArea
               key={m.id}
               message={m}
               canEdit={
@@ -164,10 +168,11 @@ export function ConversationArea({
               }
             />
           ) : (
-            <AssistantMessage
+            <AnswerArea
               key={m.id}
               message={m}
               status={m.status ?? "done"}
+              requireSearchRanForUngrounded={requireSearchRanForUngrounded}
               canBranch={canBranchMessage}
               isBranching={branchingMessageId === m.id}
               canRegenerate={
@@ -227,16 +232,17 @@ export function ConversationArea({
         })}
 
         {pendingTurn ? (
-          <AssistantMessage
+          <AnswerArea
             message={pendingTurn.message}
             status={pendingTurn.status}
             reasoningStreaming={pendingTurn.reasoningStreaming}
+            requireSearchRanForUngrounded={requireSearchRanForUngrounded}
             liveSubagents={pendingTurn.liveSubagents}
             liveRunCost={pendingTurn.liveRunCost}
             agenticCoercion={pendingTurn.agenticCoercion}
           />
         ) : null}
-      </MessageList>
+      </MessageListArea>
     </div>
   );
 }

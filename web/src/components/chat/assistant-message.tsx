@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -66,6 +73,7 @@ import type {
   ModelTier,
   ModelTierId,
   ProviderTierOption,
+  SourceItem,
   StreamStatus,
 } from "@/lib/types";
 
@@ -136,6 +144,23 @@ interface AssistantMessageProps {
   // Flag-off keeps today's rule, which also covers a requested search that
   // never ran.
   requireSearchRanForUngrounded?: boolean;
+  MarkdownRendererComponent?: ComponentType<{
+    children: string;
+    className?: string;
+    sources?: SourceItem[];
+    onCitationClick?: (id: number) => void;
+  }>;
+  ReasoningPanelComponent?: typeof ReasoningPanel;
+  AttributionRowComponent?: typeof AttributionRow;
+  MessageActionsComponent?: typeof MessageActions;
+  FollowUpChipsComponent?: typeof FollowUpChips;
+  UngroundedMarkerComponent?: typeof UngroundedMarker;
+  TypingIndicatorComponent?: typeof TypingIndicator;
+  WebSearchPanelComponent?: typeof WebSearchPanel;
+  ToolGroupPanelComponent?: typeof ToolGroupPanel;
+  ToolPartViewComponent?: typeof ToolPartView;
+  SourcesPanelComponent?: typeof SourcesPanel;
+  SubagentPanelComponent?: typeof SubagentPanel;
 }
 
 // Length above which the error body collapses into an expandable Details
@@ -207,7 +232,31 @@ export function AssistantMessage({
   liveRunCost = null,
   agenticCoercion = null,
   requireSearchRanForUngrounded = false,
+  MarkdownRendererComponent = MarkdownRenderer,
+  ReasoningPanelComponent = ReasoningPanel,
+  AttributionRowComponent = AttributionRow,
+  MessageActionsComponent = MessageActions,
+  FollowUpChipsComponent = FollowUpChips,
+  UngroundedMarkerComponent = UngroundedMarker,
+  TypingIndicatorComponent = TypingIndicator,
+  WebSearchPanelComponent = WebSearchPanel,
+  ToolGroupPanelComponent = ToolGroupPanel,
+  ToolPartViewComponent = ToolPartView,
+  SourcesPanelComponent = SourcesPanel,
+  SubagentPanelComponent = SubagentPanel,
 }: AssistantMessageProps) {
+  const MarkdownView = MarkdownRendererComponent;
+  const ReasoningView = ReasoningPanelComponent;
+  const AttributionView = AttributionRowComponent;
+  const ActionsView = MessageActionsComponent;
+  const FollowUpView = FollowUpChipsComponent;
+  const UngroundedView = UngroundedMarkerComponent;
+  const TypingView = TypingIndicatorComponent;
+  const WebSearchView = WebSearchPanelComponent;
+  const ToolGroupView = ToolGroupPanelComponent;
+  const ToolPartViewSlot = ToolPartViewComponent;
+  const SourcesView = SourcesPanelComponent;
+  const SubagentView = SubagentPanelComponent;
   // Agentic mode: per-subagent sections for the SubagentPanel. Live activity
   // (the streaming bubble) wins — it carries accurate running/done status;
   // otherwise derive from the persisted layout (`subagent` marker opens a
@@ -345,7 +394,7 @@ export function AssistantMessage({
       data-active={active ? "true" : undefined}
       onClick={handleToggleActive}
     >
-      {showTyping ? <TypingIndicator /> : null}
+      {showTyping ? <TypingView /> : null}
 
       {agenticCoercion ? (
         <p
@@ -379,7 +428,7 @@ export function AssistantMessage({
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroupCb(part)) return null;
           return (
-            <WebSearchPanel
+            <WebSearchView
               key={idx}
               group={part}
               onDecision={isAwaitingApproval ? onToolDecision : undefined}
@@ -392,7 +441,7 @@ export function AssistantMessage({
           // mirroring `isNestedWebSearchGroup`.
           if (isNestedToolGroupCb(part)) return null;
           return (
-            <ToolGroupPanel
+            <ToolGroupView
               key={idx}
               group={part}
               // Uniform with the flat path: a group only ever holds settled
@@ -405,7 +454,7 @@ export function AssistantMessage({
         if (part.type === "subagent") {
           // The panel covers ALL sections; render it once at the first marker.
           return idx === firstSubagentIdx ? (
-            <SubagentPanel
+            <SubagentView
               key={idx}
               sections={subagentSections}
               runCost={runCost}
@@ -424,7 +473,7 @@ export function AssistantMessage({
           // the global reasoning panel renders untagged reasoning only.
           if (part.subagentId) return null;
           return (
-            <ReasoningPanel
+            <ReasoningView
               key={idx}
               text={part.text}
               durationSec={part.durationSec}
@@ -445,14 +494,14 @@ export function AssistantMessage({
           const textSources = resolveSourcesForTextPart(message.parts, part);
           return part.text ? (
             <div key={idx} data-testid="assistant-answer">
-              <MarkdownRenderer
+              <MarkdownView
                 sources={textSources.length > 0 ? textSources : sourceItems}
                 onCitationClick={(id) =>
                   sourcesPanelRef.current?.revealSource(id)
                 }
               >
                 {part.text}
-              </MarkdownRenderer>
+              </MarkdownView>
             </div>
           ) : null;
         }
@@ -479,11 +528,11 @@ export function AssistantMessage({
               message.parts,
               requireSearchRanForUngrounded,
             ) ? (
-              <UngroundedMarker key={idx} />
+              <UngroundedView key={idx} />
             ) : null;
           }
           return (
-            <SourcesPanel key={idx} ref={sourcesPanelRef} items={part.items} />
+            <SourcesView key={idx} ref={sourcesPanelRef} items={part.items} />
           );
         }
         if (part.type === "tool_call" || part.type === "tool_result") {
@@ -493,7 +542,7 @@ export function AssistantMessage({
           // and still render in place.
           if (toolLayout.nestedParts.has(part)) return null;
           return (
-            <ToolPartView
+            <ToolPartViewSlot
               key={idx}
               part={part}
               // Only the trailing paused turn gets live approve/deny controls;
@@ -561,7 +610,7 @@ export function AssistantMessage({
               to just the toolbar when there's no attribution. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {message.attribution ? (
-              <AttributionRow attribution={message.attribution} />
+              <AttributionView attribution={message.attribution} />
             ) : null}
             {message.attribution?.memoryApplied ? (
               <MemoryUsedChip
@@ -578,7 +627,7 @@ export function AssistantMessage({
                 transition — pointer-events stay auto so toolbar buttons remain
                 hit-testable without a prior synthetic hover. */}
             <div className="ml-auto flex flex-wrap items-center gap-2 opacity-100 transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/msg:opacity-100 group-data-[active=true]/msg:opacity-100">
-              <MessageActions
+              <ActionsView
                 text={effectiveAnswerText}
                 feedback={message.feedback ?? null}
                 canBranch={canBranch}
@@ -600,7 +649,7 @@ export function AssistantMessage({
               every answer. Stopped/errored turns are excluded — they aren't a
               settled answer to follow up on. */}
           {isDone && showFollowUps && onFollowUp && effectiveAnswerText.trim() ? (
-            <FollowUpChips text={effectiveAnswerText} onSelect={onFollowUp} />
+            <FollowUpView text={effectiveAnswerText} onSelect={onFollowUp} />
           ) : null}
         </div>
       ) : null}

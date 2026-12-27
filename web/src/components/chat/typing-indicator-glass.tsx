@@ -3,5 +3,10 @@
 import { TypingIndicator } from "@/components/chat/typing-indicator";
 
 export function TypingIndicatorGlass() {
-  return <TypingIndicator />;
+  return (
+    <>
+      <span hidden data-glass-mount="typing-indicator-glass" />
+      <TypingIndicator />
+    </>
+  );
 }

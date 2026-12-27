@@ -11,7 +11,9 @@ export function NotFoundGlass() {
     void import("@/styles/glass-full-pages.css");
   }, []);
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <>
+      <span hidden data-glass-mount="not-found-glass" />
+      <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center px-4 py-16 text-center">
         <Link
           href="/"
@@ -40,5 +42,6 @@ export function NotFoundGlass() {
         </Link>
       </main>
     </div>
+    </>
   );
 }

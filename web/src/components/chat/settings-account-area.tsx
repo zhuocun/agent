@@ -1,5 +1,9 @@
 "use client";
 
+import { useEffect, useState, type ComponentType } from "react";
+
+import { AuthDialog } from "@/components/chat/auth-dialog";
+import { ShareDialog } from "@/components/chat/share-dialog";
 import type { SettingsDialogProps } from "@/components/chat/settings-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,17 +15,47 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useGlassAttr } from "@/lib/use-glass-attr";
 import type { AccountInfo } from "@/lib/types";
 
 export type SettingsAccountSettingsProps = SettingsDialogProps;
-export { SettingsDialog as SettingsAccountSettings } from "@/components/chat/lazy-chat-surfaces";
+export { SettingsAccountSettings } from "@/components/chat/settings-area";
 
 export type SettingsAccountAuthProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: (account: AccountInfo) => void;
+  guestSignInCopy?: string | null;
 };
-export { AuthDialog as SettingsAccountAuth } from "@/components/chat/auth-dialog";
+
+export function SettingsAccountAuth(props: SettingsAccountAuthProps) {
+  const glass = useGlassAttr();
+  const [Glass, setGlass] =
+    useState<ComponentType<SettingsAccountAuthProps> | null>(null);
+
+  useEffect(() => {
+    if (!glass) return;
+    let cancelled = false;
+    void import("@/components/chat/auth-dialog-glass")
+      .then((mod) => {
+        if (!cancelled) setGlass(() => mod.AuthDialogGlass);
+      })
+      .catch(() => {
+        // Keep the current sign-in dialog when the glass chunk fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [glass]);
+
+  if (glass && Glass && props.open) {
+    const View = Glass;
+    return <View {...props} />;
+  }
+  const { guestSignInCopy: _guestSignInCopy, ...authProps } = props;
+  void _guestSignInCopy;
+  return <AuthDialog {...authProps} />;
+}
 
 export type SettingsAccountShareProps = {
   open: boolean;
@@ -29,7 +63,33 @@ export type SettingsAccountShareProps = {
   conversationId: string | null;
   conversationTitle: string | null;
 };
-export { ShareDialog as SettingsAccountShare } from "@/components/chat/share-dialog";
+
+export function SettingsAccountShare(props: SettingsAccountShareProps) {
+  const glass = useGlassAttr();
+  const [Glass, setGlass] =
+    useState<ComponentType<SettingsAccountShareProps> | null>(null);
+
+  useEffect(() => {
+    if (!glass) return;
+    let cancelled = false;
+    void import("@/components/chat/share-dialog-glass")
+      .then((mod) => {
+        if (!cancelled) setGlass(() => mod.ShareDialogGlass);
+      })
+      .catch(() => {
+        // Keep the current share dialog when the glass chunk fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [glass]);
+
+  if (glass && Glass && props.open) {
+    const View = Glass;
+    return <View {...props} />;
+  }
+  return <ShareDialog {...props} />;
+}
 
 export interface SettingsAccountDeleteDialogProps {
   open: boolean;

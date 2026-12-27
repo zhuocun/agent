@@ -3,5 +3,10 @@
 import { UngroundedMarker } from "@/components/chat/ungrounded-marker";
 
 export function UngroundedMarkerGlass() {
-  return <UngroundedMarker />;
+  return (
+    <>
+      <span hidden data-glass-mount="ungrounded-marker-glass" />
+      <UngroundedMarker />
+    </>
+  );
 }

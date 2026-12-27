@@ -14,11 +14,13 @@ export function PublicConversationSeam({ token }: { token: string }) {
   useEffect(() => {
     if (!glass) return;
     let cancelled = false;
-    void import("@/components/share/public-conversation-view-glass").then(
-      (mod) => {
+    void import("@/components/share/public-conversation-view-glass")
+      .then((mod) => {
         if (!cancelled) setGlass(() => mod.PublicConversationViewGlass);
-      },
-    );
+      })
+      .catch(() => {
+        // Keep the current share page when the glass chunk fails.
+      });
     return () => {
       cancelled = true;
     };

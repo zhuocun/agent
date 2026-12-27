@@ -8,5 +8,10 @@ export function PlatformStatusViewGlass() {
   useEffect(() => {
     void import("@/styles/glass-full-pages.css");
   }, []);
-  return <PlatformStatusView />;
+  return (
+    <>
+      <span hidden data-glass-mount="platform-status-view-glass" />
+      <PlatformStatusView />
+    </>
+  );
 }

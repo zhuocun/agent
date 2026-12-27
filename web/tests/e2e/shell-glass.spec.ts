@@ -635,39 +635,42 @@ test.describe("glass shell and notices", () => {
         requestAnimationFrame(tick);
       });
     });
-    await page.waitForTimeout(120);
-
-    const settled = await page.evaluate(() => {
-      const shell = document.querySelector('[data-testid="app-shell-glass"]');
-      const compare = document.querySelector(".g-shell-compare-screen");
-      const composer = document
-        .querySelector('[data-testid="composer-textarea"]')
-        ?.closest(".group\\/composer");
-      if (
-        !(shell instanceof HTMLElement) ||
-        !(compare instanceof HTMLElement) ||
-        !(composer instanceof HTMLElement)
-      ) {
-        return null;
-      }
-      const compareBox = compare.getBoundingClientRect();
-      const composerBox = composer.getBoundingClientRect();
-      const view = window.visualViewport;
-      const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
-      return {
-        dockb: Math.round(
-          Number.parseFloat(
-            getComputedStyle(shell).getPropertyValue("--dockb"),
-          ),
-        ),
-        expected: Math.round(Math.max(0, viewBottom - composerBox.top)),
-        compareBottom: Math.round(compareBox.bottom),
-        composerTop: Math.round(composerBox.top),
-      };
-    });
-    expect(settled).not.toBeNull();
-    expect(settled!.dockb).toBe(settled!.expected);
-    expect(settled!.compareBottom).toBeLessThanOrEqual(settled!.composerTop);
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell-glass"]');
+          const compare = document.querySelector(".g-shell-compare-screen");
+          const composer = document
+            .querySelector('[data-testid="composer-textarea"]')
+            ?.closest(".group\\/composer");
+          if (
+            !(shell instanceof HTMLElement) ||
+            !(compare instanceof HTMLElement) ||
+            !(composer instanceof HTMLElement)
+          ) {
+            return false;
+          }
+          const compareBox = compare.getBoundingClientRect();
+          const composerBox = composer.getBoundingClientRect();
+          const view = window.visualViewport;
+          const viewBottom = view
+            ? view.offsetTop + view.height
+            : window.innerHeight;
+          const expected = Math.round(
+            Math.max(0, viewBottom - composerBox.top),
+          );
+          const dockb = Math.round(
+            Number.parseFloat(
+              getComputedStyle(shell).getPropertyValue("--dockb"),
+            ),
+          );
+          return (
+            dockb === expected &&
+            Math.round(compareBox.bottom) <= Math.round(composerBox.top)
+          );
+        }),
+      )
+      .toBe(true);
 
     await page.getByTestId("composer-textarea").fill(
       "A longer draft that wraps onto a second line in the composer field.",

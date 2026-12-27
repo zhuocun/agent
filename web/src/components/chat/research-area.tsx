@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useState, type ComponentType } from "react";
+
+import { useGlassAttr } from "@/lib/use-glass-attr";
 import type {
   AgenticCoercionState,
   RunCostState,
@@ -7,9 +10,6 @@ import type {
 } from "@/lib/stream-client";
 import type { SourceItem } from "@/lib/types";
 
-// Area D owns research, tools and sources. Live research still paints inside
-// the assistant bubble. This slot is the details-panel mount the redesign
-// will fill. It renders nothing today, so the current layout is unchanged.
 export interface ResearchAreaProps {
   liveSubagents?: SubagentActivity[];
   liveRunCost?: RunCostState | null;
@@ -21,6 +21,30 @@ export interface ResearchAreaProps {
 }
 
 export function ResearchArea(props: ResearchAreaProps) {
+  const glass = useGlassAttr();
+  const [Glass, setGlass] = useState<ComponentType<ResearchAreaProps> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!glass) return;
+    let cancelled = false;
+    void import("@/components/chat/research-area-glass")
+      .then((mod) => {
+        if (!cancelled) setGlass(() => mod.ResearchAreaGlass);
+      })
+      .catch(() => {
+        // Keep the current empty research slot when the glass chunk fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [glass]);
+
+  if (glass && Glass) {
+    const View = Glass;
+    return <View {...props} />;
+  }
   void props;
   return null;
 }

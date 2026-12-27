@@ -1,10 +1,8 @@
 "use client";
 
-import {
-  ResearchArea,
-  type ResearchAreaProps,
-} from "@/components/chat/research-area";
+import type { ResearchAreaProps } from "@/components/chat/research-area";
 
 export function ResearchAreaGlass(props: ResearchAreaProps) {
-  return <ResearchArea {...props} />;
+  void props;
+  return <span hidden data-glass-mount="research-area-glass" />;
 }

@@ -8,5 +8,10 @@ export function FollowUpChipsGlass({
   ...props
 }: ComponentProps<typeof FollowUpChips> & { askedOnly?: boolean }) {
   void _askedOnly;
-  return <FollowUpChips {...props} />;
+  return (
+    <>
+      <span hidden data-glass-mount="follow-up-chips-glass" />
+      <FollowUpChips {...props} />
+    </>
+  );
 }

@@ -1,82 +1,23 @@
 "use client";
 
-import type { Ref } from "react";
+import { useEffect, useState, type ComponentType, type Ref } from "react";
 
 import { Composer, type ComposerHandle } from "@/components/chat/composer";
-import { ModelModePicker } from "@/components/chat/model-mode-picker";
-import { TypingIndicator } from "@/components/chat/typing-indicator";
-import { WelcomeScreen } from "@/components/chat/welcome-screen";
-import {
-  CHAT_CHROME_PAD_CLASS,
-  topChromePaddingStyle,
-} from "@/lib/chat-chrome-padding";
+import { ModelPickerArea } from "@/components/chat/model-picker-area";
+import type { SlashCommandsPopover } from "@/components/chat/slash-commands-popover";
+import type { TemplatePickerPopover } from "@/components/chat/template-picker-popover";
+import type { ComposerGlassProps } from "@/components/chat/composer-glass";
 import type { ComposerDraft, DraftTools } from "@/lib/offline-store";
 import { REASONING_EFFORTS } from "@/lib/reasoning-efforts";
 import type { ComposerSearchState } from "@/lib/composer-search-state";
-import { cn } from "@/lib/utils";
+import { useGlassAttr } from "@/lib/use-glass-attr";
 import type {
   AttachmentPart,
   ModelTier,
   ModelTierId,
-  PromptSuggestion,
   ProviderTierOption,
   ReasoningEffortId,
 } from "@/lib/types";
-
-export interface ComposerWelcomeProps {
-  userName?: string;
-  exiting: boolean;
-  suggestions: PromptSuggestion[];
-  compact: boolean;
-  isTemporary: boolean;
-  statusBannerActive: boolean;
-  offline: boolean;
-  usageLimit: boolean;
-  onPromptSelect: (text: string) => void;
-  onConnect: () => void;
-}
-
-export function ComposerWelcome({
-  userName,
-  exiting,
-  suggestions,
-  compact,
-  isTemporary,
-  statusBannerActive,
-  offline,
-  usageLimit,
-  onPromptSelect,
-  onConnect,
-}: ComposerWelcomeProps) {
-  return (
-    <div
-      className={cn(
-        "relative min-h-0 flex-1 overflow-y-auto overscroll-contain pr-[env(safe-area-inset-right)] pb-[calc(var(--bottom-inset)+20rem)] pl-[env(safe-area-inset-left)] md:pb-[calc(var(--bottom-inset)+12rem)]",
-        CHAT_CHROME_PAD_CLASS,
-      )}
-      style={topChromePaddingStyle("welcome", {
-        isTemporary,
-        statusBannerActive,
-        offline,
-        usageLimit,
-      })}
-    >
-      <WelcomeScreen
-        userName={userName}
-        exiting={exiting}
-        onPromptSelect={onPromptSelect}
-        suggestions={suggestions}
-        onConnect={onConnect}
-        compact={compact}
-      />
-      {exiting ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom-inset)+10rem)] flex justify-center">
-          <TypingIndicator />
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 export interface ComposerAreaProps {
   composerRef: Ref<ComposerHandle>;
@@ -129,6 +70,7 @@ export interface ComposerAreaProps {
   // The thread owner resets JSON Output and Deep Research after send when
   // the glass flag is on. Web Search stays as the reader left it.
   resetToolsAfterSend?: boolean;
+  usualCostUsd?: number | null;
   appReady?: boolean;
 }
 
@@ -155,11 +97,49 @@ export function ComposerArea({
   deepResearchEnabled,
   onToggleDeepResearch,
   resetToolsAfterSend = false,
+  usualCostUsd = null,
   appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
-  void resetToolsAfterSend;
-  void composerSearch;
+  const glass = useGlassAttr();
+  const [ComposerGlass, setComposerGlass] =
+    useState<ComponentType<ComposerGlassProps> | null>(null);
+  const [SlashGlass, setSlashGlass] = useState<
+    typeof SlashCommandsPopover | undefined
+  >(undefined);
+  const [TemplateGlass, setTemplateGlass] = useState<
+    typeof TemplatePickerPopover | undefined
+  >(undefined);
+
+  useEffect(() => {
+    if (!glass) return;
+    let cancelled = false;
+    void import("@/components/chat/composer-glass")
+      .then((mod) => {
+        if (!cancelled) setComposerGlass(() => mod.ComposerGlass);
+      })
+      .catch(() => {
+        // Keep the current composer when the glass chunk fails.
+      });
+    void import("@/components/chat/slash-commands-popover-glass")
+      .then((mod) => {
+        if (!cancelled) setSlashGlass(() => mod.SlashCommandsPopoverGlass);
+      })
+      .catch(() => {
+        // Keep the current slash popover when the glass chunk fails.
+      });
+    void import("@/components/chat/template-picker-popover-glass")
+      .then((mod) => {
+        if (!cancelled) setTemplateGlass(() => mod.TemplatePickerPopoverGlass);
+      })
+      .catch(() => {
+        // Keep the current template picker when the glass chunk fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [glass]);
+
   const pickerTiers: ModelTier[] =
     tiers.length > 0
       ? tiers
@@ -184,25 +164,52 @@ export function ComposerArea({
           },
         ];
 
+  const picker = (
+    <ModelPickerArea
+      disabled={!appReady}
+      tiers={pickerTiers}
+      selectedTierId={selectedTierId}
+      onSelectTier={onSelectTier}
+      providerOptions={providerOptions}
+      selectedProviderId={selectedProviderId}
+      onSelectProvider={onSelectProvider}
+      efforts={REASONING_EFFORTS}
+      selectedEffortId={selectedEffortId}
+      onSelectEffort={onSelectEffort}
+      effortSupported={effortSupported}
+      searchEnabled={searchEnabled}
+      onToggleSearch={onToggleSearch}
+      searchUnavailableReason={searchUnavailableReason}
+      onRequestSignIn={onRequestSignIn}
+      deepResearchUnavailableReason={deepResearchUnavailableReason}
+      jsonModeEnabled={jsonModeEnabled}
+      onToggleJsonMode={onToggleJsonMode}
+      showDeepResearch={showDeepResearch}
+      deepResearchEnabled={deepResearchEnabled}
+      onToggleDeepResearch={onToggleDeepResearch}
+    />
+  );
+
+  // Keep one live Composer. The glass file mounts beside it so text, focus,
+  // caret, and IME composition survive the flagged chunk arriving.
   return (
-    <Composer
-      ref={composerRef}
-      {...composerProps}
-      appReady={appReady}
-      resetToolsAfterSend={resetToolsAfterSend}
-      modelPicker={
-        <ModelModePicker
-          disabled={!appReady}
-          tiers={pickerTiers}
-          selectedTierId={selectedTierId}
-          onSelectTier={onSelectTier}
-          providerOptions={providerOptions}
-          selectedProviderId={selectedProviderId}
-          onSelectProvider={onSelectProvider}
-          efforts={REASONING_EFFORTS}
-          selectedEffortId={selectedEffortId}
-          onSelectEffort={onSelectEffort}
-          effortSupported={effortSupported}
+    <>
+      <Composer
+        ref={composerRef}
+        {...composerProps}
+        appReady={appReady}
+        modelPicker={picker}
+        SlashCommandsComponent={SlashGlass}
+        TemplatePickerComponent={TemplateGlass}
+      />
+      {glass && ComposerGlass ? (
+        <ComposerGlass
+          {...composerProps}
+          appReady={appReady}
+          modelPicker={picker}
+          resetToolsAfterSend={resetToolsAfterSend}
+          usualCostUsd={usualCostUsd}
+          composerSearch={composerSearch}
           searchEnabled={searchEnabled}
           onToggleSearch={onToggleSearch}
           searchUnavailableReason={searchUnavailableReason}
@@ -214,7 +221,7 @@ export function ComposerArea({
           deepResearchEnabled={deepResearchEnabled}
           onToggleDeepResearch={onToggleDeepResearch}
         />
-      }
-    />
+      ) : null}
+    </>
   );
 }

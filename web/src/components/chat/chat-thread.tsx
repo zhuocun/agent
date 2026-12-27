@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import {
   Activity as ActivityIcon,
@@ -53,7 +54,8 @@ import {
   ChatListSearch,
   ChatListSidebar,
 } from "@/components/chat/chat-list-area";
-import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
+import { ComposerArea } from "@/components/chat/composer-area";
+import { ComposerWelcome } from "@/components/chat/welcome-area";
 import {
   accountDraftHoldPending,
   markAppReady,
@@ -85,15 +87,14 @@ import {
   subscribeLazyModules,
 } from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
-import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
 import { ResearchArea } from "@/components/chat/research-area";
 import {
   SettingsAccountAuth,
   SettingsAccountDeleteDialog,
-  SettingsAccountSettings,
   SettingsAccountShare,
 } from "@/components/chat/settings-account-area";
+import { SettingsAccountSettings } from "@/components/chat/settings-area";
 import { useComposerTools } from "@/components/chat/use-composer-tools";
 import { resolveContinueTurnTools } from "@/components/chat/use-continue-turn";
 import { useQuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
@@ -226,6 +227,12 @@ import type {
   UsageBudget,
   UserPreferences,
 } from "@/lib/types";
+
+const ConversationArea = dynamic(() =>
+  import("@/components/chat/conversation-area").then(
+    (mod) => mod.ConversationArea,
+  ),
+);
 
 function subscribeGlassAttr(): () => void {
   return () => {};
@@ -717,22 +724,14 @@ export function ChatThread() {
     resetAfterSend,
   } = useComposerTools();
   const glass = useGlassAttr();
-  const [ConversationAreaGlass, setConversationAreaGlass] = useState<
-    typeof import("@/components/chat/conversation-area-glass").ConversationAreaGlass | null
-  >(null);
+  useEffect(() => {
+    void import("@/components/chat/conversation-area");
+  }, []);
   useEffect(() => {
     if (!glass) return;
     void import("@/components/chat/thread-behaviour-glass");
-    let cancelled = false;
-    void import("@/components/chat/conversation-area-glass").then((mod) => {
-      if (!cancelled) setConversationAreaGlass(() => mod.ConversationAreaGlass);
-    });
-    return () => {
-      cancelled = true;
-    };
   }, [glass]);
-  const ConversationView =
-    glass && ConversationAreaGlass ? ConversationAreaGlass : ConversationArea;
+  const ConversationView = ConversationArea;
   const {
     policy: questionScrollPolicy,
     pinnedQuestionId,
@@ -5446,6 +5445,13 @@ export function ChatThread() {
               setAuthOpen(true);
             }}
             onSignOut={handleSignOut}
+            listLoading={bootstrap == null}
+            listFailed={bootstrapError != null}
+            onRetryList={() => {
+              void fetchBootstrap().then((result) => {
+                setConversations(result.conversations);
+              });
+            }}
             onCollapse={() => {
               setSidebarOpen(false);
               setMobileNavOpen(false);
@@ -5467,6 +5473,8 @@ export function ChatThread() {
               agenticCoercion={state.agenticCoercion}
               detailsOpen={detailsOpen}
               onDetailsOpenChange={setDetailsOpen}
+              sources={state.sources}
+              onStopResearch={handleStop}
             />
           ) : null
         }
@@ -5480,6 +5488,11 @@ export function ChatThread() {
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
               requireSearchRanForUngrounded={glass}
+              layout="single"
+              onExit={() => setCompareMode(false)}
+              onSelectTier={(index, tierId) =>
+                handleSelectCompareTier(index, tierId)
+              }
               isTemporary={isTemporary}
               statusBannerActive={degradedActive}
               offline={!online}
@@ -5606,7 +5619,7 @@ export function ChatThread() {
                   <TemporaryChatBanner onTurnOff={() => {}} />
                 </div>
               ) : null}
-              {appReady && isTemporary && !(glass && showWelcome) ? (
+              {appReady && isTemporary ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner
@@ -5645,6 +5658,11 @@ export function ChatThread() {
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
               requireSearchRanForUngrounded={glass}
+              layout={glass ? "single" : "columns"}
+              onExit={() => setCompareMode(false)}
+              onSelectTier={(index, tierId) =>
+                handleSelectCompareTier(index, tierId)
+              }
               isTemporary={isTemporary || (!appReady && prebootTemporary)}
               statusBannerActive={degradedActive}
               offline={!online}
@@ -5666,6 +5684,7 @@ export function ChatThread() {
               usageLimit={usageLimitActive}
               onPromptSelect={handlePromptSelect}
               onConnect={() => openSettings()}
+              onTurnOffTemporary={() => setIsTemporary(false)}
             />
           ) : glass && conversationLoadFailed ? (
             <div role="alert">
@@ -5712,6 +5731,7 @@ export function ChatThread() {
               selectedTierId={selectedTierId}
               scrollPolicy={questionScrollPolicy}
               pinnedQuestionId={pinnedQuestionId}
+              requireSearchRanForUngrounded={glass}
               onEditUserMessage={handleEditUserMessage}
               onBranchFromMessage={handleBranchFromMessage}
               onRegenerate={handleRegenerate}
@@ -5854,6 +5874,7 @@ export function ChatThread() {
                 deepResearchEnabled={deepResearchEnabled}
                 onToggleDeepResearch={handleToggleDeepResearch}
                 resetToolsAfterSend={glass}
+                usualCostUsd={null}
               />
             </div>
           </div>
@@ -5930,6 +5951,11 @@ export function ChatThread() {
         open={authOpen}
         onOpenChange={setAuthOpen}
         onSuccess={handleAuthSuccess}
+        guestSignInCopy={
+          guestSearchBlocked || guestDeepResearchBlocked
+            ? "Sign in to use Web Search and Deep Research."
+            : null
+        }
       />
 
       <SettingsAccountShare
@@ -6052,6 +6078,20 @@ export function ChatThread() {
           handleDeleteAccount(value);
         }}
       />
+
+      {glass ? (
+        <div hidden>
+          <ResearchArea
+            liveSubagents={state.subagents}
+            liveRunCost={state.runCost}
+            agenticCoercion={state.agenticCoercion}
+            detailsOpen={detailsOpen}
+            onDetailsOpenChange={setDetailsOpen}
+            sources={state.sources}
+            onStopResearch={handleStop}
+          />
+        </div>
+      ) : null}
 
       <LiveRegion message={liveMessage} />
     </>

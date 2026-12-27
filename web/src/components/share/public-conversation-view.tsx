@@ -45,7 +45,15 @@ type LoadState =
   | { kind: "unavailable" }
   | { kind: "error" };
 
-export function PublicConversationView({ token }: { token: string }) {
+export function PublicConversationView({
+  token,
+  AttributionComponent = PublicAttributionRow,
+  AgenticPartsComponent = AgenticAssistantParts,
+}: {
+  token: string;
+  AttributionComponent?: typeof PublicAttributionRow;
+  AgenticPartsComponent?: typeof AgenticAssistantParts;
+}) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   // Bumped by the error-state "Try again" button to re-run the fetch effect.
   const [attempt, setAttempt] = useState(0);
@@ -100,7 +108,11 @@ export function PublicConversationView({ token }: { token: string }) {
           <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
         ) : null}
         {state.kind === "ready" ? (
-          <ConversationBody conversation={state.conversation} />
+          <ConversationBody
+            conversation={state.conversation}
+            AttributionComponent={AttributionComponent}
+            AgenticPartsComponent={AgenticPartsComponent}
+          />
         ) : null}
       </main>
     </div>
@@ -155,8 +167,12 @@ function PublicHeader() {
 
 function ConversationBody({
   conversation,
+  AttributionComponent,
+  AgenticPartsComponent,
 }: {
   conversation: PublicConversation;
+  AttributionComponent: typeof PublicAttributionRow;
+  AgenticPartsComponent: typeof AgenticAssistantParts;
 }) {
   return (
     <div className="flex flex-1 flex-col">
@@ -180,7 +196,11 @@ function ConversationBody({
         <ol className="flex list-none flex-col gap-6">
           {conversation.messages.map((message) => (
             <li key={message.id} className="min-w-0 list-none">
-              <PublicMessageItem message={message} />
+              <PublicMessageItem
+                message={message}
+                AttributionComponent={AttributionComponent}
+                AgenticPartsComponent={AgenticPartsComponent}
+              />
             </li>
           ))}
         </ol>
@@ -221,7 +241,17 @@ function PublicAttachmentChips({
   );
 }
 
-function PublicMessageItem({ message }: { message: PublicMessage }) {
+function PublicMessageItem({
+  message,
+  AttributionComponent,
+  AgenticPartsComponent,
+}: {
+  message: PublicMessage;
+  AttributionComponent: typeof PublicAttributionRow;
+  AgenticPartsComponent: typeof AgenticAssistantParts;
+}) {
+  const AttributionView = AttributionComponent;
+  const AgenticView = AgenticPartsComponent;
   const { sourcesPanelRef, sourceItems } = useSourcesFromParts(message.parts);
 
   if (message.role === "user") {
@@ -262,7 +292,7 @@ function PublicMessageItem({ message }: { message: PublicMessage }) {
       aria-label="Assistant message"
       data-testid="public-assistant-message"
     >
-      <AgenticAssistantParts
+      <AgenticView
         parts={message.parts}
         sourcesPanelRef={sourcesPanelRef}
         sourceItems={sourceItems}
@@ -285,7 +315,7 @@ function PublicMessageItem({ message }: { message: PublicMessage }) {
 
       {message.attribution ? (
         <div className="pt-1">
-          <PublicAttributionRow attribution={message.attribution} />
+          <AttributionView attribution={message.attribution} />
         </div>
       ) : null}
     </div>

@@ -4,5 +4,10 @@ import { ReasoningPanel } from "@/components/chat/reasoning-panel";
 import type { ComponentProps } from "react";
 
 export function ReasoningPanelGlass(props: ComponentProps<typeof ReasoningPanel>) {
-  return <ReasoningPanel {...props} />;
+  return (
+    <>
+      <span hidden data-glass-mount="reasoning-panel-glass" />
+      <ReasoningPanel {...props} />
+    </>
+  );
 }

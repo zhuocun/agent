@@ -3,5 +3,10 @@
 import { AiDisclosure } from "@/components/chat/ai-disclosure";
 
 export function AiDisclosureGlass() {
-  return <AiDisclosure />;
+  return (
+    <>
+      <span hidden data-glass-mount="ai-disclosure-glass" />
+      <AiDisclosure />
+    </>
+  );
 }

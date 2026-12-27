@@ -172,6 +172,7 @@ export function DialogGlassDescription({
   );
 }
 
+
 function placeDialog(node: HTMLElement): void {
   const room = window.innerHeight;
   const height = node.offsetHeight;
@@ -334,9 +335,9 @@ export function DialogGlassContent({
       return;
     }
     if (
-      large &&
       pane instanceof HTMLElement &&
-      !target.closest(".g-grab,.g-shh")
+      !target.closest(".g-grab,.g-shh") &&
+      (!large || pane.scrollTop <= 0)
     ) {
       dragRef.current = {
         y0: spring.v,
@@ -379,7 +380,8 @@ export function DialogGlassContent({
     if (event.clientY === 0 && event.pointerType === "touch") return;
     const pointerY = event.clientY - viewOffsetTop();
     const dy = pointerY - drag.pointer;
-    if (drag.fromPane && dy <= 0) {
+    const large = motion?.sheet.size() === "l" || motion?.sheet.onlyLarge();
+    if (drag.fromPane && large && dy <= 0) {
       dragRef.current = null;
       if (motion) motion.sheet.setDragging(false);
       return;
@@ -509,6 +511,9 @@ export function DialogGlassContent({
                     return;
                   }
                   motion?.sheet.toggleSize();
+                }}
+                onKeyDown={() => {
+                  skipGrabClick.current = false;
                 }}
               />
             ) : null}

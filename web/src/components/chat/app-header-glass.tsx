@@ -19,6 +19,7 @@ import { Glass } from "@/components/glass/glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import {
   MenuGlass,
+  MenuGlassCheckboxItem,
   MenuGlassContent,
   MenuGlassItem,
   MenuGlassTrigger,
@@ -161,12 +162,16 @@ export function AppHeaderGlass({
             <MoreHorizontal aria-hidden className="size-5" />
           </MenuGlassTrigger>
           <MenuGlassContent>
-            <MenuGlassItem
+            {/* Toggling starts a fresh chat and mounts the temporary-chat
+                banner under the header, so the menu closes: left open it
+                covers the banner's "Turn off" button (axe target-size). */}
+            <MenuGlassCheckboxItem
+              checked={Boolean(isTemporary)}
               icon={<Ghost aria-hidden className="size-4" />}
-              onClick={onToggleTemporary}
+              onCheckedChange={onToggleTemporary}
             >
-              {isTemporary ? "Turn off temporary chat" : "Temporary chat"}
-            </MenuGlassItem>
+              Temporary chat
+            </MenuGlassCheckboxItem>
             {onCopyConversation && canCopyConversation ? (
               <MenuGlassItem
                 icon={<ClipboardCopy aria-hidden className="size-4" />}

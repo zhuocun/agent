@@ -34,6 +34,7 @@ import {
   BE_ENV,
   BE_URL,
   FE_PORT,
+  FE_PROD_DIST_DIR,
   FE_PROD_PORT,
   FE_PROD_URL,
   FE_URL,
@@ -63,6 +64,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"], ["html", { open: "never" }]],
   outputDir: "./test-results/output",
+  globalSetup: "./tests/e2e/global-setup.ts",
 
   use: {
     baseURL: FE_URL,
@@ -145,13 +147,19 @@ export default defineConfig({
       ? []
       : [
           {
-            command: `sh -c 'if [ ! -f .next/BUILD_ID ]; then pnpm build; fi; pnpm exec next start -p ${FE_PROD_PORT}'`,
+            // Always rebuild into a private dist dir with the local test API
+            // baked in. CI already ran `pnpm build` with no BE_ORIGIN, so
+            // reusing `.next` would proxy /api to Fly even if BE_ORIGIN is set
+            // at `next start`.
+            command: `sh -c 'pnpm build && node scripts/assert-e2e-prod-origin.mjs && pnpm exec next start -p ${FE_PROD_PORT}'`,
             cwd: __dirname,
             url: FE_PROD_URL,
             reuseExistingServer: false,
             timeout: 240_000,
             env: {
               BE_ORIGIN: BE_URL,
+              NEXT_DIST_DIR: FE_PROD_DIST_DIR,
+              NEXT_PUBLIC_API_BASE_URL: "",
               PORT: String(FE_PROD_PORT),
             },
             stdout: "pipe" as const,

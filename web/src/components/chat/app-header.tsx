@@ -42,6 +42,9 @@ export interface AppHeaderProps {
   onOpenMobileNav?: () => void;
   onOpenSidebar?: () => void;
   onToggleTemporary?: () => void;
+  // Flagged phone Chat options include Compare Models. The current header
+  // ignores this; Compare stays on the palette while the flag is off.
+  onToggleCompare?: () => void;
   onCopyConversation?: () => void;
   canCopyConversation?: boolean;
   onDownloadConversation?: () => void;

@@ -205,6 +205,20 @@ function pinInsetPx(scroller: HTMLElement): number {
   return Number.isFinite(scrollPad) ? scrollPad : 0;
 }
 
+function columnPaddingBottomPx(scroller: HTMLElement): number {
+  const col = scroller.querySelector<HTMLElement>(".g-msg-col");
+  if (!col) return 0;
+  const pad = Number.parseFloat(getComputedStyle(col).paddingBottom);
+  return Number.isFinite(pad) ? pad : 0;
+}
+
+function pinSpacerHeightPx(scroller: HTMLElement): number {
+  // Column padding-bottom grows when the glass dock arrives. Shrink the pin
+  // spacer by the same amount so scrollHeight stays put and a pinned question
+  // does not move.
+  return Math.max(0, scroller.clientHeight - columnPaddingBottomPx(scroller));
+}
+
 function latestScrollTop(scroller: HTMLElement): number {
   const spacer = scroller.querySelector<HTMLElement>(
     "[data-testid='pin-question-spacer']",
@@ -389,14 +403,14 @@ export function MessageListGlass({
     const el = scrollRef.current;
     if (!el) return;
     if (pinQuestion) {
-      setPinSpacerPx(el.clientHeight);
+      setPinSpacerPx(pinSpacerHeightPx(el));
     }
     if (restoreRef.current) {
       applyHeldScroll();
       return;
     }
     if (holdRestoreRef.current) {
-      if (atAbsoluteBottomRef.current) {
+      if (!pinQuestion && atAbsoluteBottomRef.current) {
         el.scrollTop = el.scrollHeight;
         atBottomRef.current = true;
         refreshVirtualViewport();
@@ -549,10 +563,14 @@ export function MessageListGlass({
       const el = scrollRef.current;
       if (!el) return;
       if (pinQuestion) {
-        setPinSpacerPx(el.clientHeight);
+        setPinSpacerPx(pinSpacerHeightPx(el));
       }
       if (restoreRef.current) {
         applyHeldScroll();
+        return;
+      }
+      if (pinQuestion) {
+        syncJump(false);
         return;
       }
       if (atAbsoluteBottomRef.current) {
@@ -561,7 +579,7 @@ export function MessageListGlass({
         syncJump(false);
         return;
       }
-      if (holdRestoreRef.current || pinQuestion) {
+      if (holdRestoreRef.current) {
         syncJump(false);
         return;
       }
@@ -592,7 +610,7 @@ export function MessageListGlass({
   useEffect(() => {
     if (!pinQuestion || !pinnedQuestionId) return;
     const el = scrollRef.current;
-    if (el) setPinSpacerPx(el.clientHeight);
+    if (el) setPinSpacerPx(pinSpacerHeightPx(el));
     if (restoreRef.current || holdRestoreRef.current) return;
     window.requestAnimationFrame(scrollPinnedQuestion);
   }, [pinQuestion, pinnedQuestionId, idsKey, scrollPinnedQuestion]);

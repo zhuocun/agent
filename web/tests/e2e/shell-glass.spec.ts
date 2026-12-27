@@ -368,6 +368,25 @@ test.describe("glass shell and notices", () => {
     await expect(page.locator("h1").filter({ hasText: /^$/ })).toHaveCount(0);
   });
 
+  test("phone Chats title uses the large title", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const title = page.locator(".g-chats-title");
+    await expect(title).toHaveText("Chats");
+    const type = await title.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        size: style.fontSize,
+        line: style.lineHeight,
+        weight: style.fontWeight,
+      };
+    });
+    expect(type).toEqual({ size: "34px", line: "41px", weight: "700" });
+  });
+
   test("details open makes the list step aside", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await enableGlass(page);

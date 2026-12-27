@@ -267,17 +267,35 @@ test.describe("preboot welcome shell", () => {
     const releaseSidebar = await holdLoad(page);
     await page.goto("/", { waitUntil: "commit" });
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
-    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const sidebarButton = page.getByRole("button", { name: "Open sidebar" });
+    await sidebarButton.click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    await expect(page.locator("#olune-preboot-status")).toHaveText(
+      "Open sidebar waiting",
+    );
     releaseSidebar();
     await waitForBootstrap(page);
     await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible({
       timeout: 15_000,
     });
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-preboot-wait",
+    );
+    await expect(page.locator("#olune-preboot-status")).toHaveText("");
 
     const releaseConnect = await holdLoad(page);
     await page.goto("/", { waitUntil: "commit" });
-    await expect(page.getByRole("button", { name: /Connect your API key/ })).toBeVisible();
-    await page.getByRole("button", { name: /Connect your API key/ }).click();
+    const connect = page.getByRole("button", { name: /Connect your API key/ });
+    await expect(connect).toBeVisible();
+    await connect.click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /connect/,
+    );
+    await expect(page.locator("#olune-preboot-status")).toContainText("waiting");
     releaseConnect();
     await waitForBootstrap(page);
     await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible({
@@ -403,6 +421,51 @@ test.describe("preboot welcome shell", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await waitForBootstrap(page);
     expect(calls).toBeGreaterThan(1);
+  });
+
+  test("an early tap shows a waiting state and a failed load clears it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let calls = 0;
+    await page.route("**/api/bootstrap", async (route) => {
+      calls += 1;
+      if (calls === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "INTERNAL",
+              severity: "error",
+              title: "Server error",
+              body: "boom",
+            },
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await route.continue();
+    });
+
+    await page.goto("/", { waitUntil: "commit" });
+    const sidebarButton = page.getByRole("button", { name: "Open sidebar" });
+    await expect(sidebarButton).toBeVisible();
+    await sidebarButton.click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator("html")).not.toHaveAttribute("data-preboot-wait");
+    await expect(page.locator("#olune-preboot-status")).toHaveText("");
   });
 
   test("flag off and flag on both paint the welcome composer", async ({

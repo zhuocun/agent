@@ -855,22 +855,22 @@ html[data-glass] .g-shell-details-float {
   position: absolute; z-index: var(--z-panel); top: 8px; right: 8px; bottom: 8px;
   margin: 0;
 }
-html[data-glass] .g-shell-details-sheet,
-html[data-glass] .g-shell-compare-screen {
+html[data-glass] .g-shell-details-sheet {
   position: fixed; inset: 0; z-index: var(--z-sheet);
   display: flex; flex-direction: column; background: var(--bg);
   padding-top: var(--g-safe);
   padding-bottom: env(safe-area-inset-bottom);
 }
+html[data-glass] .g-shell-compare-screen {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  top: calc(var(--g-top) + 44px);
+  z-index: var(--z-sheet);
+  display: flex; flex-direction: column; background: var(--bg);
+  padding-bottom: env(safe-area-inset-bottom);
+}
 html[data-glass] .g-chats-title {
   margin: 0; padding: 8px 20px 6px;
   font-size: var(--lt); line-height: var(--lt-l); font-weight: 700; letter-spacing: .004em;
-}
-html[data-glass] .g-compare-bar h1 {
-  margin: 0; padding: 12px 16px; font-size: 17px; line-height: 21px; font-weight: 600;
-}
-html[data-glass] .g-compare-bar {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
 }
 html[data-glass] .g-compare-slot {
   position: absolute; left: 50%; top: var(--g-top); z-index: var(--z-chrome);

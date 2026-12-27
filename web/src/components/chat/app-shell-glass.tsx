@@ -475,16 +475,6 @@ export function AppShellGlass({
         ) : null}
         {phoneCompareOpen ? (
           <div className="g-shell-compare-screen" aria-label="Compare">
-            <div className="g-compare-bar">
-              <button
-                type="button"
-                className="g-btn"
-                onClick={() => onCompareOpenChange?.(false)}
-              >
-                Back
-              </button>
-              <h1>Compare</h1>
-            </div>
             {compare}
           </div>
         ) : null}
@@ -508,7 +498,7 @@ export function AppShellGlass({
             <i className="g-edge-blur" />
             <i className="g-edge-fade" />
           </div>
-          {phoneCompareOpen ? null : children}
+          {children}
         </main>
         {detailsDocked ? (
           <aside aria-label="Details" className="g-shell-details">

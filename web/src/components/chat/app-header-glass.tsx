@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   Ghost,
+  ChevronLeft,
   MoreHorizontal,
   PanelLeft,
   X,
@@ -65,19 +66,23 @@ export function AppHeaderGlass({
     readToolbarTitle,
     () => "",
   );
-  const liveTitle = title ?? observedTitle;
+  const phoneCompare = phone && compareOpen;
+  const liveTitle = phoneCompare ? "Compare" : (title ?? observedTitle);
 
   // Wide and docked: the list already holds search and new chat, so the
   // prototype leaves the left plate empty.
-  const leftCount =
-    !phone && !listHidden
+  const leftCount = phoneCompare
+    ? 1
+    : !phone && !listHidden
       ? 0
       : (listHidden ? 1 : 0) + (onOpenCommandPalette ? 1 : 0) + (phone ? 0 : 1);
-  const rightCount = compareOpen && !phone
-    ? 1
-    : 1 +
-      (phone ? 1 : 0) +
-      (onShareConversation && canShareConversation && !phone ? 1 : 0);
+  const rightCount = phoneCompare
+    ? 0
+    : compareOpen && !phone
+      ? 1
+      : 1 +
+        (phone ? 1 : 0) +
+        (onShareConversation && canShareConversation && !phone ? 1 : 0);
   const plateGap = phone ? 4 : 6;
   const plate = (count: number) =>
     Math.max(1, count) * layout.controlSize + (count > 1 ? plateGap : 0);
@@ -105,7 +110,14 @@ export function AppHeaderGlass({
           className="g-tb-plate left"
           style={{ width: plate(leftCount) }}
         >
-          {listHidden ? (
+          {phoneCompare ? (
+            <IconButtonGlass
+              label="Back to chat"
+              onClick={() => shell?.setCompareOpen(false)}
+            >
+              <ChevronLeft aria-hidden className="size-5" />
+            </IconButtonGlass>
+          ) : listHidden ? (
             <IconButtonGlass
               label="Open sidebar"
               onClick={() => {
@@ -118,7 +130,7 @@ export function AppHeaderGlass({
               <PanelLeft aria-hidden className="size-5" />
             </IconButtonGlass>
           ) : null}
-          {onOpenCommandPalette ? (
+          {!phoneCompare && onOpenCommandPalette ? (
             <IconButtonGlass
               label="Search and commands"
               onClick={onOpenCommandPalette}
@@ -149,6 +161,7 @@ export function AppHeaderGlass({
           style={{ left: titleLeft, right: titleRight }}
         />
       )}
+      {rightCount > 0 ? (
       <Glass
         level="control"
         radius={layout.controlSize / 2}
@@ -237,6 +250,7 @@ export function AppHeaderGlass({
           </MenuGlass>
         )}
       </Glass>
+      ) : null}
     </header>
   );
 }

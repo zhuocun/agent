@@ -172,6 +172,7 @@ export function CompareView({
         clientMessageId:
           turn.clientMessageIds[index] ?? crypto.randomUUID(),
         text: turn.text,
+        questionSearch: turn.webSearch === true,
         webSearch: turn.webSearch === true && tier.supportsWebSearch,
       });
     });

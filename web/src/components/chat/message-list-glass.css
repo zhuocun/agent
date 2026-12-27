@@ -1,0 +1,215 @@
+/* Area B list, question, actions, typing, jump, and chat-load states.
+   Loaded with the glass message files. Tokens come from glass.css. */
+
+:root[data-glass] .g-msg-scroll {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+:root[data-glass] .g-msg-scroll::-webkit-scrollbar { display: none; }
+
+:root[data-glass] .g-msg-col {
+  max-width: 720px;
+  margin: 0 auto;
+  width: 100%;
+  list-style: none;
+  padding-bottom: calc(var(--dockb, 80px) + 26px);
+}
+
+:root[data-glass] .g-turn {
+  padding: 0 18px;
+  min-width: 0;
+  list-style: none;
+}
+
+:root[data-glass] .g-u {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 18px 0 4px 34px;
+  gap: 0;
+  position: relative;
+}
+
+:root[data-glass] .g-bb {
+  background: var(--bubble);
+  border-radius: 22px;
+  padding: 10px 15px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+  color: var(--label);
+  -webkit-touch-callout: none;
+}
+
+:root[data-glass] .g-more {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--label2);
+  flex: none;
+  border-radius: 22px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+:root[data-glass] .g-more:active { background: var(--fill); }
+:root[data-glass] .g-more.quiet:not(:focus-visible) {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-glass] .g-att {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 16px;
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+  color: var(--label);
+}
+:root[data-glass] .g-att + .g-u { padding-top: 6px; }
+:root[data-glass] .g-att .g-att-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-glass] .g-att .sec { color: var(--label2); white-space: nowrap; }
+
+:root[data-glass] .g-edit { padding-top: 14px; }
+:root[data-glass] .g-edit textarea {
+  width: 100%;
+  background: var(--bubble);
+  border-radius: 22px;
+  padding: 12px 16px;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+  color: var(--label);
+  border: 0;
+  resize: none;
+  min-height: 44px;
+}
+:root[data-glass] .g-edit .g-edit-note {
+  padding: 8px 16px 0;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+:root[data-glass] .g-edit .g-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+:root[data-glass] .g-think {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+:root[data-glass] .g-think-spin {
+  display: block;
+  flex: none;
+  stroke: var(--label2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  animation: g-think-spin .9s steps(8) infinite;
+}
+@keyframes g-think-spin { to { transform: rotate(360deg); } }
+:root[data-glass].rm .g-think-spin {
+  animation: g-think-fade 1.6s ease-in-out infinite !important;
+  transform: none;
+}
+@keyframes g-think-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
+:root[data-glass] .g-foot {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--label2);
+  margin-right: -12px;
+}
+:root[data-glass] .g-foot .g-foot-w { flex: 1; min-width: 0; }
+
+:root[data-glass] .g-jump-slot {
+  position: absolute;
+  z-index: var(--z-chrome);
+  pointer-events: none;
+}
+:root[data-glass] .g-jump-slot .lg { pointer-events: auto; }
+:root[data-glass] .g-jump-btn {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  padding: 0;
+}
+
+:root[data-glass] .g-chat-load { padding: 0; }
+:root[data-glass] .g-chat-load .g-u { padding-top: 18px; }
+:root[data-glass] .g-chat-load .g-a-block { padding-top: 14px; }
+:root[data-glass] .g-chat-load .g-a-block + .g-a-block { padding-top: 22px; }
+:root[data-glass] .g-chat-load .sk { margin-top: 13px; }
+
+:root[data-glass] .g-chat-fail {
+  padding: 0 40px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  min-height: 220px;
+}
+:root[data-glass] .g-chat-fail p { max-width: 300px; }
+:root[data-glass] .g-chat-fail .g-btn { margin-top: 12px; min-width: 180px; }
+
+:root[data-glass] .g-ax .g-u {
+  padding-left: 0;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .g-msg-col { max-width: 680px; }
+  :root[data-glass] .g-turn { padding-inline: 20px; }
+  :root[data-glass] .g-u { padding-left: 20%; }
+  :root[data-glass] .g-bb { max-width: 560px; }
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .g-bb { border-radius: 19px; }
+  :root[data-glass] .g-more { width: 36px; height: 36px; border-radius: 18px; }
+  :root[data-glass] .g-more:hover { background: var(--lg-fill); }
+  :root[data-glass] .g-jump-btn { width: 36px; height: 36px; }
+  :root[data-glass] .g-edit textarea { border-radius: 19px; }
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .g-bb,
+  :root[data-glass] .g-edit textarea {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    color: CanvasText;
+  }
+  :root[data-glass] .g-more,
+  :root[data-glass] .g-jump-btn { color: CanvasText; }
+}

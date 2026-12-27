@@ -430,13 +430,76 @@ html[data-glass] .g-palp {
   color: var(--label);
   transform-origin: 50% 20%;
 }
-html[data-glass] .g-palp .in,
+html[data-glass] .g-palp .in {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  max-height: inherit;
+  border-radius: inherit;
+  overflow: clip;
+  position: relative;
+}
+html[data-glass] .g-palp.g-phone-pal {
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: 0;
+  width: 100%;
+  margin-left: 0;
+  height: min(92%, 720px);
+  max-height: 92%;
+  transform-origin: 50% 100%;
+}
+html[data-glass] .g-palp.g-phone-pal .g-pf {
+  max-height: 42%;
+  overflow-y: auto;
+}
+html[data-glass] .g-org {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+}
+html[data-glass] .g-org-sec h3 {
+  margin: 0 0 8px;
+  padding: 0 4px;
+  color: var(--label2);
+  font-size: var(--fn);
+  font-weight: 600;
+}
+html[data-glass] .g-org-grp {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--lg-fill);
+}
+html[data-glass] .g-org-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+html[data-glass] .g-org-opt + .g-org-opt {
+  border-top: 1px solid var(--sep);
+}
+html[data-glass] .g-org-opt span {
+  flex: 1;
+  min-width: 0;
+}
 html[data-glass] .g-palp .lg-body {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  max-height: inherit;
+  min-height: 0;
+  max-height: none;
   border-radius: inherit;
   overflow: clip;
   position: relative;
@@ -492,8 +555,12 @@ html[data-glass] .g-plist {
   overflow-y: auto;
   border-top: 1px solid var(--sep);
   padding: 6px 8px 10px;
-  min-height: 0;
-  flex: 1;
+  min-height: 120px;
+  flex: 1 1 auto;
+}
+html[data-glass] .g-plist > .g-ph {
+  overflow: visible;
+  white-space: normal;
 }
 html[data-glass] .g-ph {
   padding: 10px 12px 4px;
@@ -515,6 +582,18 @@ html[data-glass] .g-pi {
   text-align: left;
 }
 html[data-glass] .g-pi .m { flex: 1; min-width: 0; }
+html[data-glass] .g-pi .g-when,
+html[data-glass] .g-pi .g-kc {
+  flex: none;
+  color: var(--label2);
+  font-size: var(--fn);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html[data-glass] .g-pi .g-kc {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
 html[data-glass] .g-pi[aria-selected="true"] { background: var(--lg-fill2); }
 html[data-glass] .g-pi:focus-visible { outline-offset: -3px; }
 

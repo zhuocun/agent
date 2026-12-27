@@ -7,11 +7,13 @@ import {
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import {
   Archive,
   ArchiveRestore,
   Check,
+  CircleCheck,
   ClipboardCopy,
   CloudOff,
   Download,
@@ -42,13 +44,9 @@ import {
   ContextMenuGlass,
   ContextMenuGlassTrigger,
   MenuGlass,
-  MenuGlassCheckboxItem,
   MenuGlassContent,
   MenuGlassItem,
   MenuGlassSeparator,
-  MenuGlassSub,
-  MenuGlassSubContent,
-  MenuGlassSubTrigger,
   MenuGlassTrigger,
 } from "@/components/ui/menu-glass";
 import {
@@ -100,6 +98,10 @@ const RETENTION_OPTIONS: { value: number | null; label: string }[] = [
   { value: 30, label: "30 days" },
   { value: 90, label: "90 days" },
 ];
+
+function retentionKey(value: number | null | undefined): string {
+  return value == null ? "default" : String(value);
+}
 
 type ListFilter =
   | { type: "all" }
@@ -171,15 +173,32 @@ function shortWhen(iso: string): string {
   const day = 86_400_000;
   const date = new Date(at);
   if (now - at < day && date.getDate() === new Date(now).getDate()) {
-    return date.toLocaleTimeString(undefined, {
+    return new Intl.DateTimeFormat("en-GB", {
       hour: "numeric",
       minute: "2-digit",
-    });
+    }).format(date);
   }
   if (now - at < 7 * day) {
-    return date.toLocaleDateString(undefined, { weekday: "short" });
+    return new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(date);
   }
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+function highlightMatch(text: string, query: string): ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const index = text.toLowerCase().indexOf(q.toLowerCase());
+  if (index < 0) return text;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="g-hit">{text.slice(index, index + q.length)}</mark>
+      {text.slice(index + q.length)}
+    </>
+  );
 }
 
 function isMacPlatform(): boolean {
@@ -240,8 +259,6 @@ function ListSkeleton({ phone }: { phone: boolean }) {
 
 function RowMenuItems({
   conversation,
-  projects,
-  tags,
   bulkEnabled,
   selectionMode,
   onRename,
@@ -251,13 +268,9 @@ function RowMenuItems({
   onDownload,
   onDelete,
   onEnterSelection,
-  onAssignProject,
-  onAssignTags,
-  onSetRetention,
+  onOrganize,
 }: {
   conversation: ConversationSummary;
-  projects: ProjectSummary[];
-  tags: Tag[];
   bulkEnabled: boolean;
   selectionMode: boolean;
   onRename: () => void;
@@ -267,16 +280,14 @@ function RowMenuItems({
   onDownload: () => void;
   onDelete: () => void;
   onEnterSelection?: () => void;
-  onAssignProject?: (projectId: string | null) => void;
-  onAssignTags?: (tagIds: string[]) => void;
-  onSetRetention: (days: number | null) => void;
+  onOrganize: () => void;
 }) {
-  const assigned = new Set(conversation.tagIds ?? []);
   return (
     <>
       {!selectionMode && bulkEnabled && onEnterSelection ? (
         <MenuGlassItem
           data-testid="sidebar-select-from-row"
+          icon={<CircleCheck className="size-4" />}
           onClick={onEnterSelection}
         >
           Select
@@ -300,7 +311,7 @@ function RowMenuItems({
       <MenuGlassItem
         data-testid="sidebar-conversation-organize"
         icon={<ListFilter className="size-4" />}
-        onClick={() => undefined}
+        onClick={onOrganize}
       >
         Organize…
       </MenuGlassItem>
@@ -319,65 +330,6 @@ function RowMenuItems({
           {conversation.archived ? "Unarchive" : "Archive"}
         </MenuGlassItem>
       ) : null}
-      {onAssignProject && projects.length > 0 ? (
-        <MenuGlassSub>
-          <MenuGlassSubTrigger data-testid="sidebar-conversation-assign-project">
-            Project
-          </MenuGlassSubTrigger>
-          <MenuGlassSubContent>
-            <MenuGlassItem onClick={() => onAssignProject(null)}>
-              No project
-            </MenuGlassItem>
-            {projects.map((project) => (
-              <MenuGlassItem
-                key={project.id}
-                onClick={() => onAssignProject(project.id)}
-              >
-                {project.name}
-              </MenuGlassItem>
-            ))}
-          </MenuGlassSubContent>
-        </MenuGlassSub>
-      ) : null}
-      {onAssignTags && tags.length > 0 ? (
-        <MenuGlassSub>
-          <MenuGlassSubTrigger data-testid="sidebar-conversation-assign-tags">
-            Tags
-          </MenuGlassSubTrigger>
-          <MenuGlassSubContent>
-            {tags.map((tag) => (
-              <MenuGlassCheckboxItem
-                key={tag.id}
-                data-testid="sidebar-conversation-tag-option"
-                checked={assigned.has(tag.id)}
-                onCheckedChange={(checked) => {
-                  const next = new Set(assigned);
-                  if (checked) next.add(tag.id);
-                  else next.delete(tag.id);
-                  onAssignTags([...next]);
-                }}
-              >
-                {tag.name}
-              </MenuGlassCheckboxItem>
-            ))}
-          </MenuGlassSubContent>
-        </MenuGlassSub>
-      ) : null}
-      <MenuGlassSub>
-        <MenuGlassSubTrigger data-testid="sidebar-conversation-retention">
-          Retention
-        </MenuGlassSubTrigger>
-        <MenuGlassSubContent>
-          {RETENTION_OPTIONS.map((option) => (
-            <MenuGlassItem
-              key={option.label}
-              onClick={() => onSetRetention(option.value)}
-            >
-              {option.label}
-            </MenuGlassItem>
-          ))}
-        </MenuGlassSubContent>
-      </MenuGlassSub>
       <MenuGlassItem
         icon={<ClipboardCopy className="size-4" />}
         onClick={onCopy}
@@ -404,6 +356,7 @@ function ChatRow({
   phone,
   mouse,
   searching,
+  searchQuery,
   active,
   selecting,
   selected,
@@ -433,6 +386,7 @@ function ChatRow({
   phone: boolean;
   mouse: boolean;
   searching: boolean;
+  searchQuery: string;
   active: boolean;
   selecting: boolean;
   selected: boolean;
@@ -465,6 +419,7 @@ function ChatRow({
   });
   const [draft, setDraft] = useState(conversation.title);
   const [draftSource, setDraftSource] = useState(conversation.title);
+  const [organizeOpen, setOrganizeOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const assignedTags = (conversation.tagIds ?? [])
     .map((id) => tags.find((tag) => tag.id === id))
@@ -481,7 +436,7 @@ function ChatRow({
 
   const row = (
     <div
-      className={`g-rowwrap${mouse && !phone ? " g-lr" : ""}${swipe.open ? " open" : ""}`}
+      className={`g-rowwrap${mouse && !phone ? " g-lr" : ""}${swipe.open ? " open" : ""}${renaming ? " g-rn" : ""}`}
       data-conversation-id={conversation.id}
     >
       {!selecting ? (
@@ -577,7 +532,9 @@ function ChatRow({
               className="t-bd g-clip"
               data-testid="sidebar-conversation-title"
             >
-              {conversation.title}
+              {searching
+                ? highlightMatch(conversation.title, searchQuery)
+                : conversation.title}
             </span>
             {phone || !mouse ? (
               <span className="meta">
@@ -588,9 +545,17 @@ function ChatRow({
                   </>
                 ) : (
                   <span className="g-clip">
-                    {searching && snippet
-                      ? `${shortWhen(conversation.updatedAt)} · ${snippet}`
-                      : snippet || shortWhen(conversation.updatedAt)}
+                    {searching && snippet ? (
+                      <>
+                        {shortWhen(conversation.updatedAt)}
+                        {" · "}
+                        {highlightMatch(snippet, searchQuery)}
+                      </>
+                    ) : snippet ? (
+                      highlightMatch(snippet, searchQuery)
+                    ) : (
+                      shortWhen(conversation.updatedAt)
+                    )}
                     {hint && !snippet ? ` · ${hint}` : ""}
                   </span>
                 )}
@@ -643,8 +608,6 @@ function ChatRow({
           <MenuGlassContent>
             <RowMenuItems
               conversation={conversation}
-              projects={projects}
-              tags={tags}
               bulkEnabled={bulkEnabled}
               selectionMode={selecting}
               onRename={onRename}
@@ -654,9 +617,7 @@ function ChatRow({
               onDownload={onDownload}
               onDelete={onDelete}
               onEnterSelection={onEnterSelection}
-              onAssignProject={onAssignProject}
-              onAssignTags={onAssignTags}
-              onSetRetention={onSetRetention}
+              onOrganize={() => setOrganizeOpen(true)}
             />
           </MenuGlassContent>
         </MenuGlass>
@@ -672,8 +633,6 @@ function ChatRow({
       <MenuGlassContent>
         <RowMenuItems
           conversation={conversation}
-          projects={projects}
-          tags={tags}
           bulkEnabled={bulkEnabled}
           selectionMode={selecting}
           onRename={onRename}
@@ -683,12 +642,150 @@ function ChatRow({
           onDownload={onDownload}
           onDelete={onDelete}
           onEnterSelection={onEnterSelection}
-          onAssignProject={onAssignProject}
-          onAssignTags={onAssignTags}
-          onSetRetention={onSetRetention}
+          onOrganize={() => setOrganizeOpen(true)}
         />
       </MenuGlassContent>
+      <OrganizeDialog
+        open={organizeOpen}
+        conversation={conversation}
+        projects={projects}
+        tags={tags}
+        onOpenChange={setOrganizeOpen}
+        onAssignProject={onAssignProject}
+        onAssignTags={onAssignTags}
+        onSetRetention={onSetRetention}
+      />
     </ContextMenuGlass>
+  );
+}
+
+function OrganizeDialog({
+  open,
+  conversation,
+  projects,
+  tags,
+  onOpenChange,
+  onAssignProject,
+  onAssignTags,
+  onSetRetention,
+}: {
+  open: boolean;
+  conversation: ConversationSummary;
+  projects: ProjectSummary[];
+  tags: Tag[];
+  onOpenChange: (open: boolean) => void;
+  onAssignProject?: (projectId: string | null) => void;
+  onAssignTags?: (tagIds: string[]) => void;
+  onSetRetention: (days: number | null) => void;
+}) {
+  const assigned = new Set(conversation.tagIds ?? []);
+  return (
+    <DialogGlass open={open} onOpenChange={onOpenChange}>
+      <DialogGlassContent>
+        <DialogGlassTitle>Organize conversation</DialogGlassTitle>
+        <DialogGlassDescription>{conversation.title}</DialogGlassDescription>
+        <div className="g-org">
+          <section className="g-org-sec">
+            <h3>Retention</h3>
+            <div
+              role="radiogroup"
+              aria-label="Retention"
+              className="g-org-grp"
+              data-testid="sidebar-conversation-retention"
+            >
+              {RETENTION_OPTIONS.map((option) => {
+                const selected =
+                  retentionKey(conversation.retentionDays) ===
+                  retentionKey(option.value);
+                return (
+                  <button
+                    key={retentionKey(option.value)}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className="g-org-opt"
+                    onClick={() => onSetRetention(option.value)}
+                  >
+                    <span>{option.label}</span>
+                    {selected ? <Check aria-hidden className="size-4" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+          {onAssignProject ? (
+            <section className="g-org-sec">
+              <h3>Assign to project</h3>
+              <div
+                role="radiogroup"
+                aria-label="Assign to project"
+                className="g-org-grp"
+                data-testid="sidebar-conversation-assign-project"
+              >
+                {[{ id: "none", name: "No project" }, ...projects].map(
+                  (project) => {
+                    const value = project.id === "none" ? null : project.id;
+                    const selected =
+                      (conversation.projectId ?? null) === value;
+                    return (
+                      <button
+                        key={project.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        className="g-org-opt"
+                        onClick={() => onAssignProject(value)}
+                      >
+                        <span>{project.name}</span>
+                        {selected ? (
+                          <Check aria-hidden className="size-4" />
+                        ) : null}
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+            </section>
+          ) : null}
+          {onAssignTags && tags.length > 0 ? (
+            <section className="g-org-sec">
+              <h3>Assign tags</h3>
+              <div
+                className="g-org-grp"
+                data-testid="sidebar-conversation-assign-tags"
+              >
+                {tags.map((tag) => {
+                  const isAssigned = assigned.has(tag.id);
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={isAssigned}
+                      className="g-org-opt"
+                      data-testid="sidebar-conversation-tag-option"
+                      onClick={() => {
+                        const next = isAssigned
+                          ? (conversation.tagIds ?? []).filter(
+                              (id) => id !== tag.id,
+                            )
+                          : [...(conversation.tagIds ?? []), tag.id];
+                        onAssignTags(next);
+                      }}
+                    >
+                      <span>{tag.name}</span>
+                      {isAssigned ? (
+                        <Check aria-hidden className="size-4" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </DialogGlassContent>
+    </DialogGlass>
   );
 }
 
@@ -924,6 +1021,7 @@ export function SidebarGlass({
         phone={phone}
         mouse={mouse}
         searching={searching}
+        searchQuery={trimmedSearch}
         active={conversation.id === activeId}
         selecting={selecting}
         selected={selectedIds.has(conversation.id)}
@@ -1100,6 +1198,7 @@ export function SidebarGlass({
                     data-testid={
                       phone ? "sidebar-select-mobile" : "sidebar-select-toggle"
                     }
+                    icon={<CircleCheck className="size-4" />}
                     onClick={() => setSelecting(true)}
                   >
                     Select

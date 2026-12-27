@@ -8,6 +8,8 @@ import {
   useState,
   type ComponentType,
   type JSX,
+  type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
@@ -21,6 +23,7 @@ import {
 
 import { Glass } from "@/components/glass/glass";
 import { searchConversations, searchHistory } from "@/lib/apiClient";
+import { formatShortcut, usePlatform } from "@/lib/shortcut-format";
 import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { Spring, SPRING } from "@/lib/use-spring";
@@ -59,6 +62,41 @@ function parseCost(value: string): number | undefined {
   if (value.trim() === "") return undefined;
   const n = Number(value);
   return Number.isFinite(n) ? n : undefined;
+}
+
+function shortWhen(iso: string): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return "";
+  const now = Date.now();
+  const day = 86_400_000;
+  const date = new Date(at);
+  if (now - at < day && date.getDate() === new Date(now).getDate()) {
+    return new Intl.DateTimeFormat("en-GB", {
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(date);
+  }
+  if (now - at < 7 * day) {
+    return new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(date);
+  }
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+function highlightMatch(text: string, query: string): ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const index = text.toLowerCase().indexOf(q.toLowerCase());
+  if (index < 0) return text;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="g-hit">{text.slice(index, index + q.length)}</mark>
+      {text.slice(index + q.length)}
+    </>
+  );
 }
 
 type Item =
@@ -166,6 +204,8 @@ export function CommandPaletteGlass({
 }): JSX.Element {
   void _Current;
   const layout = useLayout();
+  const phone = layout.mode === "phone";
+  const { isMac } = usePlatform();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [remoteConversationState, setRemoteConversationState] = useState<{
@@ -185,6 +225,19 @@ export function CommandPaletteGlass({
   const [filterSettledQuery, setFilterSettledQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [returnFocus] = useState<HTMLElement | null>(() => {
+    if (typeof document === "undefined") return null;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest(".g-palp") == null
+    ) {
+      return active;
+    }
+    const search = document.querySelector(".g-lsearch");
+    return search instanceof HTMLElement ? search : null;
+  });
   const listboxId = useId();
   const optionIdPrefix = useId();
   const overlayHistoryId = useId();
@@ -212,20 +265,21 @@ export function CommandPaletteGlass({
     Boolean(costMax);
 
   const trimmedQuery = query.trim();
+  const historySearch = filterMode || phone;
   const searchPending =
     open &&
-    !filterMode &&
+    !historySearch &&
     trimmedQuery.length > 0 &&
     remoteConversationState?.query !== trimmedQuery;
   const filterPending =
     open &&
-    filterMode &&
+    historySearch &&
     trimmedQuery.length > 0 &&
     filterSettledQuery !== trimmedQuery;
 
   useEffect(() => {
     const q = query.trim();
-    if (!open || filterMode || q.length === 0) return;
+    if (!open || historySearch || q.length === 0) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void searchConversations(q, controller.signal)
@@ -244,10 +298,10 @@ export function CommandPaletteGlass({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, query, filterMode]);
+  }, [open, query, historySearch]);
 
   useEffect(() => {
-    if (!open || !filterMode) return;
+    if (!open || !historySearch) return;
     const q = query.trim();
     if (q.length === 0) return;
     const controller = new AbortController();
@@ -269,7 +323,7 @@ export function CommandPaletteGlass({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, filterMode, query, filters, filtersOn]);
+  }, [open, historySearch, query, filters, filtersOn]);
 
   const resetFilters = (): void => {
     setServedModel("");
@@ -307,12 +361,26 @@ export function CommandPaletteGlass({
 
   const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (open && !wasOpenRef.current && openInFilterMode) {
+    return () => {
+      window.setTimeout(() => {
+        if (document.querySelector(".g-palp")) return;
+        if (returnFocus?.isConnected) {
+          returnFocus.focus({ preventScroll: true });
+        }
+      }, 0);
+    };
+  }, [returnFocus]);
+  useEffect(() => {
+    if (
+      open &&
+      !wasOpenRef.current &&
+      (openInFilterMode || layout.mode === "phone")
+    ) {
       setQuery("");
       enterFilterMode();
     }
     wasOpenRef.current = open;
-  }, [open, openInFilterMode]);
+  }, [open, openInFilterMode, layout.mode]);
 
   useEffect(() => {
     if (!open) return;
@@ -341,7 +409,7 @@ export function CommandPaletteGlass({
       ? remoteConversationState.results
       : null;
 
-  const listConversations = filterMode ? filterResults : conversations;
+  const listConversations = historySearch ? filterResults : conversations;
   const { sections, flat } = useMemo(
     () =>
       buildItems(
@@ -349,15 +417,15 @@ export function CommandPaletteGlass({
         actions,
         listConversations,
         activeId,
-        filterMode ? filterResults : activeRemoteConversations,
-        filterMode,
+        historySearch ? filterResults : activeRemoteConversations,
+        historySearch,
       ),
     [
       query,
       actions,
       listConversations,
       activeId,
-      filterMode,
+      historySearch,
       filterResults,
       activeRemoteConversations,
     ],
@@ -399,9 +467,9 @@ export function CommandPaletteGlass({
     }
   };
 
-  const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+  const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (filterMode) return;
+    if (filterMode || phone) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (flat.length === 0) return;
@@ -425,9 +493,7 @@ export function CommandPaletteGlass({
     costMin || costMax,
   ].filter(Boolean).length;
 
-  if (layout.mode === "phone") {
-    return <span hidden data-glass-mount="command-palette-glass" />;
-  }
+  const filtersOpen = historySearch;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
@@ -435,18 +501,18 @@ export function CommandPaletteGlass({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="g-pal-root" />
         <DialogPrimitive.Popup
-          data-testid={filterMode ? "search-dialog" : undefined}
+          data-testid={filtersOpen ? "search-dialog" : undefined}
           data-slot="dialog-content"
-          className="g-palp"
+          className={phone ? "g-palp g-phone-pal" : "g-palp"}
           aria-modal="true"
           ref={panelRef}
         >
-          <Glass level="thick" radius={22} className="in">
+          <Glass level="thick" radius={phone ? 26 : 22} className="in">
             <DialogPrimitive.Title className="sr-only">
-              {filterMode ? "Search history" : "Command palette"}
+              {filtersOpen ? "Search history" : "Command palette"}
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="sr-only">
-              {filterMode
+              {filtersOpen
                 ? "Search your conversations and filter by model, cost, date, or project. Escape to close."
                 : "Search actions and conversations. Use arrow keys to navigate, Enter to select, Escape to close."}
             </DialogPrimitive.Description>
@@ -461,8 +527,8 @@ export function CommandPaletteGlass({
                 aria-controls={listboxId}
                 aria-activedescendant={activeOptionId}
                 aria-autocomplete="list"
-                aria-label={filterMode ? "Search query" : "Search chats and commands"}
-                data-testid={filterMode ? "search-query-input" : undefined}
+                aria-label={filtersOpen ? "Search query" : "Search chats and commands"}
+                data-testid={filtersOpen ? "search-query-input" : undefined}
                 autoFocus
                 value={query}
                 onChange={(e) => {
@@ -471,12 +537,12 @@ export function CommandPaletteGlass({
                 }}
                 onKeyDown={onInputKeyDown}
                 placeholder={
-                  filterMode ? "Search conversations…" : "Search chats and commands"
+                  filtersOpen ? "Search conversations…" : "Search chats and commands"
                 }
                 autoComplete="off"
                 spellCheck={false}
               />
-              {(filterMode ? filterPending : searchPending) ? (
+              {(filtersOpen ? filterPending : searchPending) ? (
                 <LoaderCircle
                   aria-hidden
                   className="size-4 motion-safe:animate-spin"
@@ -484,17 +550,17 @@ export function CommandPaletteGlass({
               ) : null}
               <button
                 type="button"
-                className={filterMode || filtersOn ? "g-tok on" : "g-tok"}
+                className={filtersOpen || filtersOn ? "g-tok on" : "g-tok"}
                 onClick={() => setFilterMode((value) => !value)}
                 aria-label="Advanced search filters"
-                aria-expanded={filterMode}
+                aria-expanded={filtersOpen}
                 data-testid="palette-filter-toggle"
               >
                 <SlidersHorizontal aria-hidden className="size-4" />
                 {filterCount ? `Filters (${filterCount})` : "Filters"}
               </button>
             </div>
-            {filterMode ? (
+            {filtersOpen ? (
               <div className="g-pf">
                 <label className="g-fld">
                   Model
@@ -605,12 +671,12 @@ export function CommandPaletteGlass({
               id={listboxId}
               role="listbox"
               aria-label="Results"
-              data-testid={filterMode ? "search-results" : undefined}
-              aria-busy={(filterMode ? filterPending : searchPending) || undefined}
+              data-testid={filtersOpen ? "search-results" : undefined}
+              aria-busy={(filtersOpen ? filterPending : searchPending) || undefined}
             >
-              {filterMode && trimmedQuery.length === 0 ? (
+              {filtersOpen && trimmedQuery.length === 0 ? (
                 <p className="g-ph">Type to search your conversation history.</p>
-              ) : (filterMode ? filterPending : searchPending) &&
+              ) : (filtersOpen ? filterPending : searchPending) &&
                 flat.length === 0 ? (
                 <p className="g-ph">Searching…</p>
               ) : flat.length === 0 ? (
@@ -664,6 +730,13 @@ export function CommandPaletteGlass({
                               <span className="m">
                                 <span className="g-clip">{item.action.label}</span>
                               </span>
+                              {layout.input === "mouse" && item.action.shortcut ? (
+                                <kbd className="g-kc">
+                                  {formatShortcut(item.action.shortcut, isMac).join(
+                                    isMac ? "" : "+",
+                                  )}
+                                </kbd>
+                              ) : null}
                             </div>
                           );
                         }
@@ -683,7 +756,7 @@ export function CommandPaletteGlass({
                               aria-selected={isSelected}
                               className="g-pi"
                               data-testid={
-                                filterMode ? "search-result" : undefined
+                                filtersOpen ? "search-result" : undefined
                               }
                               data-conversation-id={item.conversation.id}
                               onMouseEnter={() =>
@@ -704,13 +777,16 @@ export function CommandPaletteGlass({
                               )}
                               <span className="m">
                                 <span className="g-clip">
-                                  {item.conversation.title}
+                                  {highlightMatch(item.conversation.title, query)}
                                 </span>
                                 {snippet ? (
                                   <span className="g-clip" style={{ color: "var(--label2)", fontSize: "var(--fn)" }}>
-                                    {snippet}
+                                    {highlightMatch(snippet, query)}
                                   </span>
                                 ) : null}
+                              </span>
+                              <span className="g-when">
+                                {shortWhen(item.conversation.updatedAt)}
                               </span>
                             </div>
                           );

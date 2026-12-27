@@ -77,6 +77,9 @@ test.describe("preboot welcome shell", () => {
     const send = page.getByTestId("composer-send");
     await expect(send).toBeDisabled();
     await expect(send).not.toHaveClass(/bg-brand-fill/);
+    const sendPose = send.locator("span.relative > span").nth(1);
+    await expect(sendPose.locator("svg")).toBeVisible();
+    await expect(sendPose).toHaveCSS("opacity", "1");
     await expect(page.getByTestId("composer-more-actions")).toBeDisabled();
     const picker = page.locator('[data-testid="model-mode-trigger"]:visible');
     await expect(picker).toBeDisabled();

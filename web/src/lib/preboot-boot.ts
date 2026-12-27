@@ -9,7 +9,13 @@
 export const PREBOOT_CSS =
   "html[data-preboot-shown] .animate-welcome-enter{animation:none;opacity:1;transform:none}" +
   "html[data-preboot-compact] [data-welcome-first-run],html[data-preboot-unknown] [data-welcome-first-run],html[data-preboot-compact] [data-welcome-disclosure],html[data-preboot-unknown] [data-welcome-disclosure],html[data-glass] [data-welcome-suggestions],html:not([data-preboot-temporary]) [data-preboot-temporary-banner],html[data-app-ready] [data-preboot-temporary-banner],html[data-preboot-compact] [data-sidebar-empty-chats],html:not([data-app-ready]) [data-sidebar-empty-chats]{display:none}" +
-  "html:not([data-app-ready]) [data-sidebar-account]{visibility:hidden}";
+  "html:not([data-app-ready]) [data-sidebar-account]{visibility:hidden}" +
+  "@keyframes olune-preboot-spin{to{transform:rotate(360deg)}}" +
+  "html[data-preboot-wait] button[data-preboot-busy]{position:relative}" +
+  "html[data-preboot-wait~=sidebar] button[aria-label=\"Open sidebar\"],html[data-preboot-wait~=connect] button[data-welcome-first-run],html[data-preboot-wait~=turn-off] [data-testid=temporary-chat-banner] button,html[data-preboot-wait~=palette] button[aria-label=\"Search and commands\"],html[data-preboot-wait~=new-chat] button[aria-label=\"New chat\"],html[data-preboot-wait~=new-chat] [data-testid=sidebar-new-chat],html[data-preboot-wait~=menu] button[aria-label=\"Chat menu\"],html[data-preboot-wait~=collapse] [data-sidebar-collapse],html[data-preboot-wait~=advanced] [data-testid=sidebar-advanced-search],html[data-preboot-wait~=select] [data-testid=sidebar-select-toggle],html[data-preboot-wait~=collections] [data-testid=sidebar-collections-toggle]{position:relative}" +
+  "html[data-preboot-wait~=sidebar] button[aria-label=\"Open sidebar\"]>*,html[data-preboot-wait~=connect] button[data-welcome-first-run]>*,html[data-preboot-wait~=turn-off] [data-testid=temporary-chat-banner] button>*,html[data-preboot-wait~=palette] button[aria-label=\"Search and commands\"]>*,html[data-preboot-wait~=new-chat] button[aria-label=\"New chat\"]>*,html[data-preboot-wait~=new-chat] [data-testid=sidebar-new-chat]>*,html[data-preboot-wait~=menu] button[aria-label=\"Chat menu\"]>*,html[data-preboot-wait~=collapse] [data-sidebar-collapse]>*,html[data-preboot-wait~=advanced] [data-testid=sidebar-advanced-search]>*,html[data-preboot-wait~=select] [data-testid=sidebar-select-toggle]>*,html[data-preboot-wait~=collections] [data-testid=sidebar-collections-toggle]>*{opacity:.28}" +
+  "html[data-preboot-wait~=sidebar] button[aria-label=\"Open sidebar\"]:after,html[data-preboot-wait~=connect] button[data-welcome-first-run]:after,html[data-preboot-wait~=turn-off] [data-testid=temporary-chat-banner] button:after,html[data-preboot-wait~=palette] button[aria-label=\"Search and commands\"]:after,html[data-preboot-wait~=new-chat] button[aria-label=\"New chat\"]:after,html[data-preboot-wait~=new-chat] [data-testid=sidebar-new-chat]:after,html[data-preboot-wait~=menu] button[aria-label=\"Chat menu\"]:after,html[data-preboot-wait~=collapse] [data-sidebar-collapse]:after,html[data-preboot-wait~=advanced] [data-testid=sidebar-advanced-search]:after,html[data-preboot-wait~=select] [data-testid=sidebar-select-toggle]:after,html[data-preboot-wait~=collections] [data-testid=sidebar-collections-toggle]:after{content:\"\";position:absolute;inset:0;margin:auto;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:olune-preboot-spin .7s linear infinite}" +
+  "@media (prefers-reduced-motion:reduce){html[data-preboot-wait] button:after{animation:none;border-right-color:currentColor;opacity:.7}}";
 
 export type PrebootAction =
   | "sidebar"
@@ -24,6 +30,7 @@ export type PrebootAction =
   | "collections";
 
 const PREBOOT_ACTIONS_KEY = "__olunePrebootActions";
+const PREBOOT_STATUS_ID = "olune-preboot-status";
 
 let pendingPrebootActions: PrebootAction[] | null = null;
 
@@ -44,6 +51,78 @@ export function clearPrebootActions(): void {
   if (typeof window === "undefined") return;
   const host = window as Window & { [PREBOOT_ACTIONS_KEY]?: unknown };
   host[PREBOOT_ACTIONS_KEY] = [];
+}
+
+export function applyPrebootWaitingAria(): void {
+  if (typeof document === "undefined") return;
+  const waits = document.documentElement.getAttribute("data-preboot-wait");
+  if (!waits) return;
+  for (const action of waits.split(/\s+/).filter(isPrebootAction)) {
+    const button = findPrebootWaitButton(action);
+    if (!button) continue;
+    button.setAttribute("aria-busy", "true");
+    button.setAttribute("data-preboot-busy", action);
+  }
+}
+
+export function clearPrebootWaiting(): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.removeAttribute("data-preboot-wait");
+  for (const node of document.querySelectorAll("[data-preboot-busy]")) {
+    node.removeAttribute("aria-busy");
+    node.removeAttribute("data-preboot-busy");
+  }
+  const live = document.getElementById(PREBOOT_STATUS_ID);
+  if (live) live.textContent = "";
+  if (typeof window === "undefined") return;
+  const host = window as Window & { __olunePrebootWaits?: unknown };
+  host.__olunePrebootWaits = [];
+}
+
+function findPrebootWaitButton(action: PrebootAction): HTMLElement | null {
+  switch (action) {
+    case "sidebar":
+      return document.querySelector('button[aria-label="Open sidebar"]');
+    case "connect":
+      return document.querySelector("[data-welcome-first-run]");
+    case "turn-off": {
+      const banner = document.querySelector(
+        '[data-testid="temporary-chat-banner"]',
+      );
+      if (!banner) return null;
+      for (const button of banner.querySelectorAll("button")) {
+        if ((button.textContent ?? "").includes("Turn off")) return button;
+      }
+      return null;
+    }
+    case "palette":
+      return document.querySelector('button[aria-label="Search and commands"]');
+    case "new-chat":
+      return document.querySelector(
+        'button[aria-label="New chat"],[data-testid="sidebar-new-chat"]',
+      );
+    case "menu":
+      return document.querySelector('button[aria-label="Chat menu"]');
+    case "collapse":
+      return document.querySelector("[data-sidebar-collapse]");
+    case "advanced":
+      return document.querySelector('[data-testid="sidebar-advanced-search"]');
+    case "select":
+      return document.querySelector('[data-testid="sidebar-select-toggle"]');
+    case "collections":
+      return document.querySelector(
+        '[data-testid="sidebar-collections-toggle"]',
+      );
+    default: {
+      const exhaustive: never = action;
+      throw new Error(`Unhandled preboot action: ${exhaustive}`);
+    }
+  }
+}
+
+export function dropPrebootActions(): void {
+  clearPrebootActions();
+  clearPrebootWaiting();
 }
 
 function isPrebootAction(value: unknown): value is PrebootAction {
@@ -69,4 +148,4 @@ export function takePrebootSearch(): string {
     : "";
 }
 
-export const PREBOOT_BOOT = `(function(){try{var r=document.documentElement;var known=false;try{var raw=localStorage.getItem("olune.preboot");if(raw){var h=JSON.parse(raw);if(h&&typeof h.hasChats==="boolean"&&typeof h.temporary==="boolean"){known=true;if(h.hasChats)r.setAttribute("data-preboot-compact","");else r.setAttribute("data-preboot-first-run","");if(h.temporary)r.setAttribute("data-preboot-temporary","");if(h.greetingName)r.setAttribute("data-preboot-name",String(h.greetingName));if(h.accountName)r.setAttribute("data-preboot-account",String(h.accountName));}}}catch(e){}if(!known){var returning=false;try{returning=!!localStorage.getItem("olune.draftUserId")}catch(e){}if(returning)r.setAttribute("data-preboot-unknown","");else r.setAttribute("data-preboot-first-run","")}var draft="";try{draft=localStorage.getItem("olune.prebootDraft")||""}catch(e){}if(!draft){try{var map=JSON.parse(localStorage.getItem("olune.draftFallbacks")||"{}");var owner=localStorage.getItem("olune.draftOwner");if(owner&&map){for(var k in map){var row=map[k];if(row&&row.owner===owner&&row.slot==="__new_chat__"&&!row.deleted&&row.text){draft=row.text;break}}}}catch(e){}}r.setAttribute("data-preboot-shown","");var fill=function(){var field=document.getElementById("composer-input");if(field&&draft&&!field.value)field.value=draft;var name=r.getAttribute("data-preboot-name");if(name){var heading=document.querySelector("[data-preboot-greeting]");if(heading)heading.textContent="Got an idea, "+name+"?"}};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fill);else fill();document.addEventListener("keydown",function(e){if(r.hasAttribute("data-app-ready"))return;if(e.key!=="Enter"||e.shiftKey)return;if(e.isComposing||e.keyCode===229)return;var t=e.target;if(!t||t.id!=="composer-input")return;e.preventDefault()},true);document.addEventListener("click",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||!t.closest)return;var btn=t.closest("button");if(!btn||btn.disabled)return;var action=null;var label=btn.getAttribute("aria-label");if(label==="Open sidebar")action="sidebar";else if(btn.hasAttribute("data-welcome-first-run"))action="connect";else if(btn.closest("[data-testid=temporary-chat-banner]")&&(btn.textContent||"").indexOf("Turn off")>=0)action="turn-off";else if(label==="Search and commands")action="palette";else if(label==="New chat"||btn.getAttribute("data-testid")==="sidebar-new-chat")action="new-chat";else if(label==="Chat menu")action="menu";else if(btn.hasAttribute("data-sidebar-collapse"))action="collapse";else if(btn.getAttribute("data-testid")==="sidebar-advanced-search")action="advanced";else if(btn.getAttribute("data-testid")==="sidebar-select-toggle")action="select";else if(btn.getAttribute("data-testid")==="sidebar-collections-toggle")action="collections";if(!action)return;e.preventDefault();e.stopPropagation();var q=window.__olunePrebootActions;if(!q){q=[];window.__olunePrebootActions=q}q.push(action)},true);document.addEventListener("input",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||t.getAttribute("aria-label")!=="Search conversations")return;window.__olunePrebootSearch=t.value},true)}catch(e){}})();`;
+export const PREBOOT_BOOT = `(function(){try{var r=document.documentElement;var known=false;try{var raw=localStorage.getItem("olune.preboot");if(raw){var h=JSON.parse(raw);if(h&&typeof h.hasChats==="boolean"&&typeof h.temporary==="boolean"){known=true;if(h.hasChats)r.setAttribute("data-preboot-compact","");else r.setAttribute("data-preboot-first-run","");if(h.temporary)r.setAttribute("data-preboot-temporary","");if(h.greetingName)r.setAttribute("data-preboot-name",String(h.greetingName));if(h.accountName)r.setAttribute("data-preboot-account",String(h.accountName));}}}catch(e){}if(!known){var returning=false;try{returning=!!localStorage.getItem("olune.draftUserId")}catch(e){}if(returning)r.setAttribute("data-preboot-unknown","");else r.setAttribute("data-preboot-first-run","")}var draft="";try{draft=localStorage.getItem("olune.prebootDraft")||""}catch(e){}if(!draft){try{var map=JSON.parse(localStorage.getItem("olune.draftFallbacks")||"{}");var owner=localStorage.getItem("olune.draftOwner");if(owner&&map){for(var k in map){var row=map[k];if(row&&row.owner===owner&&row.slot==="__new_chat__"&&!row.deleted&&row.text){draft=row.text;break}}}}catch(e){}}r.setAttribute("data-preboot-shown","");var fill=function(){var field=document.getElementById("composer-input");if(field&&draft&&!field.value)field.value=draft;var name=r.getAttribute("data-preboot-name");if(name){var heading=document.querySelector("[data-preboot-greeting]");if(heading)heading.textContent="Got an idea, "+name+"?"}};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fill);else fill();document.addEventListener("keydown",function(e){if(r.hasAttribute("data-app-ready"))return;if(e.key!=="Enter"||e.shiftKey)return;if(e.isComposing||e.keyCode===229)return;var t=e.target;if(!t||t.id!=="composer-input")return;e.preventDefault()},true);var findWait=function(action){if(action==="sidebar")return document.querySelector('button[aria-label="Open sidebar"]');if(action==="connect")return document.querySelector("[data-welcome-first-run]");if(action==="turn-off"){var banner=document.querySelector("[data-testid=temporary-chat-banner]");if(!banner)return null;var buttons=banner.querySelectorAll("button");for(var i=0;i<buttons.length;i++){if((buttons[i].textContent||"").indexOf("Turn off")>=0)return buttons[i]}return null}if(action==="palette")return document.querySelector('button[aria-label="Search and commands"]');if(action==="new-chat")return document.querySelector('button[aria-label="New chat"],[data-testid="sidebar-new-chat"]');if(action==="menu")return document.querySelector('button[aria-label="Chat menu"]');if(action==="collapse")return document.querySelector("[data-sidebar-collapse]");if(action==="advanced")return document.querySelector('[data-testid="sidebar-advanced-search"]');if(action==="select")return document.querySelector('[data-testid="sidebar-select-toggle"]');if(action==="collections")return document.querySelector('[data-testid="sidebar-collections-toggle"]');return null};var announce=function(btn){var live=document.getElementById("olune-preboot-status");if(!live){live=document.createElement("div");live.id="olune-preboot-status";live.setAttribute("role","status");live.setAttribute("aria-live","polite");live.setAttribute("aria-atomic","true");live.style.cssText="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";(document.body||r).appendChild(live)}var name=(btn.getAttribute("aria-label")||btn.textContent||"Control").replace(/\\s+/g," ").trim();live.textContent=name+" waiting"};var markWait=function(btn,action){var cur=r.getAttribute("data-preboot-wait")||"";if((" "+cur+" ").indexOf(" "+action+" ")<0)r.setAttribute("data-preboot-wait",cur?cur+" "+action:action);if(r.hasAttribute("data-preboot-hydrated")){btn.setAttribute("aria-busy","true");btn.setAttribute("data-preboot-busy",action)}announce(btn)};document.addEventListener("click",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||!t.closest)return;var btn=t.closest("button");if(!btn||btn.disabled)return;var action=null;var label=btn.getAttribute("aria-label");if(label==="Open sidebar")action="sidebar";else if(btn.hasAttribute("data-welcome-first-run"))action="connect";else if(btn.closest("[data-testid=temporary-chat-banner]")&&(btn.textContent||"").indexOf("Turn off")>=0)action="turn-off";else if(label==="Search and commands")action="palette";else if(label==="New chat"||btn.getAttribute("data-testid")==="sidebar-new-chat")action="new-chat";else if(label==="Chat menu")action="menu";else if(btn.hasAttribute("data-sidebar-collapse"))action="collapse";else if(btn.getAttribute("data-testid")==="sidebar-advanced-search")action="advanced";else if(btn.getAttribute("data-testid")==="sidebar-select-toggle")action="select";else if(btn.getAttribute("data-testid")==="sidebar-collections-toggle")action="collections";if(!action)return;e.preventDefault();e.stopPropagation();var q=window.__olunePrebootActions;if(!q){q=[];window.__olunePrebootActions=q}q.push(action);var waits=window.__olunePrebootWaits;if(!waits){waits=[];window.__olunePrebootWaits=waits}waits.push(action);markWait(btn,action)},true);document.addEventListener("input",function(e){if(r.hasAttribute("data-app-ready"))return;var t=e.target;if(!t||t.getAttribute("aria-label")!=="Search conversations")return;window.__olunePrebootSearch=t.value},true)}catch(e){}})();`;

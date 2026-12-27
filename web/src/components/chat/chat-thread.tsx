@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -59,7 +60,10 @@ import {
   writePrebootHints,
 } from "@/lib/preboot-hints";
 import {
+  applyPrebootWaitingAria,
   clearPrebootActions,
+  clearPrebootWaiting,
+  dropPrebootActions,
   takePrebootActions,
   takePrebootSearch,
 } from "@/lib/preboot-boot";
@@ -5052,77 +5056,122 @@ export function ChatThread() {
   };
 
   // Taps before the app is ready are queued by the document boot script.
-  // Carry each one out once the shell can honour it.
+  // Carry each one out in the ready render, so the overlay opens with the
+  // rest of the shell rather than after the suggestions and send arrow.
+  // Render-phase updates keep this clear of react-hooks/set-state-in-effect.
   const prebootActionsAppliedRef = useRef(false);
+  const pendingPrebootDomActionsRef = useRef<
+    Array<"menu" | "select" | "collections">
+  >([]);
   const openSettingsRef = useRef(openSettings);
   const handleToggleTemporaryRef = useRef(handleToggleTemporary);
   const handleNewChatRef = useRef(handleNewChat);
   openSettingsRef.current = openSettings;
   handleToggleTemporaryRef.current = handleToggleTemporary;
   handleNewChatRef.current = handleNewChat;
+  const shellReady = Boolean(bootstrap && account && preferences && usage);
   useEffect(() => {
-    if (!bootstrap || !account || !preferences || !usage) return;
-    if (prebootActionsAppliedRef.current) return;
+    document.documentElement.setAttribute("data-preboot-hydrated", "");
+    if (shellReady || bootstrapError) return;
+    applyPrebootWaitingAria();
+  }, [shellReady, bootstrapError]);
+  const prebootHost =
+    typeof window === "undefined"
+      ? null
+      : (window as Window & { __olunePrebootApplied?: boolean });
+  if (
+    prebootHost &&
+    shellReady &&
+    !bootstrapError &&
+    !prebootActionsAppliedRef.current &&
+    !prebootHost.__olunePrebootApplied
+  ) {
+    prebootActionsAppliedRef.current = true;
+    prebootHost.__olunePrebootApplied = true;
     const actions = takePrebootActions();
     const prebootSearch = takePrebootSearch();
-    prebootActionsAppliedRef.current = true;
-    // Defer the state updates so this effect only reads the queued taps.
-    const timer = window.setTimeout(() => {
-      if (prebootSearch) setConversationSearch(prebootSearch);
-      for (const action of actions) {
-        switch (action) {
-          case "sidebar":
-            setMobileNavOpen(true);
-            setSidebarOpen(true);
-            break;
-          case "connect":
-            openSettingsRef.current();
-            break;
-          case "turn-off":
-            if (isTemporary) handleToggleTemporaryRef.current();
-            break;
-          case "palette":
-            setPaletteFilterMode(false);
-            setPaletteOpen(true);
-            break;
-          case "new-chat":
-            handleNewChatRef.current();
-            break;
-          case "menu":
-            document
-              .querySelector<HTMLElement>('[aria-label="Chat menu"]')
-              ?.click();
-            break;
-          case "collapse":
-            setSidebarOpen(false);
-            setMobileNavOpen(false);
-            break;
-          case "advanced":
-            setPaletteFilterMode(true);
-            setPaletteOpen(true);
-            break;
-          case "select":
-            document
-              .querySelector<HTMLElement>('[data-testid="sidebar-select-toggle"]')
-              ?.click();
-            break;
-          case "collections":
-            document
-              .querySelector<HTMLElement>(
-                '[data-testid="sidebar-collections-toggle"]',
-              )
-              ?.click();
-            break;
-          default: {
-            const exhaustive: never = action;
-            return exhaustive;
+    const domActions: Array<"menu" | "select" | "collections"> = [];
+    if (prebootSearch) setConversationSearch(prebootSearch);
+    for (const action of actions) {
+      switch (action) {
+        case "sidebar":
+          setMobileNavOpen(true);
+          setSidebarOpen(true);
+          break;
+        case "connect":
+          openSettingsRef.current();
+          break;
+        case "turn-off":
+          if (isTemporary || preferences?.temporaryByDefault) {
+            handleToggleTemporaryRef.current();
           }
+          break;
+        case "palette":
+          setPaletteFilterMode(false);
+          setPaletteOpen(true);
+          break;
+        case "new-chat":
+          handleNewChatRef.current();
+          break;
+        case "menu":
+        case "select":
+        case "collections":
+          domActions.push(action);
+          break;
+        case "collapse":
+          setSidebarOpen(false);
+          setMobileNavOpen(false);
+          break;
+        case "advanced":
+          setPaletteFilterMode(true);
+          setPaletteOpen(true);
+          break;
+        default: {
+          const exhaustive: never = action;
+          throw new Error(`Unhandled preboot action: ${exhaustive}`);
         }
       }
-      clearPrebootActions();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [bootstrap, account, preferences, usage, isTemporary]);
+    }
+    pendingPrebootDomActionsRef.current = domActions;
+  }
+  useLayoutEffect(() => {
+    if (bootstrapError) {
+      dropPrebootActions();
+      return;
+    }
+    if (!shellReady || !prebootActionsAppliedRef.current) return;
+    // Mark ready before the synthetic menu clicks. The boot script still
+    // captures clicks until that mark, and would swallow the queued action.
+    markAppReady();
+    for (const action of pendingPrebootDomActionsRef.current) {
+      switch (action) {
+        case "menu":
+          document
+            .querySelector<HTMLElement>('[aria-label="Chat menu"]')
+            ?.click();
+          break;
+        case "select":
+          document
+            .querySelector<HTMLElement>('[data-testid="sidebar-select-toggle"]')
+            ?.click();
+          break;
+        case "collections":
+          document
+            .querySelector<HTMLElement>(
+              '[data-testid="sidebar-collections-toggle"]',
+            )
+            ?.click();
+          break;
+        default: {
+          const exhaustive: never = action;
+          throw new Error(`Unhandled preboot action: ${exhaustive}`);
+        }
+      }
+    }
+    pendingPrebootDomActionsRef.current = [];
+    clearPrebootActions();
+    clearPrebootWaiting();
+  }, [bootstrapError, shellReady]);
 
   // --- Render guards ------------------------------------------------------
   // Bootstrap is the gate: nothing renders the main shell until we have the

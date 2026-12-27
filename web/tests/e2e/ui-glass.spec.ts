@@ -698,6 +698,51 @@ test.describe("glass shared UI", () => {
     await expect(row).toBeVisible();
   });
 
+  test("phone context lift keeps the copy and rows on screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const row = page.locator('[data-slot="context-menu-trigger"]').first();
+    await row.scrollIntoViewIfNeeded();
+    const before = await row.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return { y: box.top, h: box.height };
+    });
+    await row.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Pin" })).toBeVisible();
+    await waitMenuSettled(page);
+    const drawn = await page.evaluate(() => {
+      const clone = document.querySelector(".g-lifted");
+      const pin = [...document.querySelectorAll("[role='menuitem']")].find(
+        (node) => node.textContent === "Pin",
+      );
+      const del = [...document.querySelectorAll("[role='menuitem']")].find(
+        (node) => node.textContent === "Delete",
+      );
+      const box = (node: Element | null | undefined) => {
+        if (!(node instanceof HTMLElement)) return null;
+        const rect = node.getBoundingClientRect();
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          height: rect.height,
+        };
+      };
+      return { clone: box(clone), pin: box(pin), del: box(del) };
+    });
+    expect(drawn.clone).not.toBeNull();
+    expect(drawn.pin).not.toBeNull();
+    expect(drawn.del).not.toBeNull();
+    expect(Math.abs((drawn.clone?.top ?? 0) - before.y)).toBeLessThan(8);
+    expect(drawn.pin?.top ?? -1).toBeGreaterThanOrEqual(0);
+    expect(drawn.del?.bottom ?? 9999).toBeLessThanOrEqual(844);
+    expect(drawn.clone?.height ?? 0).toBeGreaterThan(20);
+    await page.keyboard.press("Escape");
+  });
+
   test("confirmation is a plate anchored to its button", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
@@ -719,6 +764,56 @@ test.describe("glass shared UI", () => {
     await expect(trigger).toBeFocused();
   });
 
+  test("phone confirmation stays on screen and focuses the plate", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const trigger = page.getByRole("button", { name: "Delete chat" });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    const plate = page.getByRole("alertdialog", {
+      name: "Delete conversation?",
+    });
+    await expect(plate).toBeVisible();
+    await waitMenuSettled(page);
+    const drawn = await plate.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const title = node.querySelector("h2")?.getBoundingClientRect();
+      const cancel = [...node.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancel",
+      );
+      const action = [...node.querySelectorAll("button")].find(
+        (button) => button.textContent === "Delete",
+      );
+      return {
+        top: box.top,
+        bottom: box.bottom,
+        height: box.height,
+        width: box.width,
+        titleTop: title?.top ?? -1,
+        cancelTop: cancel?.getBoundingClientRect().top ?? -1,
+        actionTop: action?.getBoundingClientRect().top ?? -1,
+        focused: document.activeElement === node,
+      };
+    });
+    expect(drawn.height).toBeGreaterThan(80);
+    expect(drawn.width).toBeGreaterThan(200);
+    expect(drawn.top).toBeGreaterThanOrEqual(0);
+    expect(drawn.bottom).toBeLessThanOrEqual(844);
+    expect(drawn.titleTop).toBeGreaterThanOrEqual(0);
+    expect(drawn.cancelTop).toBeGreaterThanOrEqual(0);
+    expect(drawn.actionTop).toBeGreaterThanOrEqual(0);
+    await expect
+      .poll(async () =>
+        plate.evaluate((node) => document.activeElement === node),
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
+  });
+
   test("sheet pages slide and Back returns to the first page", async ({
     page,
   }) => {
@@ -732,8 +827,18 @@ test.describe("glass shared UI", () => {
     await page.getByRole("button", { name: "Usage" }).click();
     await expect(page.getByRole("dialog", { name: "Usage" })).toBeVisible();
     await expect(page.getByText("Usage page")).toBeVisible();
+    const sawLeaving = page.evaluate(async () => {
+      const start = performance.now();
+      while (performance.now() - start < 500) {
+        if (document.querySelectorAll(".g-pane").length >= 2) return true;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return document.querySelectorAll(".g-pane").length >= 2;
+    });
     await page.getByRole("button", { name: "Back to Settings" }).click();
+    expect(await sawLeaving).toBe(true);
     await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await expect(page.locator(".g-pane")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   });
@@ -778,8 +883,24 @@ test.describe("glass shared UI", () => {
     expect(transform === "none" || transform.includes("matrix(1, 0, 0, 1, 0, 0)")).toBe(
       true,
     );
+    const focusedInSheet = await page.evaluate(() => {
+      const sheet = document.querySelector("[data-slot='dialog-content']");
+      return Boolean(sheet && sheet.contains(document.activeElement));
+    });
+    expect(focusedInSheet).toBe(true);
     await page.keyboard.press("Escape");
   });
+
+
+
+
+
+
+
+
+
+
+
 
   test("open then close mid animation still unmounts", async ({ page }) => {
     await enableGlass(page);

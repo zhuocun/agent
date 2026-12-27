@@ -1,19 +1,350 @@
 "use client";
 
-import type { ComponentProps, ComponentType } from "react";
+import { useState, type ComponentProps, type ComponentType } from "react";
+import {
+  CheckCircle2,
+  ChevronRight,
+  CircleMinus,
+  Loader2,
+  XCircle,
+} from "lucide-react";
 
-import type { SubagentPanel } from "@/components/chat/subagent-panel";
+import {
+  openResearchPane,
+  rememberPaneOpener,
+} from "@/components/chat/sources-panel-glass";
+import type { SubagentPanel, SubagentSection } from "@/components/chat/subagent-panel";
+import { ToolGroupPanelGlass } from "@/components/chat/tool-group-panel-glass";
+import { ToolPartViewGlass } from "@/components/chat/tool-part-glass";
+import { WebSearchPanelGlass } from "@/components/chat/web-search-panel-glass";
+import { useGlassShell } from "@/lib/glass-shell-context";
+import { formatUsdMeter } from "@/lib/money";
+import { panelAnswerForSection } from "@/lib/agentic-layout";
+import { stripToolMarkup } from "@/lib/strip-tool-markup";
+import type { RunCostState } from "@/lib/stream-client";
+import type { SubagentOutcome } from "@/lib/types";
+import { useLayout } from "@/lib/use-layout";
+
+import "@/styles/glass-area-d.css";
+
+function roleLabel(role: string): string {
+  switch (role) {
+    case "primary":
+      return "Primary";
+    case "worker":
+      return "Worker";
+    case "aggregator":
+      return "Aggregator";
+    case "orchestrator":
+      return "Orchestrator";
+    case "verifier":
+      return "Verifier";
+    default:
+      return role;
+  }
+}
+
+function workerCount(sections: SubagentSection[]): number {
+  const workers = sections.filter((s) => s.role === "worker").length;
+  return workers > 0 ? workers : sections.length;
+}
+
+function outcomeWord(
+  status: "running" | "done",
+  outcome?: SubagentOutcome,
+): string {
+  if (status === "running") return "Running";
+  const resolved: SubagentOutcome = outcome ?? "succeeded";
+  switch (resolved) {
+    case "failed":
+      return "Failed";
+    case "cancelled":
+    case "budget_cancelled":
+    case "stopped":
+      return "Stopped";
+    case "succeeded":
+      return "Done";
+    default: {
+      const _exhaustive: never = resolved;
+      return _exhaustive;
+    }
+  }
+}
+
+export function ResearchWorkerList({
+  sections,
+}: {
+  sections: SubagentSection[];
+}) {
+  return (
+    <div className="g-d-run">
+      {sections.map((section) => (
+        <div
+          key={section.subagentId}
+          className="g-d-w"
+          data-testid="subagent-row"
+          data-subagent-id={section.subagentId}
+        >
+          <span className={`g-d-g ${toneClass(section)}`}>
+            <OutcomeIcon status={section.status} outcome={section.outcome} />
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <span className="g-d-w-title" data-testid="subagent-label">
+              {section.label}
+            </span>
+            <span className="g-d-w-sub">
+              {roleLabel(section.role)} · {outcomeWord(section.status, section.outcome)}
+            </span>
+            <span hidden data-testid="subagent-role-badge">
+              {roleLabel(section.role)}
+            </span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function toneClass(section: SubagentSection): string {
+  if (section.status === "running") return "";
+  const resolved = section.outcome ?? "succeeded";
+  switch (resolved) {
+    case "failed":
+      return "bad";
+    case "cancelled":
+    case "budget_cancelled":
+    case "stopped":
+      return "mute";
+    case "succeeded":
+      return "ok";
+    default: {
+      const _exhaustive: never = resolved;
+      return _exhaustive;
+    }
+  }
+}
+
+function OutcomeIcon({
+  status,
+  outcome,
+}: {
+  status: "running" | "done";
+  outcome?: SubagentOutcome;
+}) {
+  if (status === "running") {
+    return (
+      <Loader2
+        aria-hidden
+        className="size-4 motion-safe:animate-spin"
+      />
+    );
+  }
+  const resolved: SubagentOutcome = outcome ?? "succeeded";
+  switch (resolved) {
+    case "failed":
+      return (
+        <XCircle
+          aria-hidden
+          data-testid="subagent-outcome-failed"
+          className="size-4"
+        />
+      );
+    case "cancelled":
+    case "budget_cancelled":
+    case "stopped":
+      return (
+        <CircleMinus
+          aria-hidden
+          data-testid="subagent-outcome-cancelled"
+          className="size-4"
+        />
+      );
+    case "succeeded":
+      return (
+        <CheckCircle2
+          aria-hidden
+          data-testid="subagent-outcome-succeeded"
+          className="size-4"
+        />
+      );
+    default: {
+      const _exhaustive: never = resolved;
+      return _exhaustive;
+    }
+  }
+}
+
+export function RunCostMeterGlass({ runCost }: { runCost: RunCostState }) {
+  const isEstimate =
+    runCost.confidence === "estimate" || runCost.phase === "plan";
+  const prefix = isEstimate ? "Est. " : "";
+  const pct =
+    runCost.capUsd > 0
+      ? Math.min(100, (runCost.subtotalUsd / runCost.capUsd) * 100)
+      : 0;
+  return (
+    <>
+      <div
+        className="g-d-meter"
+        role="meter"
+        aria-label="Run cost"
+        aria-valuemin={0}
+        aria-valuemax={runCost.capUsd}
+        aria-valuenow={runCost.subtotalUsd}
+        data-testid="run-cost-meter"
+        data-confidence={runCost.confidence ?? "exact"}
+        data-phase={runCost.phase ?? "final"}
+      >
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <p className="g-d-cost">
+        {prefix}
+        {formatUsdMeter(runCost.subtotalUsd)}
+        {runCost.capUsd > 0 ? ` of ${formatUsdMeter(runCost.capUsd)} cap` : ""}
+      </p>
+    </>
+  );
+}
 
 export function SubagentPanelGlass({
   current: Current,
-  ...props
+  sections: rawSections,
+  runCost = null,
+  panelWebSearchGroups = [],
+  webSearchBySubagentId,
+  panelToolGroups = [],
+  toolGroupsBySubagentId,
+  panelLiveToolParts = [],
+  liveToolPartsBySubagentId,
+  onToolDecision,
 }: ComponentProps<typeof SubagentPanel> & {
-  current: ComponentType<ComponentProps<typeof SubagentPanel>>;
+  current?: ComponentType<ComponentProps<typeof SubagentPanel>>;
 }) {
-  return (
+  void Current;
+  const shell = useGlassShell();
+  const layout = useLayout({ detailsOpen: shell?.detailsOpen ?? false });
+  const sections = rawSections.map((s) => ({
+    ...s,
+    label: stripToolMarkup(s.label),
+    reasoning: stripToolMarkup(s.reasoning),
+    answer: stripToolMarkup(s.answer),
+  }));
+  const running = sections.some((s) => s.status === "running");
+  const finished = sections.length > 0 && !running;
+  const wideFinished = finished && layout.mode === "wide" && shell !== null;
+  const [phoneOpen, setPhoneOpen] = useState(running);
+  if (sections.length === 0) return null;
+
+  const workers = workerCount(sections);
+  const workerLabel = running
+    ? `${sections.filter((s) => s.status === "running").length} running`
+    : `${workers} worker${workers === 1 ? "" : "s"}`;
+  const expanded = wideFinished ? Boolean(shell?.detailsOpen) : phoneOpen || running;
+
+  const nested = (
     <>
-      <span hidden data-glass-mount="subagent-panel-glass" />
-      <Current {...props} />
+      {panelWebSearchGroups.map((group, idx) => (
+        <WebSearchPanelGlass
+          key={`panel-web-search-${idx}`}
+          group={group}
+        />
+      ))}
+      {panelToolGroups.map((group, idx) => (
+        <ToolGroupPanelGlass
+          key={`panel-tools-${idx}`}
+          group={group}
+          onDecision={onToolDecision}
+          embedded
+        />
+      ))}
+      {panelLiveToolParts.map((part, idx) => (
+        <ToolPartViewGlass
+          key={
+            part.type === "tool_call"
+              ? `call-${part.id}`
+              : `result-${part.toolCallId}-${idx}`
+          }
+          part={part}
+          onDecision={onToolDecision}
+          embedded
+        />
+      ))}
+      {sections.map((section) => {
+        const searches = webSearchBySubagentId?.get(section.subagentId) ?? [];
+        const tools = toolGroupsBySubagentId?.get(section.subagentId) ?? [];
+        const live = liveToolPartsBySubagentId?.get(section.subagentId) ?? [];
+        const answer = panelAnswerForSection(section);
+        return (
+          <div key={`${section.subagentId}-detail`}>
+            {section.reasoning ? <p className="g-d-lead">{section.reasoning}</p> : null}
+            {answer ? <p className="g-d-lead">{answer}</p> : null}
+            {searches.map((group, idx) => (
+              <WebSearchPanelGlass
+                key={`${section.subagentId}-web-search-${idx}`}
+                group={group}
+              />
+            ))}
+            {tools.map((group, idx) => (
+              <ToolGroupPanelGlass
+                key={`${section.subagentId}-tools-${idx}`}
+                group={group}
+                onDecision={onToolDecision}
+                embedded
+              />
+            ))}
+            {live.map((part, idx) => (
+              <ToolPartViewGlass
+                key={
+                  part.type === "tool_call"
+                    ? `call-${part.id}`
+                    : `result-${part.toolCallId}-${idx}`
+                }
+                part={part}
+                onDecision={onToolDecision}
+                embedded
+              />
+            ))}
+          </div>
+        );
+      })}
     </>
+  );
+
+  return (
+    <div data-testid="subagent-panel" className="g-d-block">
+      <span hidden data-glass-mount="subagent-panel-glass" />
+      <button
+        type="button"
+        className="g-d-stp"
+        data-testid="subagent-panel-trigger"
+        aria-expanded={expanded}
+        onClick={() => {
+          if (wideFinished && shell) {
+            if (shell.detailsOpen) {
+              shell.setDetailsOpen(false);
+              return;
+            }
+            rememberPaneOpener();
+            openResearchPane(sections, runCost);
+            shell.setDetailsOpen(true);
+            return;
+          }
+          setPhoneOpen((open) => !open);
+        }}
+      >
+        <span className="sb" style={{ fontWeight: 600 }}>
+          Deep Research
+        </span>
+        <span className="g-d-grow">{workerLabel}</span>
+        <ChevronRight aria-hidden className="g-d-chev size-4" />
+      </button>
+      {runCost ? <RunCostMeterGlass runCost={runCost} /> : null}
+      {expanded && !wideFinished ? (
+        <>
+          <ResearchWorkerList sections={sections} />
+          {nested}
+        </>
+      ) : null}
+    </div>
   );
 }

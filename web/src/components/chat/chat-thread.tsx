@@ -5578,10 +5578,7 @@ export function ChatThread() {
               defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
-<<<<<<< HEAD
               requireSearchRanForUngrounded={glass}
-=======
->>>>>>> 9b272e4 (Keep compare temporary state from the first welcome paint)
               isTemporary={isTemporary || (!appReady && prebootTemporary)}
               statusBannerActive={degradedActive}
               offline={!online}

@@ -30,7 +30,9 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts",
     ".next-audit/types/**/*.ts",
-    ".next-audit/dev/types/**/*.ts"
+    ".next-audit/dev/types/**/*.ts",
+    ".next-e2e-prod/types/**/*.ts",
+    ".next-e2e-prod/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".next-audit"]
+  "exclude": ["node_modules", ".next-audit", ".next-e2e-prod"]
 }

@@ -5,6 +5,7 @@ import { useId, useRef } from "react";
 export interface SegmentGlassOption {
   value: string;
   label: string;
+  testId?: string;
 }
 
 export function SegmentGlass({
@@ -60,6 +61,7 @@ export function SegmentGlass({
             id={`${id}-${option.value}`}
             aria-checked={checked}
             tabIndex={checked ? 0 : -1}
+            data-testid={option.testId}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => {
               if (event.key === "ArrowRight" || event.key === "ArrowDown") {

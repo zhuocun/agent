@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTheme } from "next-themes";
 import {
   Activity as ActivityIcon,
@@ -60,6 +67,7 @@ import {
 import { useComposerTools } from "@/components/chat/use-composer-tools";
 import { resolveContinueTurnTools } from "@/components/chat/use-continue-turn";
 import { useQuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosure";
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
 import { DegradedStatusBanner } from "@/components/chat/degraded-status-banner";
@@ -175,6 +183,31 @@ import type {
   UsageBudget,
   UserPreferences,
 } from "@/lib/types";
+
+function subscribeGlassAttr(): () => void {
+  return () => {};
+}
+
+function glassAttrSnapshot(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute("data-glass")
+  );
+}
+
+function glassAttrServerSnapshot(): boolean {
+  return false;
+}
+
+// Read the boot attribute only. Importing useGlass would pull the flag
+// store into first load for people who never turn the flag on.
+function useGlassAttr(): boolean {
+  return useSyncExternalStore(
+    subscribeGlassAttr,
+    glassAttrSnapshot,
+    glassAttrServerSnapshot,
+  );
+}
 
 // `KEY_BINDINGS` carries the static keystroke metadata; `runAction(id)` owns
 // the live handler. The split keeps the descriptor array free of state
@@ -413,7 +446,7 @@ function friendlyBootstrapCopy(error: ApiError): { title: string; body: string }
   ) {
     return {
       title: "Couldn't start your session",
-      body: "Something went wrong loading Olune. Please try again in a moment.",
+      body: `Something went wrong loading ${PRODUCT_NAME}. Please try again in a moment.`,
     };
   }
   return { title: error.title, body: error.body };
@@ -614,9 +647,9 @@ export function ChatThread() {
   );
   const [selectedReasoningEffortId, setSelectedReasoningEffortId] =
     useState<ReasoningEffortId>("auto");
-  // Composer tool flags live in a hook ChatThread owns. Toggle still writes
-  // the saved default. A later flagged change can reset them after send
-  // without changing that default.
+  // Composer tool flags live in a hook ChatThread owns. A toggle writes the
+  // saved default. After a send, the glass flag clears the session flags
+  // without writing that off state back as the saved default.
   const {
     searchEnabled,
     jsonModeEnabled,
@@ -628,9 +661,45 @@ export function ChatThread() {
     applyTools,
     seedFromPreferences,
     clearSearchIfUnsupported,
+    resetAfterSend,
   } = useComposerTools();
-  const { policy: questionScrollPolicy, pinnedQuestionId } =
-    useQuestionScrollPolicy();
+  const glass = useGlassAttr();
+  const [ConversationAreaGlass, setConversationAreaGlass] = useState<
+    typeof import("@/components/chat/conversation-area-glass").ConversationAreaGlass | null
+  >(null);
+  useEffect(() => {
+    if (!glass) return;
+    void import("@/components/chat/thread-behaviour-glass");
+    let cancelled = false;
+    void import("@/components/chat/conversation-area-glass").then((mod) => {
+      if (!cancelled) setConversationAreaGlass(() => mod.ConversationAreaGlass);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [glass]);
+  const ConversationView =
+    glass && ConversationAreaGlass ? ConversationAreaGlass : ConversationArea;
+  const {
+    policy: questionScrollPolicy,
+    pinnedQuestionId,
+    pinQuestion,
+  } = useQuestionScrollPolicy(glass);
+  useEffect(() => {
+    if (!glass || !pinnedQuestionId) return;
+    if (messages.length === 0) return;
+    if (messages.some((message) => message.id === pinnedQuestionId)) return;
+    // Only remap a local send id onto the server id. A missing pin after a
+    // chat switch must not pin the opened chat's last question.
+    if (!pinnedQuestionId.startsWith("local-")) {
+      pinQuestion(null);
+      return;
+    }
+    const lastUser = [...messages]
+      .reverse()
+      .find((message) => message.role === "user");
+    pinQuestion(lastUser?.id ?? null);
+  }, [glass, messages, pinQuestion, pinnedQuestionId]);
   // Captured at send-time alongside the tier so a mid-stream toggle can't
   // retroactively change what this turn requested.
   const searchAtSendRef = useRef(false);
@@ -1419,6 +1488,15 @@ export function ChatThread() {
       ...(result.agenticCoercion
         ? { agenticCoercion: result.agenticCoercion }
         : {}),
+      ...(glass
+        ? {
+            turnTools: {
+              webSearch: searchAtSendRef.current,
+              jsonMode: jsonModeAtSendRef.current,
+              deepResearch: deepResearchAtSendRef.current,
+            },
+          }
+        : {}),
     };
 
     const optimisticUserId = pendingUserIdRef.current;
@@ -1564,7 +1642,7 @@ export function ChatThread() {
     assistantIdRef.current = null;
     pendingUserIdRef.current = null;
     pendingUserIsNewRef.current = false;
-  }, [activeConversationId, isTemporary]);
+  }, [activeConversationId, glass, isTemporary]);
 
   // A send was rejected with 409 STREAM_IN_PROGRESS — a response is still
   // generating (or a just-Stopped one is still tearing down). The hook
@@ -2053,6 +2131,10 @@ export function ChatThread() {
           sendAttachments: [...attachments],
         },
       ]);
+      if (glass) {
+        resetAfterSend();
+        pinQuestion(userBubbleId);
+      }
       setPendingId(assistantPlaceholderId);
       setLiveMessage("Generating response");
       void beginTurn({
@@ -2379,10 +2461,15 @@ export function ChatThread() {
     pendingUserIsNewRef.current = false;
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
-    searchAtSendRef.current = effectiveSearchEnabled;
+    const lastAssistant = [...messages]
+      .reverse()
+      .find((message) => message.role === "assistant");
+    const reusedTools = glass ? lastAssistant?.turnTools : undefined;
+    searchAtSendRef.current = reusedTools?.webSearch ?? effectiveSearchEnabled;
     effortAtSendRef.current = effectiveReasoningEffort;
-    jsonModeAtSendRef.current = jsonModeEnabled;
-    deepResearchAtSendRef.current = effectiveDeepResearch;
+    jsonModeAtSendRef.current = reusedTools?.jsonMode ?? jsonModeEnabled;
+    deepResearchAtSendRef.current =
+      reusedTools?.deepResearch ?? effectiveDeepResearch;
     setPendingId(regenId);
     setLiveMessage("Regenerating response");
     // Regenerate keeps the trailing user message verbatim — send its text
@@ -2491,31 +2578,51 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
-    const continueTools = resolveContinueTurnTools({
-      composer: {
-        webSearch: effectiveSearchEnabled,
-        jsonMode: jsonModeEnabled,
-        deepResearch: effectiveDeepResearch,
-      },
-      stoppedAnswer: stopped,
-    });
-    searchAtSendRef.current = continueTools.webSearch;
-    effortAtSendRef.current = effectiveReasoningEffort;
-    jsonModeAtSendRef.current = continueTools.jsonMode;
-    deepResearchAtSendRef.current = continueTools.deepResearch;
-    setPendingId(continueId);
-    setLiveMessage("Continuing response");
-    void beginTurn({
-      text: lastUserText,
-      tierId: tierAtSendRef.current,
-      providerId: providerAtSendRef.current,
-      continueTurn: true,
-      webSearch: searchAtSendRef.current || undefined,
-      reasoningEffort: effortAtSendRef.current,
-      responseFormat: jsonModeAtSendRef.current
-        ? { type: "json_object" }
-        : undefined,
-      agenticMode: deepResearchAtSendRef.current ? "deep_research" : undefined,
+    const composerTools = {
+      webSearch: effectiveSearchEnabled,
+      jsonMode: jsonModeEnabled,
+      deepResearch: effectiveDeepResearch,
+    };
+    const startContinue = (continueTools: {
+      webSearch: boolean;
+      jsonMode: boolean;
+      deepResearch: boolean;
+    }) => {
+      searchAtSendRef.current = continueTools.webSearch;
+      effortAtSendRef.current = effectiveReasoningEffort;
+      jsonModeAtSendRef.current = continueTools.jsonMode;
+      deepResearchAtSendRef.current = continueTools.deepResearch;
+      setPendingId(continueId);
+      setLiveMessage("Continuing response");
+      void beginTurn({
+        text: lastUserText,
+        tierId: tierAtSendRef.current,
+        providerId: providerAtSendRef.current,
+        continueTurn: true,
+        webSearch: searchAtSendRef.current || undefined,
+        reasoningEffort: effortAtSendRef.current,
+        responseFormat: jsonModeAtSendRef.current
+          ? { type: "json_object" }
+          : undefined,
+        agenticMode: deepResearchAtSendRef.current ? "deep_research" : undefined,
+      });
+    };
+    if (!glass) {
+      startContinue(
+        resolveContinueTurnTools({
+          composer: composerTools,
+          stoppedAnswer: stopped,
+        }),
+      );
+      return;
+    }
+    void import("@/components/chat/thread-behaviour-glass").then((mod) => {
+      startContinue(
+        mod.resolveGlassContinueTurnTools({
+          composer: composerTools,
+          stoppedAnswer: stopped,
+        }),
+      );
     });
   };
 
@@ -2657,6 +2764,9 @@ export function ChatThread() {
         parts: [{ type: "text", text: newText }],
       },
     ]);
+    if (glass) {
+      pinQuestion(userBubbleId);
+    }
     setPendingId(assistantPlaceholderId);
     setLiveMessage("Generating response");
     void beginTurn({
@@ -2713,12 +2823,20 @@ export function ChatThread() {
       return prev.slice(0, idx);
     });
     const assistantPlaceholderId = localId();
+    const failedAssistant = messages[assistantIndex];
+    const reusedTools = glass ? failedAssistant?.turnTools : undefined;
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
-    searchAtSendRef.current = effectiveSearchEnabled;
+    if (reusedTools) {
+      searchAtSendRef.current = reusedTools.webSearch;
+      jsonModeAtSendRef.current = reusedTools.jsonMode;
+      deepResearchAtSendRef.current = reusedTools.deepResearch;
+    } else if (!glass) {
+      searchAtSendRef.current = effectiveSearchEnabled;
+      jsonModeAtSendRef.current = jsonModeEnabled;
+      deepResearchAtSendRef.current = effectiveDeepResearch;
+    }
     effortAtSendRef.current = effectiveReasoningEffort;
-    jsonModeAtSendRef.current = jsonModeEnabled;
-    deepResearchAtSendRef.current = effectiveDeepResearch;
     assistantIdRef.current = assistantPlaceholderId;
     pendingUserIdRef.current = userId;
     pendingUserIsNewRef.current = false;
@@ -2873,6 +2991,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    pinQuestion(null);
     setCarryDraftToKey(false);
     setActiveConversationId(null);
     if (preferences) {
@@ -2938,6 +3057,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    pinQuestion(null);
     setCarryDraftToKey(false);
     setActiveConversationId(null);
     if (preferences) {
@@ -2988,6 +3108,7 @@ export function ChatThread() {
     pendingUserIdRef.current = null;
     setLiveMessage("");
     reset();
+    pinQuestion(null);
     setCarryDraftToKey(false);
     setActiveConversationId(id);
     setIsTemporary(false);
@@ -4657,7 +4778,7 @@ export function ChatThread() {
           aria-hidden
           className="size-6 text-muted-foreground motion-safe:animate-spin"
         />
-        <span className="sr-only">Loading Olune…</span>
+        <span className="sr-only">Loading {PRODUCT_NAME}…</span>
       </div>
     );
   }
@@ -4827,7 +4948,7 @@ export function ChatThread() {
                         welcomeExiting ? "opacity-0" : "opacity-100",
                       )}
                     >
-                      Olune
+                      {PRODUCT_NAME}
                     </span>
                   ) : undefined
                 }
@@ -4894,7 +5015,7 @@ export function ChatThread() {
               onConnect={() => openSettings()}
             />
           ) : (
-            <ConversationArea
+            <ConversationView
               messages={messages}
               pendingTurn={
                 pendingMessage
@@ -5039,6 +5160,7 @@ export function ChatThread() {
                 showDeepResearch={agenticEnabled}
                 deepResearchEnabled={deepResearchEnabled}
                 onToggleDeepResearch={handleToggleDeepResearch}
+                resetToolsAfterSend={glass}
               />
             </div>
           </div>

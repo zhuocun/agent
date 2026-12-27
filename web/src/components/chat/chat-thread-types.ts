@@ -16,4 +16,11 @@ export type LocalChatMessage = Omit<ChatMessage, "error"> & {
   // replaces that id and drops both fields; retry then regenerates.
   clientMessageId?: string;
   sendAttachments?: AttachmentPart[];
+  // Tools this answer was sent with. Continue reuses them when the glass
+  // flag is on. A reload infers the same values from the persisted parts.
+  turnTools?: {
+    webSearch: boolean;
+    jsonMode: boolean;
+    deepResearch: boolean;
+  };
 };

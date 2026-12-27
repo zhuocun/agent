@@ -5,9 +5,15 @@ import { useCallback, useMemo, useState } from "react";
 import type { DraftTools } from "@/lib/offline-store";
 import type { UserPreferences } from "@/lib/types";
 
+const TOOLS_OFF: DraftTools = {
+  webSearch: false,
+  jsonMode: false,
+  deepResearch: false,
+};
+
 // Session tool flags for the composer. Saved preference defaults seed a new
-// draft. A later flagged change can turn the tools off after send without
-// writing that off state back as the saved default. This hook does not persist.
+// draft. resetAfterSend turns the session flags off without writing that off
+// state back as the saved default.
 export function useComposerTools() {
   const [searchEnabled, setSearchEnabled] = useState(false);
   const [jsonModeEnabled, setJsonModeEnabled] = useState(false);
@@ -46,8 +52,9 @@ export function useComposerTools() {
     setSearchEnabled(false);
   }, []);
 
-  // Current behaviour keeps tools on after send. A later flagged change can
-  // add resetAfterSend here without writing that off state as the saved default.
+  const resetAfterSend = useCallback(() => {
+    applyTools(TOOLS_OFF);
+  }, [applyTools]);
 
   return {
     searchEnabled,
@@ -60,5 +67,6 @@ export function useComposerTools() {
     applyTools,
     seedFromPreferences,
     clearSearchIfUnsupported,
+    resetAfterSend,
   };
 }

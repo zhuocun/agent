@@ -104,10 +104,10 @@ export function ConversationArea({
   onOpenSettings,
   onDismissError,
 }: ConversationAreaProps) {
-  // MessageList still follows the bottom. The policy and pinned id are
-  // accepted here so the later pin-to-top change stays inside this file.
-  void scrollPolicy;
-  void pinnedQuestionId;
+  // Hold follow-bottom only while a pinned question is waiting for the
+  // flag-only list. Opening a chat has no pin, so this list still follows.
+  const holdForPin =
+    scrollPolicy === "pin-question" && pinnedQuestionId != null;
 
   return (
     <div
@@ -122,6 +122,7 @@ export function ConversationArea({
         statusBannerActive={statusBannerActive}
         offline={offline}
         usageLimit={usageLimit}
+        followBottom={!holdForPin}
       >
         {messages.map((m, index) => {
           let precedingUserIsLocal = false;

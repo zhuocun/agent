@@ -519,6 +519,110 @@ test.describe("glass shell and notices", () => {
     expect(radius).toBe("36px");
   });
 
+  test("phone details sheet closes and can reopen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    const open = probe.getByRole("button", { name: "Open details" });
+    const sheet = page.getByRole("dialog", { name: "Details" });
+    const main = page.locator("main").first();
+
+    const expectClosed = async () => {
+      await expect(sheet).toHaveCount(0);
+      await expect(main).not.toHaveAttribute("aria-hidden", "true");
+      await open.click();
+      await expect(sheet).toBeVisible();
+    };
+
+    await open.click();
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expectClosed();
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await expectClosed();
+
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    await expect(main).not.toHaveAttribute("aria-hidden", "true");
+    await open.click();
+    await expect(sheet).toBeVisible();
+  });
+
+  test("phone Compare leaves the composer reachable", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to chat" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Compare" })).toBeVisible();
+
+    const field = page.getByTestId("composer-textarea");
+    const send = page.getByTestId("composer-send");
+    await expect(field).toBeVisible();
+    await field.click();
+    await expect(field).toBeFocused();
+    await field.fill("Compare from the phone");
+    await expect(send).toBeEnabled();
+    const hits = await page.evaluate(() => {
+      const fieldNode = document.querySelector('[data-testid="composer-textarea"]');
+      const sendNode = document.querySelector('[data-testid="composer-send"]');
+      if (!(fieldNode instanceof HTMLElement) || !(sendNode instanceof HTMLElement)) {
+        return null;
+      }
+      const fieldBox = fieldNode.getBoundingClientRect();
+      const sendBox = sendNode.getBoundingClientRect();
+      const fieldHit = document.elementFromPoint(
+        fieldBox.left + fieldBox.width / 2,
+        fieldBox.top + fieldBox.height / 2,
+      );
+      const sendHit = document.elementFromPoint(
+        sendBox.left + sendBox.width / 2,
+        sendBox.top + sendBox.height / 2,
+      );
+      return {
+        field: fieldHit === fieldNode || fieldNode.contains(fieldHit),
+        send: sendHit === sendNode || sendNode.contains(sendHit),
+      };
+    });
+    expect(hits).toEqual({ field: true, send: true });
+    await send.click();
+    await expect(
+      page.getByLabel("Compare", { exact: true }).getByText("Compare from the phone"),
+    ).toBeVisible();
+  });
+
+  test("leaving phone Compare returns focus to Chat menu", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const menu = page.getByRole("button", { name: "Chat menu" });
+
+    await menu.click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".g-shell-compare-screen")).toHaveCount(0);
+    await expect(menu).toBeFocused();
+
+    await menu.click();
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+    await page.getByRole("button", { name: "Back to chat" }).click();
+    await expect(page.locator(".g-shell-compare-screen")).toHaveCount(0);
+    await expect(menu).toBeFocused();
+  });
+
   test("details open makes the list step aside", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await enableGlass(page);

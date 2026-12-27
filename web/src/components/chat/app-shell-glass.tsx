@@ -391,8 +391,17 @@ export function AppShellGlass({
   const listSpringRef = useRef<Spring | null>(null);
   const listScreenSpringRef = useRef<Spring | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const compareWasOpenRef = useRef(false);
   const detailsOpen = detailsOpenProp || detailsFromArea;
   const compareOpen = compareOpenProp || compareFromArea;
+  const closeDetails = useCallback(() => {
+    setDetailsFromArea(false);
+    onDetailsOpenChange?.(false);
+  }, [onDetailsOpenChange]);
+  const closeCompare = useCallback(() => {
+    setCompareFromArea(false);
+    onCompareOpenChange?.(false);
+  }, [onCompareOpenChange]);
   const layout = useLayout({
     listOpen: sidebarOpen,
     listFloated,
@@ -559,14 +568,14 @@ export function AppShellGlass({
     id: "glass-compare",
     open: phoneCompareOpen,
     setOpen: (open) => {
-      if (!open) onCompareOpenChange?.(false);
+      if (!open) closeCompare();
     },
   });
   useOverlayHistory({
     id: "glass-details",
     open: detailsFloating,
     setOpen: (open) => {
-      if (!open) onDetailsOpenChange?.(false);
+      if (!open) closeDetails();
     },
   });
   const edgeSwipe = useEdgeSwipe(
@@ -590,22 +599,34 @@ export function AppShellGlass({
       if (event.key !== "Escape") return;
       if (listFloating) closeFloat();
       if (phoneListOpen) setNav(false);
-      if (detailsFloating || detailsSheet) onDetailsOpenChange?.(false);
-      if (phoneCompareOpen) onCompareOpenChange?.(false);
+      if (detailsFloating || detailsSheet) closeDetails();
+      if (phoneCompareOpen) closeCompare();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [
+    closeCompare,
+    closeDetails,
     closeFloat,
     detailsFloating,
     detailsSheet,
     listFloating,
-    onCompareOpenChange,
-    onDetailsOpenChange,
     phoneCompareOpen,
     phoneListOpen,
     setNav,
   ]);
+
+  useLayoutEffect(() => {
+    if (phoneCompareOpen) {
+      compareWasOpenRef.current = true;
+      return;
+    }
+    if (!compareWasOpenRef.current) return;
+    compareWasOpenRef.current = false;
+    document
+      .querySelector<HTMLElement>('[aria-label="Chat menu"]')
+      ?.focus();
+  }, [phoneCompareOpen]);
 
   useEffect(() => {
     const main = document.getElementById("glass-main");
@@ -754,15 +775,25 @@ export function AppShellGlass({
       detailsOpen,
       compareOpen,
       setDetailsOpen: (open: boolean) => {
-        setDetailsFromArea(open);
-        onDetailsOpenChange?.(open);
+        if (open) {
+          setDetailsFromArea(true);
+          onDetailsOpenChange?.(true);
+          return;
+        }
+        closeDetails();
       },
       setCompareOpen: (open: boolean) => {
-        setCompareFromArea(open);
-        onCompareOpenChange?.(open);
+        if (open) {
+          setCompareFromArea(true);
+          onCompareOpenChange?.(true);
+          return;
+        }
+        closeCompare();
       },
     }),
     [
+      closeCompare,
+      closeDetails,
       closeFloat,
       compareOpen,
       detailsOpen,
@@ -775,7 +806,7 @@ export function AppShellGlass({
 
   const onMainPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     edgeSwipe.onPointerDown(event);
-    if (detailsFloating) onDetailsOpenChange?.(false);
+    if (detailsFloating) closeDetails();
     if (!listFloating) return;
     const target = event.target;
     if (!(target instanceof Node)) return;
@@ -785,7 +816,7 @@ export function AppShellGlass({
   };
 
   const onMainFocusCapture = (event: React.FocusEvent<HTMLElement>) => {
-    if (detailsFloating) onDetailsOpenChange?.(false);
+    if (detailsFloating) closeDetails();
     if (!listFloating) return;
     const target = event.target;
     if (!(target instanceof Node)) return;
@@ -890,7 +921,7 @@ export function AppShellGlass({
         <SheetGlass
           open={detailsSheet}
           onOpenChange={(open) => {
-            if (!open) onDetailsOpenChange?.(false);
+            if (!open) closeDetails();
           }}
         >
           <SheetGlassContent>

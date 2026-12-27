@@ -939,8 +939,75 @@ test.describe("glass shared UI", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("part-height sheet content drag moves the sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open sheet card" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    const before = await sheetTop(page);
+    const pane = sheet.locator(".g-pane");
+    const box = await pane.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    await dragBy(page, box.x + box.width / 2, box.y + 40, 80, false);
+    await waitSheetSettled(page);
+    expect(await sheetTop(page)).toBeGreaterThan(before + 20);
+    await page.keyboard.press("Escape");
+  });
 
+  test("grabber Enter still toggles after a mouse drag", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    const grab = sheet.locator(".g-grab");
+    const box = await grab.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    await dragBy(page, box.x + box.width / 2, box.y + box.height / 2, 40, false);
+    await waitSheetSettled(page);
+    const before = await grab.getAttribute("aria-label");
+    await grab.focus();
+    await page.keyboard.press("Enter");
+    await waitSheetSettled(page);
+    expect(await grab.getAttribute("aria-label")).not.toBe(before);
+    await page.keyboard.press("Escape");
+  });
 
+  test("wide popover drops leftover sheet classes", async ({ page }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open large sheet" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    await expect(sheet).toHaveClass(/large/);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole("button", { name: "Open popover" }).click();
+    const popover = page.locator(".g-pop");
+    await expect(popover).toBeVisible();
+    await expect(popover).not.toHaveClass(/large/);
+    await expect(popover).not.toHaveClass(/full/);
+    const popup = page.locator(".g-pop-popup");
+    if ((await popup.count()) > 0) {
+      await expect(popup).not.toHaveClass(/large/);
+      await expect(popup).not.toHaveClass(/full/);
+    }
+    await page.keyboard.press("Escape");
+  });
 
 
 

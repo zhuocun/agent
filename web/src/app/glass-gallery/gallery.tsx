@@ -541,6 +541,15 @@ export function GlassGallery() {
             action="Delete"
           />
         </ConfirmGlass>
+        <DialogGlass>
+          <DialogGlassTrigger className="g-btn sm">
+            Open plus sheet
+          </DialogGlassTrigger>
+          <DialogGlassContent sheet actionLabel="Add" actionIcon="plus">
+            <DialogGlassTitle>Memory</DialogGlassTitle>
+            <p className="t-bd">Add a fact.</p>
+          </DialogGlassContent>
+        </DialogGlass>
         <SheetGlass>
           <SheetGlassTrigger className="g-btn sm">
             Open paged sheet

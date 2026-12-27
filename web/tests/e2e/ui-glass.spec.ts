@@ -1018,6 +1018,17 @@ test.describe("glass shared UI", () => {
 
 
 
+  test("plus sheet draws a plus action icon", async ({ page }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open plus sheet" }).click();
+    const add = page.getByRole("button", { name: "Add" });
+    await expect(add).toBeVisible();
+    await expect(add.locator("svg.lucide-plus")).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
 
   test("open then close mid animation still unmounts", async ({ page }) => {
     await enableGlass(page);

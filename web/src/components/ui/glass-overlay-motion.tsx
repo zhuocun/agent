@@ -558,6 +558,7 @@ export function applyGlassMotion(
     placeSheet(node, value, scrim);
     return;
   }
+  node.classList.remove("large", "full");
   if (kind === "menu" && phone) {
     placePhoneMenu(node, value);
     return;

@@ -287,21 +287,27 @@ const estimateTokenFmt = new Intl.NumberFormat("en-US");
 //
 // The button itself unmounts/remounts on the isStreaming toggle (the stop side
 // is Tooltip-wrapped, the send side isn't), so a fresh icon would have no prior
-// frame to transition from. We bridge that with a one-frame mount reveal: each
-// MorphSendStopIcon mounts with both glyphs in the "incoming, pre-spring" pose
-// and flips to the rest pose on the next rAF, so the spring fires on every
-// swap. transform/opacity only (GPU-friendly). motion-reduce: collapses to a
-// plain opacity swap with no scale/spring.
+// frame to transition from. After the app is ready, a remount starts in the
+// pre-spring pose and flips to rest on the next rAF, so the spring fires on
+// every swap. The first paint stays at rest so the send arrow is visible
+// before the app is ready. transform/opacity only (GPU-friendly).
+// motion-reduce: collapses to a plain opacity swap with no scale/spring.
 const MORPH_ICON_BASE =
   "absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-300 ease-ios-spring motion-reduce:transition-[opacity] motion-reduce:duration-150 motion-reduce:scale-100";
 
 function MorphSendStopIcon({ isStreaming }: { isStreaming: boolean }) {
-  // false until the frame after mount → drives the from→to spring on swap.
-  const [settled, setSettled] = useState(false);
+  // Server HTML and the first client mount show the resting arrow. After the
+  // app is ready, a Send/Stop remount still starts in the pre-spring pose.
+  const [settled, setSettled] = useState(
+    () =>
+      typeof document === "undefined" ||
+      !document.documentElement.hasAttribute("data-app-ready"),
+  );
   useEffect(() => {
+    if (settled) return;
     const raf = requestAnimationFrame(() => setSettled(true));
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [settled]);
 
   // Resting target: the icon matching the current state is visible, the other
   // is shrunk away. Before `settled`, the visible icon is held in the shrunk

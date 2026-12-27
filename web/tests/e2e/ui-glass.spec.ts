@@ -1208,6 +1208,40 @@ test.describe("glass shared UI", () => {
     await expect(page.getByText("Phone sheet chrome.")).toBeVisible();
   });
 
+  test("AX5 confirm title wraps and stays at 28 px", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByLabel("Text size").selectOption("AX5");
+    await page.getByRole("button", { name: "Delete chat" }).click();
+    const plate = page.getByRole("alertdialog", {
+      name: "Delete conversation?",
+    });
+    await expect(plate).toBeVisible();
+    const drawn = await plate.locator("h2").evaluate((el) => {
+      el.textContent = "Delete this conversation and every reply in it?";
+      const style = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      const plateBox = el.closest(".g-conf")?.getBoundingClientRect();
+      return {
+        font: style.fontSize,
+        wrap: style.whiteSpace,
+        width: box.width,
+        height: box.height,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        plateRight: plateBox?.right ?? 0,
+        titleRight: box.right,
+      };
+    });
+    expect(Number.parseFloat(drawn.font)).toBeLessThanOrEqual(28);
+    expect(drawn.wrap).toBe("normal");
+    expect(drawn.scrollWidth).toBeLessThanOrEqual(drawn.clientWidth + 1);
+    expect(drawn.height).toBeGreaterThan(34);
+    expect(drawn.titleRight).toBeLessThanOrEqual(drawn.plateRight + 1);
+  });
+
   test("silent skeleton bars leave one Loading chat status", async ({
     page,
   }) => {

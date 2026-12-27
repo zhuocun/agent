@@ -83,6 +83,7 @@ test.describe("glass flag on", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await enableGlass(page);
     await page.goto("/glass-gallery");
+    await expect(page.getByTestId("glass-gallery")).toBeVisible();
     await page.getByRole("button", { name: "Run panel spring" }).click();
     await expect(page.getByTestId("spring-value")).toHaveCSS(
       "transform",

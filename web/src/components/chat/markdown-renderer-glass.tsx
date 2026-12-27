@@ -39,13 +39,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
+import { MarkdownLink } from "@/components/chat/markdown-link";
 import { messageNeedsCodeHighlight } from "@/lib/code-highlight-detect";
 import { messageNeedsMath, rewriteMathDelimiters } from "@/lib/math-detect";
 import { cn } from "@/lib/utils";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import { CITATION_TAG, rehypeCitationMarkers } from "./citation-rehype";
-import type { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
-import { MarkdownLink } from "@/components/chat/markdown-link";
 import {
   MarkdownLinkGlass,
   sanitizeMarkdownHref,

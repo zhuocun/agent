@@ -9,8 +9,14 @@ import {
 import { BE_URL } from "./shared-config";
 
 async function sendAndSettle(page: Page, prompt: string) {
-  await page.getByTestId("composer-textarea").fill(prompt);
-  await page.getByTestId("composer-send").click();
+  const field = page.getByTestId("composer-textarea");
+  await field.fill(prompt);
+  const send = page.getByTestId("composer-send");
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(page.getByTestId("user-message-text").last()).toBeVisible({
+    timeout: 15_000,
+  });
   const assistant = page.getByTestId("assistant-message").last();
   await expect(assistant).toHaveAttribute("data-status", "done", {
     timeout: 20_000,

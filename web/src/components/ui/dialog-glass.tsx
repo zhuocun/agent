@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { Check, ChevronLeft, X } from "lucide-react";
+import { Check, ChevronLeft, Plus, X } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -173,6 +173,18 @@ export function DialogGlassDescription({
   );
 }
 
+function ActionGlyph({ icon }: { icon: "check" | "plus" }) {
+  switch (icon) {
+    case "check":
+      return <Check aria-hidden="true" size={20} />;
+    case "plus":
+      return <Plus aria-hidden="true" size={20} />;
+    default: {
+      const exhaustive: never = icon;
+      return exhaustive;
+    }
+  }
+}
 
 function placeDialog(node: HTMLElement): void {
   const room = window.innerHeight;
@@ -195,6 +207,7 @@ export function DialogGlassContent({
   onDone,
   doneDisabled = false,
   actionLabel,
+  actionIcon = "check",
   onAction,
   size = "m",
   ...props
@@ -207,6 +220,7 @@ export function DialogGlassContent({
   onDone?: () => void;
   doneDisabled?: boolean;
   actionLabel?: string;
+  actionIcon?: "check" | "plus";
   onAction?: () => void;
   size?: "m" | "l";
   children?: ReactNode;
@@ -585,7 +599,7 @@ export function DialogGlassContent({
                   aria-label={actionLabel}
                   onClick={onAction}
                 >
-                  <Check aria-hidden="true" size={20} />
+                  <ActionGlyph icon={actionIcon} />
                 </button>
               ) : (
                 <span className="g-shh-spacer" />

@@ -295,6 +295,12 @@ export function DialogGlassContent({
   }, [asSheet, motion, pages, pages?.title, popupNode]);
 
   useLayoutEffect(() => {
+    if (!popupNode || !asSheet || !titleHost) return;
+    const spring = motion?.springRef.current;
+    if (spring) spring.to(sheetTop(popupNode));
+  }, [asSheet, motion, popupNode, titleHost]);
+
+  useLayoutEffect(() => {
     if (!popupNode) return;
     if (asSheet && size === "l") {
       motion?.sheet.setSize("l");

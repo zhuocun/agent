@@ -444,7 +444,9 @@ export function sheetTopL(): number {
 function paneContentHeight(pane: HTMLElement): number {
   let height = 0;
   for (const child of pane.children) {
-    if (child instanceof HTMLElement) height += child.offsetHeight;
+    if (!(child instanceof HTMLElement)) continue;
+    if (child.classList.contains("g-ti")) continue;
+    height += child.offsetHeight;
   }
   const style = getComputedStyle(pane);
   return (

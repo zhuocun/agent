@@ -60,6 +60,13 @@ export interface BootstrapResponse {
   // Why search is unavailable for this caller. `guest` means the session is
   // anonymous. Null or absent means the guest rule is not blocking search.
   webSearchUnavailableReason?: "guest" | null;
+  // Caller-level Deep Research permission. False for guests even when
+  // `agenticEnabled` is true. Absent on a stale BE; the FE then treats an
+  // anonymous account as blocked.
+  deepResearchAvailable?: boolean;
+  // Why Deep Research is unavailable for this caller. `guest` means the
+  // session is anonymous. Null or absent means the guest rule is not blocking.
+  deepResearchUnavailableReason?: "guest" | null;
 }
 
 export type BillingCheckoutKind = "pro_subscription" | "credit_purchase";

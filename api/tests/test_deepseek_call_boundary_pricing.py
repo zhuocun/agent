@@ -27,6 +27,7 @@ from app.providers.pricing import compute_cost_breakdown, set_pricing_clock
 from app.providers.protocol import Complete, ProviderEvent, UsageUpdate
 from app.providers.tiers import get_binding
 from app.streaming import turn_money as turn_money_mod
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -203,6 +204,7 @@ async def test_concurrent_calls_on_each_side_of_a_boundary_keep_their_own_start(
 ) -> None:
     """Two workers start together, one peak and one off-peak."""
     await client.get("/api/bootstrap")
+    await sign_in(client)
     async with session_factory() as session:
         user = (await session.execute(select(User))).scalar_one()
         await billing_repo.upsert_subscription_entitlement(

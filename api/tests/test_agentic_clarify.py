@@ -48,6 +48,7 @@ from app.config import get_settings
 from app.db.models import Conversation, Message, User
 from app.db.repositories import billing as billing_repo
 from app.db.session import get_db
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -210,6 +211,7 @@ def clarify_and_plan_app(
 async def clarify_client(clarify_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=clarify_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 
@@ -217,6 +219,7 @@ async def clarify_client(clarify_app) -> AsyncIterator[AsyncClient]:  # type: ig
 async def clarify_off_client(clarify_off_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=clarify_off_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 
@@ -226,6 +229,7 @@ async def clarify_and_plan_client(
 ) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=clarify_and_plan_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 

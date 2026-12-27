@@ -52,6 +52,7 @@ from app.providers.tiers import get_binding
 from app.runtime.run_receipt import PhaseReceipt, RunReceipt
 from app.streaming.turn_money import TurnMoney
 from app.streaming.turn_reducer import TurnState
+from tests.conftest import sign_in
 
 _FULL_N1 = 0.648
 _RESIDUAL_ONE_WORKER = 0.432
@@ -884,6 +885,7 @@ def single_mode_app(
 async def single_mode_client(single_mode_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=single_mode_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 

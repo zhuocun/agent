@@ -41,6 +41,7 @@ from app.streaming.handler import ResumeToolSeed
 from app.tools import approval_settlement
 from app.tools.approval_settlement import ApprovalSettlementIncomplete
 from app.tools.protocol import ToolCallRequest, ToolExecutionResult
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -112,6 +113,7 @@ def agentic_app(
 async def agentic_client(agentic_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=agentic_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 
@@ -2064,7 +2066,7 @@ async def test_paused_fallback_worker_is_billed_and_attributed_on_the_fallback_b
     monkeypatch.setattr(handler_mod, "run_orchestrator", _fake_run_orchestrator)
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)
@@ -3033,7 +3035,7 @@ async def test_producer_settlement_incomplete_surfaces_as_409(
     assert binding is not None
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
 from app.db.session import get_db
+from tests.conftest import sign_in
 
 from .test_agentic_fanout import (
     _collect_sse,
@@ -88,6 +89,7 @@ def agentic_app(
 async def agentic_client(agentic_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=agentic_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 

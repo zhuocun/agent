@@ -153,6 +153,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     // Capture every message-create POST body — the initial send AND the
@@ -291,6 +292,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     await sendAndPauseOnPlan(page);
@@ -383,6 +385,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     // Deep Research ON, deliberately NO Pro grant: platform key is enough.
     // Must NOT coerce to single / show an entitlement callout.
     await enableDeepResearch(page);
@@ -501,6 +504,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     await sendAndPauseOnPlan(page);
@@ -602,6 +606,7 @@ test.describe("agentic mode (deep research)", () => {
   test("verifier row renders a cased role label", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     const convId = await sendAndPauseOnPlan(page);
@@ -655,6 +660,7 @@ test.describe("agentic mode (deep research)", () => {
   test("paused run keeps its estimate label after reload", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     const convId = await sendAndPauseOnPlan(page);
@@ -696,6 +702,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     const convId = await sendAndPauseOnPlan(page);
@@ -790,6 +797,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     const convId = await sendAndPauseOnPlan(
@@ -839,6 +847,7 @@ test.describe("agentic mode (deep research)", () => {
   test("non-success worker outcomes render the right icon", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     const convId = await sendAndPauseOnPlan(page);
@@ -979,6 +988,7 @@ test.describe("agentic mode (deep research)", () => {
   test("partial-synthesis chip copy matches across reload", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
 
     const convId = await sendAndPauseOnPlan(

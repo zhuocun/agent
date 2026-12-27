@@ -43,6 +43,7 @@ from app.providers.protocol import (
     UsageUpdate,
 )
 from app.providers.tiers import get_binding
+from tests.conftest import sign_in
 
 # Fixtures ---------------------------------------------------------------------
 
@@ -116,6 +117,7 @@ def agentic_app(
 async def agentic_client(agentic_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=agentic_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 
@@ -761,7 +763,7 @@ async def test_agentic_phase_pricers_charge_subtotal_only(
     monkeypatch.setattr(handler_mod, "run_orchestrator", _fake_run_orchestrator)
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)

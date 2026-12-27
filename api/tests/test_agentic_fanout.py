@@ -34,6 +34,7 @@ from app.providers.protocol import (
     ProviderEvent,
     UsageUpdate,
 )
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -108,6 +109,7 @@ def agentic_app(
 async def agentic_client(agentic_app) -> AsyncIterator[AsyncClient]:  # type: ignore[no-untyped-def]
     transport = ASGITransport(app=agentic_app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 
@@ -296,7 +298,7 @@ async def _drive_deep_research_handler(
     assert binding is not None
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)
@@ -1048,7 +1050,7 @@ async def test_every_started_subagent_reaches_a_terminal_outcome_on_stop(
     assert binding is not None
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)
@@ -1178,7 +1180,7 @@ async def test_grounded_agentic_turn_emits_no_ungrounded_sources_frame(
     assert binding is not None
 
     async with session_factory() as session:
-        user = User(is_anonymous=True, name="Guest")
+        user = User(is_anonymous=False, name="Member")
         session.add(user)
         await session.commit()
         await session.refresh(user)

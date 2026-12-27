@@ -1124,8 +1124,16 @@ export function ChatThread() {
   // surfaced on bootstrap). Gates the picker's Deep Research toggle AND every
   // send path, so the mode is never sent to a server that would ignore it.
   const agenticEnabled = bootstrap?.agenticEnabled === true;
+  // Guest rule: bootstrap says Deep Research is unavailable because the caller
+  // is a guest. A stale BE that omits the field still blocks an anonymous account.
+  const guestDeepResearchBlocked =
+    bootstrap?.deepResearchUnavailableReason === "guest" ||
+    (account != null &&
+      isAnonymousAccount(account) &&
+      bootstrap?.deepResearchAvailable !== true);
   // Effective, gated view used by every consumer (mirrors web search above).
-  const effectiveDeepResearch = deepResearchEnabled && agenticEnabled;
+  const effectiveDeepResearch =
+    deepResearchEnabled && agenticEnabled && !guestDeepResearchBlocked;
   // Whether the served provider honours a reasoning-effort knob. Anthropic
   // ignores the control, so we DISABLE the effort rows (a graceful, honest UX:
   // the picker shows a one-line note rather than ever surfacing an error). The
@@ -2478,7 +2486,8 @@ export function ChatThread() {
     effortAtSendRef.current = effectiveReasoningEffort;
     jsonModeAtSendRef.current = reusedTools?.jsonMode ?? jsonModeEnabled;
     deepResearchAtSendRef.current =
-      reusedTools?.deepResearch ?? effectiveDeepResearch;
+      (reusedTools?.deepResearch ?? effectiveDeepResearch) &&
+      !guestDeepResearchBlocked;
     setPendingId(regenId);
     setLiveMessage("Regenerating response");
     // Regenerate keeps the trailing user message verbatim — send its text
@@ -2602,7 +2611,8 @@ export function ChatThread() {
       searchAtSendRef.current = continueTools.webSearch && !guestSearchBlocked;
       effortAtSendRef.current = effectiveReasoningEffort;
       jsonModeAtSendRef.current = continueTools.jsonMode;
-      deepResearchAtSendRef.current = continueTools.deepResearch;
+      deepResearchAtSendRef.current =
+        continueTools.deepResearch && !guestDeepResearchBlocked;
       setPendingId(continueId);
       setLiveMessage("Continuing response");
       void beginTurn({
@@ -2686,7 +2696,8 @@ export function ChatThread() {
     searchAtSendRef.current = effectiveSearchEnabled;
     effortAtSendRef.current = effectiveReasoningEffort;
     jsonModeAtSendRef.current = jsonModeEnabled;
-    deepResearchAtSendRef.current = isAgenticHitl || effectiveDeepResearch;
+    deepResearchAtSendRef.current =
+      (isAgenticHitl || effectiveDeepResearch) && !guestDeepResearchBlocked;
     resumedApprovalRef.current = {
       toolCallId: decision.toolCallId,
       decision: decision.decision,
@@ -2841,7 +2852,8 @@ export function ChatThread() {
     if (reusedTools) {
       searchAtSendRef.current = reusedTools.webSearch && !guestSearchBlocked;
       jsonModeAtSendRef.current = reusedTools.jsonMode;
-      deepResearchAtSendRef.current = reusedTools.deepResearch;
+      deepResearchAtSendRef.current =
+        reusedTools.deepResearch && !guestDeepResearchBlocked;
     } else if (!glass) {
       searchAtSendRef.current = effectiveSearchEnabled;
       jsonModeAtSendRef.current = jsonModeEnabled;
@@ -5184,6 +5196,9 @@ export function ChatThread() {
                 jsonModeEnabled={jsonModeEnabled}
                 onToggleJsonMode={handleToggleJsonMode}
                 showDeepResearch={agenticEnabled}
+                deepResearchUnavailableReason={
+                  guestDeepResearchBlocked ? "guest" : null
+                }
                 deepResearchEnabled={deepResearchEnabled}
                 onToggleDeepResearch={handleToggleDeepResearch}
                 resetToolsAfterSend={glass}

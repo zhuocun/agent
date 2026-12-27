@@ -111,6 +111,7 @@ from app.providers.router import route_auto
 from app.providers.tiers import (
     TierBinding,
     available_provider_backend_ids,
+    deep_research_allowed_for_caller,
     get_binding,
     get_provider_route,
     is_known_tier,
@@ -2728,7 +2729,9 @@ async def send_message(
     if resume_seed is None:
         nonresume_agentic_mode = (
             body.agentic_mode
-            if settings.agentic_enabled and settings.tools_enabled
+            if settings.agentic_enabled
+            and settings.tools_enabled
+            and deep_research_allowed_for_caller(is_anonymous=user.is_anonymous)
             else None
         )
         if (
@@ -3019,6 +3022,11 @@ async def send_message(
                 effective_agentic_mode is None
             ):
                 effective_agentic_mode = "deep_research"
+        # Guests never start or resume Deep Research. Apply this after the
+        # checkpoint pin so a paused run cannot restore the mode. The turn
+        # still answers, the same way a flag-off server ignores the mode.
+        if not deep_research_allowed_for_caller(is_anonymous=user.is_anonymous):
+            effective_agentic_mode = None
         if resume_seed is not None and resume_seed.agentic_continuation is not None:
             # AR-006: the checkpoint pins the route that actually SERVED the paused
             # turn — handler.py stamps the primary triple (`binding.tier.id` /

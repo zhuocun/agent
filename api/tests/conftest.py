@@ -140,14 +140,12 @@ def app(session_factory: async_sessionmaker[AsyncSession]) -> Iterator[FastAPI]:
 @pytest.fixture
 async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app)
-    async with AsyncClient(
-        transport=transport, base_url="http://testserver"
-    ) as client_:
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
         yield client_
 
 
 async def sign_in(client: AsyncClient) -> None:
-    """Upgrade the current anonymous session so web search is allowed."""
+    """Upgrade the current anonymous session so search and Deep Research are allowed."""
     await client.get("/api/bootstrap")
     response = await client.post(
         "/api/auth/upgrade",

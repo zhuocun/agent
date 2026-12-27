@@ -67,6 +67,7 @@ from app.db.session import get_db
 from app.providers.protocol import UsageUpdate
 from app.routes import conversations as conversations_route
 from app.search.protocol import SourceItem
+from tests.conftest import sign_in
 
 # --- Fixture data -------------------------------------------------------------
 
@@ -752,6 +753,7 @@ async def agentic_client(
             async with AsyncClient(
                 transport=transport, base_url="http://testserver"
             ) as client:
+                await sign_in(client)
                 yield client
         finally:
             _TEMP_IDS.clear()

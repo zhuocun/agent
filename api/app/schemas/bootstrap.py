@@ -16,6 +16,9 @@ from app.schemas.tier import ModelTier, PromptSuggestion
 # anonymous. Null means the guest rule is not blocking search; route capability
 # stays on each tier's `supportsWebSearch`. Old clients ignore both fields.
 WebSearchUnavailableReason = Literal["guest"]
+# Why Deep Research is unavailable for this caller. Same guest rule. Old
+# clients ignore both fields and keep reading `agenticEnabled`.
+DeepResearchUnavailableReason = Literal["guest"]
 
 
 class BootstrapResponse(CamelModel):
@@ -41,3 +44,7 @@ class BootstrapResponse(CamelModel):
     # `supportsWebSearch`. Defaults keep a stale client's parse unchanged.
     web_search_available: bool = True
     web_search_unavailable_reason: WebSearchUnavailableReason | None = None
+    # Caller-level Deep Research permission. False for guests even when
+    # `agenticEnabled` is true. Defaults keep a stale client's parse unchanged.
+    deep_research_available: bool = True
+    deep_research_unavailable_reason: DeepResearchUnavailableReason | None = None

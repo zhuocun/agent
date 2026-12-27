@@ -586,6 +586,7 @@ async def agentic_client(
     app_.dependency_overrides[get_db] = _get_db_override
     transport = ASGITransport(app=app_)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client_:
+        await sign_in(client_)
         yield client_
 
 

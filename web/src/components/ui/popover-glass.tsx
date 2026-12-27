@@ -133,8 +133,9 @@ export function PopoverGlassContent({
   className,
   children,
   title,
+  width,
   ...props
-}: PopoverPrimitive.Popup.Props & { title?: ReactNode }) {
+}: PopoverPrimitive.Popup.Props & { title?: ReactNode; width?: number }) {
   const layout = useLayout();
   const options = useContext(PopoverGlassContext);
   const asSheet = options.sheet && layout.mode === "phone";
@@ -447,7 +448,16 @@ export function PopoverGlassContent({
           ref={bindNode}
           {...props}
         >
-          <Glass level="thick" radius={22} className="g-pop">
+          <Glass
+            level="thick"
+            radius={22}
+            className="g-pop"
+            style={
+              width
+                ? { width: `min(${width}px, calc(100vw - 24px))` }
+                : undefined
+            }
+          >
             {title ? (
               <div className="g-shh">
                 <PopoverPrimitive.Title className="g-ti">

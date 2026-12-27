@@ -3,30 +3,18 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
   useSyncExternalStore,
-  type ComponentType,
-  type Ref,
+  type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
 
+import { AppShellFrame } from "@/components/chat/app-shell-frame";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import type { GlassShellApi } from "@/lib/glass-shell-context";
+import { useEdgeSwipe } from "@/lib/use-edge-swipe";
 import { useGlassAttr } from "@/lib/use-glass-attr";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
-
-// Touch-only iOS-style "drag from the left edge to reveal the drawer". A
-// pointer that lands inside this many px of the main column's left edge arms
-// the gesture; horizontal-dominant movement past the threshold commits and
-// pops the drawer open. We claim only horizontal-dominant drags so vertical
-// scrolling is never hijacked. The handlers live on <main> itself (not an
-// overlay) so taps in the edge zone still reach the message content beneath.
-const EDGE_ZONE_PX = 20;
-const EDGE_OPEN_THRESHOLD_PX = 32;
-const EDGE_AXIS_SLOP_PX = 8;
 
 export interface AppShellProps {
   sidebar: React.ReactNode; // a <Sidebar .../> element
@@ -39,8 +27,31 @@ export interface AppShellProps {
 }
 
 export interface AppShellSlotProps extends AppShellProps {
-  sidebarHostRef?: Ref<HTMLDivElement>;
-  mainHostRef?: Ref<HTMLDivElement>;
+  sidebarHostRef?: RefObject<HTMLDivElement | null> | ((node: HTMLDivElement | null) => void);
+  mainHostRef?: RefObject<HTMLDivElement | null> | ((node: HTMLDivElement | null) => void);
+}
+
+export interface GlassFrameLayout {
+  phone: boolean;
+  list: "docked" | "floating" | "hidden" | "screen";
+  listWidth: number;
+  underTop: boolean;
+  phoneListOpen: boolean;
+  shellStyle?: { height: string; transform: string };
+}
+
+export interface GlassShellChromeProps {
+  sidebarOpen: boolean;
+  mobileNavOpen: boolean;
+  onMobileNavOpenChange: (open: boolean) => void;
+  detailsOpen?: boolean;
+  compareOpen?: boolean;
+  listRef: RefObject<HTMLElement | null>;
+  mainRef: RefObject<HTMLElement | null>;
+  listPaneHost: HTMLElement | null;
+  edgeHost: HTMLElement | null;
+  onLayout: (layout: GlassFrameLayout) => void;
+  onApi: (api: GlassShellApi) => void;
 }
 
 function subscribeHydration(): () => void {
@@ -54,240 +65,13 @@ export function AppShell(props: AppShellProps): React.JSX.Element {
     () => true,
     () => false,
   );
-
   // The server snapshot cannot see `data-glass`, so the first client render
-  // stays on the current shell. After hydration the flagged shell holds the
-  // live sidebar and chat column in portals, and swapping the chrome does not
-  // remount them.
+  // stays on the current shell. After hydration the flagged path mounts one
+  // frame whose sidebar and chat column never change parent.
   if (!hydrated || !glass) {
     return <AppShellCurrent {...props} />;
   }
-  return <AppShellHeld {...props} />;
-}
-
-function useStableHost(className: string): HTMLDivElement | null {
-  const [host] = useState(() => {
-    if (typeof document === "undefined") return null;
-    const node = document.createElement("div");
-    node.className = className;
-    return node;
-  });
-  useLayoutEffect(() => {
-    return () => {
-      host?.remove();
-    };
-  }, [host]);
-  return host;
-}
-
-const BOTTOM_SLACK_PX = 8;
-
-interface HeldScroll {
-  node: HTMLElement;
-  top: number;
-  left: number;
-  atBottom: boolean;
-}
-
-interface HeldState {
-  focus: HTMLElement | null;
-  selectionStart: number | null;
-  selectionEnd: number | null;
-  selectionDirection: "forward" | "backward" | "none" | null;
-  scrolls: HeldScroll[];
-}
-
-function captureHeldState(host: HTMLElement): HeldState {
-  const active = document.activeElement;
-  const focus =
-    active instanceof HTMLElement && host.contains(active) ? active : null;
-  const field =
-    focus instanceof HTMLTextAreaElement || focus instanceof HTMLInputElement
-      ? focus
-      : null;
-  const scrolls: HeldScroll[] = [];
-  const nodes = [host, ...host.querySelectorAll<HTMLElement>("*")];
-  for (const node of nodes) {
-    const canScroll =
-      node.scrollHeight > node.clientHeight + 1 ||
-      node.scrollWidth > node.clientWidth + 1;
-    if (!canScroll && node.scrollTop === 0 && node.scrollLeft === 0) continue;
-    scrolls.push({
-      node,
-      top: node.scrollTop,
-      left: node.scrollLeft,
-      atBottom:
-        node.scrollHeight - node.scrollTop - node.clientHeight <= BOTTOM_SLACK_PX,
-    });
-  }
-  return {
-    focus,
-    selectionStart: field?.selectionStart ?? null,
-    selectionEnd: field?.selectionEnd ?? null,
-    selectionDirection: field?.selectionDirection ?? null,
-    scrolls,
-  };
-}
-
-function restoreHeldState(state: HeldState): void {
-  for (const item of state.scrolls) {
-    if (!item.node.isConnected) continue;
-    item.node.scrollTop = item.atBottom
-      ? item.node.scrollHeight - item.node.clientHeight
-      : item.top;
-    item.node.scrollLeft = item.left;
-  }
-  const focus = state.focus;
-  if (!focus?.isConnected) return;
-  focus.focus({ preventScroll: true });
-  if (
-    (focus instanceof HTMLTextAreaElement || focus instanceof HTMLInputElement) &&
-    state.selectionStart != null &&
-    state.selectionEnd != null
-  ) {
-    focus.setSelectionRange(
-      state.selectionStart,
-      state.selectionEnd,
-      state.selectionDirection ?? undefined,
-    );
-  }
-}
-
-function moveHeldHost(host: HTMLElement, slot: HTMLElement, saved: HeldState | null): void {
-  // Unmounting the old slot detaches the host before this move runs, and that
-  // detach already drops focus and scrollTop. Prefer the snapshot taken while
-  // the host was still connected.
-  const live = host.isConnected ? captureHeldState(host) : null;
-  const state = saved ?? live;
-  slot.appendChild(host);
-  if (state) restoreHeldState(state);
-  // A later layout effect can blur the field or reset a scroller. Put the
-  // recorded state back after those effects.
-  if (state) {
-    window.setTimeout(() => restoreHeldState(state), 0);
-  }
-}
-
-function AppShellHeld(props: AppShellProps): React.JSX.Element {
-  const [GlassShell, setGlassShell] = useState<ComponentType<AppShellSlotProps> | null>(
-    null,
-  );
-  const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
-  const [mainSlot, setMainSlot] = useState<HTMLDivElement | null>(null);
-  const sideHost = useStableHost("flex h-full min-h-0 flex-col");
-  const mainHost = useStableHost("flex min-h-0 min-w-0 flex-1 flex-col");
-  const sideSaved = useRef<HeldState | null>(null);
-  const mainSaved = useRef<HeldState | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void import("@/components/chat/app-shell-glass").then((mod) => {
-      if (!cancelled) setGlassShell(() => mod.AppShellGlass);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // The shell swap detaches the host during the DOM update, before this
-  // component can read it. Record focus and scroll while the host is still
-  // connected, then restore that record after the move.
-  useEffect(() => {
-    const hosts = [mainHost, sideHost].filter(
-      (host): host is HTMLDivElement => host != null,
-    );
-    const save = () => {
-      for (const host of hosts) {
-        if (!host.isConnected) continue;
-        const saved = host === mainHost ? mainSaved : sideSaved;
-        const next = captureHeldState(host);
-        const previous = saved.current;
-        // Detach blurs the field before the host moves. Keep the control that
-        // still lives in the host when nothing else inside it took focus.
-        const focus =
-          next.focus ??
-          (previous?.focus && host.contains(previous.focus) ? previous.focus : null);
-        const keepPreviousFocus = focus != null && focus === previous?.focus && !next.focus;
-        saved.current = {
-          focus,
-          selectionStart: keepPreviousFocus
-            ? (previous?.selectionStart ?? null)
-            : next.selectionStart,
-          selectionEnd: keepPreviousFocus
-            ? (previous?.selectionEnd ?? null)
-            : next.selectionEnd,
-          selectionDirection: keepPreviousFocus
-            ? (previous?.selectionDirection ?? null)
-            : next.selectionDirection,
-          scrolls: next.scrolls.length > 0 ? next.scrolls : (previous?.scrolls ?? []),
-        };
-      }
-    };
-    save();
-    for (const host of hosts) {
-      host.addEventListener("focusin", save);
-      host.addEventListener("scroll", save, true);
-    }
-    document.addEventListener("selectionchange", save);
-    return () => {
-      for (const host of hosts) {
-        host.removeEventListener("focusin", save);
-        host.removeEventListener("scroll", save, true);
-      }
-      document.removeEventListener("selectionchange", save);
-    };
-  }, [mainHost, sideHost]);
-
-  // The portal target stays the same node. Only the slot around it moves when
-  // the current shell is replaced, so the chat column and sidebar keep state.
-  // Moving a focused node blurs it, and detaching a scroller drops scrollTop,
-  // so both are restored in the same turn as the move.
-  useLayoutEffect(() => {
-    if (mainHost && mainSlot && mainHost.parentNode !== mainSlot) {
-      moveHeldHost(mainHost, mainSlot, mainSaved.current);
-      mainSaved.current = null;
-    }
-  }, [mainHost, mainSlot]);
-
-  useLayoutEffect(() => {
-    if (!sideHost) return;
-    if (sideSlot) {
-      if (sideHost.parentNode !== sideSlot) {
-        moveHeldHost(sideHost, sideSlot, sideSaved.current);
-        sideSaved.current = null;
-      }
-      return;
-    }
-    sideHost.remove();
-  }, [sideHost, sideSlot]);
-
-  const Shell = GlassShell ?? AppShellCurrent;
-  return (
-    <>
-      <Shell
-        {...props}
-        sidebar={null}
-        sidebarHostRef={setSideSlot}
-        mainHostRef={setMainSlot}
-      >
-        {null}
-      </Shell>
-      {sideHost && sideSlot ? createPortal(props.sidebar, sideHost) : null}
-      {mainHost ? createPortal(props.children, mainHost) : null}
-    </>
-  );
-}
-
-function subscribeDesktop(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined" || !window.matchMedia) return () => {};
-  const desktop = window.matchMedia("(min-width: 768px)");
-  desktop.addEventListener("change", onStoreChange);
-  return () => desktop.removeEventListener("change", onStoreChange);
-}
-
-function getDesktopSnapshot(): boolean {
-  if (typeof window === "undefined" || !window.matchMedia) return true;
-  return window.matchMedia("(min-width: 768px)").matches;
+  return <AppShellFrame {...props} />;
 }
 
 function AppShellCurrent({
@@ -295,16 +79,8 @@ function AppShellCurrent({
   sidebarOpen,
   mobileNavOpen,
   onMobileNavOpenChange,
-  sidebarHostRef,
-  mainHostRef,
   children,
-}: AppShellSlotProps): React.JSX.Element {
-  const desktop = useSyncExternalStore(
-    subscribeDesktop,
-    getDesktopSnapshot,
-    () => true,
-  );
-  const slotted = sidebarHostRef != null || mainHostRef != null;
+}: AppShellProps): React.JSX.Element {
   const { height, offsetTop, keyboardInset } = useVisualViewport();
 
   // Single haptic owner for the mobile drawer: every open (edge-swipe, header
@@ -366,13 +142,7 @@ function AppShellCurrent({
           sidebarOpen ? "md:w-72" : "pointer-events-none md:w-0"
         )}
       >
-        {slotted ? (
-          desktop ? (
-            <div ref={sidebarHostRef} className="flex h-full min-h-0 flex-col" />
-          ) : null
-        ) : (
-          sidebar
-        )}
+        {sidebar}
       </aside>
 
       <Drawer open={mobileNavOpen} onOpenChange={handleMobileNavOpenChange}>
@@ -387,13 +157,7 @@ function AppShellCurrent({
           className="w-72 pt-0 pb-0"
         >
           <div className="flex h-full min-h-0 flex-col rounded-[inherit] bg-sidebar pt-[env(safe-area-inset-top)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]">
-            {slotted ? (
-              desktop ? null : (
-                <div ref={sidebarHostRef} className="flex h-full min-h-0 flex-col" />
-              )
-            ) : (
-              sidebar
-            )}
+            {sidebar}
           </div>
         </DrawerContent>
       </Drawer>
@@ -402,100 +166,8 @@ function AppShellCurrent({
         className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
         {...edgeSwipe}
       >
-        {slotted ? (
-          <div ref={mainHostRef} className="flex min-h-0 min-w-0 flex-1 flex-col" />
-        ) : (
-          children
-        )}
+        {children}
       </main>
     </div>
   );
-}
-
-interface EdgeSwipeHandlers {
-  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
-  onPointerUp: () => void;
-  onPointerCancel: () => void;
-}
-
-/**
- * Edge-swipe gesture for the main column. Returns pointer handlers to spread
- * onto `<main>` — no overlay element, so taps near the left edge land on the
- * content as normal; only an arming drag that starts inside the edge zone and
- * turns horizontal-dominant opens the drawer.
- */
-function useEdgeSwipe(onOpen: () => void, disabled: boolean): EdgeSwipeHandlers {
-  const gesture = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    axis: "undecided" | "horizontal" | "vertical";
-    committed: boolean;
-  } | null>(null);
-
-  const onOpenRef = useRef(onOpen);
-  useEffect(() => {
-    onOpenRef.current = onOpen;
-  });
-
-  const reset = useCallback(() => {
-    gesture.current = null;
-  }, []);
-
-  const onPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
-      if (disabled) return;
-      // Touch / pen only — desktop mouse uses the sidebar rail directly.
-      if (e.pointerType === "mouse") return;
-      // Mobile drawer only: at md+ widths the persistent rail owns navigation
-      // (the old overlay was `md:hidden`; this check preserves that gate).
-      if (window.matchMedia("(min-width: 768px)").matches) return;
-      // Arm only when the pointer lands inside the edge zone of the main
-      // column itself, so taps/drags elsewhere are never intercepted.
-      const mainLeft = e.currentTarget.getBoundingClientRect().left;
-      if (e.clientX - mainLeft > EDGE_ZONE_PX) return;
-      gesture.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        axis: "undecided",
-        committed: false,
-      };
-    },
-    [disabled],
-  );
-
-  const onPointerMove = useCallback((e: React.PointerEvent<HTMLElement>) => {
-    const g = gesture.current;
-    if (!g || g.pointerId !== e.pointerId || g.committed) return;
-    const dx = e.clientX - g.startX;
-    const dy = e.clientY - g.startY;
-
-    if (g.axis === "undecided") {
-      if (Math.abs(dx) < EDGE_AXIS_SLOP_PX && Math.abs(dy) < EDGE_AXIS_SLOP_PX) {
-        return;
-      }
-      if (Math.abs(dx) > Math.abs(dy) && dx > 0) {
-        g.axis = "horizontal";
-      } else {
-        // Vertical or leftward drag — release the gesture so the main column
-        // keeps owning the scroll / horizontal swipes for child surfaces.
-        g.axis = "vertical";
-        return;
-      }
-    }
-
-    if (g.axis === "horizontal" && dx >= EDGE_OPEN_THRESHOLD_PX) {
-      g.committed = true;
-      onOpenRef.current();
-    }
-  }, []);
-
-  return {
-    onPointerDown,
-    onPointerMove,
-    onPointerUp: reset,
-    onPointerCancel: reset,
-  };
 }

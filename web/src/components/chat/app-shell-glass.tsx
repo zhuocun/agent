@@ -3,20 +3,30 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 
-import type { AppShellSlotProps } from "@/components/chat/app-shell";
+import { createPortal } from "react-dom";
+
+import type {
+  AppShellSlotProps,
+  GlassFrameLayout,
+  GlassShellChromeProps,
+} from "@/components/chat/app-shell";
 import { Glass } from "@/components/glass/glass";
 import {
   readToolbarTitle,
   readWelcomeGreeting,
   subscribeToolbarTitle,
 } from "@/lib/glass-chrome";
-import { GlassShellProvider } from "@/lib/glass-shell-context";
+import {
+  GlassShellProvider,
+  type GlassShellApi,
+} from "@/lib/glass-shell-context";
 import { haptic } from "@/lib/use-haptic";
 import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
@@ -25,6 +35,317 @@ import { useVisualViewport } from "@/lib/use-visual-viewport";
 const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;
 const EDGE_AXIS_SLOP_PX = 8;
+
+export function GlassShellChrome({
+  sidebarOpen,
+  mobileNavOpen,
+  onMobileNavOpenChange,
+  detailsOpen: detailsOpenProp = false,
+  compareOpen: compareOpenProp = false,
+  listRef,
+  mainRef,
+  listPaneHost,
+  edgeHost,
+  onLayout,
+  onApi,
+}: GlassShellChromeProps) {
+  const [listFloated, setListFloated] = useState(false);
+  const [detailsFromArea, setDetailsFromArea] = useState(false);
+  const [compareFromArea, setCompareFromArea] = useState(false);
+  const [underTop, setUnderTop] = useState(false);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const detailsOpen = detailsOpenProp || detailsFromArea;
+  const compareOpen = compareOpenProp || compareFromArea;
+  const layout = useLayout({
+    listOpen: sidebarOpen,
+    listFloated,
+    detailsOpen,
+    compareOpen,
+  });
+  const conversationTitle = useSyncExternalStore(
+    subscribeToolbarTitle,
+    readToolbarTitle,
+    () => "",
+  );
+  const welcomeGreeting = useSyncExternalStore(
+    subscribeToolbarTitle,
+    readWelcomeGreeting,
+    () => "",
+  );
+  const pageTitle = conversationTitle || welcomeGreeting;
+  const { height, offsetTop, keyboardInset } = useVisualViewport();
+
+  const setNav = useCallback(
+    (open: boolean) => {
+      haptic(open ? "selection" : "light");
+      onMobileNavOpenChange(open);
+    },
+    [onMobileNavOpenChange],
+  );
+
+  const closeFloat = useCallback(() => {
+    setListFloated(false);
+  }, []);
+
+  const floatList = useCallback(() => {
+    haptic("selection");
+    setListFloated(true);
+  }, []);
+
+  useEffect(() => {
+    if (layout.mode !== "phone" && mobileNavOpen) onMobileNavOpenChange(false);
+  }, [layout.mode, mobileNavOpen, onMobileNavOpenChange]);
+
+  useEffect(() => {
+    void import("@/components/chat/offline-banner-glass");
+    void import("@/components/chat/temporary-chat-banner-glass");
+    void import("@/components/chat/degraded-status-banner-glass");
+    void import("@/components/chat/usage-limit-banner-glass");
+    void import("@/components/ui/toast-glass");
+  }, []);
+
+  const phone = layout.mode === "phone";
+  const listDocked = layout.list === "docked";
+  const listFloating = layout.list === "floating";
+  const phoneListOpen = phone && mobileNavOpen;
+  const listPlace: GlassFrameLayout["list"] = phone
+    ? phoneListOpen
+      ? "screen"
+      : "hidden"
+    : listDocked
+      ? "docked"
+      : listFloating
+        ? "floating"
+        : "hidden";
+
+  useLayoutEffect(() => {
+    onLayout({
+      phone,
+      list: listPlace,
+      listWidth: layout.listWidth,
+      underTop,
+      phoneListOpen,
+      shellStyle:
+        keyboardInset > 0
+          ? { height: `${height}px`, transform: `translateY(${offsetTop}px)` }
+          : undefined,
+    });
+  }, [
+    height,
+    keyboardInset,
+    layout.listWidth,
+    listPlace,
+    offsetTop,
+    onLayout,
+    phone,
+    phoneListOpen,
+    underTop,
+  ]);
+
+  const shellApi = useMemo<GlassShellApi>(
+    () => ({
+      listFloated,
+      floatList,
+      closeFloat,
+      detailsOpen,
+      compareOpen,
+      setDetailsOpen: setDetailsFromArea,
+      setCompareOpen: setCompareFromArea,
+    }),
+    [closeFloat, compareOpen, detailsOpen, floatList, listFloated],
+  );
+
+  useEffect(() => {
+    onApi(shellApi);
+  }, [onApi, shellApi]);
+
+  useOverlayHistory({
+    id: "glass-mobile-nav",
+    open: phoneListOpen,
+    setOpen: setNav,
+  });
+
+  useEffect(() => {
+    if (!listFloating && !phoneListOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (listFloating) closeFloat();
+      if (phoneListOpen) setNav(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [closeFloat, listFloating, phoneListOpen, setNav]);
+
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!phoneListOpen) {
+      main?.removeAttribute("inert");
+      const back = returnFocusRef.current;
+      returnFocusRef.current = null;
+      const focusOpener = () => {
+        if (back?.isConnected) {
+          back.focus();
+          return document.activeElement === back;
+        }
+        const opener = document.querySelector<HTMLElement>(
+          '[aria-label="Open sidebar"]',
+        );
+        opener?.focus();
+        return opener != null && document.activeElement === opener;
+      };
+      if (!back) return;
+      focusOpener();
+      const observer = new MutationObserver(() => {
+        const active = document.activeElement;
+        const opener = document.querySelector('[aria-label="Open sidebar"]');
+        if (
+          active &&
+          active !== document.body &&
+          active !== back &&
+          active !== opener
+        ) {
+          observer.disconnect();
+          return;
+        }
+        focusOpener();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      const timer = window.setTimeout(() => observer.disconnect(), 2000);
+      return () => {
+        observer.disconnect();
+        window.clearTimeout(timer);
+      };
+    }
+    returnFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    main?.setAttribute("inert", "");
+    const screen = listRef.current;
+    const focusFirst = () => {
+      const first = screen?.querySelector<HTMLElement>(
+        'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      (first ?? screen)?.focus();
+    };
+    focusFirst();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !screen) return;
+      const nodes = [
+        ...screen.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((node) => node.offsetParent !== null || node === screen);
+      if (nodes.length === 0) {
+        event.preventDefault();
+        screen.focus();
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    screen?.addEventListener("keydown", onKey);
+    return () => {
+      screen?.removeEventListener("keydown", onKey);
+      main?.removeAttribute("inert");
+    };
+  }, [listRef, mainRef, phoneListOpen]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const measure = () => {
+      const slots = document.querySelectorAll(".g-notice-slot");
+      let nextHeight = 0;
+      slots.forEach((slot) => {
+        nextHeight += slot.getBoundingClientRect().height;
+      });
+      root.style.setProperty("--nt", `${Math.round(nextHeight)}px`);
+    };
+    measure();
+    const observer = new MutationObserver(measure);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty("--nt");
+    };
+  }, []);
+
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.scrollHeight <= target.clientHeight) return;
+      setUnderTop(target.scrollTop > 3);
+    };
+    main.addEventListener("scroll", onScroll, true);
+    return () => main.removeEventListener("scroll", onScroll, true);
+  }, [mainRef]);
+
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const closeIfOutside = (event: Event) => {
+      if (!listFloating) return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const floated = listRef.current;
+      if (floated?.contains(target)) return;
+      closeFloat();
+    };
+    main.addEventListener("pointerdown", closeIfOutside);
+    main.addEventListener("focusin", closeIfOutside);
+    return () => {
+      main.removeEventListener("pointerdown", closeIfOutside);
+      main.removeEventListener("focusin", closeIfOutside);
+    };
+  }, [closeFloat, listFloating, listRef, mainRef]);
+
+  const showPane = !phone && (listDocked || listFloating);
+
+  return (
+    <>
+      {pageTitle && !conversationTitle ? (
+        <h1 className="g-page-title">{pageTitle}</h1>
+      ) : null}
+      <a
+        className="g-skip"
+        href="#composer-input"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("composer-input")?.focus();
+        }}
+      >
+        Skip to message
+      </a>
+      {showPane && listPaneHost
+        ? createPortal(
+            <Glass level="opaque" radius={20} style={{ height: "100%" }} />,
+            listPaneHost,
+          )
+        : null}
+      {edgeHost
+        ? createPortal(
+            <div className="g-edge-top" aria-hidden="true">
+              <i className="g-edge-blur" />
+              <i className="g-edge-fade" />
+            </div>,
+            edgeHost,
+          )
+        : null}
+    </>
+  );
+}
 
 export function AppShellGlass({
   sidebar,

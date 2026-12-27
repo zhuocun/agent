@@ -12,10 +12,17 @@ export function setPrebootText(text: string): void {
 export function getPrebootText(): string {
   if (prebootConsumed) return "";
   if (typeof document !== "undefined") {
-    const field = document.querySelector<HTMLTextAreaElement>(
-      "[data-preboot-composer]",
-    );
-    if (field && field.value) prebootText = field.value;
+    const field = document.getElementById("composer-input");
+    if (field instanceof HTMLTextAreaElement && field.value) {
+      prebootText = field.value;
+    }
+  }
+  if (!prebootText) {
+    try {
+      prebootText = localStorage.getItem("olune.prebootDraft") ?? "";
+    } catch {
+      // A blocked store just means the field itself is the source.
+    }
   }
   return prebootText;
 }

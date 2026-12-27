@@ -210,6 +210,7 @@ export function ModelModePicker({
             <button
               type="button"
               dir="ltr"
+              disabled={disabled}
               aria-label={triggerLabel}
               data-testid="model-mode-trigger"
               className={cn(TRIGGER_CLASS, "hidden md:inline-flex")}
@@ -372,6 +373,7 @@ export function ModelModePicker({
             <button
               type="button"
               dir="ltr"
+              disabled={disabled}
               aria-label={triggerLabel}
               data-testid="model-mode-trigger"
               className={cn(TRIGGER_CLASS, "md:hidden")}

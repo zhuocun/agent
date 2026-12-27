@@ -167,6 +167,9 @@ interface ComposerProps {
   // hero-glow halo (Decision 16). The glow fades out on focus so the activated
   // focus glow stays the single moment of full accent illumination.
   heroGlow?: boolean;
+  // False until bootstrap has landed. The field stays editable; send, plus,
+  // and the model picker stay disabled, and a tap is not queued.
+  appReady?: boolean;
 }
 
 export interface ComposerHandle {
@@ -342,6 +345,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       onDraftSaveIssue,
       modelPicker,
       heroGlow = false,
+      appReady = true,
     },
     forwardedRef,
   ) {
@@ -681,6 +685,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         controller.abort();
       };
     }, [templatePickerOpen, templatesLoaded]);
+
+    useLayoutEffect(() => {
+      const field = document.getElementById("composer-input");
+      if (!(field instanceof HTMLTextAreaElement) || !field.value) return;
+      if (valueRef.current) return;
+      valueRef.current = field.value;
+      setValue(field.value);
+    }, []);
 
     useLayoutEffect(() => {
       const pending = pendingTemplateCaretRef.current;
@@ -1062,6 +1074,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     }));
 
     const submit = () => {
+      if (!appReady) return;
       const text = value.trim();
       if ((text.length === 0 && attachments.length === 0) || isStreaming)
         return;
@@ -1185,6 +1198,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const attachedSendBlocked = attachments.length > 0 && !supportsAttachments;
     const attachmentReadPending = pendingAttachmentReads > 0;
     const canSubmit =
+      appReady &&
       (value.trim().length > 0 || attachments.length > 0) &&
       !attachedSendBlocked &&
       !attachmentReadPending &&
@@ -1640,6 +1654,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // E2E target: aria-label is localized + role="combobox" collides with
             // multiple test selectors; the testid is the stable handle.
             data-testid="composer-textarea"
+            suppressHydrationWarning
             ref={ref}
             rows={1}
             // iOS shows a generic return key unless the intent is declared.
@@ -1682,7 +1697,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                     type="button"
                     variant="ghost"
                     size="bare"
-                    disabled={isStreaming}
+                    disabled={isStreaming || !appReady}
                     aria-label={t("composer.moreActions")}
                     aria-haspopup="dialog"
                     data-testid="composer-more-actions"

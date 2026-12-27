@@ -2,13 +2,17 @@
 
 import { forwardRef, type ComponentProps, type ReactNode } from "react";
 
-import {
-  Composer,
-  type ComposerHandle,
+import type {
+  ComposerHandle,
+  ComposerSkin,
 } from "@/components/chat/composer";
 import type { ComposerSearchState } from "@/lib/composer-search-state";
+import type { ModelTier } from "@/lib/types";
 
-export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & {
+export type ComposerGlassProps = Omit<
+  ComponentProps<typeof import("@/components/chat/composer").Composer>,
+  "ref"
+> & {
   resetToolsAfterSend?: boolean;
   usualCostUsd?: number | null;
   composerSearch?: ComposerSearchState;
@@ -22,7 +26,23 @@ export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & 
   showDeepResearch?: boolean;
   deepResearchEnabled?: boolean;
   onToggleDeepResearch?: (next: boolean) => void;
+  tiers?: ModelTier[];
   children?: ReactNode;
+};
+
+// C1 edits this object. ComposerArea passes it to the live Composer, so the
+// field, padding, radius and toolbar can change without remounting the
+// textarea. Leave the values empty to keep the current look.
+export const composerGlassSkin: ComposerSkin = {
+  cardStyle: { borderRadius: "20px" },
+  fieldStyle: {
+    minHeight: 72,
+    paddingLeft: 16,
+    paddingRight: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
+  },
+  toolbarOrder: ["send", "picker", "more"],
 };
 
 export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
@@ -41,6 +61,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       showDeepResearch: _showDeepResearch,
       deepResearchEnabled: _deepResearchEnabled,
       onToggleDeepResearch: _onToggleDeepResearch,
+      tiers: _tiers,
       children: _children,
       modelPicker: _modelPicker,
       ...props
@@ -60,6 +81,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
     void _showDeepResearch;
     void _deepResearchEnabled;
     void _onToggleDeepResearch;
+    void _tiers;
     void _children;
     void _modelPicker;
     void ref;

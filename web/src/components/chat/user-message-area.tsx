@@ -1,35 +1,24 @@
 "use client";
 
-import { useEffect, useState, type ComponentProps, type ComponentType } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
 import { UserMessage } from "@/components/chat/user-message";
-import { useGlassAttr } from "@/lib/use-glass-attr";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 
 export type UserMessageAreaProps = ComponentProps<typeof UserMessage>;
 
+type UserMessageGlassProps = UserMessageAreaProps & {
+  current: ComponentType<UserMessageAreaProps>;
+};
+
 export function UserMessageArea(props: UserMessageAreaProps) {
-  const glass = useGlassAttr();
-  const [Glass, setGlass] =
-    useState<ComponentType<UserMessageAreaProps> | null>(null);
+  const Glass = (useGlassArea("user-message") as ComponentType<UserMessageGlassProps> | null);
 
-  useEffect(() => {
-    if (!glass) return;
-    let cancelled = false;
-    void import("@/components/chat/user-message-glass")
-      .then((mod) => {
-        if (!cancelled) setGlass(() => mod.UserMessageGlass);
-      })
-      .catch(() => {
-        // Keep the current question when the glass chunk fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [glass]);
-
-  if (glass && Glass) {
+  if (Glass) {
     const View = Glass;
-    return <View {...props} />;
+    return <View current={UserMessage} {...props} />;
   }
   return <UserMessage {...props} />;
 }

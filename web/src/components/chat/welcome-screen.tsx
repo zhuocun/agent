@@ -18,7 +18,10 @@ import {
   readAiDisclosureShown,
   subscribeAiDisclosureShown,
 } from "@/components/chat/ai-disclosure";
+
 import { Button } from "@/components/ui/button";
+
+export { AiDisclosure };
 
 export interface WelcomeScreenProps {
   userName?: string;

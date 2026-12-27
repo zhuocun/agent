@@ -1,13 +1,19 @@
 "use client";
 
-import { SlashCommandsPopover } from "@/components/chat/slash-commands-popover";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function SlashCommandsPopoverGlass(props: ComponentProps<typeof SlashCommandsPopover>) {
+import type { SlashCommandsPopover } from "@/components/chat/slash-commands-popover";
+
+export function SlashCommandsPopoverGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof SlashCommandsPopover> & {
+  current: ComponentType<ComponentProps<typeof SlashCommandsPopover>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="slash-commands-popover-glass" />
-      <SlashCommandsPopover {...props} />
+      <Current {...props} />
     </>
   );
 }

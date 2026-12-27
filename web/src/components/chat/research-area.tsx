@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 
-import { useGlassAttr } from "@/lib/use-glass-attr";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import type {
   AgenticCoercionState,
   RunCostState,
@@ -21,27 +23,9 @@ export interface ResearchAreaProps {
 }
 
 export function ResearchArea(props: ResearchAreaProps) {
-  const glass = useGlassAttr();
-  const [Glass, setGlass] = useState<ComponentType<ResearchAreaProps> | null>(
-    null,
-  );
+  const Glass = (useGlassArea("research-area") as ComponentType<ResearchAreaProps> | null);
 
-  useEffect(() => {
-    if (!glass) return;
-    let cancelled = false;
-    void import("@/components/chat/research-area-glass")
-      .then((mod) => {
-        if (!cancelled) setGlass(() => mod.ResearchAreaGlass);
-      })
-      .catch(() => {
-        // Keep the current empty research slot when the glass chunk fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [glass]);
-
-  if (glass && Glass) {
+  if (Glass) {
     const View = Glass;
     return <View {...props} />;
   }

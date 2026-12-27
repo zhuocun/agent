@@ -1,16 +1,28 @@
 "use client";
 
-import { useEffect, useState, type ComponentType, type Ref } from "react";
+import {
+  createContext,
+  useContext,
+  type ComponentProps,
+  type ComponentType,
+  type Ref,
+} from "react";
 
-import { Composer, type ComposerHandle } from "@/components/chat/composer";
+import {
+  Composer,
+  type ComposerHandle,
+  type ComposerSkin,
+} from "@/components/chat/composer";
+import { SlashCommandsPopover } from "@/components/chat/slash-commands-popover";
+import { TemplatePickerPopover } from "@/components/chat/template-picker-popover";
 import { ModelPickerArea } from "@/components/chat/model-picker-area";
-import type { SlashCommandsPopover } from "@/components/chat/slash-commands-popover";
-import type { TemplatePickerPopover } from "@/components/chat/template-picker-popover";
 import type { ComposerGlassProps } from "@/components/chat/composer-glass";
 import type { ComposerDraft, DraftTools } from "@/lib/offline-store";
 import { REASONING_EFFORTS } from "@/lib/reasoning-efforts";
 import type { ComposerSearchState } from "@/lib/composer-search-state";
-import { useGlassAttr } from "@/lib/use-glass-attr";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import type {
   AttachmentPart,
   ModelTier,
@@ -18,6 +30,36 @@ import type {
   ProviderTierOption,
   ReasoningEffortId,
 } from "@/lib/types";
+
+type SlashGlassComponent = ComponentType<
+  ComponentProps<typeof SlashCommandsPopover> & {
+    current: typeof SlashCommandsPopover;
+  }
+>;
+type TemplateGlassComponent = ComponentType<
+  ComponentProps<typeof TemplatePickerPopover> & {
+    current: typeof TemplatePickerPopover;
+  }
+>;
+
+const ComposerGlassSlotsContext = createContext<{
+  slash: SlashGlassComponent | null;
+  template: TemplateGlassComponent | null;
+}>({ slash: null, template: null });
+
+function SlashCommandsSlot(props: ComponentProps<typeof SlashCommandsPopover>) {
+  const slots = useContext(ComposerGlassSlotsContext);
+  if (!slots.slash) return <SlashCommandsPopover {...props} />;
+  const View = slots.slash;
+  return <View current={SlashCommandsPopover} {...props} />;
+}
+
+function TemplatePickerSlot(props: ComponentProps<typeof TemplatePickerPopover>) {
+  const slots = useContext(ComposerGlassSlotsContext);
+  if (!slots.template) return <TemplatePickerPopover {...props} />;
+  const View = slots.template;
+  return <View current={TemplatePickerPopover} {...props} />;
+}
 
 export interface ComposerAreaProps {
   composerRef: Ref<ComposerHandle>;
@@ -101,44 +143,10 @@ export function ComposerArea({
   appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
-  const glass = useGlassAttr();
-  const [ComposerGlass, setComposerGlass] =
-    useState<ComponentType<ComposerGlassProps> | null>(null);
-  const [SlashGlass, setSlashGlass] = useState<
-    typeof SlashCommandsPopover | undefined
-  >(undefined);
-  const [TemplateGlass, setTemplateGlass] = useState<
-    typeof TemplatePickerPopover | undefined
-  >(undefined);
-
-  useEffect(() => {
-    if (!glass) return;
-    let cancelled = false;
-    void import("@/components/chat/composer-glass")
-      .then((mod) => {
-        if (!cancelled) setComposerGlass(() => mod.ComposerGlass);
-      })
-      .catch(() => {
-        // Keep the current composer when the glass chunk fails.
-      });
-    void import("@/components/chat/slash-commands-popover-glass")
-      .then((mod) => {
-        if (!cancelled) setSlashGlass(() => mod.SlashCommandsPopoverGlass);
-      })
-      .catch(() => {
-        // Keep the current slash popover when the glass chunk fails.
-      });
-    void import("@/components/chat/template-picker-popover-glass")
-      .then((mod) => {
-        if (!cancelled) setTemplateGlass(() => mod.TemplatePickerPopoverGlass);
-      })
-      .catch(() => {
-        // Keep the current template picker when the glass chunk fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [glass]);
+  const ComposerGlass = (useGlassArea("composer") as ComponentType<ComposerGlassProps> | null);
+  const composerSkin = (useGlassArea("composer-skin") as ComposerSkin | null);
+  const SlashGlass = (useGlassArea("slash-commands") as SlashGlassComponent | null);
+  const TemplateGlass = (useGlassArea("template-picker") as TemplateGlassComponent | null);
 
   const pickerTiers: ModelTier[] =
     tiers.length > 0
@@ -190,38 +198,54 @@ export function ComposerArea({
     />
   );
 
-  // Keep one live Composer. The glass file mounts beside it so text, focus,
+  // Keep one live Composer. The glass file supplies the skin so text, focus,
   // caret, and IME composition survive the flagged chunk arriving.
   return (
-    <>
+    <ComposerGlassSlotsContext.Provider
+      value={{
+        slash: SlashGlass,
+        template: TemplateGlass,
+      }}
+    >
       <Composer
         ref={composerRef}
         {...composerProps}
         appReady={appReady}
         modelPicker={picker}
-        SlashCommandsComponent={SlashGlass}
-        TemplatePickerComponent={TemplateGlass}
+        SlashCommandsComponent={
+          SlashGlass ? SlashCommandsSlot : undefined
+        }
+        TemplatePickerComponent={
+          TemplateGlass ? TemplatePickerSlot : undefined
+        }
+        skin={composerSkin}
       />
-      {glass && ComposerGlass ? (
-        <ComposerGlass
-          {...composerProps}
-          appReady={appReady}
-          modelPicker={picker}
-          resetToolsAfterSend={resetToolsAfterSend}
-          usualCostUsd={usualCostUsd}
-          composerSearch={composerSearch}
-          searchEnabled={searchEnabled}
-          onToggleSearch={onToggleSearch}
-          searchUnavailableReason={searchUnavailableReason}
-          onRequestSignIn={onRequestSignIn}
-          deepResearchUnavailableReason={deepResearchUnavailableReason}
-          jsonModeEnabled={jsonModeEnabled}
-          onToggleJsonMode={onToggleJsonMode}
-          showDeepResearch={showDeepResearch}
-          deepResearchEnabled={deepResearchEnabled}
-          onToggleDeepResearch={onToggleDeepResearch}
-        />
-      ) : null}
-    </>
+      {ComposerGlass
+        ? (() => {
+            const View = ComposerGlass;
+            return (
+              <View
+                {...composerProps}
+                appReady={appReady}
+                modelPicker={picker}
+                resetToolsAfterSend={resetToolsAfterSend}
+                usualCostUsd={usualCostUsd}
+                tiers={tiers}
+                composerSearch={composerSearch}
+                searchEnabled={searchEnabled}
+                onToggleSearch={onToggleSearch}
+                searchUnavailableReason={searchUnavailableReason}
+                onRequestSignIn={onRequestSignIn}
+                deepResearchUnavailableReason={deepResearchUnavailableReason}
+                jsonModeEnabled={jsonModeEnabled}
+                onToggleJsonMode={onToggleJsonMode}
+                showDeepResearch={showDeepResearch}
+                deepResearchEnabled={deepResearchEnabled}
+                onToggleDeepResearch={onToggleDeepResearch}
+              />
+            );
+          })()
+        : null}
+    </ComposerGlassSlotsContext.Provider>
   );
 }

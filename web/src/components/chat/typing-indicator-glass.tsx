@@ -1,12 +1,16 @@
 "use client";
 
-import { TypingIndicator } from "@/components/chat/typing-indicator";
+import type { ComponentType } from "react";
 
-export function TypingIndicatorGlass() {
+export function TypingIndicatorGlass({
+  current: Current,
+}: {
+  current?: ComponentType;
+}) {
   return (
     <>
       <span hidden data-glass-mount="typing-indicator-glass" />
-      <TypingIndicator />
+      {Current ? <Current /> : null}
     </>
   );
 }

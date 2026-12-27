@@ -1,13 +1,19 @@
 "use client";
 
-import { ReasoningPanel } from "@/components/chat/reasoning-panel";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function ReasoningPanelGlass(props: ComponentProps<typeof ReasoningPanel>) {
+import type { ReasoningPanel } from "@/components/chat/reasoning-panel";
+
+export function ReasoningPanelGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof ReasoningPanel> & {
+  current: ComponentType<ComponentProps<typeof ReasoningPanel>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="reasoning-panel-glass" />
-      <ReasoningPanel {...props} />
+      <Current {...props} />
     </>
   );
 }

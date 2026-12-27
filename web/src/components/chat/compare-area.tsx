@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentType, type Ref } from "react";
+import type { ComponentType, Ref } from "react";
 
 import { CompareView } from "@/components/chat/lazy-chat-surfaces";
 import type {
@@ -11,7 +11,9 @@ import {
   CHAT_CHROME_PAD_CLASS,
   topChromePaddingStyle,
 } from "@/lib/chat-chrome-padding";
-import { useGlassAttr } from "@/lib/use-glass-attr";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, ModelTier, ModelTierId } from "@/lib/types";
 
@@ -63,25 +65,10 @@ export function CompareArea({
   onExit,
   onSelectTier,
 }: CompareAreaProps) {
-  const glass = useGlassAttr();
-  const [Glass, setGlass] = useState<ComponentType<CompareGlassProps> | null>(
-    null,
-  );
-
-  useEffect(() => {
-    if (!glass) return;
-    let cancelled = false;
-    void import("@/components/chat/compare-view-glass")
-      .then((mod) => {
-        if (!cancelled) setGlass(() => mod.CompareViewGlass);
-      })
-      .catch(() => {
-        // Keep the current Compare view when the glass chunk fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [glass]);
+  const Glass = (useGlassArea("area-compare") as ComponentType<
+        CompareGlassProps & { current: typeof CompareView }
+      > | null);
+  const View = Glass;
 
   const viewProps: CompareGlassProps = {
     tiers,
@@ -109,8 +96,8 @@ export function CompareArea({
         usageLimit,
       })}
     >
-      {glass && Glass ? (
-        <Glass {...viewProps} />
+      {View ? (
+        <View current={CompareView} {...viewProps} />
       ) : (
         <CompareView
           tiers={tiers}

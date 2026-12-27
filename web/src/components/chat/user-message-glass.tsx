@@ -1,13 +1,19 @@
 "use client";
 
-import { UserMessage } from "@/components/chat/user-message";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function UserMessageGlass(props: ComponentProps<typeof UserMessage>) {
+import type { UserMessage } from "@/components/chat/user-message";
+
+export function UserMessageGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof UserMessage> & {
+  current: ComponentType<ComponentProps<typeof UserMessage>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="user-message-glass" />
-      <UserMessage {...props} />
+      <Current {...props} />
     </>
   );
 }

@@ -15,9 +15,7 @@ export function NotFoundSeam({ current }: { current: ReactNode }) {
       .then((mod) => {
         if (!cancelled) setGlass(() => mod.NotFoundGlass);
       })
-      .catch(() => {
-        // Keep the current not-found page when the glass chunk fails.
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };

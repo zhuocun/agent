@@ -1,13 +1,19 @@
 "use client";
 
-import { ShareDialog } from "@/components/chat/share-dialog";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function ShareDialogGlass(props: ComponentProps<typeof ShareDialog>) {
+import type { ShareDialog } from "@/components/chat/share-dialog";
+
+export function ShareDialogGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof ShareDialog> & {
+  current: ComponentType<ComponentProps<typeof ShareDialog>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="share-dialog-glass" />
-      <ShareDialog {...props} />
+      <Current {...props} />
     </>
   );
 }

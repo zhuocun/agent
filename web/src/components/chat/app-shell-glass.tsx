@@ -465,19 +465,21 @@ export function GlassShellChrome({
         : null;
     main?.setAttribute("inert", "");
     const screen = listRef.current;
+    const focusSelector =
+      'button:not(:disabled), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
-      const first = screen?.querySelector<HTMLElement>(
-        'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      );
+      const first = screen
+        ? [...screen.querySelectorAll<HTMLElement>(focusSelector)].find(
+            (node) => node.offsetParent !== null,
+          )
+        : undefined;
       (first ?? screen)?.focus();
     };
     focusFirst();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !screen) return;
       const nodes = [
-        ...screen.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-        ),
+        ...screen.querySelectorAll<HTMLElement>(focusSelector),
       ].filter((node) => node.offsetParent !== null || node === screen);
       if (nodes.length === 0) {
         event.preventDefault();
@@ -1034,7 +1036,7 @@ export function AppShellGlass({
     const screen = listScreenRef.current;
     if (!screen) return;
     const focusSelector =
-      'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+      'button:not(:disabled), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
       if (!screen) return;
       if (
@@ -1043,7 +1045,9 @@ export function AppShellGlass({
       ) {
         return;
       }
-      const first = screen.querySelector<HTMLElement>(focusSelector);
+      const first = [...screen.querySelectorAll<HTMLElement>(focusSelector)].find(
+        (node) => node.getClientRects().length > 0,
+      );
       (first ?? screen).focus();
     };
     focusFirst();

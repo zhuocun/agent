@@ -1,13 +1,19 @@
 "use client";
 
-import { MarkdownLink } from "@/components/chat/markdown-link";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function MarkdownLinkGlass(props: ComponentProps<typeof MarkdownLink>) {
+import type { MarkdownLink } from "@/components/chat/markdown-link";
+
+export function MarkdownLinkGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof MarkdownLink> & {
+  current: ComponentType<ComponentProps<typeof MarkdownLink>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="markdown-link-glass" />
-      <MarkdownLink {...props} />
+      <Current {...props} />
     </>
   );
 }

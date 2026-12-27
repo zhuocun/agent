@@ -1,22 +1,44 @@
 "use client";
 
-import { AiDisclosureGlass } from "@/components/chat/ai-disclosure-glass";
-import { WelcomeScreen } from "@/components/chat/welcome-screen";
-import type { ComponentProps } from "react";
+import {
+  createContext,
+  useContext,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 
-export function WelcomeScreenGlass(
-  props: ComponentProps<typeof WelcomeScreen> & {
-    temporary?: boolean;
-    onTurnOffTemporary?: () => void;
-  },
-) {
-  const { temporary, onTurnOffTemporary, ...rest } = props;
+import { AiDisclosureGlass } from "@/components/chat/ai-disclosure-glass";
+import type { WelcomeScreen } from "@/components/chat/welcome-screen";
+import type { AiDisclosure } from "@/components/chat/ai-disclosure";
+
+const DisclosureCurrentContext = createContext<typeof AiDisclosure | null>(
+  null,
+);
+
+function DisclosureSlot() {
+  const current = useContext(DisclosureCurrentContext);
+  if (!current) return <></>;
+  return <AiDisclosureGlass current={current} />;
+}
+
+export function WelcomeScreenGlass({
+  current: Current,
+  disclosure,
+  temporary,
+  onTurnOffTemporary,
+  ...props
+}: ComponentProps<typeof WelcomeScreen> & {
+  current: ComponentType<ComponentProps<typeof WelcomeScreen>>;
+  disclosure: typeof AiDisclosure;
+  temporary?: boolean;
+  onTurnOffTemporary?: () => void;
+}) {
   void temporary;
   void onTurnOffTemporary;
   return (
-    <>
+    <DisclosureCurrentContext.Provider value={disclosure}>
       <span hidden data-glass-mount="welcome-screen-glass" />
-      <WelcomeScreen {...rest} DisclosureComponent={AiDisclosureGlass} />
-    </>
+      <Current {...props} DisclosureComponent={DisclosureSlot} />
+    </DisclosureCurrentContext.Provider>
   );
 }

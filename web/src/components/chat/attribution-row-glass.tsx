@@ -1,13 +1,19 @@
 "use client";
 
-import { AttributionRow } from "@/components/chat/attribution-row";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function AttributionRowGlass(props: ComponentProps<typeof AttributionRow>) {
+import type { AttributionRow } from "@/components/chat/attribution-row";
+
+export function AttributionRowGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof AttributionRow> & {
+  current: ComponentType<ComponentProps<typeof AttributionRow>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="attribution-row-glass" />
-      <AttributionRow {...props} />
+      <Current {...props} />
     </>
   );
 }

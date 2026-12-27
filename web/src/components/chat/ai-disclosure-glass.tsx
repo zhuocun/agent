@@ -1,12 +1,16 @@
 "use client";
 
-import { AiDisclosure } from "@/components/chat/ai-disclosure";
+import type { ComponentType } from "react";
 
-export function AiDisclosureGlass() {
+export function AiDisclosureGlass({
+  current: Current,
+}: {
+  current: ComponentType;
+}) {
   return (
     <>
       <span hidden data-glass-mount="ai-disclosure-glass" />
-      <AiDisclosure />
+      <Current />
     </>
   );
 }

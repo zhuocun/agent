@@ -1,13 +1,19 @@
 "use client";
 
-import { SubagentPanel } from "@/components/chat/subagent-panel";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function SubagentPanelGlass(props: ComponentProps<typeof SubagentPanel>) {
+import type { SubagentPanel } from "@/components/chat/subagent-panel";
+
+export function SubagentPanelGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof SubagentPanel> & {
+  current: ComponentType<ComponentProps<typeof SubagentPanel>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="subagent-panel-glass" />
-      <SubagentPanel {...props} />
+      <Current {...props} />
     </>
   );
 }

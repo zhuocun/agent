@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 
 import { TypingIndicator } from "@/components/chat/typing-indicator";
+import { AiDisclosure } from "@/components/chat/ai-disclosure";
 import {
   WelcomeScreen,
   type WelcomeScreenProps,
@@ -11,7 +12,9 @@ import {
   CHAT_CHROME_PAD_CLASS,
   topChromePaddingStyle,
 } from "@/lib/chat-chrome-padding";
-import { useGlassAttr } from "@/lib/use-glass-attr";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import { cn } from "@/lib/utils";
 import type { PromptSuggestion } from "@/lib/types";
 
@@ -47,32 +50,15 @@ export function ComposerWelcome({
   onConnect,
   onTurnOffTemporary,
 }: ComposerWelcomeProps) {
-  const glass = useGlassAttr();
-  const [WelcomeGlass, setWelcomeGlass] =
-    useState<ComponentType<WelcomeGlassProps> | null>(null);
-  const [TypingGlass, setTypingGlass] = useState<ComponentType | null>(null);
-
-  useEffect(() => {
-    if (!glass) return;
-    let cancelled = false;
-    void import("@/components/chat/welcome-screen-glass")
-      .then((mod) => {
-        if (!cancelled) setWelcomeGlass(() => mod.WelcomeScreenGlass);
-      })
-      .catch(() => {
-        // Keep the current welcome when the glass chunk fails.
-      });
-    void import("@/components/chat/typing-indicator-glass")
-      .then((mod) => {
-        if (!cancelled) setTypingGlass(() => mod.TypingIndicatorGlass);
-      })
-      .catch(() => {
-        // Keep the current typing indicator when the glass chunk fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [glass]);
+  const WelcomeGlass = (useGlassArea("welcome-screen") as ComponentType<
+        WelcomeGlassProps & {
+          current: typeof WelcomeScreen;
+          disclosure: typeof AiDisclosure;
+        }
+      > | null);
+  const TypingGlass = (useGlassArea("typing-indicator") as ComponentType<{
+        current?: typeof TypingIndicator;
+      }> | null);
 
   const welcomeProps: WelcomeScreenProps = {
     userName,
@@ -82,8 +68,8 @@ export function ComposerWelcome({
     onConnect,
     compact,
   };
-  const WelcomeView = glass && WelcomeGlass ? WelcomeGlass : null;
-  const TypingView = glass && TypingGlass ? TypingGlass : TypingIndicator;
+  const WelcomeView = WelcomeGlass;
+  const TypingView = TypingGlass;
 
   return (
     <div
@@ -100,6 +86,8 @@ export function ComposerWelcome({
     >
       {WelcomeView ? (
         <WelcomeView
+          current={WelcomeScreen}
+          disclosure={AiDisclosure}
           {...welcomeProps}
           temporary={isTemporary}
           onTurnOffTemporary={onTurnOffTemporary}
@@ -109,7 +97,11 @@ export function ComposerWelcome({
       )}
       {exiting ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom-inset)+10rem)] flex justify-center">
-          <TypingView />
+          {TypingView ? (
+            <TypingView current={TypingIndicator} />
+          ) : (
+            <TypingIndicator />
+          )}
         </div>
       ) : null}
     </div>

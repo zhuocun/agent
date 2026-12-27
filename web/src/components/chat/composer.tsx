@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import {
@@ -181,6 +182,30 @@ interface ComposerProps {
   // False until bootstrap has landed. The field stays editable; send, plus,
   // and the model picker stay disabled, and a tap is not queued.
   appReady?: boolean;
+  skin?: ComposerSkin | null;
+}
+
+export type ComposerToolbarPart = "more" | "picker" | "send";
+
+export interface ComposerSkin {
+  cardClassName?: string;
+  cardStyle?: CSSProperties;
+  fieldClassName?: string;
+  fieldStyle?: CSSProperties;
+  toolbarClassName?: string;
+  beforeField?: ReactNode;
+  inToolbar?: ReactNode;
+  afterField?: ReactNode;
+  toolbarOrder?: readonly ComposerToolbarPart[];
+}
+
+function toolbarPartOrder(
+  part: ComposerToolbarPart,
+  order: readonly ComposerToolbarPart[] | undefined,
+): number | undefined {
+  if (!order) return undefined;
+  const index = order.indexOf(part);
+  return index === -1 ? undefined : index;
 }
 
 export interface ComposerHandle {
@@ -366,8 +391,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       appReady = true,
       SlashCommandsComponent = SlashCommandsPopover,
       TemplatePickerComponent = TemplatePickerPopover,
+      skin = null,
     },
-
     forwardedRef,
   ) {
     const t = useT();
@@ -816,6 +841,35 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     useEffect(() => {
       valueRef.current = value;
     }, [value]);
+
+    // React restores a controlled textarea to the last committed value at the
+    // end of the input event. A slow glass publish can leave that commit
+    // behind the next key, so put the typed value back after the restore.
+    useEffect(() => {
+      const keepTypedValue = (event: Event) => {
+        const ta = ref.current;
+        if (!(ta instanceof HTMLTextAreaElement) || event.target !== ta) {
+          return;
+        }
+        if (composerIsComposing()) return;
+        const next = valueRef.current;
+        if (ta.value === next) return;
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const typedAtEnd = start === ta.value.length && end === ta.value.length;
+        ta.value = next;
+        if (typedAtEnd) {
+          ta.setSelectionRange(next.length, next.length);
+        } else {
+          ta.setSelectionRange(
+            Math.min(start, next.length),
+            Math.min(end, next.length),
+          );
+        }
+      };
+      document.addEventListener("input", keepTypedValue);
+      return () => document.removeEventListener("input", keepTypedValue);
+    }, []);
     useEffect(() => {
       attachmentsRef.current = attachments;
     }, [attachments]);
@@ -1145,7 +1199,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             persistSnapshot(null, carried);
           }
         } else if (opened.stored) {
-          applyIfCurrent(opened.stored);
+          // A restore that started before the reader kept typing must not
+          // put the older draft back over those keystrokes.
+          if (valueRef.current === valueAtLoadStart) {
+            applyIfCurrent(opened.stored);
+          }
         } else if (
           valueRef.current === valueAtLoadStart &&
           attachmentsRef.current.length === attachmentsAtLoadStart
@@ -1770,7 +1828,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           // var), so its calc() recipe is restated here.
           // Focus treatment is the lit brand edge (`--focus-glow-edge`) plus
           // highlight and ambient/key shadows. The unused halo token is gone.
-          style={{ borderRadius: "calc(var(--radius) * 2.4)" }}
+          style={{
+            borderRadius: "calc(var(--radius) * 2.4)",
+            ...skin?.cardStyle,
+          }}
           // Welcome surface (heroGlow) wears the more opaque `glass-strong`
           // material for the darker, weightier Lovable hero card; the working
           // thread keeps the lighter `glass-capsule`. Both honor the inline
@@ -1783,6 +1844,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // an instant state change under reduced motion (Decision 13).
             "group relative flex min-w-0 flex-col px-2 pt-2 pb-2 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
             heroGlow ? "glass-strong" : "glass-capsule",
+            skin?.cardClassName,
           )}
         >
           {/* Welcome-hero resting glow — a soft brand halo behind the card on
@@ -1843,7 +1905,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           <label htmlFor="composer-input" className="sr-only">
             {t("composer.inputLabel")}
           </label>
+          {skin?.beforeField}
           <textarea
+            key="composer-field"
             id="composer-input"
             // E2E target: aria-label is localized + role="combobox" collides with
             // multiple test selectors; the testid is the stable handle.
@@ -1876,16 +1940,27 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             aria-expanded={comboboxOpen}
             aria-controls={comboboxControls}
             aria-activedescendant={comboboxActiveOptionId}
-            className="block max-h-[12.5rem] min-h-11 w-full resize-none bg-transparent px-2 py-2 text-[1.0625rem] leading-7 text-foreground outline-none placeholder:text-muted-foreground md:text-[0.9375rem]"
+            className={cn(
+              "block max-h-[12.5rem] min-h-11 w-full resize-none bg-transparent px-2 py-2 text-[1.0625rem] leading-7 text-foreground outline-none placeholder:text-muted-foreground md:text-[0.9375rem]",
+              skin?.fieldClassName,
+            )}
+            style={skin?.fieldStyle}
           />
+          {skin?.afterField}
           {/* Toolbar row beneath the textarea: the "+" disclosure and the
             model/mode picker sit left; Send/Stop sits right. Attach, camera,
             templates, and dictation live only inside the "+" disclosure, so
             the toolbar does not repeat them. The disclosure expands with a
             zoom/fade; motion-reduce makes the open instant. At 200% text the
             row wraps (WCAG 1.4.4). */}
-          <div className="flex min-w-0 flex-wrap items-center gap-1 [@media(hover:none)]:gap-2">
+          <div
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-1 [@media(hover:none)]:gap-2",
+              skin?.toolbarClassName,
+            )}
+          >
             {(() => {
+              const moreActions = (() => {
                 const moreActionsTrigger = (
                   <Button
                     type="button"
@@ -1949,18 +2024,51 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                     </PopoverContent>
                   </Popover>
                 );
-              })()}
+              })();
+              if (!skin) return moreActions;
+              return (
+                <div
+                  data-composer-part="more"
+                  style={{ order: toolbarPartOrder("more", skin.toolbarOrder) }}
+                >
+                  {moreActions}
+                </div>
+              );
+            })()}
             {/* Model/mode picker — the same component the header used to host
               (every testid/aria contract intact), now sitting in the toolbar
               like a Lovable-style model dropdown. A zero basis with a 6rem
               floor makes the row wrap only when even 6rem cannot fit (200%
               text); otherwise a long label truncates on one row. */}
             {modelPicker ? (
-              <div className="flex min-w-[6rem] flex-1 basis-0 items-center">
+              <div
+                data-composer-part={skin ? "picker" : undefined}
+                className="flex min-w-[6rem] flex-1 basis-0 items-center"
+                style={
+                  skin
+                    ? { order: toolbarPartOrder("picker", skin.toolbarOrder) }
+                    : undefined
+                }
+              >
                 {modelPicker}
               </div>
             ) : null}
-            <div className="ml-auto flex shrink-0 items-center gap-1 [@media(hover:none)]:gap-2">
+            {skin?.inToolbar}
+            <div
+              data-composer-part={skin ? "send" : undefined}
+              className={cn(
+                "flex shrink-0 items-center gap-1 [@media(hover:none)]:gap-2",
+                !skin?.toolbarOrder ||
+                  skin.toolbarOrder[skin.toolbarOrder.length - 1] === "send"
+                  ? "ml-auto"
+                  : null,
+              )}
+              style={
+                skin
+                  ? { order: toolbarPartOrder("send", skin.toolbarOrder) }
+                  : undefined
+              }
+            >
               <div className="flex h-11 shrink-0 items-center">
                 {/* Send↔stop swap: the stop side is Tooltip-wrapped and the
                   send side isn't, so the button remounts on toggle.

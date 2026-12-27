@@ -1,13 +1,19 @@
 "use client";
 
-import { WebSearchPanel } from "@/components/chat/web-search-panel";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function WebSearchPanelGlass(props: ComponentProps<typeof WebSearchPanel>) {
+import type { WebSearchPanel } from "@/components/chat/web-search-panel";
+
+export function WebSearchPanelGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof WebSearchPanel> & {
+  current: ComponentType<ComponentProps<typeof WebSearchPanel>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="web-search-panel-glass" />
-      <WebSearchPanel {...props} />
+      <Current {...props} />
     </>
   );
 }

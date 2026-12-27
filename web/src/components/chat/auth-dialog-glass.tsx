@@ -1,19 +1,22 @@
 "use client";
 
-import { AuthDialog } from "@/components/chat/auth-dialog";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function AuthDialogGlass(
-  props: ComponentProps<typeof AuthDialog> & {
-    guestSignInCopy?: string | null;
-  },
-) {
-  const { guestSignInCopy, ...rest } = props;
+import type { AuthDialog } from "@/components/chat/auth-dialog";
+
+export function AuthDialogGlass({
+  current: Current,
+  guestSignInCopy,
+  ...props
+}: ComponentProps<typeof AuthDialog> & {
+  current: ComponentType<ComponentProps<typeof AuthDialog>>;
+  guestSignInCopy?: string | null;
+}) {
   void guestSignInCopy;
   return (
     <>
       <span hidden data-glass-mount="auth-dialog-glass" />
-      <AuthDialog {...rest} />
+      <Current {...props} />
     </>
   );
 }

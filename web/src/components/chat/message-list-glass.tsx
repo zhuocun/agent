@@ -253,15 +253,10 @@ export function MessageListGlass({
   const scrollToBottom = useCallback((smooth: boolean) => {
     const el = scrollRef.current;
     if (!el) return;
-    if (smooth && !prefersReducedMotion()) {
-      el.scrollTo({
-        top: el.scrollHeight,
-        behavior: "smooth",
-      });
-    } else {
-      // WebKit can leave a short remainder after scrollTo(..., "auto").
-      el.scrollTop = el.scrollHeight;
-    }
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
+    });
     refreshVirtualViewport();
   }, [refreshVirtualViewport]);
 
@@ -289,9 +284,6 @@ export function MessageListGlass({
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToBottom(false);
-      window.requestAnimationFrame(() => {
-        if (!pinQuestion) scrollToBottom(false);
-      });
       return;
     }
     el.scrollTop = 0;
@@ -395,8 +387,6 @@ export function MessageListGlass({
       if (atBottomRef.current) scrollToBottom(false);
     });
     ro.observe(content);
-    const scroller = scrollRef.current;
-    if (scroller) ro.observe(scroller);
     return () => ro.disconnect();
   }, [pinQuestion, scrollToBottom, refreshVirtualViewport]);
 
@@ -408,9 +398,8 @@ export function MessageListGlass({
   }, [pinQuestion, pinnedQuestionId, idsKey, scrollPinnedQuestion]);
 
   return (
-    <>
-      <span hidden data-glass-mount="message-list-glass" />
     <div className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden">
+      <span hidden data-glass-mount="message-list-glass" />
       <div
         ref={scrollRef}
         onScroll={recompute}
@@ -529,6 +518,5 @@ export function MessageListGlass({
         </Button>
       </div>
     </div>
-    </>
   );
 }

@@ -1,13 +1,19 @@
 "use client";
 
-import { TemplatePickerPopover } from "@/components/chat/template-picker-popover";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function TemplatePickerPopoverGlass(props: ComponentProps<typeof TemplatePickerPopover>) {
+import type { TemplatePickerPopover } from "@/components/chat/template-picker-popover";
+
+export function TemplatePickerPopoverGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof TemplatePickerPopover> & {
+  current: ComponentType<ComponentProps<typeof TemplatePickerPopover>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="template-picker-popover-glass" />
-      <TemplatePickerPopover {...props} />
+      <Current {...props} />
     </>
   );
 }

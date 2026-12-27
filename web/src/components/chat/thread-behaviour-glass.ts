@@ -1,5 +1,8 @@
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
 import type { ContinueTurnTools } from "@/components/chat/use-continue-turn";
+import { publishGlassAreas } from "@/components/chat/glass-areas-glass";
+
+void publishGlassAreas();
 
 export type { ContinueTurnTools };
 

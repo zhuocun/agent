@@ -72,6 +72,29 @@ async function expectNoMounts(page: Page): Promise<void> {
   await expect(page.locator("[data-glass-mount]")).toHaveCount(0);
 }
 
+function isConversationAreaRequest(url: string): boolean {
+  return url.includes("conversation-area") && !url.includes("conversation-area-glass");
+}
+
+async function delayConversationArea(page: Page, delayMs: number): Promise<void> {
+  await page.route("**/*", async (route) => {
+    if (isConversationAreaRequest(route.request().url())) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    await route.continue();
+  });
+}
+
+async function blockConversationArea(page: Page): Promise<void> {
+  await page.route("**/*", async (route) => {
+    if (isConversationAreaRequest(route.request().url())) {
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+}
+
 async function send(page: Page, text: string): Promise<void> {
   const field = page.getByTestId("composer-textarea");
   await field.fill(text);
@@ -318,6 +341,11 @@ test.describe("glass area mounts", () => {
     await waitForBootstrap(page);
     await expectGlassOff(page);
     await expectNoMounts(page);
+    const flagOffField = page.getByTestId("composer-textarea");
+    await expect(flagOffField).toHaveClass(/min-h-11/);
+    await expect(flagOffField).toHaveClass(/px-2/);
+    await expect(flagOffField).toHaveCSS("padding-left", "8px");
+    await expect(flagOffField).toHaveCSS("padding-top", "8px");
 
     await page.keyboard.press("Control+K");
     await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
@@ -414,6 +442,40 @@ test.describe("glass area mounts", () => {
     await expectMount(page, "composer-glass");
     await expect(field).toHaveAttribute("data-composer-hold", "1");
     await expect(field).toHaveValue("にほん");
+    await expect
+      .poll(async () =>
+        field.evaluate((node) => {
+          const area = node as HTMLTextAreaElement;
+          const card = area.parentElement;
+          const toolbar = card?.querySelector("[data-composer-part='more']")
+            ?.parentElement;
+          const parts = toolbar
+            ? [...toolbar.querySelectorAll("[data-composer-part]")].map(
+                (part) => ({
+                  name: part.getAttribute("data-composer-part"),
+                  left: part.getBoundingClientRect().left,
+                }),
+              )
+            : [];
+          const byLeft = [...parts].sort((a, b) => a.left - b.left);
+          return {
+            sameNode: area.getAttribute("data-composer-hold") === "1",
+            minHeight: getComputedStyle(area).minHeight,
+            paddingLeft: getComputedStyle(area).paddingLeft,
+            paddingTop: getComputedStyle(area).paddingTop,
+            radius: card ? getComputedStyle(card).borderRadius : "",
+            order: byLeft.map((part) => part.name).join(","),
+          };
+        }),
+      )
+      .toEqual({
+        sameNode: true,
+        minHeight: "72px",
+        paddingLeft: "16px",
+        paddingTop: "16px",
+        radius: "20px",
+        order: "send,picker,more",
+      });
     await field.evaluate((node) => {
       node.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
     });
@@ -436,8 +498,101 @@ test.describe("glass area mounts", () => {
     await expect(page.locator('[data-glass-mount="composer-glass"]')).toHaveCount(
       0,
     );
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toHaveClass(/min-h-11/);
+    await expect(field).toHaveCSS("padding-left", "8px");
     await send(page, "composer fallback after a failed glass chunk");
-    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await expect(field).toBeVisible();
+  });
+
+  test("flag off first send and opening a chat survive a slow conversation chunk", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await delayConversationArea(page, 8_000);
+    await disableGlass(page);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 20_000,
+    });
+    await expectGlassOff(page);
+    await expect(page.getByText("This page couldn't load")).toHaveCount(0);
+
+    await page.getByTestId("composer-textarea").fill("slow chunk first send");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("user-message-text")).toHaveText(
+      "slow chunk first send",
+      { timeout: 5_000 },
+    );
+    await expect(page.getByText("Got an idea?")).toHaveCount(0);
+    const assistant = page.getByTestId("assistant-message").last();
+    await expect(assistant).toBeVisible({ timeout: 15_000 });
+    await expect(assistant).toHaveAttribute("data-status", "done", {
+      timeout: 20_000,
+    });
+
+    const conversationId = await page.evaluate(() => {
+      const row = document.querySelector("[data-conversation-id]");
+      return row?.getAttribute("data-conversation-id") ?? "";
+    });
+    expect(conversationId).not.toEqual("");
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
+      timeout: 20_000,
+    });
+    const row = page.locator(`[data-conversation-id="${conversationId}"]`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.getByTestId("sidebar-conversation-link").click();
+    await expect(page.getByTestId("user-message-text").first()).toHaveText(
+      "slow chunk first send",
+      { timeout: 5_000 },
+    );
+    await expect(page.getByText("Got an idea?")).toHaveCount(0);
+    await expect(page.getByText("This page couldn't load")).toHaveCount(0);
+  });
+
+  test("flag off first send and opening a chat survive a blocked conversation chunk", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await blockConversationArea(page);
+    await disableGlass(page);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await waitForBootstrap(page);
+    await expectGlassOff(page);
+    await expect(page.getByText("This page couldn't load")).toHaveCount(0);
+
+    await send(page, "blocked chunk first send");
+    await expect(page.getByTestId("user-message-text")).toHaveText(
+      "blocked chunk first send",
+    );
+    await expect(page.getByText("This page couldn't load")).toHaveCount(0);
+
+    const conversationId = await page.evaluate(() => {
+      const row = document.querySelector("[data-conversation-id]");
+      return row?.getAttribute("data-conversation-id") ?? "";
+    });
+    expect(conversationId).not.toEqual("");
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForBootstrap(page);
+    await expect(page.getByText("This page couldn't load")).toHaveCount(0);
+    const row = page.locator(`[data-conversation-id="${conversationId}"]`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.getByTestId("sidebar-conversation-link").click();
+    await expect(page.getByTestId("user-message-text").first()).toHaveText(
+      "blocked chunk first send",
+      { timeout: 15_000 },
+    );
+    await expect(page.getByText("Got an idea?")).toHaveCount(0);
+    await expect(page.getByText("This page couldn't load")).toHaveCount(0);
   });
 
 });

@@ -2,19 +2,21 @@
 
 import { forwardRef, type ComponentProps } from "react";
 
-import {
+import type {
   SourcesPanel,
-  type SourcesPanelHandle,
+  SourcesPanelHandle,
 } from "@/components/chat/sources-panel";
 
 export const SourcesPanelGlass = forwardRef<
   SourcesPanelHandle,
-  ComponentProps<typeof SourcesPanel>
->(function SourcesPanelGlass(props, ref) {
+  ComponentProps<typeof SourcesPanel> & {
+    current: typeof SourcesPanel;
+  }
+>(function SourcesPanelGlass({ current: Current, ...props }, ref) {
   return (
     <>
       <span hidden data-glass-mount="sources-panel-glass" />
-      <SourcesPanel {...props} ref={ref} />
+      <Current {...props} ref={ref} />
     </>
   );
 });

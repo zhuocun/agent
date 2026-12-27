@@ -1,19 +1,27 @@
 "use client";
 
-import { MarkdownLinkGlass } from "@/components/chat/markdown-link-glass";
-import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function MarkdownRendererGlass(
-  props: ComponentProps<typeof MarkdownRenderer>,
-) {
+import { MarkdownLink } from "@/components/chat/markdown-link";
+import { MarkdownLinkGlass } from "@/components/chat/markdown-link-glass";
+import type { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
+
+export function MarkdownRendererGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof MarkdownRenderer> & {
+  current: ComponentType<ComponentProps<typeof MarkdownRenderer>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="markdown-renderer-glass" />
       <span hidden>
-        <MarkdownLinkGlass href="https://example.invalid/glass-mount" />
+        <MarkdownLinkGlass
+          current={MarkdownLink}
+          href="https://example.invalid/glass-mount"
+        />
       </span>
-      <MarkdownRenderer {...props} LinkComponent={MarkdownLinkGlass} />
+      <Current {...props} />
     </>
   );
 }

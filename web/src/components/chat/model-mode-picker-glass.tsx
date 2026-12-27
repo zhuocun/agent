@@ -1,10 +1,16 @@
 "use client";
 
-import { ModelModePicker } from "@/components/chat/model-mode-picker";
-import { TierPickerGlass } from "@/components/chat/tier-picker-glass";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function ModelModePickerGlass(props: ComponentProps<typeof ModelModePicker>) {
+import type { ModelModePicker } from "@/components/chat/model-mode-picker";
+import { TierPickerGlass } from "@/components/chat/tier-picker-glass";
+
+export function ModelModePickerGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof ModelModePicker> & {
+  current: ComponentType<ComponentProps<typeof ModelModePicker>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="model-mode-picker-glass" />
@@ -15,7 +21,7 @@ export function ModelModePickerGlass(props: ComponentProps<typeof ModelModePicke
           onSelect={props.onSelectTier}
         />
       </span>
-      <ModelModePicker {...props} />
+      <Current {...props} />
     </>
   );
 }

@@ -9,7 +9,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import {
   Activity as ActivityIcon,
@@ -55,6 +54,7 @@ import {
   ChatListSidebar,
 } from "@/components/chat/chat-list-area";
 import { ComposerArea } from "@/components/chat/composer-area";
+import { ConversationArea } from "@/components/chat/conversation-area";
 import { ComposerWelcome } from "@/components/chat/welcome-area";
 import {
   accountDraftHoldPending,
@@ -98,6 +98,7 @@ import { SettingsAccountSettings } from "@/components/chat/settings-area";
 import { useComposerTools } from "@/components/chat/use-composer-tools";
 import { resolveContinueTurnTools } from "@/components/chat/use-continue-turn";
 import { useQuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
+import { clearGlassAreas } from "@/lib/glass-published-areas";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosure";
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
@@ -227,12 +228,6 @@ import type {
   UsageBudget,
   UserPreferences,
 } from "@/lib/types";
-
-const ConversationArea = dynamic(() =>
-  import("@/components/chat/conversation-area").then(
-    (mod) => mod.ConversationArea,
-  ),
-);
 
 function subscribeGlassAttr(): () => void {
   return () => {};
@@ -725,13 +720,12 @@ export function ChatThread() {
   } = useComposerTools();
   const glass = useGlassAttr();
   useEffect(() => {
-    void import("@/components/chat/conversation-area");
-  }, []);
-  useEffect(() => {
-    if (!glass) return;
+    if (!glass) {
+      clearGlassAreas();
+      return;
+    }
     void import("@/components/chat/thread-behaviour-glass");
   }, [glass]);
-  const ConversationView = ConversationArea;
   const {
     policy: questionScrollPolicy,
     pinnedQuestionId,
@@ -5446,12 +5440,6 @@ export function ChatThread() {
             }}
             onSignOut={handleSignOut}
             listLoading={bootstrap == null}
-            listFailed={bootstrapError != null}
-            onRetryList={() => {
-              void fetchBootstrap().then((result) => {
-                setConversations(result.conversations);
-              });
-            }}
             onCollapse={() => {
               setSidebarOpen(false);
               setMobileNavOpen(false);
@@ -5701,7 +5689,7 @@ export function ChatThread() {
               </button>
             </div>
           ) : (
-            <ConversationView
+            <ConversationArea
               messages={messages}
               pendingTurn={
                 pendingMessage

@@ -1,12 +1,16 @@
 "use client";
 
-import { UngroundedMarker } from "@/components/chat/ungrounded-marker";
+import type { ComponentType } from "react";
 
-export function UngroundedMarkerGlass() {
+export function UngroundedMarkerGlass({
+  current: Current,
+}: {
+  current: ComponentType;
+}) {
   return (
     <>
       <span hidden data-glass-mount="ungrounded-marker-glass" />
-      <UngroundedMarker />
+      <Current />
     </>
   );
 }

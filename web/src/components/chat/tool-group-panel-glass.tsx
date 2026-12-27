@@ -1,13 +1,19 @@
 "use client";
 
-import { ToolGroupPanel } from "@/components/chat/tool-group-panel";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function ToolGroupPanelGlass(props: ComponentProps<typeof ToolGroupPanel>) {
+import type { ToolGroupPanel } from "@/components/chat/tool-group-panel";
+
+export function ToolGroupPanelGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof ToolGroupPanel> & {
+  current: ComponentType<ComponentProps<typeof ToolGroupPanel>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="tool-group-panel-glass" />
-      <ToolGroupPanel {...props} />
+      <Current {...props} />
     </>
   );
 }

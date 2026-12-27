@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 
 import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import type { CommandAction } from "@/components/chat/command-palette";
@@ -15,49 +15,26 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useGlassAttr } from "@/lib/use-glass-attr";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import type { ConversationSummary, Project, Tag } from "@/lib/types";
 
 export type ChatListSidebarProps = SidebarProps & {
   listLoading?: boolean;
-  listFailed?: boolean;
-  onRetryList?: () => void;
 };
 
 export function ChatListSidebar(props: ChatListSidebarProps) {
-  const glass = useGlassAttr();
-  const [Glass, setGlass] = useState<ComponentType<ChatListSidebarProps> | null>(
-    null,
-  );
+  const Glass = (useGlassArea("sidebar") as ComponentType<
+        ChatListSidebarProps & { current: typeof Sidebar }
+      > | null);
 
-  useEffect(() => {
-    if (!glass) return;
-    let cancelled = false;
-    void import("@/components/chat/sidebar-glass")
-      .then((mod) => {
-        if (!cancelled) setGlass(() => mod.SidebarGlass);
-      })
-      .catch(() => {
-        // Keep the current chat list when the glass chunk fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [glass]);
-
-  if (glass && Glass) {
+  if (Glass) {
     const View = Glass;
-    return <View {...props} />;
+    return <View current={Sidebar} {...props} />;
   }
-  const {
-    listLoading: _listLoading,
-    listFailed: _listFailed,
-    onRetryList: _onRetryList,
-    ...sidebarProps
-  } = props;
+  const { listLoading: _listLoading, ...sidebarProps } = props;
   void _listLoading;
-  void _listFailed;
-  void _onRetryList;
   return <Sidebar {...sidebarProps} />;
 }
 
@@ -74,29 +51,13 @@ export interface ChatListSearchProps {
 }
 
 export function ChatListSearch(props: ChatListSearchProps) {
-  const glass = useGlassAttr();
-  const [Glass, setGlass] = useState<ComponentType<ChatListSearchProps> | null>(
-    null,
-  );
+  const Glass = (useGlassArea("command-palette") as ComponentType<
+        ChatListSearchProps & { current: typeof CommandPalette }
+      > | null);
 
-  useEffect(() => {
-    if (!glass) return;
-    let cancelled = false;
-    void import("@/components/chat/command-palette-glass")
-      .then((mod) => {
-        if (!cancelled) setGlass(() => mod.CommandPaletteGlass);
-      })
-      .catch(() => {
-        // Keep the current search palette when the glass chunk fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [glass]);
-
-  if (glass && Glass && props.open) {
+  if (Glass && props.open) {
     const View = Glass;
-    return <View {...props} />;
+    return <View current={CommandPalette} {...props} />;
   }
   return <CommandPalette {...props} />;
 }

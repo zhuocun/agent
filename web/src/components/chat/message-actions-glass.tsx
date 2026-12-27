@@ -1,13 +1,19 @@
 "use client";
 
-import { MessageActions } from "@/components/chat/message-actions";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
-export function MessageActionsGlass(props: ComponentProps<typeof MessageActions>) {
+import type { MessageActions } from "@/components/chat/message-actions";
+
+export function MessageActionsGlass({
+  current: Current,
+  ...props
+}: ComponentProps<typeof MessageActions> & {
+  current: ComponentType<ComponentProps<typeof MessageActions>>;
+}) {
   return (
     <>
       <span hidden data-glass-mount="message-actions-glass" />
-      <MessageActions {...props} />
+      <Current {...props} />
     </>
   );
 }

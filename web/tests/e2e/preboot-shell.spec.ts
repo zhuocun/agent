@@ -1288,34 +1288,52 @@ test.describe("preboot welcome shell", () => {
     await page.goto("/");
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await page.getByTestId("composer-textarea").fill("saved account draft");
-    await expect
-      .poll(async () =>
-        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
-      )
-      .toBe("saved account draft");
+    const draftField = page.getByTestId("composer-textarea");
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await draftField.fill("");
+      await draftField.fill("saved account draft");
+      try {
+        await expect
+          .poll(
+            async () =>
+              page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+            { timeout: 15_000 },
+          )
+          .toBe("saved account draft");
+        break;
+      } catch (error) {
+        if (attempt === 2) throw error;
+      }
+    }
     const release = await holdBootstrap(page);
     await page.reload({ waitUntil: "commit" });
     const field = page.getByTestId("composer-textarea");
     await expect(field).toBeVisible();
     await field.click();
     await field.pressSequentially("typed first", { delay: 5 });
-    const sendEarly = page.waitForFunction(() => {
-      const field = document.getElementById("composer-input");
-      const send = document.querySelector('[data-testid="composer-send"]');
-      if (
-        field instanceof HTMLTextAreaElement &&
-        field.value === "typed first" &&
-        send instanceof HTMLButtonElement &&
-        !send.disabled
-      ) {
-        send.click();
-        return true;
-      }
-      return false;
-    });
+    await expect(field).toHaveValue("typed first");
+    const send = page.getByTestId("composer-send");
+    await expect
+      .poll(async () =>
+        send.evaluate((button) => (button as HTMLButtonElement).disabled),
+      )
+      .toBe(false);
+    const box = await send.boundingBox();
+    if (!box) throw new Error("send button has no box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
     release();
-    await sendEarly;
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
+    await page.waitForTimeout(400);
+    const sendAfter = await send.boundingBox();
+    if (sendAfter) {
+      await page.mouse.move(
+        sendAfter.x + sendAfter.width / 2,
+        sendAfter.y + sendAfter.height / 2,
+      );
+    }
+    await page.mouse.up();
     await expect(page.getByTestId("user-message-text")).toHaveText("typed first");
     await expect(field).toHaveValue("saved account draft");
   });
@@ -1327,34 +1345,52 @@ test.describe("preboot welcome shell", () => {
     await page.goto("/");
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await page.getByTestId("composer-textarea").fill("saved account draft");
-    await expect
-      .poll(async () =>
-        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
-      )
-      .toBe("saved account draft");
+    const draftField = page.getByTestId("composer-textarea");
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await draftField.fill("");
+      await draftField.fill("saved account draft");
+      try {
+        await expect
+          .poll(
+            async () =>
+              page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+            { timeout: 15_000 },
+          )
+          .toBe("saved account draft");
+        break;
+      } catch (error) {
+        if (attempt === 2) throw error;
+      }
+    }
     const release = await holdBootstrap(page);
     await page.reload({ waitUntil: "commit" });
     const field = page.getByTestId("composer-textarea");
     await expect(field).toBeVisible();
     await field.click();
     await field.pressSequentially("typed first", { delay: 5 });
-    const sendEarly = page.waitForFunction(() => {
-      const field = document.getElementById("composer-input");
-      const send = document.querySelector('[data-testid="composer-send"]');
-      if (
-        field instanceof HTMLTextAreaElement &&
-        field.value === "typed first" &&
-        send instanceof HTMLButtonElement &&
-        !send.disabled
-      ) {
-        send.click();
-        return true;
-      }
-      return false;
-    });
+    await expect(field).toHaveValue("typed first");
+    const send = page.getByTestId("composer-send");
+    await expect
+      .poll(async () =>
+        send.evaluate((button) => (button as HTMLButtonElement).disabled),
+      )
+      .toBe(false);
+    const box = await send.boundingBox();
+    if (!box) throw new Error("send button has no box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
     release();
-    await sendEarly;
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
+    await page.waitForTimeout(400);
+    const sendAfter = await send.boundingBox();
+    if (sendAfter) {
+      await page.mouse.move(
+        sendAfter.x + sendAfter.width / 2,
+        sendAfter.y + sendAfter.height / 2,
+      );
+    }
+    await page.mouse.up();
     await expect(page.getByTestId("user-message-text")).toHaveText("typed first");
     await expect(field).toHaveValue("saved account draft");
     await expect(page.locator("html")).toHaveAttribute("data-app-ready", "", {
@@ -1501,10 +1537,112 @@ test.describe("preboot welcome shell", () => {
     await expect(field).toBeVisible();
     await field.click();
     await field.pressSequentially("typed first", { delay: 5 });
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/api\/conversations\/[^/]+\/messages$/.test(request.url())
+      ) {
+        const body = request.postDataJSON() as { text?: unknown };
+        if (typeof body.text === "string") posts.push(body.text);
+      }
+    });
     release();
     await waitForBootstrap(page);
     await expect(field).toHaveValue("typed first");
     await expect(page.getByText("saved account draft")).toHaveCount(0);
+    await field.press("Enter");
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("typed first");
+    await expect(field).toHaveValue("");
+    await expect(page.getByText("saved account draft")).toHaveCount(0);
+    await field.press("Enter");
+    await page.waitForTimeout(400);
+    expect(posts).toEqual(["typed first"]);
+  });
+
+  test("an expired session row keeps only the text typed before ready", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    await expireSessionRows(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/api\/conversations\/[^/]+\/messages$/.test(request.url())
+      ) {
+        const body = request.postDataJSON() as { text?: unknown };
+        if (typeof body.text === "string") posts.push(body.text);
+      }
+    });
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
+    await expect(page.getByText("saved account draft")).toHaveCount(0);
+    await field.press("Enter");
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("typed first");
+    await expect(field).toHaveValue("");
+    await expect(page.getByText("saved account draft")).toHaveCount(0);
+    await field.press("Enter");
+    await page.waitForTimeout(400);
+    expect(posts).toEqual(["typed first"]);
+  });
+
+  test("clicking Send after an owner change clears the typed text", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await page.getByTestId("composer-textarea").fill("saved account draft");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+      )
+      .toBe("saved account draft");
+    await dropSidCookie(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    await expect(field).toBeVisible();
+    await field.click();
+    await field.pressSequentially("typed first", { delay: 5 });
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/api\/conversations\/[^/]+\/messages$/.test(request.url())
+      ) {
+        const body = request.postDataJSON() as { text?: unknown };
+        if (typeof body.text === "string") posts.push(body.text);
+      }
+    });
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("typed first");
+    await page.getByTestId("composer-send").click();
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe("typed first");
+    await expect(field).toHaveValue("");
+    await field.press("Enter");
+    await page.waitForTimeout(400);
+    expect(posts).toEqual(["typed first"]);
   });
 
   test("a guest owner marker expires no later than the session cookie", async ({

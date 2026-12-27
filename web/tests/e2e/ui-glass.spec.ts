@@ -1100,7 +1100,9 @@ test.describe("glass shared UI", () => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
     await expect(page.getByText("Flag on.")).toBeVisible();
-    const work = page.getByRole("button", { name: "Work line" });
+    const work = page.getByRole("button", {
+      name: "Thought for 12 s · 3 searches · approved",
+    });
     await expect(work).toHaveAttribute("aria-expanded", "false");
     await work.click();
     await expect(work).toHaveAttribute("aria-expanded", "true");
@@ -1110,6 +1112,57 @@ test.describe("glass shared UI", () => {
         work.locator(".g-stp-chev").evaluate((el) => getComputedStyle(el).transform),
       )
       .toBe("matrix(0, 1, -1, 0, 0, 0)");
+  });
+
+  test("work line uses subhead type and the matching control height", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const work = page.getByRole("button", {
+      name: "Thought for 12 s · 3 searches · approved",
+    });
+    const read = async () =>
+      work.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return {
+          font: style.fontSize,
+          line: style.lineHeight,
+          minH: style.minHeight,
+          height: el.getBoundingClientRect().height,
+        };
+      });
+    expect(await read()).toMatchObject({
+      font: "15px",
+      line: "20px",
+      minH: "44px",
+    });
+    expect((await read()).height).toBeGreaterThanOrEqual(44);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect
+      .poll(async () => (await read()).font)
+      .toBe("13px");
+    expect(await read()).toMatchObject({
+      font: "13px",
+      line: "18px",
+      minH: "34px",
+    });
+    expect((await read()).height).toBeGreaterThanOrEqual(34);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByLabel("Text size").selectOption("AX5");
+    await expect
+      .poll(async () => (await read()).font)
+      .toBe("49px");
+    expect(await read()).toMatchObject({
+      font: "49px",
+      line: "58px",
+    });
+    expect((await read()).height).toBeGreaterThan(220);
+    expect((await read()).height).toBeLessThan(244);
   });
 
   test("silent skeleton bars leave one Loading chat status", async ({

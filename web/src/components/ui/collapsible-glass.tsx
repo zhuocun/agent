@@ -18,7 +18,7 @@ export function CollapsibleGlassTrigger({
   return (
     <CollapsiblePrimitive.Trigger
       data-slot="collapsible-trigger"
-      className={cn("g-stp", className)}
+      className={cn("g-stp t-sh", className)}
       {...props}
     >
       <span className="g-stp-label">{children}</span>

@@ -96,10 +96,18 @@ export const viewport: Viewport = {
   ],
 };
 
+// afterInteractive injects this script after hydration, which can land after
+// window load. Register immediately in that case; otherwise wait for load so
+// registration stays off the first-paint path.
 const SW_REGISTER_SNIPPET = `if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () {
+  var registerSw = function () {
     navigator.serviceWorker.register('/sw.js').catch(function () {});
-  });
+  };
+  if (document.readyState === 'complete') {
+    registerSw();
+  } else {
+    window.addEventListener('load', registerSw);
+  }
 }`;
 
 export default async function RootLayout({

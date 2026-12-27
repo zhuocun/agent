@@ -30,7 +30,14 @@
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 
-import { BE_ENV, BE_URL, FE_PORT, FE_URL } from "./tests/e2e/shared-config";
+import {
+  BE_ENV,
+  BE_URL,
+  FE_PORT,
+  FE_PROD_PORT,
+  FE_PROD_URL,
+  FE_URL,
+} from "./tests/e2e/shared-config";
 
 // Coverage mode (set by `pnpm test:e2e:coverage`). When on, the FE webServer is
 // swapped to an istanbul-instrumented `next dev --webpack` build and COVERAGE=1
@@ -132,5 +139,25 @@ export default defineConfig({
       // Documented as tight — bump if Next's dev startup time grows.
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     },
+    // Production server for service-worker coverage. Skipped under COVERAGE
+    // because that run rebuilds `.next` with webpack instrumentation.
+    ...(COVERAGE
+      ? []
+      : [
+          {
+            command: `sh -c 'if [ ! -f .next/BUILD_ID ]; then pnpm build; fi; pnpm exec next start -p ${FE_PROD_PORT}'`,
+            cwd: __dirname,
+            url: FE_PROD_URL,
+            reuseExistingServer: false,
+            timeout: 240_000,
+            env: {
+              BE_ORIGIN: BE_URL,
+              PORT: String(FE_PROD_PORT),
+            },
+            stdout: "pipe" as const,
+            stderr: "pipe" as const,
+            gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
+          },
+        ]),
   ],
 });

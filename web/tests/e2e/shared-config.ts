@@ -12,7 +12,11 @@ import path from "node:path";
 
 export const FE_PORT = Number(process.env.FE_PORT ?? 3000);
 export const BE_PORT = Number(process.env.BE_PORT ?? 8000);
+// Production `next start` for the service-worker spec. The default e2e server
+// is `next dev`, which never registers `/sw.js` (`NODE_ENV !== "production"`).
+export const FE_PROD_PORT = Number(process.env.FE_PROD_PORT ?? 3002);
 export const FE_URL = `http://localhost:${FE_PORT}`;
+export const FE_PROD_URL = `http://localhost:${FE_PROD_PORT}`;
 export const BE_URL = `http://localhost:${BE_PORT}`;
 
 // Resolved against the repo `web/` dir so the file lands under

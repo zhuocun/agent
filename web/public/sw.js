@@ -1,5 +1,5 @@
 // Bump on each deploy so old caches are evicted on activate.
-const VERSION = "v6";
+const VERSION = "v7";
 const SHELL_CACHE = `olune-shell-${VERSION}`;
 const RUNTIME_CACHE = `olune-runtime-${VERSION}`;
 // Hashed `/_next/static` chunks change every deploy, so an uncapped runtime
@@ -17,16 +17,7 @@ const SHELL_ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
-      // Use individual adds so a single 404 doesn't poison the whole install.
-      Promise.all(
-        SHELL_ASSETS.map((url) =>
-          cache.add(url).catch(() => undefined),
-        ),
-      ),
-    ),
-  );
+  event.waitUntil(precacheShell());
   self.skipWaiting();
 });
 
@@ -49,10 +40,14 @@ function isApiRequest(url) {
   return url.pathname.startsWith("/api/");
 }
 
+function isHashedStatic(url) {
+  return url.pathname.startsWith("/_next/static/");
+}
+
 function isStaticAsset(url) {
   // Next.js build output + public/ static files.
   return (
-    url.pathname.startsWith("/_next/static/") ||
+    isHashedStatic(url) ||
     /\.(?:js|css|woff2?|ttf|png|jpg|jpeg|gif|webp|svg|ico)$/.test(url.pathname)
   );
 }
@@ -70,8 +65,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isStaticAsset(url)) {
+  // Hashed build output is immutable, so cache-first is safe across deploys.
+  if (isHashedStatic(url)) {
     event.respondWith(cacheFirst(event, RUNTIME_CACHE));
+    return;
+  }
+
+  // Unhashed public files (`/glass.css`, icons) can change on deploy. Prefer
+  // the network while online so a new HTML document cannot mix with stale JS.
+  if (isStaticAsset(url)) {
+    event.respondWith(networkFirstAsset(req));
     return;
   }
 
@@ -81,6 +84,28 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirstDocument(req));
   }
 });
+
+async function precacheShell() {
+  const cache = await caches.open(SHELL_CACHE);
+  // Use individual adds so a single 404 doesn't poison the whole install.
+  await Promise.all(
+    SHELL_ASSETS.map((url) => cache.add(url).catch(() => undefined)),
+  );
+  // First-load scripts are requested before the worker controls the page, so
+  // cache the hashed assets named by `/` during install. One online visit is
+  // then enough for an offline reload.
+  const home = await cache.match("/");
+  if (!home) return;
+  const html = await home.clone().text();
+  const runtime = await caches.open(RUNTIME_CACHE);
+  const urls = new Set();
+  for (const match of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)) {
+    urls.add(match[1]);
+  }
+  await Promise.all(
+    [...urls].map((url) => runtime.add(url).catch(() => undefined)),
+  );
+}
 
 async function trimCache(cache, maxEntries) {
   const keys = await cache.keys();
@@ -108,6 +133,22 @@ async function cacheFirst(event, cacheName) {
     );
   }
   return res;
+}
+
+async function networkFirstAsset(req) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  try {
+    const res = await fetch(req);
+    if (res.ok) {
+      await cache.put(req, res.clone());
+      await trimCache(cache, RUNTIME_MAX_ENTRIES);
+    }
+    return res;
+  } catch (err) {
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    throw err;
+  }
 }
 
 async function networkFirstDocument(req) {

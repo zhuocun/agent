@@ -140,6 +140,7 @@ test.describe("agentic mode (deep research)", () => {
 
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await modelModeTrigger(page).click();
     // Control: the picker is open (the guest Web search row renders) but the

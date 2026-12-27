@@ -149,6 +149,9 @@ class Preferences(Base):
     web_search_default: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # NULL = unset, True = on, False = off. The boolean above stays the
+    # old-client view: true only when this choice is on.
+    web_search_choice: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     json_mode_default: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )

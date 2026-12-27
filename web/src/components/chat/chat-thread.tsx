@@ -171,6 +171,7 @@ import {
 } from "@/lib/apiClient";
 import { reportTelemetry } from "@/lib/telemetry";
 import { isAnonymousAccount } from "@/lib/types";
+import { composerSearchSeed } from "@/lib/web-search-seed";
 import type {
   AccountInfo,
   AgenticMode,
@@ -998,7 +999,15 @@ export function ChatThread() {
           result.preferences.defaultReasoningEffortId ?? "auto",
         );
         seedFromPreferences(result.preferences);
-        if (glassAttrSnapshot() && !result.preferences.temporaryByDefault) {
+        const guest = isAnonymousAccount(result.account);
+        setSearchEnabled(
+          composerSearchSeed({
+            guest,
+            glass: glassAttrSnapshot(),
+            preferences: result.preferences,
+          }),
+        );
+        if (!guest && glassAttrSnapshot() && !result.preferences.temporaryByDefault) {
           const storedSearch = readChatSearchChoice(null, false);
           if (storedSearch !== null) setSearchEnabled(storedSearch);
         }
@@ -3068,7 +3077,14 @@ export function ChatThread() {
       } else {
         seedFromPreferences(preferences);
       }
-      if (glass && !preferences.temporaryByDefault) {
+      setSearchEnabled(
+        composerSearchSeed({
+          guest: guestSearchBlocked,
+          glass,
+          preferences,
+        }),
+      );
+      if (!guestSearchBlocked && glass && !preferences.temporaryByDefault) {
         const storedSearch = readChatSearchChoice(null, false);
         if (storedSearch !== null) setSearchEnabled(storedSearch);
       }
@@ -3130,6 +3146,13 @@ export function ChatThread() {
       // reopens the popup in the user's persisted state, not hardcoded off.
       setSelectedReasoningEffortId(preferences.defaultReasoningEffortId ?? "auto");
       seedFromPreferences(preferences);
+      setSearchEnabled(
+        composerSearchSeed({
+          guest: guestSearchBlocked,
+          glass,
+          preferences,
+        }),
+      );
     }
     clearTemporaryChatSearchChoices();
     // Persistence switches to memory on the next render. Clearing here would
@@ -3174,8 +3197,15 @@ export function ChatThread() {
     const savedTools = preferencesConfirmedRef.current ?? preferences;
     if (savedTools) {
       seedFromPreferences(savedTools);
+      setSearchEnabled(
+        composerSearchSeed({
+          guest: guestSearchBlocked,
+          glass,
+          preferences: savedTools,
+        }),
+      );
     }
-    if (glass) {
+    if (!guestSearchBlocked && glass) {
       const storedSearch = readChatSearchChoice(id, false);
       if (storedSearch !== null) setSearchEnabled(storedSearch);
     }
@@ -3854,9 +3884,16 @@ export function ChatThread() {
   };
 
   const handleToggleSearch = (next: boolean): void => {
+    if (guestSearchBlocked) {
+      setSearchEnabled(false);
+      return;
+    }
     setSearchEnabled(next);
     if (!glass) {
-      persistPopupDefault({ webSearchDefault: next });
+      persistPopupDefault({
+        webSearchDefault: next,
+        webSearchChoice: next ? "on" : "off",
+      });
       return;
     }
     writeChatSearchChoice(
@@ -3868,6 +3905,10 @@ export function ChatThread() {
 
   const restoreDraftTools = (tools: Parameters<typeof applyTools>[0]): void => {
     applyTools(tools);
+    if (guestSearchBlocked) {
+      setSearchEnabled(false);
+      return;
+    }
     if (!glass) return;
     const storedSearch = readChatSearchChoice(
       activeConversationId,

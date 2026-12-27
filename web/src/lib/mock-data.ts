@@ -20,6 +20,7 @@ export const MOCK_PREFERENCES: UserPreferences = {
   defaultReasoningEffortId: "auto",
   defaultProviderId: null,
   webSearchDefault: false,
+  webSearchChoice: "unset",
   jsonModeDefault: false,
   deepResearchDefault: false,
 };

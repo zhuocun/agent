@@ -23,6 +23,7 @@ from app.db.models import User
 from app.db.repositories import conversations as conversations_repo
 from app.db.repositories import preferences as preferences_repo
 from app.db.session import get_db
+from app.db.web_search_choice import resolve_choice
 from app.errors import AppError, ErrorEnvelope
 from app.safety import SafetyDecision, check_user_turn
 from app.schemas.preferences import UserPreferences, UserPreferencesRequest
@@ -81,6 +82,12 @@ async def put_preferences(
     standard `INVALID_INPUT` envelope from `validation_error_handler`.
     """
     existing = await preferences_repo.get_or_default(db, user.id)
+    search_choice = resolve_choice(
+        existing_choice=existing.web_search_choice,
+        existing_boolean=existing.web_search_default,
+        incoming_choice=body.web_search_choice,
+        incoming_boolean=body.web_search_default,
+    )
     merged = UserPreferences(
         default_tier_id=body.default_tier_id,
         temporary_by_default=body.temporary_by_default,
@@ -123,11 +130,8 @@ async def put_preferences(
             if "default_provider_id" in body.model_fields_set
             else existing.default_provider_id
         ),
-        web_search_default=(
-            body.web_search_default
-            if body.web_search_default is not None
-            else existing.web_search_default
-        ),
+        web_search_choice=search_choice,
+        web_search_default=search_choice == "on",
         json_mode_default=(
             body.json_mode_default
             if body.json_mode_default is not None

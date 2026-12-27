@@ -5,6 +5,8 @@
 
 export type ModelTierId = "fast" | "smart" | "pro" | "auto";
 
+export type WebSearchChoice = "unset" | "on" | "off";
+
 // Agentic (multi-agent) turn mode. `single` wraps the normal agent loop as one
 // orchestrator subagent; `deep_research` plans, fans out parallel worker
 // subagents, and synthesizes their findings. Mirrors the BE send-body
@@ -597,6 +599,9 @@ export interface UserPreferences {
   defaultReasoningEffortId: ReasoningEffortId;
   defaultProviderId: string | null;
   webSearchDefault: boolean;
+  // unset / on / off. Optional so a stale bootstrap payload still parses.
+  // Old clients keep reading `webSearchDefault`, which is true only for on.
+  webSearchChoice?: WebSearchChoice;
   jsonModeDefault: boolean;
   deepResearchDefault: boolean;
   // Server clock for this saved row, when the API sends one. Edits send it

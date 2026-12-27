@@ -167,7 +167,8 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    expect(await searchIsOn(page)).toBe(false);
+    await signInAsNewAccount(page);
+    expect(await searchIsOn(page)).toBe(true);
 
     const preferencePuts = collectPreferencePuts(page);
     await setWebSearch(page, true);
@@ -210,6 +211,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await setWebSearch(page, true);
     await send(page, "Search this regenerate turn");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
@@ -286,6 +288,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await setWebSearch(page, true);
     await send(page, "Search on for this chat");
@@ -323,7 +326,8 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    expect(await searchIsOn(page)).toBe(false);
+    await signInAsNewAccount(page);
+    expect(await searchIsOn(page)).toBe(true);
 
     await setWebSearch(page, true);
     await send(page, "Search on survives reload");
@@ -359,6 +363,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await setWebSearch(page, true);
     await send(page, "Chat A keeps search on");
@@ -376,7 +381,8 @@ test.describe("thread behaviour with the glass flag on", () => {
 
     await page.getByTestId("sidebar-new-chat").click();
     await expect(page.getByTestId("composer-textarea")).toHaveValue("");
-    expect(await searchIsOn(page)).toBe(false);
+    expect(await searchIsOn(page)).toBe(true);
+    await setWebSearch(page, false);
     await send(page, "Chat B keeps search off");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
@@ -408,6 +414,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await page.getByRole("button", { name: "Chat menu" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
     await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
@@ -428,7 +435,7 @@ test.describe("thread behaviour with the glass flag on", () => {
 
     await page.getByTestId("sidebar-new-chat").click();
     await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
-    expect(await searchIsOn(page)).toBe(false);
+    expect(await searchIsOn(page)).toBe(true);
 
     const storedAfterLeave = await page.evaluate(() => ({
       search: window.localStorage.getItem("olune.chatSearch"),
@@ -442,6 +449,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await page.getByRole("button", { name: "Chat menu" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
     await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
@@ -474,6 +482,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await setWebSearch(page, true);
 
     await page.keyboard.press("ControlOrMeta+k");
@@ -504,6 +513,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await send(page, "SLOW: write a long answer");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
@@ -565,6 +575,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await send(page, "SLOW: write a long answer");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
@@ -609,6 +620,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await send(page, "SLOW: write a long answer");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
@@ -652,6 +664,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await setWebSearch(page, true);
     await send(page, "SLOW: write a long answer");
@@ -689,6 +702,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await send(page, "SLOW: write a long answer");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
@@ -725,12 +739,23 @@ test.describe("thread behaviour with the glass flag on", () => {
     expect(body.webSearch).toBe(true);
   });
 
+  test("a guest cannot turn Web Search on", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await modelModeTrigger(page).click();
+    await page.getByTestId("picker-advanced").click();
+    await expect(page.getByTestId("web-search-guest").first()).toBeVisible();
+    await expect(page.getByTestId("web-search-toggle")).toHaveCount(0);
+  });
+
   test("Retry is unavailable while the first answer is still streaming", async ({
     page,
   }) => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await send(page, "SLOW: write a long answer");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(

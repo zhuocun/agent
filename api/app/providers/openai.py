@@ -74,6 +74,7 @@ from app.runtime.answer_policy import (
     ToolMarkupSanitizer,
     main_answer_is_empty,
 )
+from app.search.call_budget import SEARCH_LIMIT_REACHED, SearchCallBudget
 from app.search.protocol import SearchProvider, SourceItem
 from app.tools.agent_loop import parse_tool_feedback_history
 
@@ -161,9 +162,10 @@ _MAX_SEARCH_ROUNDS = 4
 # value can't bloat the upstream request.
 _MAX_SEARCH_QUERY_CHARS = 512
 # Default paid-call cap for one stream when the constructor is not given a
-# setting. Matches `Settings.search_max_calls_per_message`.
+# setting. Matches `Settings.search_max_calls_per_message`. Direct `stream()`
+# calls that omit `search_budget` still use this per-stream cap.
 _DEFAULT_MAX_SEARCH_CALLS = 12
-_SEARCH_LIMIT_REACHED = "Search limit reached."
+_SEARCH_LIMIT_REACHED = SEARCH_LIMIT_REACHED
 
 
 def _b64(data: bytes) -> str:
@@ -601,9 +603,9 @@ class OpenAIProvider:
         # (no tools advertised) — identical to a pre-web-search build. Injected
         # at the construction site (see app/providers/factory.py) from settings.
         self._search_provider = search_provider
-        # Paid searches allowed in ONE `stream()` call. Empty queries do not
-        # count. A later stream (Continue, regenerate, a Compare side, or the
-        # next agent-loop invocation) starts a new count.
+        # Default paid-search cap when `stream()` is not given a shared budget.
+        # Empty queries do not count. The handler passes one budget across every
+        # provider call of the same answer, including tool rounds and resume.
         self._max_search_calls = max(1, max_search_calls)
         self._client = AsyncOpenAI(api_key=api_key, base_url=base_url)
 
@@ -633,6 +635,7 @@ class OpenAIProvider:
         response_format: ResponseFormat | None = None,
         system_prefix: str | None = None,
         tools: list[ToolDefinition] | None = None,
+        search_budget: SearchCallBudget | None = None,
     ) -> AsyncIterator[ProviderEvent]:
         # Backend tool calling (agent loop). When the handler passes `tools`
         # (only under TOOLS_ENABLED), we advertise them natively and parse the
@@ -799,6 +802,7 @@ class OpenAIProvider:
                 registry_tools=registry_tools,
                 registry_names=registry_names,
                 thinking_enabled=thinking_enabled,
+                search_budget=search_budget,
             ):
                 yield event
         except Exception:
@@ -821,6 +825,7 @@ class OpenAIProvider:
         registry_tools: list[ToolDefinition],
         registry_names: set[str],
         thinking_enabled: bool,
+        search_budget: SearchCallBudget | None = None,
     ) -> AsyncIterator[ProviderEvent]:
         if not agentic:
             # Fast path: no tools (web_search disabled/no backend AND no registry
@@ -862,7 +867,11 @@ class OpenAIProvider:
 
         accumulated_sources: list[SourceItem] = []
         answer_relayed = False
-        paid_search_calls = 0
+        budget = (
+            search_budget
+            if search_budget is not None
+            else SearchCallBudget.capped(self._max_search_calls)
+        )
         for round_index in range(_MAX_SEARCH_ROUNDS):
             is_final_round = round_index == _MAX_SEARCH_ROUNDS - 1
             # Advertise the tools every round so structured parsing holds. On the
@@ -964,13 +973,12 @@ class OpenAIProvider:
                     # own knowledge. Empty queries never cost money, so they
                     # do not count against the paid-call cap.
                     items = []
-                elif paid_search_calls >= self._max_search_calls:
+                elif not budget.try_consume():
                     # Over the per-answer cap: do not call the search backend.
                     # Still answer this tool call so the model can finish.
                     items = []
                     error = _SEARCH_LIMIT_REACHED
                 else:
-                    paid_search_calls += 1
                     try:
                         items = await self._search_provider.search(
                             query, max_results=_MAX_SEARCH_RESULTS

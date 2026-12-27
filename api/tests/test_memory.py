@@ -123,6 +123,7 @@ class _CaptureProvider:
         response_format: object | None = None,
         system_prefix: str | None = None,
         tools: list[object] | None = None,
+        search_budget: object | None = None,
     ) -> AsyncIterator[ProviderEvent]:
         self._sink.append(user_text)
         if self._prefix_sink is not None:

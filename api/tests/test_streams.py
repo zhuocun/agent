@@ -352,6 +352,7 @@ class _BlockingProvider:
         response_format: object | None = None,
         system_prefix: str | None = None,
         tools: list[object] | None = None,
+        search_budget: object | None = None,
     ) -> AsyncIterator[ProviderEvent]:
         async def _gen() -> AsyncIterator[ProviderEvent]:
             yield AnswerDelta(text="partial")

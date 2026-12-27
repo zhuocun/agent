@@ -29,6 +29,14 @@ export async function reloadIntoConversation(
   const row = page.locator(`[data-conversation-id="${conversationId}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.getByTestId("sidebar-conversation-link").click();
+  await expect(page.getByTestId("user-message-text").first()).toBeVisible({
+    timeout: 15_000,
+  });
+  // The answer slot mounts before the markdown chunk paints. Reload checks
+  // read visible text, so wait until that pending placeholder is gone.
+  await expect(page.locator("[data-markdown-pending]")).toHaveCount(0, {
+    timeout: 15_000,
+  });
 }
 
 /**

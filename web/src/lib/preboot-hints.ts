@@ -4,6 +4,8 @@
 
 export const PREBOOT_HINTS_KEY = "olune.preboot";
 export const PREBOOT_DRAFT_KEY = "olune.prebootDraft";
+export const PREBOOT_DRAFT_OWNER_KEY = "olune.prebootDraftOwner";
+export const DRAFT_OWNER_CHANGED_KEY = "olune.draftOwnerChanged";
 
 export interface PrebootHints {
   hasChats: boolean;
@@ -44,8 +46,15 @@ export function writePrebootHints(hints: PrebootHints): void {
 
 export function writePrebootDraft(text: string): void {
   try {
-    if (text) localStorage.setItem(PREBOOT_DRAFT_KEY, text);
-    else localStorage.removeItem(PREBOOT_DRAFT_KEY);
+    if (text) {
+      localStorage.setItem(PREBOOT_DRAFT_KEY, text);
+      const owner = localStorage.getItem("olune.draftOwner");
+      if (owner) localStorage.setItem(PREBOOT_DRAFT_OWNER_KEY, owner);
+      else localStorage.removeItem(PREBOOT_DRAFT_OWNER_KEY);
+    } else {
+      localStorage.removeItem(PREBOOT_DRAFT_KEY);
+      localStorage.removeItem(PREBOOT_DRAFT_OWNER_KEY);
+    }
   } catch {
     // Same as hints: a blocked store just means the draft waits for IndexedDB.
   }

@@ -996,6 +996,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         ) {
           applyIfCurrent(null);
         }
+        if (currentKey === NEW_CHAT_DRAFT_KEY) {
+          // The first restore already decided whether this visit keeps the
+          // painted or typed text. Later persistence changes must not revive it.
+          clearPrebootDraft();
+        }
         if (!cancelled && opened.generation === currentDraftGeneration()) {
           restoredKeyRef.current = currentKey;
         }

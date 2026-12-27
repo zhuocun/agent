@@ -27,6 +27,9 @@ const QUEUE_STORE = "queue";
 const OWNER_STORAGE_KEY = "olune.draftOwner";
 const USER_ID_STORAGE_KEY = "olune.draftUserId";
 const UNCONFIRMED_OWNER_KEY = "olune.draftOwnerUnconfirmed";
+const OWNER_CHANGED_KEY = "olune.draftOwnerChanged";
+const PREBOOT_DRAFT_KEY = "olune.prebootDraft";
+const PREBOOT_DRAFT_OWNER_KEY = "olune.prebootDraftOwner";
 const FALLBACK_STORAGE_KEY = "olune.draftFallbacks";
 const LEGACY_FALLBACK_STORAGE_KEY = "olune.draftFallback";
 const EDIT_SEQ_KEY = "olune.draftEditSeq";
@@ -669,10 +672,20 @@ export async function bindDraftOwner(
     draftOwner = null;
     removeLocal(OWNER_STORAGE_KEY);
     writeLocal(UNCONFIRMED_OWNER_KEY, "1");
+    writeLocal(OWNER_CHANGED_KEY, "1");
+    removeLocal(PREBOOT_DRAFT_KEY);
+    removeLocal(PREBOOT_DRAFT_OWNER_KEY);
     return { owner: "", keptAccountDraft: false };
   }
   draftOwner = next;
   writeLocal(OWNER_STORAGE_KEY, next);
+  if (previous && previous !== next) {
+    writeLocal(OWNER_CHANGED_KEY, "1");
+    removeLocal(PREBOOT_DRAFT_KEY);
+    removeLocal(PREBOOT_DRAFT_OWNER_KEY);
+  } else {
+    removeLocal(OWNER_CHANGED_KEY);
+  }
   bindDraftOwnerRevocation();
   if (!account.isAnonymous && next.startsWith("account:")) {
     restoreDraftOwnerWrites(next);

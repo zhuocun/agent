@@ -113,6 +113,7 @@ import {
   clearMemoryDrafts,
   deleteOwnerDrafts,
   draftHasContent,
+  draftWritesAreBlocked,
   getDraftOwner,
   isDraftOwnerRevoked,
   loadNewChatDraft,
@@ -959,6 +960,7 @@ export function ChatThread() {
       dropPendingDraftWrites();
       composerRef.current?.clearComposer();
       publishNewChatDraft(null);
+      writePrebootDraft("");
     };
     const dropRevokedOwnerDraft = () => {
       if (!isDraftOwnerRevoked()) return;
@@ -4234,6 +4236,7 @@ export function ChatThread() {
         }
         blockDraftWrites();
         composerRef.current?.clearComposer();
+        writePrebootDraft("");
         setLiveMessage("Signed out");
         reloadAfterIdentityChange();
       })
@@ -4294,6 +4297,7 @@ export function ChatThread() {
           : null;
         blockDraftWrites();
         composerRef.current?.clearComposer();
+        writePrebootDraft("");
         await deleteOwnerDrafts(emailOwner ? [emailOwner] : []);
         setLiveMessage("Account deleted");
         reloadAfterIdentityChange();
@@ -5655,7 +5659,12 @@ export function ChatThread() {
                 onDraftChange={(draft) => {
                   if (activeConversationId === null && !isTemporary) {
                     publishNewChatDraft(draft);
-                    writePrebootDraft(draft?.text ?? "");
+                    const text = draft?.text ?? "";
+                    // A revoked tab can still type, but that text must not
+                    // become the next first paint for the new owner.
+                    if (!draftWritesAreBlocked() || !text) {
+                      writePrebootDraft(text);
+                    }
                   }
                 }}
                 onDraftSaveIssue={(result) => {
@@ -5875,6 +5884,7 @@ export function ChatThread() {
         onConfirm={() => {
           void discardDraft(null, "persist");
           publishNewChatDraft(null);
+          writePrebootDraft("");
           if (activeConversationId === null && !isTemporary) {
             composerRef.current?.clearComposer();
           }

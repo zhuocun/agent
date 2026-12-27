@@ -1,30 +1,56 @@
 // Text typed on the server-rendered welcome composer, before ChatThread can
 // send. The real composer reads this once on the first new-chat restore.
+// A draft the boot script painted from storage is not this-visit typing.
+
+import {
+  DRAFT_OWNER_CHANGED_KEY,
+  PREBOOT_DRAFT_OWNER_KEY,
+  readPrebootDraft,
+} from "@/lib/preboot-hints";
 
 let prebootText = "";
 let prebootSend = false;
 let prebootConsumed = false;
+let prebootSettled = false;
 
 export function setPrebootText(text: string): void {
   prebootText = text;
 }
 
+function thisVisitTypedText(): string {
+  if (typeof document === "undefined") return "";
+  if (!document.documentElement.hasAttribute("data-preboot-typed")) return "";
+  const field = document.getElementById("composer-input");
+  if (field instanceof HTMLTextAreaElement) return field.value;
+  return "";
+}
+
+function restoredDraftAllowed(text: string): boolean {
+  if (!text) return false;
+  try {
+    const owner = localStorage.getItem(PREBOOT_DRAFT_OWNER_KEY) ?? "";
+    const current = localStorage.getItem("olune.draftOwner") ?? "";
+    if (owner) return Boolean(current) && owner === current;
+    return localStorage.getItem(DRAFT_OWNER_CHANGED_KEY) !== "1";
+  } catch {
+    return false;
+  }
+}
+
 export function getPrebootText(): string {
-  if (prebootConsumed) return "";
-  if (typeof document !== "undefined") {
-    const field = document.getElementById("composer-input");
-    if (field instanceof HTMLTextAreaElement && field.value) {
-      prebootText = field.value;
-    }
+  if (prebootConsumed || prebootSettled) return "";
+  const typed = thisVisitTypedText();
+  if (typed) {
+    prebootText = typed;
+    return prebootText;
   }
-  if (!prebootText) {
-    try {
-      prebootText = localStorage.getItem("olune.prebootDraft") ?? "";
-    } catch {
-      // A blocked store just means the field itself is the source.
-    }
+  const restored = readPrebootDraft();
+  if (restoredDraftAllowed(restored)) {
+    prebootText = restored;
+    return prebootText;
   }
-  return prebootText;
+  prebootText = "";
+  return "";
 }
 
 export function hasPrebootSend(): boolean {
@@ -49,4 +75,5 @@ export function requestPrebootSend(): void {
 
 export function clearPrebootDraft(): void {
   prebootText = "";
+  prebootSettled = true;
 }

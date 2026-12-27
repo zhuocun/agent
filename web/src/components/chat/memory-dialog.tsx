@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type JSX } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX } from "react";
 import { Brain, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 
 import {
@@ -99,7 +99,7 @@ export function MemoryBody({
   const addInputRef = useRef<HTMLTextAreaElement | null>(null);
   const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const editingFact = editor
       ? facts.find((fact) => fact.id === editor.id)
       : undefined;

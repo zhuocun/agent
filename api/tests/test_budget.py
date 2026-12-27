@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import json
 import os
+import tomllib
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -32,8 +34,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.db.models import Conversation, Message, UsageCreditLedger, UsageRollup, User
+from app.db.repositories import usage as usage_repo
 from app.db.session import get_db
 
 pytestmark = pytest.mark.asyncio
@@ -593,3 +596,140 @@ async def _session_cookie_for(
 
     signer = build_signer(settings.session_secret)
     return settings.cookie_name, dump_session_id(signer, str(sid))
+
+
+async def test_fly_toml_sets_production_usage_budget_to_five_usd() -> None:
+    """Production publishes the 5 USD monthly cap in fly.toml [env].
+
+    The code default stays 0 so local development and tests remain unlimited.
+    A Fly secret named USAGE_BUDGET_USD would override the fly.toml value.
+    """
+    fly_toml = Path(__file__).resolve().parents[1] / "fly.toml"
+    parsed = tomllib.loads(fly_toml.read_text(encoding="utf-8"))
+    assert parsed["env"]["USAGE_BUDGET_USD"] == "5"
+    assert Settings.model_fields["usage_budget_usd"].default == 0.0
+
+
+@pytest.fixture
+def five_dollar_budget_env() -> Iterator[None]:
+    """Set USAGE_BUDGET_USD to the production 5 USD cap for this test."""
+    prior = os.environ.get("USAGE_BUDGET_USD")
+    os.environ["USAGE_BUDGET_USD"] = "5"
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        if prior is None:
+            os.environ.pop("USAGE_BUDGET_USD", None)
+        else:
+            os.environ["USAGE_BUDGET_USD"] = prior
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def five_dollar_budget_app(
+    five_dollar_budget_env: None,
+    session_factory: async_sessionmaker[AsyncSession],
+    sqlite_db_path: Path,
+) -> Iterator[FastAPI]:
+    from app.main import create_app
+    from app.middleware.ratelimit import limiter
+    from app.routes.conversations import _TEMP_IDS
+
+    _TEMP_IDS.clear()
+    storage = limiter._storage
+    if hasattr(storage, "storage"):
+        storage.storage.clear()
+    if hasattr(storage, "expirations"):
+        storage.expirations.clear()
+
+    app_ = create_app()
+
+    async def _get_db_override() -> AsyncIterator[AsyncSession]:
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    app_.dependency_overrides[get_db] = _get_db_override
+    try:
+        yield app_
+    finally:
+        _TEMP_IDS.clear()
+
+
+@pytest.fixture
+async def five_dollar_budget_client(
+    five_dollar_budget_app: FastAPI,
+) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=five_dollar_budget_app)
+    async with AsyncClient(
+        transport=transport, base_url="http://testserver"
+    ) as client_:
+        yield client_
+
+
+async def test_five_dollar_setting_reaches_bootstrap_and_budget_check(
+    five_dollar_budget_client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """USAGE_BUDGET_USD=5 reaches bootstrap and refuses the next send at $5.
+
+    Spend already recorded for the current calendar month counts immediately.
+    Spend from the previous month does not.
+    """
+    boot = await five_dollar_budget_client.get("/api/bootstrap")
+    assert boot.status_code == 200
+    usage = boot.json()["usage"]
+    assert usage["monthlyQuotaUsd"] == pytest.approx(5.0)
+    assert usage["effectiveQuotaUsd"] == pytest.approx(5.0)
+
+    user_id = await _current_user_id(session_factory)
+    now = datetime.now(UTC)
+    previous_month = (
+        now.replace(year=now.year - 1, month=12, day=1)
+        if now.month == 1
+        else now.replace(month=now.month - 1, day=1)
+    )
+    previous_month = previous_month.replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    async with session_factory() as session:
+        await usage_repo.increment_for_period(
+            session,
+            user_id=user_id,  # type: ignore[arg-type]
+            used_delta=1,
+            cost_usd_delta=5.0,
+            period_start=previous_month,
+        )
+        await session.commit()
+
+    still_open = await five_dollar_budget_client.get("/api/bootstrap")
+    assert still_open.json()["usage"]["effectiveQuotaUsd"] == pytest.approx(5.0)
+    assert still_open.json()["usage"]["monthlySpendUsd"] == pytest.approx(0.0)
+
+    conv_id = await _seed_conversation(session_factory, user_id=user_id)
+    allowed = await five_dollar_budget_client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json=_send_body(),
+    )
+    assert allowed.status_code == 200, allowed.text
+
+    async with session_factory() as session:
+        await usage_repo.increment_for_period(
+            session,
+            user_id=user_id,  # type: ignore[arg-type]
+            used_delta=1,
+            cost_usd_delta=5.0,
+        )
+        await session.commit()
+
+    refused = await five_dollar_budget_client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json=_send_body(),
+    )
+    assert refused.status_code == 429, refused.text
+    assert refused.json()["error"]["code"] == "PLATFORM_BUDGET_EXCEEDED"

@@ -23,6 +23,11 @@ kill_timeout = "30s"
   # fallback) — never commit it. assert_prod_safe() refuses to boot if the key
   # is missing when PROVIDER_BACKEND=deepseek.
   PROVIDER_BACKEND = "deepseek"
+  # Monthly platform-key cap, USD per account. Guests, free, and Pro share
+  # this figure. Turns that use the account's own provider key stay exempt.
+  # A Fly secret named USAGE_BUDGET_USD would override this value. The code
+  # default stays 0 so local development and tests remain unlimited.
+  USAGE_BUDGET_USD = "5"
 
 [http_service]
   internal_port = 8000

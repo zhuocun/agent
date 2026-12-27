@@ -965,6 +965,7 @@ html[data-glass] .g-shell-list-screen {
   display: flex; flex-direction: column; background: var(--bg);
   padding-top: var(--g-safe);
   padding-bottom: env(safe-area-inset-bottom);
+  transform: translateX(-30%);
 }
 html[data-glass] [class*="chat-chrome-pad-top"] {
   padding-top: calc(var(--g-top) + 44px + var(--nt)) !important;

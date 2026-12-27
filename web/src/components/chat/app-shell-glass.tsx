@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,10 +46,12 @@ export function AppShellGlass({
   const [detailsFromArea, setDetailsFromArea] = useState(false);
   const [compareFromArea, setCompareFromArea] = useState(false);
   const [underTop, setUnderTop] = useState(false);
+  const [listScreenHeld, setListScreenHeld] = useState(false);
   const listScreenRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const listSpringRef = useRef<Spring | null>(null);
+  const listScreenSpringRef = useRef<Spring | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const detailsOpen = detailsOpenProp || detailsFromArea;
   const compareOpen = compareOpenProp || compareFromArea;
@@ -174,6 +177,39 @@ export function AppShellGlass({
   const listFloating = layout.list === "floating";
   const phoneListOpen = phone && mobileNavOpen;
   const phoneCompareOpen = phone && compareOpen;
+
+  useEffect(() => {
+    if (phoneListOpen) setListScreenHeld(true);
+    else if (!phone) setListScreenHeld(false);
+  }, [phone, phoneListOpen]);
+
+  useLayoutEffect(() => {
+    if (!listScreenHeld) {
+      listScreenSpringRef.current = null;
+      return;
+    }
+    const node = listScreenRef.current;
+    if (!node) return;
+    const apply = (value: number) => {
+      node.style.transform = `translateX(${(value - 1) * 30}%)`;
+    };
+    if (!listScreenSpringRef.current) {
+      listScreenSpringRef.current = new Spring(0, apply, SPRING.screen);
+      apply(0);
+    } else {
+      listScreenSpringRef.current.on = apply;
+    }
+    const spring = listScreenSpringRef.current;
+    spring.done = () => {
+      if (!phoneListOpen) setListScreenHeld(false);
+    };
+    if (prefersReducedMotion()) {
+      spring.set(phoneListOpen ? 1 : 0);
+      spring.done?.();
+      return;
+    }
+    spring.to(phoneListOpen ? 1 : 0);
+  }, [listScreenHeld, phoneListOpen]);
   const detailsDocked = layout.details === "docked";
   const detailsFloating = layout.details === "floating";
   const detailsSheet = layout.details === "sheet";
@@ -244,12 +280,15 @@ export function AppShellGlass({
       if (back?.isConnected) back.focus();
       return;
     }
-    returnFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    if (!returnFocusRef.current) {
+      returnFocusRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    }
     main?.setAttribute("inert", "");
     const screen = listScreenRef.current;
+    if (!screen) return;
     const focusSelector =
       'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
@@ -298,7 +337,7 @@ export function AppShellGlass({
       screen?.removeEventListener("keydown", onKey);
       main?.removeAttribute("inert");
     };
-  }, [phoneListOpen]);
+  }, [listScreenHeld, phoneListOpen]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -424,7 +463,7 @@ export function AppShellGlass({
             </div>
           </div>
         ) : null}
-        {phoneListOpen ? (
+        {phone && (phoneListOpen || listScreenHeld) ? (
           <div
             ref={listScreenRef}
             className="g-shell-list-screen"

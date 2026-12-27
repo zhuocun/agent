@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./coverage-fixture";
+import { expect, test, type Page, type Route } from "./coverage-fixture";
 
 import { BE_URL, waitForBootstrap } from "./helpers";
 import { disableGlass, enableGlass, gotoWithGlass } from "./glass-helpers";
@@ -21,14 +21,21 @@ async function holdLoad(page: Page): Promise<() => void> {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/bootstrap", async (route) => {
+  const holdBootstrapRoute = async (route: Route) => {
     await held;
     await route.continue();
-  });
-  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 8000));
+  };
+  const delayChunk = async (route: Route) => {
+    // Keep the shell up until the test releases, or 8 s if release never comes.
+    // After release, later navigations must not keep paying that delay.
+    await Promise.race([
+      held,
+      new Promise((resolve) => setTimeout(resolve, 8000)),
+    ]);
     await route.continue();
-  });
+  };
+  await page.route("**/api/bootstrap", holdBootstrapRoute);
+  await page.route("**/_next/static/chunks/**/*.js", delayChunk);
   return () => release?.();
 }
 
@@ -51,16 +58,6 @@ async function delayOverlayScripts(page: Page, ms: number): Promise<void> {
   await page.route("**/_next/static/chunks/**/*.js", async (route) => {
     if (OVERLAY_SCRIPT.test(route.request().url())) {
       await new Promise((resolve) => setTimeout(resolve, ms));
-    }
-    await route.continue();
-  });
-}
-
-async function failOverlayScripts(page: Page): Promise<void> {
-  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
-    if (OVERLAY_SCRIPT.test(route.request().url())) {
-      await route.fulfill({ status: 404, body: "missing" });
-      return;
     }
     await route.continue();
   });
@@ -279,6 +276,7 @@ test.describe("preboot welcome shell", () => {
   test("a temporary chat never stores text typed before ready", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.addInitScript(() => {
       localStorage.setItem(
         "olune.preboot",

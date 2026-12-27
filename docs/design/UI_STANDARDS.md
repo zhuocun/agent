@@ -176,7 +176,7 @@ and assert the result is empty.
 **Assertion.** Streamed assistant markdown renders through `.chat-md` at 17 px on mobile and 15 px on desktop with 28 px leading. No message-body renderer shrinks it for density.
 **Source.** `.chat-md` in `web/src/app/globals.css`.
 **Verify.** Computed style on `.chat-md`: `font-size` is `17px` at ≤767 px and `15px` at ≥768 px, `line-height` is `28px`.
-**New design.** Answer text is 17 px on 26 px leading on touch, and 15 px on 23 px with a mouse. Input type decides, not width.
+**New design.** Answer text is 17 px on 26 px leading on touch, and 15 px on 23 px with a mouse. From 768 × 480 up, input type decides, not width. The phone layout uses the touch size, even with a mouse.
 
 ### UI-TYPE-6 [should] — Reading measure is capped
 **Assertion.** On a viewport wider than the column, the assistant prose column is no wider than 80 `ch`.
@@ -339,7 +339,7 @@ and assert the result is empty.
 **Verify.** Playwright screenshot diff at 1280 px without `hasTouch`, before and after the change: no difference.
 
 ### UI-TOUCH-5 [must] — Touch floors are gated on pointer capability, not width
-**Assertion.** A touch tablet at ≥768 px gets the desktop layout and keeps 44 px targets.
+**Assertion.** A touch tablet at ≥768 px gets the desktop layout and keeps 44 px targets. From 768 × 480 up, input type decides the control size, not width. A window under 768 wide or 480 high is the phone layout and uses touch sizes and 44 px controls, even with a mouse.
 **Source.** `buttonVariants` in `web/src/components/ui/button.tsx`.
 **How to write it.** The dense size is the base and the floor is the override: `size-9 [@media(hover:none)]:size-11`. The inverted form, `size-11 md:size-9`, is the failure, and it looks correct until a tablet opens it.
 **Verify.** `rg -n '(size-11|min-h-11|h-11)[^"]*\b(sm|md|lg):(size-|min-h-|h-)' web/src` returns nothing. Playwright at 1024×768 with `hasTouch: true`: icon buttons measure 44 px and the two-pane shell is rendered.

@@ -8,6 +8,7 @@ import { OverlayBoot } from "@/components/overlay-boot";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
 import { CHUNK_MAP_BOOT } from "@/lib/chunk-map-boot";
+import { GLASS_FLAG_BOOT } from "@/lib/glass-flag-boot";
 import { DirController, I18nProvider } from "@/lib/i18n/context";
 import {
   GLASSBELL_RELEASED,
@@ -120,6 +121,10 @@ export default async function RootLayout({
         <script
           id="olune-chunk-maps"
           dangerouslySetInnerHTML={{ __html: CHUNK_MAP_BOOT }}
+        />
+        <script
+          id="olune-glass-flag"
+          dangerouslySetInnerHTML={{ __html: GLASS_FLAG_BOOT }}
         />
       </head>
       <body className="min-h-full flex flex-col">

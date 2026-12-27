@@ -1,0 +1,561 @@
+/* Chat list and search. Load only with the -glass files. Scope: :root[data-glass]. */
+
+:root[data-glass] {
+  --glass-area-chat-list: 1;
+}
+
+html[data-glass] .g-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--label);
+  background: transparent;
+}
+html[data-glass] .g-list-phone {
+  background: var(--bg);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+html[data-glass] .g-list-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: calc(var(--ct) + 8px);
+  padding: 6px 6px 2px;
+}
+html[data-glass] .g-list-phone .g-list-top {
+  min-height: 44px;
+  padding: 0 16px 0;
+  justify-content: space-between;
+}
+html[data-glass] .g-list-top b,
+html[data-glass] .g-list-select-title {
+  padding-left: 12px;
+  font-size: min(var(--hl), 23px);
+  line-height: var(--hl-l);
+  font-weight: 600;
+}
+html[data-glass] .g-list-phone-title {
+  padding: 8px 20px 6px;
+  margin: 0;
+  font-size: var(--lt);
+  line-height: var(--lt-l);
+  font-weight: 700;
+}
+html[data-glass] .g-list-search-wrap {
+  padding: 0 10px 6px;
+  flex: none;
+}
+html[data-glass] .g-list-phone .g-list-search-wrap {
+  padding: 0;
+}
+html[data-glass] .g-lsearch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: var(--ct);
+  padding: 0 11px;
+  border: 0;
+  border-radius: calc(var(--ct) / 2);
+  background: var(--lg-fill);
+  color: var(--label2);
+  font-size: min(var(--co), 23px);
+  text-align: left;
+}
+html[data-glass] .g-lsearch span { flex: 1; }
+html[data-glass] .g-lsearch kbd.g-lcaps {
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--label3);
+}
+html[data-glass] .g-lsearch input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: max(16px, var(--bd));
+  outline: none;
+}
+html[data-glass] .g-lsearch input::placeholder { color: var(--label2); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-lsearch:hover { background: var(--lg-fill2); }
+}
+html[data-glass] .g-lfil {
+  display: flex;
+  align-items: center;
+  padding: 8px 0 0 10px;
+}
+html[data-glass] .g-lfil b { flex: 1; font-size: var(--hl); }
+html[data-glass] .g-list-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html[data-glass] .g-list-body { padding: 0 0 10px; }
+html[data-glass] .g-list-phone .g-list-body { padding-bottom: 96px; }
+html[data-glass] .g-gh {
+  margin: 0;
+  padding: 22px 20px 6px;
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
+}
+html[data-glass] .g-list:not(.g-list-phone) .g-gh {
+  padding: 16px 20px 5px;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+  font-weight: 600;
+}
+html[data-glass] .g-rowwrap {
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+}
+html[data-glass] .g-list-phone .g-rowwrap:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  background: var(--sep);
+}
+html[data-glass] .g-list-phone .g-selecting .g-rowwrap::after { left: 58px; }
+html[data-glass] .g-rowacts {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  visibility: hidden;
+}
+html[data-glass] .g-rowacts button {
+  width: 60px;
+  height: min(100% - 14px, 52px);
+  border: 0;
+  border-radius: 26px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+html[data-glass] .g-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 20px;
+  border: 0;
+  background: var(--bg);
+  text-align: left;
+  color: inherit;
+}
+html[data-glass] .g-row:active,
+html[data-glass] .g-row.held {
+  background: color-mix(in srgb, var(--label) 7%, var(--bg));
+}
+html[data-glass] .g-row .m { flex: 1; min-width: 0; }
+html[data-glass] .g-row .meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 2px;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+html[data-glass] .g-row .t-bd,
+html[data-glass] .g-clip {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+}
+html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap { border-radius: 10px; margin: 0 8px; }
+html[data-glass] .g-list:not(.g-list-phone) .g-row {
+  background: none;
+  border-radius: 10px;
+  margin: 0;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  gap: 8px;
+}
+html[data-glass] .g-list:not(.g-list-phone).g-list-touch .g-rowwrap:not(.g-lr) .g-row {
+  padding-block: 9px;
+  min-height: 58px;
+  border-radius: 14px;
+  padding-inline: 12px;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+}
+html[data-glass] .g-list:not(.g-list-phone) .g-row:active { background: var(--lg-fill); }
+html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"] {
+  background: var(--lg-fill2);
+}
+html[data-glass] .g-row:focus-visible { outline-offset: -3px; }
+html[data-glass] .g-aux {
+  color: var(--label2);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: none;
+  font-size: var(--fn);
+}
+html[data-glass] .g-rm {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 30px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--label2);
+  background: transparent;
+  opacity: 0;
+}
+html[data-glass] .g-list-touch:not(.g-list-phone) .g-rowwrap:not(.g-lr) .g-rm {
+  right: 10px;
+  top: 50%;
+  margin-top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  opacity: 1;
+  color: color-mix(in srgb, var(--label2) 72%, transparent);
+}
+html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap:hover .g-rm,
+html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap:focus-within .g-rm,
+html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap.open .g-rm {
+  opacity: 1;
+}
+html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap:hover .g-aux .g-when,
+html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap:focus-within .g-aux .g-when {
+  visibility: hidden;
+}
+html[data-glass] .g-ck {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  border: 1.5px solid var(--label3);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: transparent;
+}
+html[data-glass] .g-ck.on {
+  background: var(--tint);
+  border-color: var(--tint);
+  color: var(--on-tint);
+}
+html[data-glass] .g-drf { font-weight: 600; color: var(--label); margin-right: 6px; }
+html[data-glass] mark.g-hit {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--tint);
+}
+html[data-glass] .g-empty {
+  padding: 18vh 40px 0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+html[data-glass] .g-list:not(.g-list-phone) .g-empty { padding: 56px 20px 0; }
+html[data-glass] .g-empty p { max-width: 300px; color: var(--label2); }
+html[data-glass] .g-empty.g-list-fail {
+  justify-content: center;
+  min-height: 300px;
+  padding: 0 20px;
+}
+html[data-glass] .g-list-phone .g-empty.g-list-fail {
+  min-height: 420px;
+  padding: 0 40px;
+}
+html[data-glass] .g-empty.g-list-fail .g-btn {
+  margin-top: 12px;
+  min-width: 180px;
+}
+html[data-glass] .g-list-foot {
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+html[data-glass] .g-acct {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px 6px 7px;
+  border: 0;
+  border-radius: 14px;
+  min-height: 48px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+html[data-glass] .g-acct .m { flex: 1; min-width: 0; }
+html[data-glass] .g-ava {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--lg-fill);
+  font-size: 13px;
+  font-weight: 600;
+  flex: none;
+}
+html[data-glass] .g-selw { display: flex; width: 100%; }
+html[data-glass] .g-selw button {
+  flex: 1;
+  min-height: 48px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 500;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+}
+html[data-glass] .g-selw button:disabled { color: var(--label3); }
+html[data-glass] .g-selw button.red { color: var(--red); }
+html[data-glass] .g-phone-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+html[data-glass] .g-phone-dock > * { pointer-events: auto; }
+html[data-glass] .g-phone-search {
+  flex: 1;
+  min-width: 0;
+}
+html[data-glass] .g-toks {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 20px 10px;
+  scrollbar-width: none;
+}
+html[data-glass] .g-tok {
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  padding: 0 14px;
+  background: var(--fill);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  flex: none;
+  font-size: 15px;
+  color: inherit;
+}
+html[data-glass] .g-tok.on {
+  background: var(--tint-soft);
+  color: var(--tint);
+  font-weight: 600;
+}
+html[data-glass] .g-skr { padding: 14px 20px; min-height: 62px; }
+html[data-glass] .g-list:not(.g-list-phone) .g-skr { padding: 13px 20px; min-height: 58px; }
+html[data-glass] .g-ren {
+  position: absolute;
+  inset: 2px 0;
+  height: 30px;
+  width: 100%;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--cell);
+  box-shadow: 0 0 0 2px var(--tint);
+  z-index: 2;
+  color: var(--label);
+  font-size: var(--bd);
+}
+html[data-glass] .g-rn .g-row { visibility: hidden; }
+
+/* Command palette */
+html[data-glass] .g-pal-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-palette);
+  background: color-mix(in srgb, var(--lg-scrim) 55%, transparent);
+}
+html[data-glass] .g-palp {
+  position: absolute;
+  left: 50%;
+  top: min(12%, 110px);
+  width: min(640px, 100% - 32px);
+  margin-left: calc(min(640px, 100% - 32px) / -2);
+  max-height: min(620px, 76%);
+  display: flex;
+  color: var(--label);
+  transform-origin: 50% 20%;
+}
+html[data-glass] .g-palp .in,
+html[data-glass] .g-palp .lg-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  max-height: inherit;
+  border-radius: inherit;
+  overflow: clip;
+  position: relative;
+}
+html[data-glass] .g-pq {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px 9px 18px;
+  flex: none;
+}
+html[data-glass] .g-pq input {
+  flex: 1;
+  min-width: 0;
+  height: max(var(--ct), 1.35em);
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: max(17px, var(--bd));
+  outline: none;
+}
+html[data-glass] .g-pf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 14px 10px;
+  align-items: center;
+  flex: none;
+}
+html[data-glass] .g-pf:empty { display: none; }
+html[data-glass] .g-fld {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--sh);
+  color: var(--label2);
+  height: var(--ct);
+  padding: 0 4px 0 12px;
+  background: var(--lg-fill);
+  border-radius: calc(var(--ct) / 2);
+}
+html[data-glass] .g-fld input {
+  color: var(--label);
+  width: 64px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+html[data-glass] .g-fld input[type="date"] { width: 128px; }
+html[data-glass] .g-fld:focus-within { outline: 3px solid var(--tint); outline-offset: 0; }
+html[data-glass] .g-plist {
+  overflow-y: auto;
+  border-top: 1px solid var(--sep);
+  padding: 6px 8px 10px;
+  min-height: 0;
+}
+html[data-glass] .g-ph {
+  padding: 10px 12px 4px;
+  color: var(--label2);
+  font-weight: 500;
+  font-size: var(--fn);
+}
+html[data-glass] .g-pi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+html[data-glass] .g-pi .m { flex: 1; min-width: 0; }
+html[data-glass] .g-pi[aria-selected="true"] { background: var(--lg-fill2); }
+html[data-glass] .g-pi:focus-visible { outline-offset: -3px; }
+
+html[data-glass] .g-collections {
+  padding: 8px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+html[data-glass] .g-dlg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+html[data-glass] .g-list .g-ibtn,
+html[data-glass] .g-list-top .g-ibtn {
+  width: var(--ct);
+  height: var(--ct);
+  border: 0;
+  border-radius: calc(var(--ct) / 2);
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: inherit;
+}
+html[data-glass] .g-list-phone .g-phone-dock .g-ibtn {
+  background: var(--lg-fill);
+}
+
+@media (forced-colors: active) {
+  html[data-glass] .g-lsearch,
+  html[data-glass] .g-row,
+  html[data-glass] .g-tok,
+  html[data-glass] .g-palp,
+  html[data-glass] .g-pi {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+  html[data-glass] .g-row[aria-current="page"],
+  html[data-glass] .g-pi[aria-selected="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}

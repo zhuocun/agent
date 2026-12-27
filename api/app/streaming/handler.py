@@ -2427,6 +2427,7 @@ async def stream_and_persist(
                         it.model_dump(exclude_none=True) for it in state.search_items
                     ],
                     "requested": web_search,
+                    "searched": state.searched,
                 }
             )
         return parts
@@ -2519,6 +2520,7 @@ async def stream_and_persist(
                     SourcesPart(
                         items=list(acc.search_items),
                         requested=web_search or acc.saw_sources,
+                        searched=acc.searched,
                         subagent_id=subagent_id,
                     ).model_dump(by_alias=True, exclude_none=True)
                 )
@@ -3213,6 +3215,7 @@ async def stream_and_persist(
                     SourcesEvent(
                         items=list(ev.items),
                         requested=web_search,
+                        searched=True,
                         subagent_id=ev.subagent_id,
                     )
                 )
@@ -3606,7 +3609,9 @@ async def stream_and_persist(
         # (gated on `web_search`), so the ungrounded state survives reload,
         # replay, and public share too.
         if web_search and not state.saw_sources:
-            yield encode_sources(SourcesEvent(items=[], requested=True))
+            yield encode_sources(
+                SourcesEvent(items=[], requested=True, searched=state.searched)
+            )
 
         # Provider finished cleanly. AC-02: the terminal receipt is the exact run
         # total, and AR-002 still charges only the not-yet-billed part of it.

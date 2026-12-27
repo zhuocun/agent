@@ -58,6 +58,7 @@ import {
 } from "@/lib/agentic-layout";
 import { cn } from "@/lib/utils";
 import { EMPTY_REPLY_FALLBACK_COPY } from "@/lib/empty-reply";
+import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 import type {
   ChatMessage,
   Feedback,
@@ -131,6 +132,10 @@ interface AssistantMessageProps {
   liveSubagents?: SubagentActivity[];
   liveRunCost?: RunCostState | null;
   agenticCoercion?: AgenticCoercionState | null;
+  // New UI: show "Answered without live sources" only when a search ran.
+  // Flag-off keeps today's rule, which also covers a requested search that
+  // never ran.
+  requireSearchRanForUngrounded?: boolean;
 }
 
 // Length above which the error body collapses into an expandable Details
@@ -201,6 +206,7 @@ export function AssistantMessage({
   liveSubagents,
   liveRunCost = null,
   agenticCoercion = null,
+  requireSearchRanForUngrounded = false,
 }: AssistantMessageProps) {
   // Agentic mode: per-subagent sections for the SubagentPanel. Live activity
   // (the streaming bubble) wins — it carries accurate running/done status;
@@ -468,7 +474,13 @@ export function AssistantMessage({
           // of an (empty) sources panel. A non-requested empty list renders
           // nothing (SourcesPanel already no-ops on empty).
           if (part.items.length === 0) {
-            return part.requested ? <UngroundedMarker key={idx} /> : null;
+            return shouldShowUngroundedMarker(
+              part,
+              message.parts,
+              requireSearchRanForUngrounded,
+            ) ? (
+              <UngroundedMarker key={idx} />
+            ) : null;
           }
           return (
             <SourcesPanel key={idx} ref={sourcesPanelRef} items={part.items} />

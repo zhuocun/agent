@@ -102,6 +102,7 @@ interface CompareViewProps {
   // True while ANY column is still streaming — drives the composer's Stop
   // affordance in the parent.
   onStreamingChange?: (active: boolean) => void;
+  requireSearchRanForUngrounded?: boolean;
 }
 
 // The 2-up compare surface. Owns N CompareColumn instances (each with its own
@@ -116,6 +117,7 @@ export function CompareView({
   defaultReasoningOpen = false,
   handleRef,
   onStreamingChange,
+  requireSearchRanForUngrounded = false,
 }: CompareViewProps) {
   // One handle per column, addressed by tier id so re-orders can't cross wires.
   const columnHandlesRef = useRef<Map<string, CompareColumnHandle | null>>(
@@ -238,6 +240,7 @@ export function CompareView({
                 else columnHandlesRef.current.delete(tier.id);
               }}
               onStreamingChange={reportStreaming}
+              requireSearchRanForUngrounded={requireSearchRanForUngrounded}
             />
           </TabsContent>
         ))}

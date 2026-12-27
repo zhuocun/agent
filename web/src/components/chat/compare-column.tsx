@@ -48,6 +48,7 @@ interface CompareColumnProps {
   // Reports this column's in-flight state up to CompareView so the composer can
   // expose a Stop affordance while ANY column is still streaming.
   onStreamingChange?: (tierId: string, streaming: boolean) => void;
+  requireSearchRanForUngrounded?: boolean;
 }
 
 // Mirror of chat-thread.tsx's `pendingMessage` derivation: build a live
@@ -69,6 +70,7 @@ function deriveMessage(
   const sources = terminal?.sources ?? state.sources;
   const sourcesRequested =
     terminal?.sourcesRequested ?? state.sourcesRequested;
+  const sourcesSearched = terminal?.sourcesSearched ?? state.sourcesSearched;
   const toolParts = terminal?.toolParts ?? state.toolParts;
 
   if (reasoning) {
@@ -85,7 +87,14 @@ function deriveMessage(
   }
   if (answer) parts.push({ type: "text", text: answer });
   if (sources.length > 0 || sourcesRequested) {
-    parts.push({ type: "sources", items: sources, requested: sourcesRequested });
+    parts.push({
+      type: "sources",
+      items: sources,
+      requested: sourcesRequested,
+      ...(sourcesSearched === true || sourcesSearched === false
+        ? { searched: sourcesSearched }
+        : {}),
+    });
   }
 
   return {
@@ -105,6 +114,7 @@ export function CompareColumn({
   defaultReasoningOpen = false,
   handleRef,
   onStreamingChange,
+  requireSearchRanForUngrounded = false,
 }: CompareColumnProps) {
   // Frozen terminal snapshot for this column, held in STATE (not a ref) so the
   // render reads it directly without tripping the refs-during-render rule. We
@@ -181,6 +191,7 @@ export function CompareColumn({
             status={message.status ?? "submitted"}
             reasoningStreaming={state.reasoningStreaming}
             defaultReasoningOpen={defaultReasoningOpen}
+            requireSearchRanForUngrounded={requireSearchRanForUngrounded}
           />
         ) : (
           <p className="ui-body text-muted-foreground">Waiting for your prompt…</p>

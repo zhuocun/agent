@@ -98,6 +98,7 @@ export function ConversationAreaGlass({
               key={m.id}
               message={m}
               status={m.status ?? "done"}
+              requireSearchRanForUngrounded
               canBranch={canBranchMessage}
               isBranching={branchingMessageId === m.id}
               canRegenerate={
@@ -161,6 +162,7 @@ export function ConversationAreaGlass({
             message={pendingTurn.message}
             status={pendingTurn.status}
             reasoningStreaming={pendingTurn.reasoningStreaming}
+            requireSearchRanForUngrounded
             liveSubagents={pendingTurn.liveSubagents}
             liveRunCost={pendingTurn.liveRunCost}
             agenticCoercion={pendingTurn.agenticCoercion}

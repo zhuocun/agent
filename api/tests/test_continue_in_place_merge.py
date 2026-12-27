@@ -93,6 +93,63 @@ def test_shared_merge_cases_match_the_web_helper() -> None:
             ]
 
 
+def test_continue_keeps_searched_unset_on_an_older_answer_that_searched() -> None:
+    merged = merge_continue_parts(
+        [
+            {
+                "type": "tool_call",
+                "id": "fake_web_search_1",
+                "name": "web_search",
+                "status": "succeeded",
+            },
+            {"type": "text", "text": "Stopped after search."},
+            {"type": "sources", "items": [], "requested": True},
+        ],
+        [
+            {"type": "text", "text": " Continued."},
+            {
+                "type": "sources",
+                "items": [],
+                "requested": True,
+                "searched": False,
+            },
+        ],
+    )
+    sources = next(part for part in merged if part["type"] == "sources")
+    assert "searched" not in sources
+    assert sources["requested"] is True
+    assert sources["items"] == []
+    assert any(
+        part.get("type") == "tool_call" and part.get("name") == "web_search"
+        for part in merged
+    )
+
+
+def test_continue_writes_searched_false_only_when_both_sides_stored_false() -> None:
+    merged = merge_continue_parts(
+        [
+            {"type": "text", "text": "No search."},
+            {
+                "type": "sources",
+                "items": [],
+                "requested": True,
+                "searched": False,
+            },
+        ],
+        [
+            {"type": "text", "text": " Still none."},
+            {
+                "type": "sources",
+                "items": [],
+                "requested": True,
+                "searched": False,
+            },
+        ],
+    )
+    sources = next(part for part in merged if part["type"] == "sources")
+    assert sources["searched"] is False
+
+
 def test_shared_rewrite_cases_match_the_web_helper() -> None:
     for case in _REWRITE_CASES:
         rewritten = rewrite_continuation_markers(case["text"], _id_map(case["idMap"]))

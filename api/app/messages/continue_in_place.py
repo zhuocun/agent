@@ -73,13 +73,16 @@ def _source_items(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _assign_continue_sources(
     base_flat: list[dict[str, Any]],
     addition_flat: list[dict[str, Any]],
-) -> tuple[list[dict[str, Any]], dict[int, int], bool, bool]:
+) -> tuple[list[dict[str, Any]], dict[int, int], bool, bool, bool | None]:
     """Keep original source ids and give every new URL the next free number."""
     merged: list[dict[str, Any]] = []
     url_to_id: dict[str, int] = {}
     used_ids: set[int] = set()
     requested = False
     saw_sources = False
+    searched_true = False
+    searched_false = False
+    searched_unknown = False
     for item in _source_items(base_flat):
         saw_sources = True
         copied = deepcopy(item)
@@ -97,6 +100,9 @@ def _assign_continue_sources(
             continue
         saw_sources = True
         requested = requested or bool(part.get("requested"))
+        searched_true, searched_false, searched_unknown = _note_searched(
+            part, searched_true, searched_false, searched_unknown
+        )
         raw = part.get("items")
         if not isinstance(raw, list):
             continue
@@ -122,8 +128,46 @@ def _assign_continue_sources(
     for part in base_flat:
         if part.get("type") == "sources":
             requested = requested or bool(part.get("requested"))
+            searched_true, searched_false, searched_unknown = _note_searched(
+                part, searched_true, searched_false, searched_unknown
+            )
             saw_sources = True
-    return merged, id_map, requested, saw_sources
+    return (
+        merged,
+        id_map,
+        requested,
+        saw_sources,
+        _merged_searched(searched_true, searched_false, searched_unknown),
+    )
+
+
+def _note_searched(
+    part: dict[str, Any],
+    searched_true: bool,
+    searched_false: bool,
+    searched_unknown: bool,
+) -> tuple[bool, bool, bool]:
+    raw = part.get("searched")
+    if raw is True:
+        return True, searched_false, searched_unknown
+    if raw is False:
+        return searched_true, True, searched_unknown
+    return searched_true, searched_false, True
+
+
+def _merged_searched(
+    searched_true: bool,
+    searched_false: bool,
+    searched_unknown: bool,
+) -> bool | None:
+    # A search that ran on either side stays true. Write false only when every
+    # sources part stored false. Leave the field unset when any side is unknown
+    # so an older answer can still fall back to its saved search step.
+    if searched_true:
+        return True
+    if searched_unknown or not searched_false:
+        return None
+    return False
 
 
 def rewrite_continuation_markers(text: str, id_map: dict[int, int]) -> str:
@@ -271,7 +315,7 @@ def merge_continue_parts(
     if status_part is not None:
         merged.append(deepcopy(status_part))
 
-    source_items, id_map, requested, saw_sources = _assign_continue_sources(
+    source_items, id_map, requested, saw_sources, searched = _assign_continue_sources(
         base_flat, addition_flat
     )
     addition_text = rewrite_continuation_markers(
@@ -282,9 +326,14 @@ def merge_continue_parts(
         merged.append({"type": "text", "text": text})
 
     if saw_sources:
-        merged.append(
-            {"type": "sources", "items": source_items, "requested": requested}
-        )
+        sources_part: dict[str, Any] = {
+            "type": "sources",
+            "items": source_items,
+            "requested": requested,
+        }
+        if searched is not None:
+            sources_part["searched"] = searched
+        merged.append(sources_part)
 
     known = {
         "reasoning",

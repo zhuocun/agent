@@ -99,17 +99,24 @@ function assignContinueSources(
   items: SourceItem[];
   idMap: Map<number, number>;
   requested: boolean;
+  searched: boolean | undefined;
   sawSources: boolean;
 } {
   const items: SourceItem[] = [];
   const urlToId = new Map<string, number>();
   const usedIds = new Set<number>();
   let requested = false;
+  let searchedTrue = false;
+  let searchedFalse = false;
+  let searchedUnknown = false;
   let sawSources = false;
   for (const part of baseParts) {
     if (part.type !== "sources" || isTagged(part)) continue;
     sawSources = true;
     requested = requested || Boolean(part.requested);
+    if (part.searched === true) searchedTrue = true;
+    else if (part.searched === false) searchedFalse = true;
+    else searchedUnknown = true;
     for (const item of part.items) {
       items.push(item);
       usedIds.add(item.id);
@@ -122,6 +129,9 @@ function assignContinueSources(
     if (part.type !== "sources" || isTagged(part)) continue;
     sawSources = true;
     requested = requested || Boolean(part.requested);
+    if (part.searched === true) searchedTrue = true;
+    else if (part.searched === false) searchedFalse = true;
+    else searchedUnknown = true;
     for (const item of part.items) {
       const existing = item.url ? urlToId.get(item.url) : undefined;
       if (existing !== undefined) {
@@ -136,7 +146,12 @@ function assignContinueSources(
       idMap.set(item.id, newId);
     }
   }
-  return { items, idMap, requested, sawSources };
+  const searched = searchedTrue
+    ? true
+    : searchedUnknown || !searchedFalse
+      ? undefined
+      : false;
+  return { items, idMap, requested, searched, sawSources };
 }
 
 function collapseRunSummaries(parts: MessagePart[]): MessagePart[] {
@@ -216,6 +231,9 @@ export function mergeContinueParts(
       type: "sources",
       items: sources.items,
       requested: sources.requested,
+      ...(sources.searched === true || sources.searched === false
+        ? { searched: sources.searched }
+        : {}),
     });
   }
   const known = new Set([

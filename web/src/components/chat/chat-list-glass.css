@@ -415,11 +415,12 @@ html[data-glass] .g-rn .g-row { visibility: hidden; }
 html[data-glass] .g-pal-root {
   position: fixed;
   inset: 0;
-  z-index: var(--z-palette);
+  z-index: var(--z-scrim);
   background: color-mix(in srgb, var(--lg-scrim) 55%, transparent);
 }
 html[data-glass] .g-palp {
   position: absolute;
+  z-index: var(--z-palette);
   left: 50%;
   top: min(12%, 110px);
   width: min(640px, 100% - 32px);
@@ -492,6 +493,7 @@ html[data-glass] .g-plist {
   border-top: 1px solid var(--sep);
   padding: 6px 8px 10px;
   min-height: 0;
+  flex: 1;
 }
 html[data-glass] .g-ph {
   padding: 10px 12px 4px;

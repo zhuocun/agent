@@ -608,7 +608,12 @@ export function CommandPaletteGlass({
               data-testid={filterMode ? "search-results" : undefined}
               aria-busy={(filterMode ? filterPending : searchPending) || undefined}
             >
-              {flat.length === 0 ? (
+              {filterMode && trimmedQuery.length === 0 ? (
+                <p className="g-ph">Type to search your conversation history.</p>
+              ) : (filterMode ? filterPending : searchPending) &&
+                flat.length === 0 ? (
+                <p className="g-ph">Searching…</p>
+              ) : flat.length === 0 ? (
                 <div className="g-empty" style={{ padding: "44px 20px 52px" }}>
                   <h3>No Matches</h3>
                   <p>
@@ -663,8 +668,13 @@ export function CommandPaletteGlass({
                           );
                         }
                         case "conversation": {
-                          const snippet =
+                          const rawSnippet =
                             item.conversation.matchSnippet?.trim();
+                          const snippet =
+                            rawSnippet &&
+                            rawSnippet !== item.conversation.title
+                              ? rawSnippet
+                              : undefined;
                           return (
                             <div
                               key={item.conversation.id}

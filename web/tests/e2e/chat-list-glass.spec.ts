@@ -56,6 +56,23 @@ test.describe("glass chat list and search", () => {
       ).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(palette).toHaveCount(0);
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      await expect(palette).toBeVisible();
+      const row = page.locator(".g-pi").first();
+      const rowBox = await row.boundingBox();
+      expect(rowBox).not.toBeNull();
+      const hit = await page.evaluate(
+        ({ x, y }) => {
+          const node = document.elementFromPoint(x, y);
+          return node instanceof Element
+            ? node.closest(".g-palp") != null
+            : false;
+        },
+        { x: rowBox!.x + rowBox!.width / 2, y: rowBox!.y + rowBox!.height / 2 },
+      );
+      expect(hit).toBe(true);
+      await row.click();
+      await expect(palette).toHaveCount(0);
     });
   }
 

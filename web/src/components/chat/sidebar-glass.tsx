@@ -403,6 +403,7 @@ function ChatRow({
   conversation,
   phone,
   mouse,
+  searching,
   active,
   selecting,
   selected,
@@ -431,6 +432,7 @@ function ChatRow({
   conversation: ConversationSummary;
   phone: boolean;
   mouse: boolean;
+  searching: boolean;
   active: boolean;
   selecting: boolean;
   selected: boolean;
@@ -468,7 +470,9 @@ function ChatRow({
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is Tag => tag !== undefined);
   const hint = expiresHint(conversation.retentionDays, conversation.updatedAt);
-  const snippet = conversation.matchSnippet?.trim();
+  const rawSnippet = conversation.matchSnippet?.trim();
+  const snippet =
+    rawSnippet && rawSnippet !== conversation.title ? rawSnippet : undefined;
 
   if (renaming && draftSource !== `${conversation.id}:${conversation.title}`) {
     setDraftSource(`${conversation.id}:${conversation.title}`);
@@ -481,7 +485,13 @@ function ChatRow({
       data-conversation-id={conversation.id}
     >
       {!selecting ? (
-        <div className="g-rowacts" aria-hidden={!swipe.open}>
+        <div
+          className="g-rowacts"
+          aria-hidden={!swipe.open}
+          style={{
+            visibility: swipe.offset < -1 || swipe.open ? "visible" : "hidden",
+          }}
+        >
           <button
             type="button"
             style={{ background: "#5b6170" }}
@@ -578,7 +588,9 @@ function ChatRow({
                   </>
                 ) : (
                   <span className="g-clip">
-                    {snippet || shortWhen(conversation.updatedAt)}
+                    {searching && snippet
+                      ? `${shortWhen(conversation.updatedAt)} · ${snippet}`
+                      : snippet || shortWhen(conversation.updatedAt)}
                     {hint && !snippet ? ` · ${hint}` : ""}
                   </span>
                 )}
@@ -911,6 +923,7 @@ export function SidebarGlass({
         conversation={conversation}
         phone={phone}
         mouse={mouse}
+        searching={searching}
         active={conversation.id === activeId}
         selecting={selecting}
         selected={selectedIds.has(conversation.id)}
@@ -1316,9 +1329,16 @@ export function SidebarGlass({
                 <p>Try a different term or loosen the filters.</p>
               </div>
             ) : (
-              <div role="list" aria-label="Search results">
-                {renderRows(visible)}
-              </div>
+              <>
+                {phone ? (
+                  <div className="g-gh">
+                    {visible.length} {visible.length === 1 ? "Chat" : "Chats"}
+                  </div>
+                ) : null}
+                <div role="list" aria-label="Search results">
+                  {renderRows(visible)}
+                </div>
+              </>
             )
           ) : (
             <>

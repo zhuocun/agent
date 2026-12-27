@@ -45,6 +45,152 @@ test.describe("glass shell and notices", () => {
     await expect(page.getByTestId("composer-send")).toBeEnabled();
   });
 
+  test("composer focus stays when the glass shell replaces the current shell", async ({
+    page,
+  }) => {
+    let releaseShell: (() => void) | undefined;
+    const shellHeld = new Promise<void>((resolve) => {
+      releaseShell = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      if (route.request().url().includes("app-shell-glass")) {
+        await shellHeld;
+      }
+      await route.continue();
+    });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.click();
+    await field.fill("focus hold");
+    await field.evaluate((node) => {
+      const input = node as HTMLTextAreaElement;
+      input.setSelectionRange(0, 5);
+    });
+    await expect(field).toBeFocused();
+
+    releaseShell?.();
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("focus hold");
+    expect(
+      await field.evaluate((node) => {
+        const input = node as HTMLTextAreaElement;
+        return [input.selectionStart, input.selectionEnd];
+      }),
+    ).toEqual([0, 5]);
+    await field.evaluate((node) => {
+      const input = node as HTMLTextAreaElement;
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+    await page.keyboard.type(" more");
+    await expect(field).toHaveValue("focus hold more");
+  });
+
+  test("message scroll stays when the glass shell replaces the current shell", async ({
+    page,
+  }) => {
+    let releaseShell: (() => void) | undefined;
+    const shellHeld = new Promise<void>((resolve) => {
+      releaseShell = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      if (route.request().url().includes("app-shell-glass")) {
+        await shellHeld;
+      }
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("SLOW: write a long answer");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+
+    const scroller = page.getByRole("region", { name: "Messages" });
+    await expect
+      .poll(async () =>
+        scroller.evaluate((node) => node.scrollHeight > node.clientHeight + 40),
+      )
+      .toBe(true);
+    await scroller.evaluate((node) => {
+      node.scrollTop = 240;
+    });
+    const before = await scroller.evaluate((node) => node.scrollTop);
+    expect(before).toBeGreaterThan(100);
+
+    releaseShell?.();
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect
+      .poll(async () => scroller.evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(before - 8);
+    expect(await scroller.evaluate((node) => node.scrollTop)).toBeLessThan(
+      before + 8,
+    );
+  });
+
+  test("a thread pinned to the latest answer stays there across the glass shell swap", async ({
+    page,
+  }) => {
+    let releaseShell: (() => void) | undefined;
+    const shellHeld = new Promise<void>((resolve) => {
+      releaseShell = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      if (route.request().url().includes("app-shell-glass")) {
+        await shellHeld;
+      }
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("SLOW: write a long answer");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+
+    const scroller = page.getByRole("region", { name: "Messages" });
+    await scroller.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect
+      .poll(async () =>
+        scroller.evaluate(
+          (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+        ),
+      )
+      .toBeLessThan(8);
+
+    releaseShell?.();
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect
+      .poll(async () =>
+        scroller.evaluate(
+          (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+        ),
+      )
+      .toBeLessThan(8);
+  });
+
   test("flag on mounts the glass shell and notices", async ({ page }) => {
     await enableGlass(page);
     await page.goto("/?glass=1");

@@ -158,11 +158,11 @@ async def test_bootstrap_usage_used_reflects_increments(
     assert body["usage"]["isByok"] is False
 
 
-async def test_temporary_chat_does_not_increment(
+async def test_temporary_chat_increments_usage_without_persisting(
     client: AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """Temporary chats skip persistence, including usage_rollup."""
+    """Temporary chats skip message persistence and still bump usage_rollup."""
     await client.get("/api/bootstrap")
     # Create a temporary chat via POST /api/conversations.
     convo = await client.post(
@@ -174,12 +174,13 @@ async def test_temporary_chat_does_not_increment(
     await _send_message(client, conv_id, text="ephemeral")
 
     async with session_factory() as session:
-        count = int(
-            (
-                await session.execute(select(func.count()).select_from(UsageRollup))
-            ).scalar_one()
-        )
-        assert count == 0
+        rollup = (await session.execute(select(UsageRollup))).scalar_one()
+        assert rollup.used == 1
+        assert float(rollup.cost_usd) > 0
+        convos = (await session.execute(select(Conversation))).scalars().all()
+        msgs = (await session.execute(select(Message))).scalars().all()
+        assert convos == []
+        assert msgs == []
 
 
 # Repository-level tests -------------------------------------------------------

@@ -6,7 +6,8 @@ Consumes `ProviderEvent`s and:
 2. Persists the assistant message on terminal (status=done), on client
    disconnect or graceful shutdown (status=stopped, costConfidence=estimate),
    or on a provider or delivery failure (status=error, with the partial text).
-3. Skips ALL persistence when `is_temporary` is True.
+3. Skips chat persistence when `is_temporary` is True, but still records
+   usage and cost on the monthly rollup.
 
 Cancellation: the provider iteration runs inside an `asyncio.Task`; the
 generator polls `request.is_disconnected()` between yields. On disconnect:
@@ -905,8 +906,8 @@ async def stream_and_persist(
     "New chat". Defaults keep single-call sites behaving as fresh sends.
 
     `user_id` + `api_key` (both M3):
-    - `user_id` is the caller; required for usage_rollup increments. None is
-      accepted only for temporary chats (no persistence, no rollup).
+    - `user_id` is the caller; required for usage_rollup increments. Temporary
+      chats still increment the rollup and skip message persistence.
     - `api_key` is the resolved BYOK key for this turn (None means platform
       default). Passed through to `provider.stream(...)`. The `is_byok` flag
       on the rollup row is derived from `api_key is not None`.
@@ -996,9 +997,31 @@ async def stream_and_persist(
         envelope: ErrorEnvelope | None = None,
     ) -> None:
         """Persist a failed or interrupted turn that produced no output yet."""
-        if turn_lifecycle.committed or is_temporary or conversation_id is None:
-            if not turn_lifecycle.committed and (is_temporary or conversation_id is None):
-                turn_lifecycle.record_commit(status)
+        if turn_lifecycle.committed:
+            return
+        if is_temporary or conversation_id is None:
+            if is_temporary and user_id is not None:
+                empty_breakdown = compute_cost_breakdown(
+                    usage=UsageUpdate(),
+                    binding=binding,
+                    image_count=0,
+                )
+                async with turn_runtime.session_factory() as fresh_db:
+                    await usage_repo.increment_for_period(
+                        fresh_db,
+                        user_id=user_id,
+                        cost_usd_delta=empty_breakdown.subtotal_usd,
+                        is_byok=api_key is not None,
+                        monthly_quota_usd=(
+                            monthly_quota_usd_override
+                            if monthly_quota_usd_override is not None
+                            else get_settings().usage_budget_usd
+                        ),
+                        reference_type="temporary_turn",
+                        reference_id=str(user_message_id),
+                    )
+                    await fresh_db.commit()
+            turn_lifecycle.record_commit(status)
             return
         breakdown = compute_cost_breakdown(
             usage=UsageUpdate(),
@@ -1381,6 +1404,31 @@ async def stream_and_persist(
     active_api_key = api_key
     is_byok_turn = active_api_key is not None
     runtime_provider_id = provider_id or binding.provider_id
+
+    async def _record_temporary_usage(
+        session: AsyncSession,
+        *,
+        cost_usd: float,
+    ) -> None:
+        """Add a temporary turn's usage and cost to the monthly rollup.
+
+        Writes no conversation, message, title, or other chat content.
+        """
+        if not is_temporary or user_id is None:
+            return
+        await usage_repo.increment_for_period(
+            session,
+            user_id=user_id,
+            cost_usd_delta=cost_usd,
+            is_byok=is_byok_turn,
+            monthly_quota_usd=(
+                monthly_quota_usd_override
+                if monthly_quota_usd_override is not None
+                else get_settings().usage_budget_usd
+            ),
+            reference_type="temporary_turn",
+            reference_id=str(user_message_id),
+        )
     # Single-shot fallback guard: at most ONE retry, ever.
     fallback_attempted = False
 
@@ -2674,6 +2722,19 @@ async def stream_and_persist(
         if turn_lifecycle.committed:
             return
         if is_temporary or conversation_id is None:
+            if is_temporary:
+                _breakdown, _turn_cost, billable_cost = turn_money.boundary_money()
+                try:
+                    await db.commit()
+                except Exception as commit_exc:
+                    log.warning(
+                        "stream.boundary_request_commit_failed", exc_info=commit_exc
+                    )
+                async with turn_runtime.session_factory() as fresh_db:
+                    await _record_temporary_usage(
+                        fresh_db, cost_usd=billable_cost
+                    )
+                    await fresh_db.commit()
             turn_lifecycle.record_commit(status)
             return
         if agentic_active:
@@ -2961,9 +3022,13 @@ async def stream_and_persist(
                         cost_usd=billable_cost,
                     )
                     # Stopped turn still cost partial tokens -- bump the meter.
-                    # `is_temporary` already gates persistence; only increment
-                    # if we actually have a real user / conversation.
-                    if not is_temporary and conversation_id is not None and user_id is not None:
+                    # Temporary chats skip the assistant row and still record
+                    # usage. Saved chats increment only with a real conversation.
+                    if is_temporary:
+                        await _record_temporary_usage(
+                            fresh_db, cost_usd=billable_cost
+                        )
+                    elif conversation_id is not None and user_id is not None:
                         await usage_repo.increment_for_period(
                             fresh_db,
                             user_id=user_id,
@@ -3463,7 +3528,10 @@ async def stream_and_persist(
                 memory_fact_ids=memory_fact_ids_applied,
             )
             paused_assistant_id: UUID | None = None
-            if not is_temporary and conversation_id is not None:
+            if is_temporary:
+                await _record_temporary_usage(db, cost_usd=pause_billable_cost)
+                await db.commit()
+            elif conversation_id is not None:
                 paused_assistant_id = await _persist_assistant(
                     status="awaiting_approval",
                     attribution=attribution,
@@ -3763,6 +3831,9 @@ async def stream_and_persist(
                 )
                 _BG_TASKS.add(extract_task)
                 extract_task.add_done_callback(_BG_TASKS.discard)
+        elif is_temporary:
+            await _record_temporary_usage(db, cost_usd=billable_cost)
+            await db.commit()
 
         if continue_target_id is not None and assistant_id is not None:
             stored = await messages_repo.get_by_id(db, assistant_id)

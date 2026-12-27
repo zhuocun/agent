@@ -961,6 +961,41 @@ test.describe("glass shared UI", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("keyboard grows a medium sheet when content no longer fits", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open long sheet" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    await expect(sheet.locator(".g-grab")).toHaveAttribute(
+      "aria-label",
+      "Expand sheet",
+    );
+    const mocked = await page.evaluate(() => {
+      const viewport = window.visualViewport;
+      if (!viewport) return false;
+      Object.defineProperty(viewport, "height", {
+        configurable: true,
+        get: () => 420,
+      });
+      viewport.dispatchEvent(new Event("resize"));
+      return window.innerHeight - (window.visualViewport?.height ?? 0) > 80;
+    });
+    expect(mocked).toBe(true);
+    await waitSheetSettled(page);
+    await expect(sheet.locator(".g-grab")).toHaveAttribute(
+      "aria-label",
+      "Make sheet smaller",
+    );
+    const drawn = await sheet.evaluate((el) => el.getBoundingClientRect().top);
+    expect(drawn).toBeLessThan(40);
+    await page.keyboard.press("Escape");
+  });
 
 
 

@@ -925,6 +925,28 @@ export function useGlassMotionController(
       if (sheet) {
         const geom = sheetGeom.get(node);
         if (geom) geom.want = sheetWant(node);
+        const keyboard = Math.max(0, window.innerHeight - viewHeight());
+        if (
+          geom &&
+          keyboard > 80 &&
+          geom.size === "m" &&
+          !geom.onlyLarge
+        ) {
+          const pane =
+            node.querySelector('.g-pane[data-current="true"]') ??
+            node.querySelector(".g-pane");
+          const content =
+            pane instanceof HTMLElement
+              ? paneContentHeight(pane)
+              : node.scrollHeight;
+          if (content > viewHeight() - sheetTopL() - 20) {
+            geom.size = "l";
+            const grab = node.querySelector(".g-grab");
+            if (grab instanceof HTMLElement) {
+              grab.setAttribute("aria-label", "Make sheet smaller");
+            }
+          }
+        }
         const rest = sheetTop(node);
         const closeY = sheetCloseY();
         if (sheetDrag.current) {

@@ -13,8 +13,38 @@ function shouldRewrite(request: NextRequest): boolean {
   return true;
 }
 
+function isHtmlDocumentPath(pathname: string): boolean {
+  const last = pathname.split("/").pop() ?? "";
+  return !last.includes(".");
+}
+
+function rebuiltResponse(
+  upstream: Response,
+  body: BodyInit | null,
+): NextResponse {
+  const headers = new Headers(upstream.headers);
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  headers.delete("transfer-encoding");
+  headers.delete("set-cookie");
+  const response = new NextResponse(body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers,
+  });
+  for (const cookie of upstream.headers.getSetCookie()) {
+    response.headers.append("set-cookie", cookie);
+  }
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
   if (!shouldRewrite(request)) return NextResponse.next();
+  // Public files keep their original bytes and Content-Encoding. Fetching
+  // them here would decompress the body and leave the encoding header.
+  if (!isHtmlDocumentPath(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
 
   const headers = new Headers(request.headers);
   headers.set(SKIP_HEADER, "1");
@@ -24,31 +54,13 @@ export async function proxy(request: NextRequest) {
   });
   const contentType = upstream.headers.get("content-type") ?? "";
   if (!contentType.includes("text/html") || !upstream.body) {
-    return new NextResponse(upstream.body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: upstream.headers,
-    });
+    return rebuiltResponse(upstream, upstream.body);
   }
 
   const html = await upstream.text();
-  const moved = moveGlassBootFirst(html);
-  const outHeaders = new Headers(upstream.headers);
-  outHeaders.delete("content-encoding");
-  outHeaders.delete("content-length");
-  outHeaders.delete("transfer-encoding");
-  outHeaders.delete("set-cookie");
-  const response = new NextResponse(moved, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: outHeaders,
-  });
-  for (const cookie of upstream.headers.getSetCookie()) {
-    response.headers.append("set-cookie", cookie);
-  }
-  return response;
+  return rebuiltResponse(upstream, moveGlassBootFirst(html));
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|api/|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/|.*\\.[^/]+$).*)"],
 };

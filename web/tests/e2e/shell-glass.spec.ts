@@ -464,8 +464,33 @@ test.describe("glass shell and notices", () => {
     await page.goto("/?glass=1");
     await waitForBootstrap(page);
     await page.getByRole("button", { name: "Chat menu" }).click();
-    await page.getByRole("menuitem", { name: "Compare Models" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
     await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+  });
+
+  test("phone Compare uses the Back to chat chevron", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    const back = page.getByRole("button", { name: "Back to chat" });
+    await expect(back).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Compare" })).toBeVisible();
+    const box = await back.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(42);
+    expect(box!.width).toBeLessThan(46);
+    expect(box!.height).toBeGreaterThan(42);
+    expect(box!.height).toBeLessThan(46);
+    expect(box!.x).toBeGreaterThan(14);
+    expect(box!.x).toBeLessThan(18);
   });
 
   test("details open makes the list step aside", async ({ page }) => {

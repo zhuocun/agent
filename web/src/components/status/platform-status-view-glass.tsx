@@ -1,20 +1,12 @@
 "use client";
 
-import { useEffect, useState, type JSX, type ReactNode } from "react";
+import { useEffect, useState, type JSX } from "react";
 import Link from "next/link";
-import { useTheme } from "next-themes";
-import { CircleCheck, CloudOff, Moon, Sun, TriangleAlert } from "lucide-react";
+import { CircleCheck, CloudOff, TriangleAlert } from "lucide-react";
 
+import { PublicPageHeaderGlass } from "@/components/share/public-page-header-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
-import { IconButtonGlass } from "@/components/ui/icon-button-glass";
-import {
-  MenuGlass,
-  MenuGlassContent,
-  MenuGlassRadioGroup,
-  MenuGlassRadioItem,
-  MenuGlassTrigger,
-} from "@/components/ui/menu-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { fetchPlatformStatus } from "@/lib/apiClient";
 import type { PlatformStatus } from "@/lib/types";
@@ -31,99 +23,10 @@ const TIME_FMT = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-const THEME_OPTIONS = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "system", label: "System" },
-] as const;
-
 function formatTimestamp(iso: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
   return TIME_FMT.format(parsed);
-}
-
-function StatusLockupGlass(): JSX.Element {
-  return (
-    <Link href="/" className="fp-lock" aria-label="Glassbell home">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        className="fp-lock-light"
-        src="/brand/lockup-light.svg"
-        alt=""
-        height={24}
-      />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        className="fp-lock-dark"
-        src="/brand/lockup-dark.svg"
-        alt=""
-        height={24}
-      />
-    </Link>
-  );
-}
-
-function StatusThemeButtonGlass(): JSX.Element {
-  const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setMounted(true), []);
-  const dark = mounted && resolvedTheme === "dark";
-
-  return (
-    <MenuGlass>
-      <MenuGlassTrigger
-        render={
-          <IconButtonGlass label="Change theme">
-            {mounted ? (
-              dark ? (
-                <Sun aria-hidden size={22} />
-              ) : (
-                <Moon aria-hidden size={22} />
-              )
-            ) : (
-              <span aria-hidden className="size-[22px]" />
-            )}
-          </IconButtonGlass>
-        }
-      />
-      <MenuGlassContent width={180}>
-        <MenuGlassRadioGroup
-          value={theme ?? "system"}
-          onValueChange={(value) => {
-            if (value === "light" || value === "dark" || value === "system") {
-              setTheme(value);
-            }
-          }}
-        >
-          {THEME_OPTIONS.map((option) => (
-            <MenuGlassRadioItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuGlassRadioItem>
-          ))}
-        </MenuGlassRadioGroup>
-      </MenuGlassContent>
-    </MenuGlass>
-  );
-}
-
-function StatusHeaderGlass({
-  label,
-  action,
-}: {
-  label: string;
-  action?: ReactNode;
-}): JSX.Element {
-  return (
-    <header className="fp-head">
-      <StatusLockupGlass />
-      {label ? <b className="fp-head-label">{label}</b> : null}
-      <span className="fp-head-gap" />
-      <StatusThemeButtonGlass />
-      {action}
-    </header>
-  );
 }
 
 export function PlatformStatusViewGlass(): JSX.Element {
@@ -150,7 +53,7 @@ export function PlatformStatusViewGlass(): JSX.Element {
   return (
     <div className="fp-page" data-glass-mount="platform-status-view-glass">
       <div className="fp-scroll">
-        <StatusHeaderGlass label="Status" />
+        <PublicPageHeaderGlass label="Status" />
         {state.kind === "loading" ? <StatusLoadingGlass /> : null}
         {state.kind === "error" ? (
           <StatusErrorGlass onRetry={() => setAttempt((n) => n + 1)} />
@@ -224,7 +127,7 @@ function StatusBodyGlass({ status }: { status: PlatformStatus }): JSX.Element {
 function StatusLoadingGlass(): JSX.Element {
   return (
     <main className="fp-col">
-      <p className="sr-only" role="status">
+      <p className="fp-sr" role="status">
         Loading platform status
       </p>
       <div className="fp-skel" aria-hidden="true">

@@ -173,12 +173,18 @@ test.describe("glass full pages", () => {
       404,
     );
     await gotoWithGlass(page, "/share/missing-token");
-    await expect(page.getByTestId("public-unavailable")).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("public-unavailable")).toBeVisible();
     await expect(
       page.getByRole("heading", {
         name: "This Shared Conversation Is No Longer Available",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.locator(".fp-head").getByRole("button", {
+        name: "Start Your Own Chat",
       }),
     ).toBeVisible();
   });
@@ -369,8 +375,19 @@ test.describe("glass full pages", () => {
       });
     });
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
-    await expect(page.locator(".fp-head")).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".fp-head")).toBeVisible();
     await expect(page.locator('p[role="status"]')).toHaveText("Loading chat");
+    await expect(
+      page.locator(".fp-head").getByRole("button", {
+        name: "Start Your Own Chat",
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator(".fp-head").getByRole("button", { name: "New Chat" }),
+    ).toHaveCount(0);
     mode = "fail";
     release?.();
     await expect(
@@ -381,11 +398,24 @@ test.describe("glass full pages", () => {
         "Something went wrong reaching the server. Check your connection and try again.",
       ),
     ).toBeVisible();
+    await expect(
+      page.locator(".fp-head").getByRole("button", {
+        name: "Start Your Own Chat",
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator(".fp-head").getByRole("button", { name: "New Chat" }),
+    ).toHaveCount(0);
     mode = "ok";
     await page.getByRole("button", { name: "Try Again" }).click();
     await expect(page.getByTestId("public-conversation-title")).toHaveText(
       "Shared planning notes",
     );
+    await expect(
+      page.locator(".fp-head").getByRole("button", {
+        name: "Start Your Own Chat",
+      }),
+    ).toBeVisible();
   });
 
   test("status loading and fetch error keep the header and retry", async ({
@@ -456,12 +486,15 @@ test.describe("glass full pages", () => {
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
-    await expect(page.getByTestId("public-conversation-title")).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("public-conversation-title")).toBeVisible();
     const theme = page.getByRole("button", { name: "Change theme" });
+    await expect(theme).toBeVisible();
     await theme.focus();
-    await page.keyboard.press("ArrowDown");
+    await expect(theme).toBeFocused();
+    await theme.press("ArrowDown");
     await expect(page.getByRole("menuitemradio", { name: "Light" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Change theme" }).click();

@@ -51,14 +51,14 @@ export function PublicAttributionRowGlass({
           className="fp-chip"
           data-testid="public-attribution-substitution"
         >
-          <Info aria-hidden className="size-3 shrink-0" />
+          <Info aria-hidden className="fp-icon-xs-lead" />
           <span>{substitution.reasonText}</span>
         </span>
       ) : null}
       <span>{answerLine}</span>
       {isByok ? (
         <span className="fp-chip">
-          <Key aria-hidden className="size-3" />
+          <Key aria-hidden className="fp-icon-xs" />
           <span>{byokLabel}</span>
         </span>
       ) : null}

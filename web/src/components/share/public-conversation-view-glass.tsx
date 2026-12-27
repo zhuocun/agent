@@ -1,36 +1,24 @@
 "use client";
 
-import {
-  useEffect,
-  useState,
-  type JSX,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type JSX } from "react";
 import Link from "next/link";
-import { useTheme } from "next-themes";
 import {
   CloudOff,
   FileText,
   Image as ImageIcon,
   Link2Off,
-  Moon,
-  Sun,
 } from "lucide-react";
 
 import {
   AgenticAssistantPartsGlass,
 } from "@/components/chat/agentic-assistant-parts-glass";
 import { useSourcesFromParts } from "@/components/chat/agentic-assistant-parts";
+// The current share view imports ThemeToggle. Keeping that module in this
+// async graph stops Turbopack from splitting one extra flag-off first-load script.
+import "@/components/chat/theme-toggle";
 import { PublicAttributionRowGlass } from "@/components/share/public-attribution-row-glass";
+import { PublicPageHeaderGlass } from "@/components/share/public-page-header-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
-import { IconButtonGlass } from "@/components/ui/icon-button-glass";
-import {
-  MenuGlass,
-  MenuGlassContent,
-  MenuGlassRadioGroup,
-  MenuGlassRadioItem,
-  MenuGlassTrigger,
-} from "@/components/ui/menu-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { ApiError, fetchPublicConversation } from "@/lib/apiClient";
 import { PRODUCT_NAME } from "@/lib/brand";
@@ -48,95 +36,6 @@ type LoadState =
   | { kind: "ready"; conversation: PublicConversation }
   | { kind: "unavailable" }
   | { kind: "error" };
-
-const THEME_OPTIONS = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "system", label: "System" },
-] as const;
-
-function PublicLockupGlass(): JSX.Element {
-  return (
-    <Link href="/" className="fp-lock" aria-label="Glassbell home">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        className="fp-lock-light"
-        src="/brand/lockup-light.svg"
-        alt=""
-        height={24}
-      />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        className="fp-lock-dark"
-        src="/brand/lockup-dark.svg"
-        alt=""
-        height={24}
-      />
-    </Link>
-  );
-}
-
-function PublicThemeButtonGlass(): JSX.Element {
-  const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setMounted(true), []);
-  const dark = mounted && resolvedTheme === "dark";
-
-  return (
-    <MenuGlass>
-      <MenuGlassTrigger
-        render={
-          <IconButtonGlass label="Change theme">
-            {mounted ? (
-              dark ? (
-                <Sun aria-hidden size={22} />
-              ) : (
-                <Moon aria-hidden size={22} />
-              )
-            ) : (
-              <span aria-hidden className="size-[22px]" />
-            )}
-          </IconButtonGlass>
-        }
-      />
-      <MenuGlassContent width={180}>
-        <MenuGlassRadioGroup
-          value={theme ?? "system"}
-          onValueChange={(value) => {
-            if (value === "light" || value === "dark" || value === "system") {
-              setTheme(value);
-            }
-          }}
-        >
-          {THEME_OPTIONS.map((option) => (
-            <MenuGlassRadioItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuGlassRadioItem>
-          ))}
-        </MenuGlassRadioGroup>
-      </MenuGlassContent>
-    </MenuGlass>
-  );
-}
-
-function PublicHeaderGlass({
-  label,
-  action,
-}: {
-  label: string;
-  action?: ReactNode;
-}): JSX.Element {
-  return (
-    <header className="fp-head">
-      <PublicLockupGlass />
-      {label ? <b className="fp-head-label">{label}</b> : null}
-      <span className="fp-head-gap" />
-      <PublicThemeButtonGlass />
-      {action}
-    </header>
-  );
-}
 
 function OwnChatButtonGlass(): JSX.Element {
   return (
@@ -193,7 +92,14 @@ export function PublicConversationViewGlass({
   return (
     <div className="fp-page" data-glass-mount="public-conversation-view-glass">
       <div className="fp-scroll">
-        <PublicHeaderGlass label="Shared Chat" action={<OwnChatButtonGlass />} />
+        <PublicPageHeaderGlass
+          label="Shared Chat"
+          action={
+            state.kind === "ready" || state.kind === "unavailable" ? (
+              <OwnChatButtonGlass />
+            ) : null
+          }
+        />
         {state.kind === "loading" ? <ShareLoadingGlass /> : null}
         {state.kind === "unavailable" ? <UnavailableGlass /> : null}
         {state.kind === "error" ? (
@@ -254,9 +160,9 @@ function PublicAttachmentChipsGlass({
           aria-label={`${attachment.name}, ${attachment.mediaType}, ${formatAttachmentSize(attachment.sizeBytes)}`}
         >
           {attachment.mediaType === "image" ? (
-            <ImageIcon aria-hidden className="size-3.5 shrink-0" />
+            <ImageIcon aria-hidden className="fp-icon-sm" />
           ) : (
-            <FileText aria-hidden className="size-3.5 shrink-0" />
+            <FileText aria-hidden className="fp-icon-sm" />
           )}
           <span>{attachment.name}</span>
           <span className="sec">{attachment.mediaType}</span>
@@ -351,7 +257,7 @@ function PublicMessageGlass({
 function ShareLoadingGlass(): JSX.Element {
   return (
     <main className="fp-col">
-      <p className="sr-only" role="status">
+      <p className="fp-sr" role="status">
         Loading chat
       </p>
       <div className="fp-skel" aria-hidden="true">

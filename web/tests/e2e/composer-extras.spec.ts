@@ -230,28 +230,29 @@ test.describe("composer toolbar at 100% text size", () => {
       await waitForBootstrap(page);
       await expect(modelModeTrigger(page)).toBeVisible();
 
-      const oneRowHeight = await page
-        .getByTestId("composer-textarea")
-        .evaluate((ta) => (ta.nextElementSibling as HTMLElement).offsetHeight);
-
-      await modelModeTrigger(page).evaluate((el) => {
-        el.querySelector("span")!.textContent =
-          "Smart on Some Long Provider Name, reasoning High";
-      });
-
+      // Mutate and measure in one turn. A later React render restores the
+      // real short label, and a split measurement then sees no truncation.
       const layout = await page.evaluate(() => {
         const ta = document.querySelector('[data-testid="composer-textarea"]')!;
         const toolbar = ta.nextElementSibling as HTMLElement;
+        const oneRowHeight = toolbar.offsetHeight;
         const trigger = [
           ...document.querySelectorAll<HTMLElement>('[data-testid="model-mode-trigger"]'),
         ].find((el) => el.getClientRects().length > 0)!;
         const label = trigger.querySelector("span")!;
+        label.textContent =
+          "Smart on Some Long Provider Name, reasoning High";
         return {
+          oneRowHeight,
           height: toolbar.offsetHeight,
+          text: label.textContent,
           truncated: label.scrollWidth > label.clientWidth,
         };
       });
-      expect(layout.height).toBe(oneRowHeight);
+      expect(layout.text).toBe(
+        "Smart on Some Long Provider Name, reasoning High",
+      );
+      expect(layout.height).toBe(layout.oneRowHeight);
       expect(layout.truncated).toBe(true);
     });
   }

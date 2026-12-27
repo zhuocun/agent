@@ -139,6 +139,34 @@ test.describe("glass answer content", () => {
     ).toBeVisible();
   });
 
+  test("a partial research answer uses separate sentences", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await modelModeTrigger(page).click();
+    const research = page.getByTestId("deep-research-toggle");
+    await expect(research).toBeVisible({ timeout: 5_000 });
+    await research.click();
+    await expect(research).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+
+    await page.getByTestId("composer-textarea").fill(
+      "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic",
+    );
+    await page.getByTestId("composer-send").click();
+    const paused = page.getByTestId("assistant-message").last();
+    await expect(paused.getByTestId("tool-approve")).toBeVisible({
+      timeout: 15_000,
+    });
+    await paused.getByTestId("tool-approve").click();
+    await expect(paused).toHaveAttribute("data-status", "done", {
+      timeout: 30_000,
+    });
+    await expect(paused.getByTestId("partial-synthesis-warning")).toHaveText(
+      "Partial answer. 1 worker failed.",
+    );
+  });
+
   test("a failed search shows the ungrounded line", async ({ page }) => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);

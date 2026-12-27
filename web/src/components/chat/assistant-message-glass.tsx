@@ -321,12 +321,12 @@ export function AssistantMessageGlass({
         >
           <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
           {partialSummary.budgetHalted
-            ? "Partial answer — stopped early to stay within the run budget."
+            ? "Partial answer. Stopped early to stay within the run budget."
             : partialSummary.failedWorkers > 0
-              ? `Partial answer — ${partialSummary.failedWorkers} worker${
+              ? `Partial answer. ${partialSummary.failedWorkers} worker${
                   partialSummary.failedWorkers === 1 ? "" : "s"
                 } failed.`
-              : "Partial answer — some research steps did not finish."}
+              : "Partial answer. Some research steps did not finish."}
         </p>
       ) : null}
 

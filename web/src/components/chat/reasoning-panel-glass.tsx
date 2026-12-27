@@ -125,7 +125,7 @@ export function ReasoningPanelGlass({
         <CollapsibleGlassTrigger data-testid="answer-work-line">
           {label}
         </CollapsibleGlassTrigger>
-        <CollapsibleGlassContent>
+        <CollapsibleGlassContent keepMounted>
           {text ? (
             <div className="g-st">
               <b>Reasoning</b>

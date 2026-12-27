@@ -272,6 +272,10 @@ html[data-glass] .g-steps {
   line-height: var(--sh-l);
 }
 
+html[data-glass] .g-steps[hidden] {
+  display: none;
+}
+
 html[data-glass] .g-steps .g-st {
   display: grid;
   gap: 2px;

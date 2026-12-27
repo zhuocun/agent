@@ -426,6 +426,38 @@ test.describe("glass shell and notices", () => {
     await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
   });
 
+  test("hiding the wide list keeps its width and only translates", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const list = page.locator(".g-shell-list");
+    await expect(list).toBeVisible();
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    const samples = await page.evaluate(async () => {
+      const widths: number[] = [];
+      const shifts: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 500) {
+        const node = document.querySelector(".g-shell-list");
+        if (node instanceof HTMLElement) {
+          widths.push(node.getBoundingClientRect().width);
+          shifts.push(new DOMMatrix(getComputedStyle(node).transform).m41);
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return { widths, shifts };
+    });
+    expect(samples.widths.length).toBeGreaterThan(4);
+    for (const width of samples.widths) {
+      expect(width).toBeGreaterThan(278);
+      expect(width).toBeLessThan(282);
+    }
+    expect(samples.shifts.some((x) => x < -20)).toBe(true);
+  });
+
   test("details open makes the list step aside", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await enableGlass(page);

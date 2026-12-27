@@ -23,6 +23,101 @@ function mergeHandler<E>(
   };
 }
 
+// The hold has to outlive the trigger instance. When the deferred chunk
+// finishes, React can replace the button while the pointer is still down.
+// A ref on the old instance does not stop the new instance from mounting
+// the real trigger, and the browser then drops the click because mousedown
+// and mouseup land on different nodes.
+let overlayPressHeld = false;
+let overlayPressGeneration = 0;
+const overlayPressListeners = new Set<() => void>();
+
+function setOverlayPressHeld(next: boolean): void {
+  if (overlayPressHeld === next) return;
+  overlayPressHeld = next;
+  for (const listener of overlayPressListeners) listener();
+}
+
+function beginOverlayPress(): void {
+  overlayPressGeneration += 1;
+  setOverlayPressHeld(true);
+}
+
+function endOverlayPress(generation: number): void {
+  if (generation !== overlayPressGeneration) return;
+  setOverlayPressHeld(false);
+}
+
+function subscribeOverlayPress(listener: () => void): () => void {
+  overlayPressListeners.add(listener);
+  return () => {
+    overlayPressListeners.delete(listener);
+  };
+}
+
+type PressFallback = {
+  generation: number;
+  timer: number;
+  onClick: () => void;
+  finish: () => void;
+};
+
+const pendingPressFallbacks = new Set<PressFallback>();
+
+function clearPressFallback(fallback: PressFallback): void {
+  if (!pendingPressFallbacks.has(fallback)) return;
+  pendingPressFallbacks.delete(fallback);
+  window.clearTimeout(fallback.timer);
+  window.removeEventListener("click", fallback.onClick);
+}
+
+function runPressFallback(fallback: PressFallback): void {
+  if (!pendingPressFallbacks.has(fallback)) return;
+  clearPressFallback(fallback);
+  fallback.finish();
+}
+
+// Tests can hold the ready step after the chunk has loaded, then release it
+// while the placeholder is pressed. That is the window where a late swap
+// drops the click. Production never sets this hold.
+let overlayMountHeld = false;
+const overlayMountListeners = new Set<() => void>();
+
+function setOverlayMountHeld(next: boolean): void {
+  if (overlayMountHeld === next) return;
+  overlayMountHeld = next;
+  for (const listener of overlayMountListeners) listener();
+}
+
+function subscribeOverlayMount(listener: () => void): () => void {
+  overlayMountListeners.add(listener);
+  return () => {
+    overlayMountListeners.delete(listener);
+  };
+}
+
+// Tests can keep a finished press's fallback from firing until the next
+// press is already down, then flush it. Production never sets this hold.
+let overlayPressFallbackHeld = false;
+
+function flushPressFallbacks(): void {
+  for (const fallback of [...pendingPressFallbacks]) {
+    runPressFallback(fallback);
+  }
+}
+
+if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
+  window.addEventListener("olune:overlay-mount-hold", (event) => {
+    setOverlayMountHeld((event as CustomEvent<boolean>).detail === true);
+  });
+  window.addEventListener("olune:overlay-press-fallback-hold", (event) => {
+    overlayPressFallbackHeld = (event as CustomEvent<boolean>).detail === true;
+  });
+  window.addEventListener("olune:overlay-press-fallback-flush", () => {
+    flushPressFallbacks();
+  });
+}
+
 export function PassthroughTrigger({
   props,
   onIntent,
@@ -36,25 +131,49 @@ export function PassthroughTrigger({
   onPointerUp?: () => void;
   openOnArrow?: boolean;
 }) {
+  const finishGesture = () => {
+    endOverlayPress(overlayPressGeneration);
+    onPointerUp?.();
+  };
   const releaseAfterClick = () => {
-    // Remounting on pointerup replaces the trigger before click, so the
-    // click is lost and the overlay never opens. Wait until click has run.
-    window.setTimeout(() => {
-      onPointerUp?.();
-    }, 0);
+    // pointerup and click can be separate tasks. Releasing on the next
+    // timer can swap the trigger before click and drop the open. Wait for
+    // the click, and only then fall back if the click never arrives.
+    // Capture the generation so a later press is not cleared by this timer.
+    const generation = overlayPressGeneration;
+    const fallback: PressFallback = {
+      generation,
+      timer: 0,
+      onClick: () => {},
+      finish: () => {
+        endOverlayPress(generation);
+        onPointerUp?.();
+      },
+    };
+    fallback.onClick = () => {
+      window.removeEventListener("click", fallback.onClick);
+      fallback.finish();
+    };
+    fallback.timer = window.setTimeout(() => {
+      if (overlayPressFallbackHeld) return;
+      runPressFallback(fallback);
+    }, 500);
+    pendingPressFallbacks.add(fallback);
+    window.addEventListener("click", fallback.onClick);
   };
   const handlePointerDown = mergeHandler(props.onPointerDown, () => {
+    beginOverlayPress();
     onPointerHold?.();
   });
   const handlePointerUp = mergeHandler(props.onPointerUp, () => {
     releaseAfterClick();
   });
   const handlePointerCancel = mergeHandler(props.onPointerCancel, () => {
-    onPointerUp?.();
+    finishGesture();
   });
   const handleClick = mergeHandler(props.onClick, () => {
     if (!props.disabled) onIntent();
-    onPointerUp?.();
+    finishGesture();
   });
   const handleKeyDown = mergeHandler(props.onKeyDown, (event) => {
     if (props.disabled) return;
@@ -73,17 +192,18 @@ export function PassthroughTrigger({
       "aria-haspopup": props["aria-haspopup"] ?? child.props["aria-haspopup"],
       "aria-expanded": props["aria-expanded"] ?? child.props["aria-expanded"],
       onPointerDown: mergeHandler(child.props.onPointerDown, () => {
+        beginOverlayPress();
         onPointerHold?.();
       }),
       onPointerUp: mergeHandler(child.props.onPointerUp, () => {
         releaseAfterClick();
       }),
       onPointerCancel: mergeHandler(child.props.onPointerCancel, () => {
-        onPointerUp?.();
+        finishGesture();
       }),
       onClick: mergeHandler(child.props.onClick, () => {
         if (!props.disabled) onIntent();
-        onPointerUp?.();
+        finishGesture();
       }),
       onKeyDown: mergeHandler(child.props.onKeyDown, (event) => {
         if (props.disabled) return;
@@ -125,7 +245,25 @@ export function useDeferredOverlayMount(implReady: boolean): {
   releasePointer: () => void;
 } {
   const pointerDownRef = React.useRef(false);
-  const [released, setReleased] = React.useState(implReady);
+  const [released, setReleased] = React.useState(
+    () => implReady && !overlayPressHeld,
+  );
+  const [, setPressEpoch] = React.useState(0);
+
+  React.useEffect(() => {
+    return subscribeOverlayPress(() => {
+      if (!overlayPressHeld && implReady && !pointerDownRef.current) {
+        setReleased(true);
+      }
+      setPressEpoch((epoch) => epoch + 1);
+    });
+  }, [implReady]);
+
+  React.useEffect(() => {
+    return subscribeOverlayMount(() => {
+      setPressEpoch((epoch) => epoch + 1);
+    });
+  }, []);
 
   const holdForPointer = React.useCallback(() => {
     pointerDownRef.current = true;
@@ -137,11 +275,14 @@ export function useDeferredOverlayMount(implReady: boolean): {
   }, []);
 
   React.useEffect(() => {
-    if (implReady && !pointerDownRef.current) setReleased(true);
+    if (implReady && !pointerDownRef.current && !overlayPressHeld) {
+      setReleased(true);
+    }
   }, [implReady]);
 
   return {
-    mountImpl: implReady && released,
+    mountImpl:
+      implReady && released && !overlayPressHeld && !overlayMountHeld,
     holdForPointer,
     releasePointer,
   };

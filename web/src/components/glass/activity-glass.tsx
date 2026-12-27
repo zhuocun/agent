@@ -3,12 +3,18 @@
 export function ActivityGlass({
   label,
   size = 20,
+  hidden = false,
 }: {
   label: string;
   size?: number;
+  hidden?: boolean;
 }) {
   return (
-    <span className="g-activity" role="status">
+    <span
+      className="g-activity"
+      role={hidden ? undefined : "status"}
+      aria-hidden={hidden ? true : undefined}
+    >
       <svg
         className="spin"
         width={size}

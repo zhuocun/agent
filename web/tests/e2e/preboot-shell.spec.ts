@@ -186,6 +186,22 @@ test.describe("preboot welcome shell", () => {
     await expect(field).toHaveValue("hello\n");
   });
 
+  test("a returning visitor who has not seen the AI note sees it after ready", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("Seed a conversation");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("user-message-text").first()).toBeVisible();
+    await page.evaluate(() => {
+      window.localStorage.removeItem("olune.ai-disclosure.shown");
+    });
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("ai-interaction-disclosure")).toBeVisible();
+  });
+
   test("a returning visitor with stored chats does not see the first-run welcome or No chats yet", async ({
     page,
   }) => {

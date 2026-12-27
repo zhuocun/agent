@@ -8,7 +8,7 @@
 // first-load stylesheet does not grow past the CSS budget.
 export const PREBOOT_CSS =
   "html[data-preboot-shown] .animate-welcome-enter{animation:none;opacity:1;transform:none}" +
-  "html[data-preboot-compact] [data-welcome-first-run],html[data-preboot-unknown] [data-welcome-first-run],html[data-preboot-compact] [data-welcome-disclosure],html[data-preboot-unknown] [data-welcome-disclosure],html[data-glass] [data-welcome-suggestions],html:not([data-preboot-temporary]) [data-preboot-temporary-banner],html[data-app-ready] [data-preboot-temporary-banner],html[data-preboot-compact] [data-sidebar-empty-chats],html:not([data-app-ready]) [data-sidebar-empty-chats]{display:none}" +
+  "html[data-preboot-compact] [data-welcome-first-run],html[data-preboot-unknown] [data-welcome-first-run],html:not([data-app-ready])[data-preboot-compact] [data-welcome-disclosure],html:not([data-app-ready])[data-preboot-unknown] [data-welcome-disclosure],html[data-glass] [data-welcome-suggestions],html:not([data-preboot-temporary]) [data-preboot-temporary-banner],html[data-app-ready] [data-preboot-temporary-banner],html[data-preboot-compact] [data-sidebar-empty-chats],html:not([data-app-ready]) [data-sidebar-empty-chats]{display:none}" +
   "html:not([data-app-ready]) [data-sidebar-account]{visibility:hidden}" +
   "@keyframes olune-preboot-spin{to{transform:rotate(360deg)}}" +
   "html[data-preboot-wait] button[data-preboot-busy]{position:relative}" +

@@ -122,8 +122,8 @@ export interface ComposerAreaProps {
   showDeepResearch: boolean;
   deepResearchEnabled: boolean;
   onToggleDeepResearch: (next: boolean) => void;
-  // The thread owner resets the tool flags after send when the glass flag
-  // is on. This prop records that choice for the composer mount.
+  // The thread owner resets JSON Output and Deep Research after send when
+  // the glass flag is on. Web Search stays as the reader left it.
   resetToolsAfterSend?: boolean;
 }
 

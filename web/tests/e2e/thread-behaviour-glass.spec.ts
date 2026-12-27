@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import { disableGlass, enableGlass, expectGlassOff, gotoWithGlass } from "./glass-helpers";
-import { modelModeTrigger, signInAsNewAccount, waitForBootstrap } from "./helpers";
+import {
+  modelModeTrigger,
+  reloadIntoConversation,
+  signInAsNewAccount,
+  waitForBootstrap,
+} from "./helpers";
 
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
   await modelModeTrigger(page).click();
@@ -22,6 +27,73 @@ async function searchIsOn(page: Page): Promise<boolean> {
   const on = (await toggle.getAttribute("aria-checked")) === "true";
   await page.keyboard.press("Escape");
   return on;
+}
+
+async function setJsonMode(page: Page, on: boolean): Promise<void> {
+  await modelModeTrigger(page).click();
+  await page.getByTestId("picker-advanced").click();
+  const toggle = page.getByTestId("json-mode-toggle");
+  await expect(toggle).toBeVisible({ timeout: 5_000 });
+  const checked = (await toggle.getAttribute("aria-checked")) === "true";
+  if (checked !== on) await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", on ? "true" : "false");
+  await page.keyboard.press("Escape");
+}
+
+async function jsonModeIsOn(page: Page): Promise<boolean> {
+  await modelModeTrigger(page).click();
+  await page.getByTestId("picker-advanced").click();
+  const toggle = page.getByTestId("json-mode-toggle");
+  await expect(toggle).toBeVisible({ timeout: 5_000 });
+  const on = (await toggle.getAttribute("aria-checked")) === "true";
+  await page.keyboard.press("Escape");
+  return on;
+}
+
+function isMessagePost(url: string, method: string): boolean {
+  return method === "POST" && /\/api\/conversations\/[^/]+\/messages$/.test(url);
+}
+
+function collectPreferencePuts(page: Page): Array<{ webSearchDefault?: boolean }> {
+  const bodies: Array<{ webSearchDefault?: boolean }> = [];
+  page.on("request", (request) => {
+    if (request.method() !== "PUT") return;
+    if (!request.url().includes("/api/preferences")) return;
+    bodies.push(request.postDataJSON() as { webSearchDefault?: boolean });
+  });
+  return bodies;
+}
+
+async function waitForStoredDraft(page: Page, text: string): Promise<void> {
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        (expected) =>
+          new Promise<boolean>((resolve) => {
+            const req = indexedDB.open("olune-offline", 1);
+            req.onerror = () => resolve(false);
+            req.onsuccess = () => {
+              const db = req.result;
+              try {
+                const tx = db.transaction("drafts", "readonly");
+                const store = tx.objectStore("drafts");
+                const all = store.getAll();
+                all.onsuccess = () => {
+                  const rows = all.result as Array<{ text?: string }>;
+                  resolve(rows.some((row) => row.text === expected));
+                };
+                all.onerror = () => resolve(false);
+              } catch {
+                resolve(false);
+              } finally {
+                db.close();
+              }
+            };
+          }),
+        text,
+      ),
+    )
+    .toBe(true);
 }
 
 async function send(page: Page, text: string): Promise<void> {
@@ -54,7 +126,18 @@ test.describe("thread behaviour with the glass flag off", () => {
     await expectGlassOff(page);
     await expect(page.getByText("Olune", { exact: true }).first()).toBeVisible();
 
+    const preferencePuts = collectPreferencePuts(page);
+    const preference = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/preferences") &&
+        response.request().method() === "PUT" &&
+        response.ok(),
+    );
     await setWebSearch(page, true);
+    await preference;
+    expect(preferencePuts.some((body) => body.webSearchDefault === true)).toBe(
+      true,
+    );
     await send(page, "SLOW: write a long answer");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
@@ -78,7 +161,75 @@ test.describe("thread behaviour with the glass flag off", () => {
 });
 
 test.describe("thread behaviour with the glass flag on", () => {
-  test("tools turn off after one message and a new chat restores the saved default", async ({
+  test("Web Search stays on after send and JSON Output turns off", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    expect(await searchIsOn(page)).toBe(false);
+
+    const preferencePuts = collectPreferencePuts(page);
+    await setWebSearch(page, true);
+    await setJsonMode(page, true);
+
+    const first = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await send(page, "Hello from the glass flag");
+    const firstBody = (await first).postDataJSON() as { webSearch?: boolean };
+    expect(firstBody.webSearch).toBe(true);
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    expect(await searchIsOn(page)).toBe(true);
+    expect(await jsonModeIsOn(page)).toBe(false);
+    expect(preferencePuts.some((body) => body.webSearchDefault === true)).toBe(
+      false,
+    );
+
+    const second = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await send(page, "Second glass message");
+    const secondBody = (await second).postDataJSON() as { webSearch?: boolean };
+    expect(secondBody.webSearch).toBe(true);
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    expect(await searchIsOn(page)).toBe(true);
+  });
+
+  test("Regenerate keeps the last answer's Web Search after the composer turns it off", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await setWebSearch(page, true);
+    await send(page, "Search this regenerate turn");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    await setWebSearch(page, false);
+
+    const regenerated = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await page.getByTestId("message-actions-overflow").click();
+    await page.getByRole("menuitem", { name: "Regenerate" }).click();
+    expect(
+      ((await regenerated).postDataJSON() as { webSearch?: boolean }).webSearch,
+    ).toBe(true);
+  });
+
+  test("turning Web Search off lasts for that chat and survives a draft reload", async ({
     page,
   }) => {
     await enableGlass(page);
@@ -86,24 +237,105 @@ test.describe("thread behaviour with the glass flag on", () => {
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
 
-    const preference = page.waitForResponse(
-      (response) =>
-        response.url().includes("/api/preferences") &&
-        response.request().method() === "PUT" &&
-        response.ok(),
-    );
     await setWebSearch(page, true);
-    await preference;
-    await send(page, "Hello from the glass flag");
+    await send(page, "Search stays with this chat");
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    expect(await searchIsOn(page)).toBe(true);
+
+    const preferencePuts = collectPreferencePuts(page);
+    await setWebSearch(page, false);
+    await page.getByTestId("composer-textarea").fill("Keep search off");
+    await waitForStoredDraft(page, "Keep search off");
+    const conversationId = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(conversationId).toBeTruthy();
+    if (!conversationId) throw new Error("missing conversation id");
+
+    await reloadIntoConversation(page, conversationId);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "Keep search off",
+    );
+    expect(await searchIsOn(page)).toBe(false);
+
+    const sent = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await send(page, "Keep search off");
+    const body = (await sent).postDataJSON() as { webSearch?: boolean };
+    expect(body.webSearch).toBeUndefined();
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
       "done",
       { timeout: 15_000 },
     );
     expect(await searchIsOn(page)).toBe(false);
+    expect(preferencePuts.some((body) => body.webSearchDefault === false)).toBe(
+      false,
+    );
+  });
 
-    await page.getByTestId("sidebar-new-chat").click();
-    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+  test("a temporary chat keeps Web Search on after send", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+
+    await setWebSearch(page, true);
+    const first = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await send(page, "Temporary search stays on");
+    expect(((await first).postDataJSON() as { webSearch?: boolean }).webSearch).toBe(
+      true,
+    );
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 15_000 },
+    );
+    expect(await searchIsOn(page)).toBe(true);
+
+    const second = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
+    await send(page, "Temporary search still on");
+    expect(
+      ((await second).postDataJSON() as { webSearch?: boolean }).webSearch,
+    ).toBe(true);
+  });
+
+  test("a compare send carries Web Search on both columns", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await setWebSearch(page, true);
+
+    await page.keyboard.press("ControlOrMeta+k");
+    const input = page.getByPlaceholder("Search actions & chats…");
+    await expect(input).toBeVisible();
+    await input.fill("Compare");
+    await page.getByRole("option", { name: "Compare models" }).click();
+    await expect(page.getByTestId("compare-tier-bar")).toBeVisible();
+
+    const bodies: Array<{ webSearch?: boolean }> = [];
+    page.on("request", (request) => {
+      if (!isMessagePost(request.url(), request.method())) return;
+      bodies.push(request.postDataJSON() as { webSearch?: boolean });
+    });
+    await send(page, "Compare with search");
+    await expect
+      .poll(() => bodies.length, { timeout: 15_000 })
+      .toBeGreaterThanOrEqual(2);
+    expect(bodies[0]?.webSearch).toBe(true);
+    expect(bodies[1]?.webSearch).toBe(true);
     expect(await searchIsOn(page)).toBe(true);
   });
 
@@ -149,6 +381,8 @@ test.describe("thread behaviour with the glass flag on", () => {
       timeout: 15_000,
     });
     await expect(assistant.getByTestId("stopped-chip")).toBeVisible();
+    expect(await searchIsOn(page)).toBe(true);
+    await setWebSearch(page, false);
     expect(await searchIsOn(page)).toBe(false);
 
     const continued = page.waitForRequest((request) => {
@@ -261,18 +495,26 @@ test.describe("thread behaviour with the glass flag on", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
 
+    await setWebSearch(page, true);
     await send(page, "SLOW: write a long answer");
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
       "done",
       { timeout: 20_000 },
     );
+    expect(await searchIsOn(page)).toBe(true);
 
     await page.getByRole("button", { name: "Edit" }).click();
     await page.getByTestId("user-message-edit").locator("textarea").fill(
       "SLOW: write a long edited answer",
     );
+    const edited = page.waitForRequest((request) =>
+      isMessagePost(request.url(), request.method()),
+    );
     await page.getByRole("button", { name: "Save and resubmit" }).click();
+    expect(
+      ((await edited).postDataJSON() as { webSearch?: boolean }).webSearch,
+    ).toBe(true);
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
       "streaming",
@@ -313,7 +555,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await expect(assistant).toHaveAttribute("data-status", "error", {
       timeout: 15_000,
     });
-    expect(await searchIsOn(page)).toBe(false);
+    expect(await searchIsOn(page)).toBe(true);
 
     const retried = page.waitForRequest((request) => {
       if (request.method() !== "POST") return false;

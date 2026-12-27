@@ -647,9 +647,11 @@ export function ChatThread() {
   );
   const [selectedReasoningEffortId, setSelectedReasoningEffortId] =
     useState<ReasoningEffortId>("auto");
-  // Composer tool flags live in a hook ChatThread owns. A toggle writes the
-  // saved default. After a send, the glass flag clears the session flags
-  // without writing that off state back as the saved default.
+  // Composer tool flags live in a hook ChatThread owns. With the glass flag
+  // off, a toggle writes the saved default. With the flag on, a Web Search
+  // toggle stays in this chat and does not write the saved default. After a
+  // send, the glass flag clears JSON Output and Deep Research and leaves
+  // Web Search as it was.
   const {
     searchEnabled,
     jsonModeEnabled,
@@ -2287,6 +2289,7 @@ export function ChatThread() {
     });
     setLiveMessage("Comparing two models");
     const token = ++compareTokenRef.current;
+    const searchForCompare = glass && effectiveSearchEnabled;
     void (async () => {
       try {
         const created = await createConversation({
@@ -2300,7 +2303,9 @@ export function ChatThread() {
           text,
           conversationId: created.id,
           clientMessageIds: compareTierIds.map(() => crypto.randomUUID()),
+          webSearch: searchForCompare || undefined,
         });
+        if (glass) resetAfterSend();
       } catch (cause) {
         if (compareTokenRef.current !== token) return;
         setCompareUserMessage(null);
@@ -3817,7 +3822,7 @@ export function ChatThread() {
 
   const handleToggleSearch = (next: boolean): void => {
     setSearchEnabled(next);
-    persistPopupDefault({ webSearchDefault: next });
+    if (!glass) persistPopupDefault({ webSearchDefault: next });
   };
 
   const handleToggleJsonMode = (next: boolean): void => {

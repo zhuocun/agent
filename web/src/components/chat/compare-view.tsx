@@ -80,6 +80,9 @@ export interface CompareTurn {
   // Per-column client message ids, minted at send-time so each parallel POST is
   // independently idempotent. Index-aligned with `tiers`.
   clientMessageIds: string[];
+  // Glass compare sends carry the composer Web Search flag. Absent keeps the
+  // unflagged compare path, which never requested search.
+  webSearch?: boolean;
 }
 
 export interface CompareViewHandle {
@@ -167,6 +170,7 @@ export function CompareView({
         clientMessageId:
           turn.clientMessageIds[index] ?? crypto.randomUUID(),
         text: turn.text,
+        webSearch: turn.webSearch === true && tier.supportsWebSearch,
       });
     });
   }, [turn, tiers]);

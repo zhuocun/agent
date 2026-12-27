@@ -5,15 +5,10 @@ import { useCallback, useMemo, useState } from "react";
 import type { DraftTools } from "@/lib/offline-store";
 import type { UserPreferences } from "@/lib/types";
 
-const TOOLS_OFF: DraftTools = {
-  webSearch: false,
-  jsonMode: false,
-  deepResearch: false,
-};
-
 // Session tool flags for the composer. Saved preference defaults seed a new
-// draft. resetAfterSend turns the session flags off without writing that off
-// state back as the saved default.
+// draft. resetAfterSend turns JSON Output and Deep Research off without
+// writing that off state back as the saved default. Web Search stays as the
+// reader left it for this chat.
 export function useComposerTools() {
   const [searchEnabled, setSearchEnabled] = useState(false);
   const [jsonModeEnabled, setJsonModeEnabled] = useState(false);
@@ -53,8 +48,9 @@ export function useComposerTools() {
   }, []);
 
   const resetAfterSend = useCallback(() => {
-    applyTools(TOOLS_OFF);
-  }, [applyTools]);
+    setJsonModeEnabled(false);
+    setDeepResearchEnabled(false);
+  }, []);
 
   return {
     searchEnabled,

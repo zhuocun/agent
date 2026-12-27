@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useApiStream, type TerminalResult } from "@/lib/stream-client";
 import type { ApiStreamState } from "@/lib/stream-client";
 import type { ChatMessage, ModelTier, MessagePart } from "@/lib/types";
-import { AssistantMessageMount } from "@/lib/glass-area-mounts";
+import { AssistantMessageMount } from "@/lib/glass-mounts/assistant-message";
 
 // A single compare column owns ONE `useApiStream` instance — the hook holds all
 // of its state in component-local refs + an own AbortController (no singletons),

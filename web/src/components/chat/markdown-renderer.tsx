@@ -45,7 +45,7 @@ import type { SourceItem } from "@/lib/types";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import { CITATION_TAG, rehypeCitationMarkers } from "./citation-rehype";
 import { sanitizeMarkdownHref } from "./markdown-link";
-import { MarkdownLinkMount } from "@/lib/glass-area-mounts";
+import { MarkdownLinkMount } from "@/lib/glass-mounts/markdown-link";
 
 // Streamdown's default glyphs ignore the `size={14}` it passes and stay 16 px,
 // which with `p-1` keeps the copy control at the 24 px pointer floor. Lucide

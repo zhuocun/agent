@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import type { ToolGroup } from "@/lib/tool-groups";
-import { ToolPartViewMount } from "@/lib/glass-area-mounts";
+import { ToolPartViewMount } from "@/lib/glass-mounts/tool-part";
 
 interface ToolGroupPanelProps {
   group: ToolGroup;

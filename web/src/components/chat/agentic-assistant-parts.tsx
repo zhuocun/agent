@@ -22,16 +22,14 @@ import type { MessagePart } from "@/lib/types";
 import { EMPTY_REPLY_FALLBACK_COPY } from "@/lib/empty-reply";
 import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 import { AlertTriangle } from "lucide-react";
-import {
-  MarkdownRendererMount,
-  ReasoningPanelMount,
-  SourcesPanelMount,
-  SubagentPanelMount,
-  ToolGroupPanelMount,
-  ToolPartViewMount,
-  UngroundedMarkerMount,
-  WebSearchPanelMount,
-} from "@/lib/glass-area-mounts";
+import { MarkdownRendererMount } from "@/lib/glass-mounts/markdown-renderer";
+import { ReasoningPanelMount } from "@/lib/glass-mounts/reasoning-panel";
+import { SourcesPanelMount } from "@/lib/glass-mounts/sources-panel";
+import { SubagentPanelMount } from "@/lib/glass-mounts/subagent-panel";
+import { ToolGroupPanelMount } from "@/lib/glass-mounts/tool-group-panel";
+import { ToolPartViewMount } from "@/lib/glass-mounts/tool-part";
+import { UngroundedMarkerMount } from "@/lib/glass-mounts/ungrounded-marker";
+import { WebSearchPanelMount } from "@/lib/glass-mounts/web-search-panel";
 
 export function AgenticAssistantParts({
   parts,

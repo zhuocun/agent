@@ -2,11 +2,9 @@
 
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
 import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
-import {
-  AssistantMessageMount,
-  MessageListMount,
-  UserMessageMount,
-} from "@/lib/glass-area-mounts";
+import { AssistantMessageMount } from "@/lib/glass-mounts/assistant-message";
+import { MessageListMount } from "@/lib/glass-mounts/message-list";
+import { UserMessageMount } from "@/lib/glass-mounts/user-message";
 import type {
   AgenticCoercionState,
   RunCostState,

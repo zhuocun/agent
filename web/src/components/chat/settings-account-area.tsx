@@ -14,14 +14,14 @@ import { Input } from "@/components/ui/input";
 import type { AccountInfo } from "@/lib/types";
 
 export type SettingsAccountSettingsProps = SettingsDialogProps;
-export { SettingsDialogMount as SettingsAccountSettings } from "@/lib/glass-area-mounts";
+export { SettingsDialogMount as SettingsAccountSettings } from "@/lib/glass-mounts/settings-dialog";
 
 export type SettingsAccountAuthProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: (account: AccountInfo) => void;
 };
-export { AuthDialogMount as SettingsAccountAuth } from "@/lib/glass-area-mounts";
+export { AuthDialogMount as SettingsAccountAuth } from "@/lib/glass-mounts/auth-dialog";
 
 export type SettingsAccountShareProps = {
   open: boolean;
@@ -29,7 +29,7 @@ export type SettingsAccountShareProps = {
   conversationId: string | null;
   conversationTitle: string | null;
 };
-export { ShareDialogMount as SettingsAccountShare } from "@/lib/glass-area-mounts";
+export { ShareDialogMount as SettingsAccountShare } from "@/lib/glass-mounts/share-dialog";
 
 export interface SettingsAccountDeleteDialogProps {
   open: boolean;

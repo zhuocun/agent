@@ -27,7 +27,7 @@ import { GlassSeam } from "@/lib/glass-seam";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
 import type { ShortcutKeys } from "@/lib/use-keyboard-shortcuts";
-import { KeyCapsMount } from "@/lib/glass-area-mounts";
+import { KeyCapsMount } from "@/lib/glass-mounts/key-caps";
 
 export interface AppHeaderProps {
   onNewChat?: () => void;
@@ -63,6 +63,8 @@ export interface AppHeaderProps {
   // never shifts the control groups, and pointer-events-none so taps fall
   // through; pass non-interactive content only.
   centerSlot?: ReactNode;
+  // Flagged Compare puts the model buttons here. The current header ignores it.
+  compareSlot?: ReactNode;
 }
 
 // Dark theme swaps the chrome's glass fill up one tier (regular → strong) by

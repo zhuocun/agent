@@ -82,6 +82,10 @@ import {
   setDraftSaveIssueHandler,
   snapshotAndFlushPersist,
 } from "@/lib/draft-session";
+import {
+  readComposerLiveDraft,
+  writeComposerLiveDraft,
+} from "@/lib/composer-live-draft";
 import { publishNewChatDraft } from "@/lib/new-chat-draft-store";
 import type {
   AttachmentPart,
@@ -92,10 +96,8 @@ import type {
 import { cn } from "@/lib/utils";
 import { filterCommands } from "@/components/chat/slash-commands-popover";
 import { filterTemplates } from "@/components/chat/template-picker-popover";
-import {
-  SlashCommandsPopoverMount,
-  TemplatePickerPopoverMount,
-} from "@/lib/glass-area-mounts";
+import { SlashCommandsPopoverMount } from "@/lib/glass-mounts/slash-commands-popover";
+import { TemplatePickerPopoverMount } from "@/lib/glass-mounts/template-picker-popover";
 
 const SLASH_PATTERN = /^\/(\w*)$/;
 
@@ -365,9 +367,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
   ) {
     const t = useT();
     const locale = useLocale();
-    const [value, setValue] = useState("");
+    const holdKey = draftKey ?? NEW_CHAT_DRAFT_KEY;
+    const holdPersistence =
+      draftPersistence ?? (persistDrafts ? "persist" : "off");
+    const heldLive = readComposerLiveDraft();
+    const heldDraft =
+      heldLive?.key === holdKey && heldLive.persistence === holdPersistence
+        ? heldLive.draft
+        : null;
+    const [value, setValue] = useState(() => heldDraft?.text ?? "");
     const [draftRestoreTick, setDraftRestoreTick] = useState(0);
-    const [attachments, setAttachments] = useState<AttachmentPart[]>([]);
+    const [attachments, setAttachments] = useState<AttachmentPart[]>(
+      () => heldDraft?.attachments ?? [],
+    );
     const [pendingAttachmentReads, setPendingAttachmentReads] = useState(0);
     const [attachmentNotice, setAttachmentNotice] = useState<string | null>(
       null,
@@ -627,10 +639,23 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       };
     }, [autoGrow]);
 
+    const rememberLiveDraft = (text: string) => {
+      writeComposerLiveDraft(
+        draftKey ?? NEW_CHAT_DRAFT_KEY,
+        persistenceRef.current,
+        {
+          text,
+          attachments: attachmentsRef.current,
+          tools: { ...toolsRef.current },
+        },
+      );
+    };
+
     const updateValue = (next: string) => {
       const prev = prevValueRef.current;
       prevValueRef.current = next;
       valueRef.current = next;
+      rememberLiveDraft(next);
       setValue(next);
       // A fresh keystroke that produces non-empty content cancels the post-stop
       // settling pose so the send slot can go brand-armed immediately (visual +
@@ -808,7 +833,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // Keep the latest value in a ref for the key-change persistence effect.
     useEffect(() => {
       valueRef.current = value;
-    }, [value]);
+      // A remount starts empty until restore. Do not let that empty first
+      // paint replace text held from the composer that just unmounted.
+      if (!value && restoredKeyRef.current === null) return;
+      writeComposerLiveDraft(
+        draftKey ?? NEW_CHAT_DRAFT_KEY,
+        persistenceRef.current,
+        {
+          text: value,
+          attachments: attachmentsRef.current,
+          tools: { ...toolsRef.current },
+        },
+      );
+    }, [draftKey, value]);
     useEffect(() => {
       attachmentsRef.current = attachments;
     }, [attachments]);
@@ -893,6 +930,20 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     }, [persistence]);
 
     useEffect(() => {
+      return () => {
+        writeComposerLiveDraft(
+          draftKey ?? NEW_CHAT_DRAFT_KEY,
+          persistenceRef.current,
+          {
+            text: valueRef.current,
+            attachments: attachmentsRef.current,
+            tools: { ...toolsRef.current },
+          },
+        );
+      };
+    }, [draftKey]);
+
+    useEffect(() => {
       setDraftSaveIssueHandler((result) => {
         if (
           result === "quota" ||
@@ -943,6 +994,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         const next = stored?.text ?? "";
         prevValueRef.current = next;
         valueRef.current = next;
+        writeComposerLiveDraft(currentKey, persistence, {
+          text: next,
+          attachments: stored?.attachments ?? [],
+          tools: stored?.tools ?? { ...toolsRef.current },
+        });
         setValue(next);
         const nextAttachments = stored?.attachments ?? [];
         attachmentsRef.current = nextAttachments;
@@ -1140,6 +1196,20 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         } else if (opened.stored) {
           applyIfCurrent(opened.stored);
         } else if (
+          readComposerLiveDraft()?.key === currentKey &&
+          readComposerLiveDraft()?.persistence === persistence &&
+          draftHasContent(readComposerLiveDraft()?.draft) &&
+          !draftHasContent({
+            text: valueRef.current,
+            attachments: attachmentsRef.current,
+            tools: toolsRef.current,
+          })
+        ) {
+          const held = readComposerLiveDraft();
+          if (held) applyIfCurrent(held.draft);
+        } else if (
+          prevKey !== undefined &&
+          (prevKey !== currentKey || prevPersistence !== persistence) &&
           valueRef.current === valueAtLoadStart &&
           attachmentsRef.current.length === attachmentsAtLoadStart
         ) {

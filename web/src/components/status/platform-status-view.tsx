@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { fetchPlatformStatus } from "@/lib/apiClient";
 import { GLASSBELL_RELEASED, homeAriaLabelFor } from "@/lib/brand";
 import type { PlatformStatus } from "@/lib/types";
-import { ThemeToggleMount } from "@/lib/glass-area-mounts";
+import { ThemeToggleMount } from "@/lib/glass-mounts/theme-toggle";
 
 // Public status page. A calm operational/degraded summary fetched
 // client-side from the PUBLIC `/api/status` route (no auth). Mirrors the

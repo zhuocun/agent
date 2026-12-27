@@ -52,20 +52,18 @@ import type {
   StreamStatus,
 } from "@/lib/types";
 import { type SourcesPanelHandle } from "@/components/chat/sources-panel";
-import {
-  AttributionRowMount,
-  FollowUpChipsMount,
-  MarkdownRendererMount,
-  MessageActionsMount,
-  ReasoningPanelMount,
-  SourcesPanelMount,
-  SubagentPanelMount,
-  ToolGroupPanelMount,
-  ToolPartViewMount,
-  TypingIndicatorMount,
-  UngroundedMarkerMount,
-  WebSearchPanelMount,
-} from "@/lib/glass-area-mounts";
+import { AttributionRowMount } from "@/lib/glass-mounts/attribution-row";
+import { FollowUpChipsMount } from "@/lib/glass-mounts/follow-up-chips";
+import { MarkdownRendererMount } from "@/lib/glass-mounts/markdown-renderer";
+import { MessageActionsMount } from "@/lib/glass-mounts/message-actions";
+import { ReasoningPanelMount } from "@/lib/glass-mounts/reasoning-panel";
+import { SourcesPanelMount } from "@/lib/glass-mounts/sources-panel";
+import { SubagentPanelMount } from "@/lib/glass-mounts/subagent-panel";
+import { ToolGroupPanelMount } from "@/lib/glass-mounts/tool-group-panel";
+import { ToolPartViewMount } from "@/lib/glass-mounts/tool-part";
+import { TypingIndicatorMount } from "@/lib/glass-mounts/typing-indicator";
+import { UngroundedMarkerMount } from "@/lib/glass-mounts/ungrounded-marker";
+import { WebSearchPanelMount } from "@/lib/glass-mounts/web-search-panel";
 
 interface AssistantMessageProps {
   message: ChatMessage;

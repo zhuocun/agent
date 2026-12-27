@@ -34,7 +34,7 @@ import type {
   Project,
   SearchFilters,
 } from "@/lib/types";
-import { KeyCapsMount } from "@/lib/glass-area-mounts";
+import { KeyCapsMount } from "@/lib/glass-mounts/key-caps";
 
 // A palette action — one of the global handlers exposed to the keyboard layer
 // AND surfaced as a row inside the palette. `shortcut` is the descriptor used

@@ -20,10 +20,6 @@ const DARK_SWAP_CSS = `
 .gb-mark-dark{display:none}
 .dark .gb-mark-light{display:none}
 .dark .gb-mark-dark{display:block}
-.gb-icon-tile{box-shadow:0 0 0 1px rgba(140,150,175,0.38)}
-@media (min-resolution:2dppx){
-.gb-icon-tile{box-shadow:0 0 0 0.5px rgba(140,150,175,0.45)}
-}
 `;
 
 export function Brand({
@@ -41,14 +37,11 @@ export function Brand({
     case "icon":
       return (
         <span
-          className={className ? `gb-icon-tile ${className}` : "gb-icon-tile"}
+          className={className}
           style={{
-            position: "relative",
             display: "inline-flex",
-            width: 60,
-            height: 60,
-            overflow: "hidden",
-            borderRadius: 15,
+            width: 54.65,
+            height: 58,
           }}
         >
           <style>{DARK_SWAP_CSS}</style>
@@ -56,18 +49,18 @@ export function Brand({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="gb-mark-light"
-            src="/brand/icon-light.svg"
+            src="/brand/bell-light.svg"
             alt=""
-            width={60}
-            height={60}
+            width={54.65}
+            height={58}
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="gb-mark-dark"
-            src="/brand/icon-dark.svg"
+            src="/brand/bell-dark.svg"
             alt=""
-            width={60}
-            height={60}
+            width={54.65}
+            height={58}
           />
         </span>
       );

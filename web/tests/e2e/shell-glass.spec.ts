@@ -387,6 +387,45 @@ test.describe("glass shell and notices", () => {
     expect(type).toEqual({ size: "34px", line: "41px", weight: "700" });
   });
 
+  test("phone Chats screen travels in and back out", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const inbound = await page.evaluate(async () => {
+      const xs: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 500) {
+        const node = document.querySelector(".g-shell-list-screen");
+        if (node) {
+          const matrix = new DOMMatrix(getComputedStyle(node).transform);
+          xs.push(matrix.m41);
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return xs;
+    });
+    expect(inbound.some((x) => x < -20)).toBe(true);
+    expect(inbound.at(-1) ?? 0).toBeGreaterThan(-2);
+    await page.keyboard.press("Escape");
+    const outbound = await page.evaluate(async () => {
+      const xs: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 500) {
+        const node = document.querySelector(".g-shell-list-screen");
+        if (node) {
+          const matrix = new DOMMatrix(getComputedStyle(node).transform);
+          xs.push(matrix.m41);
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return xs;
+    });
+    expect(outbound.some((x) => x < -20)).toBe(true);
+    await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
+  });
+
   test("details open makes the list step aside", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await enableGlass(page);

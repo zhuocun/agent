@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 
+import { GlassSeam } from "@/lib/glass-seam";
 import { cn } from "@/lib/utils";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 
@@ -46,7 +47,7 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: Listener): () => void {
+export function subscribeToasts(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
     // The Toaster mounts once at the app root and never unmounts, so this
@@ -56,8 +57,16 @@ function subscribe(listener: Listener): () => void {
   };
 }
 
-function getSnapshot(): readonly ToastRecord[] {
+function subscribe(listener: Listener): () => void {
+  return subscribeToasts(listener);
+}
+
+export function getToastSnapshot(): readonly ToastRecord[] {
   return queue;
+}
+
+function getSnapshot(): readonly ToastRecord[] {
+  return getToastSnapshot();
 }
 
 // useSyncExternalStore requires a stable empty reference on the server pass —
@@ -65,6 +74,10 @@ function getSnapshot(): readonly ToastRecord[] {
 // enqueued before hydration completes.
 function getServerSnapshot(): readonly ToastRecord[] {
   return EMPTY_QUEUE;
+}
+
+export function dismissToast(id: number): void {
+  dismiss(id);
 }
 
 function dismiss(id: number): void {
@@ -79,7 +92,13 @@ function dismiss(id: number): void {
 export function showToast(input: ToastInput): ToastHandle {
   const id = nextId++;
   const record: ToastRecord = { ...input, id };
-  queue = [...queue, record];
+  // The flagged design shows one toast. A new one replaces the current,
+  // including a toast that still has an unused action (build spec: used,
+  // closed or replaced). Flag off keeps the stacked queue.
+  const glassOn =
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute("data-glass");
+  queue = glassOn ? [record] : [...queue, record];
   emit();
   return {
     // No current caller retains the ToastHandle — toasts are dismissed via the
@@ -272,6 +291,12 @@ function ToastItem({ toast }: { toast: ToastRecord }) {
 }
 
 export function Toaster() {
+  return (
+    <GlassSeam surface="toast" Current={ToasterCurrent} props={{}} />
+  );
+}
+
+function ToasterCurrent() {
   // SSR-safe subscription: the server snapshot is a stable empty list so the
   // first render matches whether or not anything has been queued before
   // hydration, and the client subscription takes over after mount.
@@ -296,6 +321,7 @@ export function Toaster() {
 
   return (
     <div
+      data-toaster="current"
       style={mobileKeyboardStyle}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] flex flex-col items-center gap-2 px-4 pb-[calc(var(--bottom-inset)+5rem)] pr-[max(env(safe-area-inset-right),1rem)] pl-[max(env(safe-area-inset-left),1rem)] md:inset-x-auto md:bottom-auto md:top-0 md:right-0 md:items-end md:pt-[max(env(safe-area-inset-top),1rem)] md:pb-0"
     >

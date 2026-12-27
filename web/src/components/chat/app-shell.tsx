@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { GlassSeam } from "@/lib/glass-seam";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
@@ -22,10 +23,18 @@ export interface AppShellProps {
   sidebarOpen: boolean; // desktop: persistent rail shown?
   mobileNavOpen: boolean; // mobile: drawer open?
   onMobileNavOpenChange: (open: boolean) => void;
+  detailsOpen?: boolean; // area D: details pane open
+  compareOpen?: boolean; // area F: compare pane open
   children: React.ReactNode; // the chat column
 }
 
-export function AppShell({
+export function AppShell(props: AppShellProps): React.JSX.Element {
+  return (
+    <GlassSeam surface="shell" Current={AppShellCurrent} props={props} />
+  );
+}
+
+function AppShellCurrent({
   sidebar,
   sidebarOpen,
   mobileNavOpen,

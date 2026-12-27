@@ -4,6 +4,7 @@ import type { JSX } from "react";
 import { Ghost } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { GlassSeam } from "@/lib/glass-seam";
 import { cn } from "@/lib/utils";
 
 export interface TemporaryChatBannerProps {
@@ -16,7 +17,19 @@ export interface TemporaryChatBannerProps {
 // the parent only mounts it when temporary mode is active, so a screen reader
 // encounters it on entry rather than as an interruption. The dedicated banner
 // tokens carry the muted "off the record" treatment in both themes.
-export function TemporaryChatBanner({
+export function TemporaryChatBanner(
+  props: TemporaryChatBannerProps,
+): JSX.Element {
+  return (
+    <GlassSeam
+      surface="temporary"
+      Current={TemporaryChatBannerCurrent}
+      props={props}
+    />
+  );
+}
+
+function TemporaryChatBannerCurrent({
   onTurnOff,
   className,
 }: TemporaryChatBannerProps): JSX.Element {

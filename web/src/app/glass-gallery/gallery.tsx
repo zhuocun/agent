@@ -1,11 +1,17 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
 import { Glass } from "@/components/glass/glass";
+import { AppHeaderGlass } from "@/components/chat/app-header-glass";
+import { AppShellGlass } from "@/components/chat/app-shell-glass";
+import { useGlassShell } from "@/lib/glass-shell-context";
+import { OfflineBannerGlass } from "@/components/chat/offline-banner-glass";
+import { TemporaryChatBannerGlass } from "@/components/chat/temporary-chat-banner-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
+import { showToast } from "@/components/ui/toast";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
 import {
   DialogGlass,
@@ -83,6 +89,11 @@ export function GlassGallery() {
 
   const glassOn = useGlass();
   const layout = useLayout({ detailsOpen, compareOpen });
+  const chromeReady = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
 
   return (
     <main
@@ -488,6 +499,69 @@ export function GlassGallery() {
       <section>
         <SkeletonGlass width={180} label="Loading chat" />
       </section>
+
+      <section>
+        {chromeReady ? (
+          <>
+            <AppHeaderGlass title="Glass foundation gallery" />
+            <OfflineBannerGlass />
+            <TemporaryChatBannerGlass onTurnOff={() => undefined} />
+            <ButtonGlass
+              size="sm"
+              onClick={() =>
+                showToast({ severity: "info", title: "Saved on this device" })
+              }
+            >
+              Show toast
+            </ButtonGlass>
+            <ButtonGlass
+              size="sm"
+              onClick={() =>
+                showToast({
+                  severity: "info",
+                  title: "Could not save",
+                  actions: [{ label: "Retry", onClick: () => undefined }],
+                })
+              }
+            >
+              Show action toast
+            </ButtonGlass>
+            <GalleryShellPanes />
+          </>
+        ) : null}
+      </section>
     </main>
+  );
+}
+
+function GalleryShellPanes() {
+  return (
+    <div
+      data-testid="shell-pane-probe"
+      style={{ height: 280, overflow: "hidden", position: "relative" }}
+    >
+      <AppShellGlass
+        sidebar={<nav aria-label="Conversation history">Chats</nav>}
+        sidebarOpen
+        mobileNavOpen={false}
+        onMobileNavOpenChange={() => undefined}
+      >
+        <GalleryShellPaneButtons />
+      </AppShellGlass>
+    </div>
+  );
+}
+
+function GalleryShellPaneButtons() {
+  const shell = useGlassShell();
+  return (
+    <div style={{ display: "flex", gap: 8, padding: 12 }}>
+      <ButtonGlass size="sm" onClick={() => shell?.setDetailsOpen(true)}>
+        Open details
+      </ButtonGlass>
+      <ButtonGlass size="sm" onClick={() => shell?.setCompareOpen(true)}>
+        Open compare
+      </ButtonGlass>
+    </div>
   );
 }

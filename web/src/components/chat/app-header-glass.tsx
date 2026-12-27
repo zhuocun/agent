@@ -1,0 +1,215 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import {
+  ClipboardCopy,
+  Download,
+  FileText,
+  Ghost,
+  Menu,
+  MoreHorizontal,
+  Printer,
+  Search,
+  Share,
+  SquarePen,
+} from "lucide-react";
+
+import type { AppHeaderProps } from "@/components/chat/app-header";
+import { Glass } from "@/components/glass/glass";
+import { IconButtonGlass } from "@/components/ui/icon-button-glass";
+import {
+  MenuGlass,
+  MenuGlassContent,
+  MenuGlassItem,
+  MenuGlassTrigger,
+} from "@/components/ui/menu-glass";
+import { readToolbarTitle, subscribeToolbarTitle } from "@/lib/glass-chrome";
+import { useGlassShell } from "@/lib/glass-shell-context";
+import { haptic } from "@/lib/use-haptic";
+import { useLayout } from "@/lib/use-layout";
+
+export function AppHeaderGlass({
+  onNewChat,
+  onOpenCommandPalette,
+  onOpenMobileNav,
+  onOpenSidebar,
+  onToggleTemporary,
+  onCopyConversation,
+  canCopyConversation,
+  onDownloadConversation,
+  canDownloadConversation,
+  onPrintConversation,
+  onDownloadDocx,
+  onShareConversation,
+  canShareConversation,
+  isTemporary,
+  sidebarOpen,
+  title,
+}: AppHeaderProps & { title?: string }) {
+  const shell = useGlassShell();
+  const layout = useLayout({
+    listOpen: sidebarOpen ?? true,
+    listFloated: shell?.listFloated ?? false,
+    detailsOpen: shell?.detailsOpen ?? false,
+    compareOpen: shell?.compareOpen ?? false,
+  });
+  const phone = layout.mode === "phone";
+  const listHidden = phone || layout.list === "hidden";
+  const observedTitle = useSyncExternalStore(
+    subscribeToolbarTitle,
+    readToolbarTitle,
+    () => "",
+  );
+  const liveTitle = title ?? observedTitle;
+
+  // Wide and docked: the list already holds search and new chat, so the
+  // prototype leaves the left plate empty.
+  const leftCount =
+    !phone && !listHidden
+      ? 0
+      : (listHidden ? 1 : 0) + (onOpenCommandPalette ? 1 : 0) + (phone ? 0 : 1);
+  const rightCount =
+    1 +
+    (phone ? 1 : 0) +
+    (onShareConversation && canShareConversation && !phone ? 1 : 0);
+  const plateGap = phone ? 4 : 6;
+  const plate = (count: number) =>
+    Math.max(1, count) * layout.controlSize + (count > 1 ? plateGap : 0);
+  const titleLeft = phone
+    ? leftCount
+      ? 16 + plate(leftCount) + 14
+      : 20
+    : leftCount
+      ? 16 + plate(leftCount) + 14
+      : 22;
+  const titleRight = phone
+    ? rightCount
+      ? 16 + plate(rightCount) + 14
+      : 20
+    : rightCount
+      ? 16 + plate(rightCount) + 14
+      : 20;
+
+  return (
+    <header aria-label="Chat toolbar" className="g-toolbar">
+      {leftCount > 0 ? (
+        <Glass
+          level="control"
+          radius={layout.controlSize / 2}
+          className="g-tb-plate left"
+          style={{ width: plate(leftCount) }}
+        >
+          {listHidden ? (
+            <IconButtonGlass
+              label="Open sidebar"
+              onClick={() => {
+                haptic("selection");
+                if (phone) onOpenMobileNav?.();
+                else if (sidebarOpen && shell) shell.floatList();
+                else onOpenSidebar?.();
+              }}
+            >
+              <Menu aria-hidden className="size-5" />
+            </IconButtonGlass>
+          ) : null}
+          {onOpenCommandPalette ? (
+            <IconButtonGlass
+              label="Search and commands"
+              onClick={onOpenCommandPalette}
+            >
+              <Search aria-hidden className="size-5" />
+            </IconButtonGlass>
+          ) : null}
+          {!phone ? (
+            <IconButtonGlass label="New chat" onClick={onNewChat}>
+              <SquarePen aria-hidden className="size-5" />
+            </IconButtonGlass>
+          ) : null}
+        </Glass>
+      ) : null}
+      {liveTitle ? (
+        <h1
+          className="g-toolbar-title"
+          style={{ left: titleLeft, right: titleRight }}
+        >
+          <span className="g-toolbar-title-tx">{liveTitle}</span>
+        </h1>
+      ) : (
+        <div
+          className="g-toolbar-title"
+          style={{ left: titleLeft, right: titleRight }}
+        />
+      )}
+      <Glass
+        level="control"
+        radius={layout.controlSize / 2}
+        className="g-tb-plate right"
+        style={{ width: plate(rightCount) }}
+      >
+        {phone ? (
+          <IconButtonGlass label="New chat" onClick={onNewChat}>
+            <SquarePen aria-hidden className="size-5" />
+          </IconButtonGlass>
+        ) : null}
+        {onShareConversation && canShareConversation && !phone ? (
+          <IconButtonGlass label="Share chat" onClick={onShareConversation}>
+            <Share aria-hidden className="size-5" />
+          </IconButtonGlass>
+        ) : null}
+        <MenuGlass>
+          <MenuGlassTrigger className="g-ibtn" aria-label="Chat menu">
+            <MoreHorizontal aria-hidden className="size-5" />
+          </MenuGlassTrigger>
+          <MenuGlassContent>
+            <MenuGlassItem
+              icon={<Ghost aria-hidden className="size-4" />}
+              onClick={onToggleTemporary}
+            >
+              {isTemporary ? "Turn off temporary chat" : "Temporary chat"}
+            </MenuGlassItem>
+            {onCopyConversation && canCopyConversation ? (
+              <MenuGlassItem
+                icon={<ClipboardCopy aria-hidden className="size-4" />}
+                onClick={onCopyConversation}
+              >
+                Copy conversation
+              </MenuGlassItem>
+            ) : null}
+            {onDownloadConversation && canDownloadConversation ? (
+              <MenuGlassItem
+                icon={<Download aria-hidden className="size-4" />}
+                onClick={onDownloadConversation}
+              >
+                Download Markdown
+              </MenuGlassItem>
+            ) : null}
+            {onDownloadDocx && canDownloadConversation ? (
+              <MenuGlassItem
+                icon={<FileText aria-hidden className="size-4" />}
+                onClick={onDownloadDocx}
+              >
+                Download Word (.docx)
+              </MenuGlassItem>
+            ) : null}
+            {onPrintConversation && canDownloadConversation ? (
+              <MenuGlassItem
+                icon={<Printer aria-hidden className="size-4" />}
+                onClick={onPrintConversation}
+              >
+                Save as PDF
+              </MenuGlassItem>
+            ) : null}
+            {onShareConversation && canShareConversation && phone ? (
+              <MenuGlassItem
+                icon={<Share aria-hidden className="size-4" />}
+                onClick={onShareConversation}
+              >
+                Share chat
+              </MenuGlassItem>
+            ) : null}
+          </MenuGlassContent>
+        </MenuGlass>
+      </Glass>
+    </header>
+  );
+}

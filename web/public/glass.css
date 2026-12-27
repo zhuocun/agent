@@ -856,6 +856,25 @@ html[data-glass] .g-edge-top i {
 html[data-glass] .g-shell.under-t .g-edge-top i {
   opacity: 1; visibility: inherit; transition-delay: 0s;
 }
+/* First layer on purpose. As the last child, WebKit draws the title into the
+   backdrop and gives it a halo. Phone only: 8 px over the middle 70%. */
+html[data-glass] .g-edge-top::before {
+  content: "";
+  position: absolute;
+  inset: 0 16% 0 14%;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .2s, visibility 0s .2s;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22.86% 77.14%, transparent), linear-gradient(#000 80%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 22.86% 77.14%, transparent), linear-gradient(#000 80%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+html[data-glass] .g-shell.under-t .g-edge-top::before {
+  opacity: 1; visibility: inherit; transition-delay: 0s;
+}
 html[data-glass] .g-edge-blur {
   -webkit-backdrop-filter: blur(3.5px); backdrop-filter: blur(3.5px);
   -webkit-mask-image: linear-gradient(#000 80%, transparent);
@@ -866,7 +885,8 @@ html[data-glass] .g-edge-fade {
   -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 12%, #000 32% 68%, rgba(0,0,0,.5) 88%);
   mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 12%, #000 32% 68%, rgba(0,0,0,.5) 88%);
 }
-html[data-glass].rt .g-edge-blur, html[data-glass].ic .g-edge-blur { display: none; }
+html[data-glass].rt .g-edge-blur, html[data-glass].ic .g-edge-blur,
+html[data-glass].rt .g-edge-top::before, html[data-glass].ic .g-edge-top::before { display: none; }
 html[data-glass].rt .g-edge-fade, html[data-glass].ic .g-edge-fade {
   background: linear-gradient(var(--bg) 84%, transparent);
 }
@@ -925,7 +945,7 @@ html[data-glass] [class*="chat-chrome-pad-top"] {
     text-align: left; font-size: min(var(--hl), 23px); line-height: 1.3;
   }
   html[data-glass] .g-edge-top { height: calc(var(--g-top) + var(--ct) + 26px); }
-  html[data-glass] .g-edge-blur { display: none; }
+  html[data-glass] .g-edge-blur, html[data-glass] .g-edge-top::before { display: none; }
   html[data-glass] .g-edge-fade {
     background: linear-gradient(var(--bg) 66%, color-mix(in srgb, var(--bg) 70%, transparent) 82%, transparent);
     -webkit-mask-image: none; mask-image: none;

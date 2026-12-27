@@ -402,6 +402,97 @@ test.describe("glass shell and notices", () => {
     expect(align).toBeLessThan(3);
   });
 
+  test("phone top fade adds an 8px blur over the middle", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const edge = page.locator(".g-edge-top");
+    const rest = await edge.evaluate((node) => {
+      const before = getComputedStyle(node, "::before");
+      const box = node.getBoundingClientRect();
+      const blur = node.querySelector(".g-edge-blur");
+      return {
+        content: before.content,
+        filter: before.backdropFilter || before.getPropertyValue("-webkit-backdrop-filter"),
+        left: parseFloat(before.left),
+        right: parseFloat(before.right),
+        width: box.width,
+        full: blur
+          ? getComputedStyle(blur).backdropFilter ||
+            getComputedStyle(blur).getPropertyValue("-webkit-backdrop-filter")
+          : "",
+      };
+    });
+    expect(rest.content).not.toBe("none");
+    expect(rest.filter).toContain("blur(8px)");
+    expect(rest.full).toContain("blur(3.5px)");
+    expect(rest.left / rest.width).toBeGreaterThan(0.12);
+    expect(rest.left / rest.width).toBeLessThan(0.16);
+    expect(rest.right / rest.width).toBeGreaterThan(0.14);
+    expect(rest.right / rest.width).toBeLessThan(0.18);
+
+    await page.evaluate(() => {
+      const main = document.getElementById("glass-main");
+      const scroller = [...(main?.querySelectorAll<HTMLElement>("*") ?? [])].find(
+        (node) => getComputedStyle(node).overflowY === "auto",
+      );
+      if (!scroller) return;
+      const spacer = document.createElement("div");
+      spacer.style.height = "1400px";
+      scroller.appendChild(spacer);
+      scroller.scrollTop = 400;
+    });
+    await expect(page.locator(".g-shell")).toHaveClass(/under-t/);
+    await expect
+      .poll(async () =>
+        edge.evaluate((node) => getComputedStyle(node, "::before").opacity),
+      )
+      .toBe("1");
+    await expect
+      .poll(async () =>
+        edge.evaluate((node) => getComputedStyle(node, "::before").visibility),
+      )
+      .toBe("visible");
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect
+      .poll(async () =>
+        edge.evaluate((node) => getComputedStyle(node, "::before").display),
+      )
+      .toBe("none");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query: string) => {
+        if (query === "(prefers-reduced-transparency: reduce)") {
+          return {
+            matches: true,
+            media: query,
+            onchange: null,
+            addEventListener() {},
+            removeEventListener() {},
+            addListener() {},
+            removeListener() {},
+            dispatchEvent() {
+              return false;
+            },
+          } as MediaQueryList;
+        }
+        return original(query);
+      };
+    });
+    await page.reload();
+    await waitForBootstrap(page);
+    await expect(page.locator("html")).toHaveClass(/rt/);
+    await expect
+      .poll(async () =>
+        page.locator(".g-edge-top").evaluate((node) => getComputedStyle(node, "::before").display),
+      )
+      .toBe("none");
+  });
+
   test("phone list moves focus in and returns it on close", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enableGlass(page);

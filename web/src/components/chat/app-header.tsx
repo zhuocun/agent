@@ -42,6 +42,7 @@ export interface AppHeaderProps {
   onOpenMobileNav?: () => void;
   onOpenSidebar?: () => void;
   onToggleTemporary?: () => void;
+  onToggleCompare?: () => void;
   onCopyConversation?: () => void;
   canCopyConversation?: boolean;
   onDownloadConversation?: () => void;
@@ -63,6 +64,7 @@ export interface AppHeaderProps {
   // never shifts the control groups, and pointer-events-none so taps fall
   // through; pass non-interactive content only.
   centerSlot?: ReactNode;
+  compareSlot?: ReactNode;
 }
 
 // Dark theme swaps the chrome's glass fill up one tier (regular → strong) by

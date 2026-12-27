@@ -399,6 +399,7 @@ export function MessageListGlass({
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden">
+      <span hidden data-glass-mount="message-list-glass" />
       <div
         ref={scrollRef}
         onScroll={recompute}

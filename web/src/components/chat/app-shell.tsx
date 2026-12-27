@@ -23,6 +23,10 @@ export interface AppShellProps {
   onMobileNavOpenChange: (open: boolean) => void;
   detailsOpen?: boolean; // area D: details pane open
   compareOpen?: boolean; // area F: compare pane open
+  details?: React.ReactNode; // area D fills the shell details pane
+  compare?: React.ReactNode; // area F fills the phone Compare screen
+  onDetailsOpenChange?: (open: boolean) => void;
+  onCompareOpenChange?: (open: boolean) => void;
   children: React.ReactNode; // the chat column
 }
 
@@ -35,8 +39,12 @@ export interface GlassFrameLayout {
   phone: boolean;
   list: "docked" | "floating" | "hidden" | "screen";
   listWidth: number;
+  details: "docked" | "floating" | "sheet" | "hidden";
+  detailsWidth: number;
   underTop: boolean;
   phoneListOpen: boolean;
+  phoneCompareOpen: boolean;
+  listScreenHeld: boolean;
   shellStyle?: { height: string; transform: string };
 }
 
@@ -46,6 +54,10 @@ export interface GlassShellChromeProps {
   onMobileNavOpenChange: (open: boolean) => void;
   detailsOpen?: boolean;
   compareOpen?: boolean;
+  details?: React.ReactNode;
+  compare?: React.ReactNode;
+  onDetailsOpenChange?: (open: boolean) => void;
+  onCompareOpenChange?: (open: boolean) => void;
   listRef: RefObject<HTMLElement | null>;
   mainRef: RefObject<HTMLElement | null>;
   listPaneHost: HTMLElement | null;

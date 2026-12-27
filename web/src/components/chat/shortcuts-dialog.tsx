@@ -54,6 +54,7 @@ export interface ShortcutsBodyProps {
   onResetAction?: (id: ShortcutId) => void;
   // Revert every action to its built-in default.
   onResetAll?: () => void;
+  KeyCapsComponent?: typeof KeyCaps;
 }
 
 export interface ShortcutsDialogProps extends ShortcutsBodyProps {
@@ -93,10 +94,13 @@ function comboFromEvent(
 function ReadOnlyRow({
   row,
   isMac,
+  KeyCapsComponent = KeyCaps,
 }: {
   row: ShortcutRow;
   isMac: boolean;
+  KeyCapsComponent?: typeof KeyCaps;
 }): JSX.Element {
+  const KeyCapsView = KeyCapsComponent;
   const segments = formatShortcut(row.shortcut, isMac);
   const spoken = segments.join(" plus ");
   return (
@@ -106,7 +110,7 @@ function ReadOnlyRow({
       className="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5"
     >
       <span className="ui-list-row text-foreground">{row.label}</span>
-      <KeyCaps shortcut={row.shortcut} variant="row" />
+      <KeyCapsView shortcut={row.shortcut} variant="row" />
     </div>
   );
 }
@@ -121,6 +125,7 @@ function EditableRow({
   capturing,
   onStartCapture,
   onStopCapture,
+  KeyCapsComponent = KeyCaps,
 }: {
   row: ShortcutRow;
   isMac: boolean;
@@ -131,7 +136,9 @@ function EditableRow({
   capturing: boolean;
   onStartCapture: () => void;
   onStopCapture: () => void;
+  KeyCapsComponent?: typeof KeyCaps;
 }): JSX.Element {
+  const KeyCapsView = KeyCapsComponent;
   const id = row.id as ShortcutId;
   // The inline rejection message. Only surfaced while this row is capturing
   // (see the gated render below), so a stale value can't leak after capture
@@ -226,7 +233,7 @@ function EditableRow({
             {capturing ? (
               <span className="text-muted-foreground">Press keys…</span>
             ) : (
-              <KeyCaps shortcut={row.shortcut} variant="row" />
+              <KeyCapsView shortcut={row.shortcut} variant="row" />
             )}
           </button>
         </div>
@@ -258,7 +265,9 @@ export function ShortcutsBody({
   onRebind,
   onResetAction,
   onResetAll,
+  KeyCapsComponent = KeyCaps,
 }: ShortcutsBodyProps): JSX.Element {
+  const KeyCapsView = KeyCapsComponent;
   const { isMac } = usePlatform();
   // At most one row captures at a time (id of the capturing row, or null).
   const [capturingId, setCapturingId] = useState<ShortcutId | null>(null);
@@ -341,12 +350,14 @@ export function ShortcutsBody({
                     capturing={capturingId === row.id}
                     onStartCapture={() => setCapturingId(row.id as ShortcutId)}
                     onStopCapture={stopCapture}
+                    KeyCapsComponent={KeyCapsView}
                   />
                 ) : (
                   <ReadOnlyRow
                     key={row.id ?? row.label}
                     row={row}
                     isMac={isMac}
+                    KeyCapsComponent={KeyCapsView}
                   />
                 ),
               )}

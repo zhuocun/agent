@@ -157,6 +157,16 @@ export interface SettingsDialogProps {
   onRebindShortcut?: ShortcutsBodyProps["onRebind"];
   onResetShortcut?: ShortcutsBodyProps["onResetAction"];
   onResetAllShortcuts?: ShortcutsBodyProps["onResetAll"];
+  UsageMeterComponent?: typeof UsageMeter;
+  SpendAnalyticsPanelComponent?: typeof SpendAnalyticsPanel;
+  ByokFormComponent?: typeof ByokForm;
+  ThemeToggleComponent?: typeof ThemeToggle;
+  MemoryBodyComponent?: typeof MemoryBody;
+  TemplateLibraryBodyComponent?: typeof TemplateLibraryBody;
+  ModelDirectoryBodyComponent?: typeof ModelDirectoryBody;
+  ShortcutsBodyComponent?: typeof ShortcutsBody;
+  ActivityBodyComponent?: typeof ActivityBody;
+  TierPickerComponent?: typeof TierPicker;
 }
 
 // The hub's sections. "general" is the existing scrollable settings panel; the
@@ -855,6 +865,8 @@ function UsageDetails({
   perConversationBudgetUsd,
   onSavePerConversationBudget,
   onBudgetDirtyChange,
+  UsageMeterComponent = UsageMeter,
+  SpendAnalyticsPanelComponent = SpendAnalyticsPanel,
 }: {
   usage: UsageBudget;
   anonymous: boolean;
@@ -862,7 +874,11 @@ function UsageDetails({
   perConversationBudgetUsd: number | null;
   onSavePerConversationBudget: (value: number | null) => void;
   onBudgetDirtyChange?: (dirty: boolean) => void;
+  UsageMeterComponent?: typeof UsageMeter;
+  SpendAnalyticsPanelComponent?: typeof SpendAnalyticsPanel;
 }): JSX.Element {
+  const UsageMeterView = UsageMeterComponent;
+  const SpendView = SpendAnalyticsPanelComponent;
   const monthlyDirtyRef = useRef(false);
   const conversationDirtyRef = useRef(false);
   const reportBudgetDirty = (): void => {
@@ -881,7 +897,7 @@ function UsageDetails({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="ui-list-row font-medium">Bring your own key</p>
-              <UsageMeter usage={usage} />
+              <UsageMeterView usage={usage} />
             </div>
             <p className="ui-caption leading-snug text-muted-foreground">
               Model token charges bill to your provider key. Platform credits
@@ -898,7 +914,7 @@ function UsageDetails({
           </div>
         </div>
         <div className="border-t border-border/50 pt-3">
-          <SpendAnalyticsPanel />
+          <SpendView />
         </div>
       </div>
     );
@@ -940,7 +956,7 @@ function UsageDetails({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="ui-list-row font-medium">Platform credits</p>
-            <UsageMeter usage={usage} />
+            <UsageMeterView usage={usage} />
           </div>
           <p className="ui-caption leading-snug text-muted-foreground">
             {helper}
@@ -966,7 +982,7 @@ function UsageDetails({
         />
       </div>
       <div className="border-t border-border/50 pt-3">
-        <SpendAnalyticsPanel />
+        <SpendView />
       </div>
     </div>
   );
@@ -1001,7 +1017,25 @@ export function SettingsDialog({
   onRebindShortcut,
   onResetShortcut,
   onResetAllShortcuts,
+  UsageMeterComponent = UsageMeter,
+  SpendAnalyticsPanelComponent = SpendAnalyticsPanel,
+  ByokFormComponent = ByokForm,
+  ThemeToggleComponent = ThemeToggle,
+  MemoryBodyComponent = MemoryBody,
+  TemplateLibraryBodyComponent = TemplateLibraryBody,
+  ModelDirectoryBodyComponent = ModelDirectoryBody,
+  ShortcutsBodyComponent = ShortcutsBody,
+  ActivityBodyComponent = ActivityBody,
+  TierPickerComponent = TierPicker,
 }: SettingsDialogProps): JSX.Element {
+  const TierView = TierPickerComponent;
+  const ByokView = ByokFormComponent;
+  const ThemeView = ThemeToggleComponent;
+  const MemoryView = MemoryBodyComponent;
+  const TemplateView = TemplateLibraryBodyComponent;
+  const ModelView = ModelDirectoryBodyComponent;
+  const ShortcutsView = ShortcutsBodyComponent;
+  const ActivityView = ActivityBodyComponent;
   const sendOnEnterId = useId();
   const autoExpandId = useId();
   const customInstructionsId = useId();
@@ -1350,6 +1384,8 @@ export function SettingsDialog({
               onBudgetDirtyChange={(dirty) => {
                 dirtyFormsRef.current.budget = dirty;
               }}
+              UsageMeterComponent={UsageMeterComponent}
+              SpendAnalyticsPanelComponent={SpendAnalyticsPanelComponent}
             />
 
             <div className="flex flex-wrap gap-2">
@@ -1448,7 +1484,7 @@ export function SettingsDialog({
               Bring your own key
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-3">
-              <ByokForm
+              <ByokView
                 key={formEpoch}
                 account={account}
                 preferences={preferences}
@@ -1472,7 +1508,7 @@ export function SettingsDialog({
             <SettingRow
               label="Theme"
               helper="Match your system, or pick light or dark."
-              control={<ThemeToggle />}
+              control={<ThemeView />}
             />
           </section>
 
@@ -1485,7 +1521,7 @@ export function SettingsDialog({
               label="Default model"
               helper="The tier new chats start with."
               control={
-                <TierPicker
+                <TierView
                   tiers={MODEL_TIERS}
                   selectedId={preferences.defaultTierId}
                   onSelect={(id) =>
@@ -1746,7 +1782,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("memory", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <MemoryBody
+            <MemoryView
               active
               memoryEnabled={memoryEnabled}
               onMemoryEnabledChange={onMemoryEnabledChange}
@@ -1764,7 +1800,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("templates", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <TemplateLibraryBody
+            <TemplateView
               active
               onDirtyChange={(dirty) => {
                 dirtyFormsRef.current.templates = dirty;
@@ -1780,7 +1816,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("models", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ModelDirectoryBody active />
+            <ModelView active />
           </TabsContent>
         ) : null}
 
@@ -1791,7 +1827,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("shortcuts", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ShortcutsBody
+            <ShortcutsView
               shortcuts={shortcuts}
               editable={shortcutsEditable}
               effectiveBindings={effectiveBindings}
@@ -1810,7 +1846,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("activity", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ActivityBody active onSwitchRoute={onActivitySwitchRoute} />
+            <ActivityView active onSwitchRoute={onActivitySwitchRoute} />
           </TabsContent>
         ) : null}
         </Tabs>

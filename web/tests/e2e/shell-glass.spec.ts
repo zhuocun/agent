@@ -196,6 +196,10 @@ test.describe("glass shell and notices", () => {
     await page.goto("/?glass=1");
     await waitForBootstrap(page);
     await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Conversation history" }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("complementary", { name: "Chats" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Skip to message" })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Chat menu" })).toBeVisible();
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
@@ -364,6 +368,418 @@ test.describe("glass shell and notices", () => {
     await expect(page.locator("h1").filter({ hasText: /^$/ })).toHaveCount(0);
   });
 
+  test("phone Chats title uses the large title", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const title = page.locator(".g-chats-title");
+    await expect(title).toHaveText("Chats");
+    const type = await title.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        size: style.fontSize,
+        line: style.lineHeight,
+        weight: style.fontWeight,
+      };
+    });
+    expect(type).toEqual({ size: "34px", line: "41px", weight: "700" });
+  });
+
+  test("phone Chats screen travels in and back out", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const inbound = await page.evaluate(async () => {
+      const xs: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 500) {
+        const node = document.querySelector(".g-shell-list-screen");
+        if (node) {
+          const matrix = new DOMMatrix(getComputedStyle(node).transform);
+          xs.push(matrix.m41);
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return xs;
+    });
+    expect(inbound.some((x) => x < -20)).toBe(true);
+    expect(inbound.at(-1) ?? 0).toBeGreaterThan(-2);
+    await page.keyboard.press("Escape");
+    const outbound = await page.evaluate(async () => {
+      const xs: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 500) {
+        const node = document.querySelector(".g-shell-list-screen");
+        if (node) {
+          const matrix = new DOMMatrix(getComputedStyle(node).transform);
+          xs.push(matrix.m41);
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return xs;
+    });
+    expect(outbound.some((x) => x < -20)).toBe(true);
+    await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
+  });
+
+  test("hiding the wide list keeps its width and only translates", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const list = page.locator(".g-shell-list");
+    await expect(list).toBeVisible();
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    const samples = await page.evaluate(async () => {
+      const widths: number[] = [];
+      const shifts: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 500) {
+        const node = document.querySelector(".g-shell-list");
+        if (node instanceof HTMLElement) {
+          widths.push(node.getBoundingClientRect().width);
+          shifts.push(new DOMMatrix(getComputedStyle(node).transform).m41);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+      return { widths, shifts };
+    });
+    expect(samples.widths.length).toBeGreaterThan(2);
+    for (const width of samples.widths) {
+      expect(width).toBeGreaterThan(278);
+      expect(width).toBeLessThan(282);
+    }
+    expect(samples.shifts.some((x) => x < -20)).toBe(true);
+  });
+
+  test("phone Chat options can open Compare", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+  });
+
+  test("phone Compare uses the Back to chat chevron", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    const back = page.getByRole("button", { name: "Back to chat" });
+    await expect(back).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Compare" })).toBeVisible();
+    const box = await back.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(42);
+    expect(box!.width).toBeLessThan(46);
+    expect(box!.height).toBeGreaterThan(42);
+    expect(box!.height).toBeLessThan(46);
+    expect(box!.x).toBeGreaterThan(14);
+    expect(box!.x).toBeLessThan(18);
+  });
+
+  test("phone details open as the shared sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    await probe.getByRole("button", { name: "Open details" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await expect(page.locator(".g-shell-details-sheet")).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const box = await sheet.boundingBox();
+        if (!box) return null;
+        return {
+          x: Math.round(box.x),
+          width: Math.round(box.width),
+          tallEnough: box.height > 500 && box.height < 540,
+        };
+      })
+      .toEqual({ x: 8, width: 374, tallEnough: true });
+    const radius = await sheet.evaluate(
+      (node) => getComputedStyle(node).borderTopLeftRadius,
+    );
+    expect(radius).toBe("36px");
+  });
+
+  test("phone details sheet closes and can reopen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    const open = probe.getByRole("button", { name: "Open details" });
+    const sheet = page.getByRole("dialog", { name: "Details" });
+    const main = page.locator("main").first();
+
+    const expectClosed = async () => {
+      await expect(sheet).toHaveCount(0);
+      await expect(main).not.toHaveAttribute("aria-hidden", "true");
+      await open.click();
+      await expect(sheet).toBeVisible();
+    };
+
+    await open.click();
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expectClosed();
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await expectClosed();
+
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    await expect(main).not.toHaveAttribute("aria-hidden", "true");
+    await open.click();
+    await expect(sheet).toBeVisible();
+  });
+
+  test("phone Compare leaves the composer reachable", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to chat" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Compare" })).toBeVisible();
+
+    const field = page.getByTestId("composer-textarea");
+    const send = page.getByTestId("composer-send");
+    await expect(field).toBeVisible();
+    await field.click();
+    await expect(field).toBeFocused();
+    await field.fill("Compare from the phone");
+    await expect(send).toBeEnabled();
+    // The glass skin puts Send on the left. Next.js paints its dev badge
+    // over that corner, and the badge is not part of the Compare screen.
+    await page.addStyleTag({
+      content: "nextjs-portal { display: none !important; }",
+    });
+    const hits = await page.evaluate(() => {
+      const fieldNode = document.querySelector('[data-testid="composer-textarea"]');
+      const sendNode = document.querySelector('[data-testid="composer-send"]');
+      if (!(fieldNode instanceof HTMLElement) || !(sendNode instanceof HTMLElement)) {
+        return null;
+      }
+      const fieldBox = fieldNode.getBoundingClientRect();
+      const sendBox = sendNode.getBoundingClientRect();
+      const fieldHit = document.elementFromPoint(
+        fieldBox.left + fieldBox.width / 2,
+        fieldBox.top + fieldBox.height / 2,
+      );
+      const sendHit = document.elementFromPoint(
+        sendBox.left + sendBox.width / 2,
+        sendBox.top + sendBox.height / 2,
+      );
+      return {
+        field: fieldHit === fieldNode || fieldNode.contains(fieldHit),
+        send: sendHit === sendNode || sendNode.contains(sendHit),
+      };
+    });
+    expect(hits).toEqual({ field: true, send: true });
+    await send.click();
+    await expect(
+      page.getByLabel("Compare", { exact: true }).getByText("Compare from the phone"),
+    ).toBeVisible();
+  });
+
+  test("phone Compare keeps the composer clear when the keyboard opens", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+
+    await page.evaluate(async () => {
+      const view = window.visualViewport;
+      if (!view) throw new Error("visualViewport missing");
+      let height = 844;
+      Object.defineProperty(view, "height", {
+        configurable: true,
+        get: () => height,
+      });
+      Object.defineProperty(view, "offsetTop", {
+        configurable: true,
+        get: () => 0,
+      });
+      const start = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - start) / 280);
+          height = Math.round(844 + (500 - 844) * t);
+          view.dispatchEvent(new Event("resize"));
+          if (t < 1) requestAnimationFrame(tick);
+          else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+    });
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell-glass"]');
+          const compare = document.querySelector(".g-shell-compare-screen");
+          const composer = document
+            .querySelector('[data-testid="composer-textarea"]')
+            ?.closest(".group\\/composer");
+          if (
+            !(shell instanceof HTMLElement) ||
+            !(compare instanceof HTMLElement) ||
+            !(composer instanceof HTMLElement)
+          ) {
+            return false;
+          }
+          const compareBox = compare.getBoundingClientRect();
+          const composerBox = composer.getBoundingClientRect();
+          const view = window.visualViewport;
+          const viewBottom = view
+            ? view.offsetTop + view.height
+            : window.innerHeight;
+          const expected = Math.round(
+            Math.max(0, viewBottom - composerBox.top),
+          );
+          const dockb = Math.round(
+            Number.parseFloat(
+              getComputedStyle(shell).getPropertyValue("--dockb"),
+            ),
+          );
+          return (
+            dockb === expected &&
+            Math.round(compareBox.bottom) <= Math.round(composerBox.top)
+          );
+        }),
+      )
+      .toBe(true);
+
+    await page.getByTestId("composer-textarea").fill(
+      "A longer draft that wraps onto a second line in the composer field.",
+    );
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell-glass"]');
+          const composer = document
+            .querySelector('[data-testid="composer-textarea"]')
+            ?.closest(".group\\/composer");
+          const view = window.visualViewport;
+          if (!(shell instanceof HTMLElement) || !(composer instanceof HTMLElement)) {
+            return false;
+          }
+          const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
+          const expected = Math.round(
+            Math.max(0, viewBottom - composer.getBoundingClientRect().top),
+          );
+          const dockb = Math.round(
+            Number.parseFloat(getComputedStyle(shell).getPropertyValue("--dockb")),
+          );
+          return dockb === expected;
+        }),
+      )
+      .toBe(true);
+
+    await page.evaluate(async () => {
+      const view = window.visualViewport;
+      if (!view) throw new Error("visualViewport missing");
+      let height = 500;
+      Object.defineProperty(view, "height", {
+        configurable: true,
+        get: () => height,
+      });
+      const start = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - start) / 280);
+          height = Math.round(500 + (844 - 500) * t);
+          view.dispatchEvent(new Event("resize"));
+          if (t < 1) requestAnimationFrame(tick);
+          else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+    });
+    await page.waitForTimeout(120);
+    const closed = await page.evaluate(() => {
+      const shell = document.querySelector('[data-testid="app-shell-glass"]');
+      const compare = document.querySelector(".g-shell-compare-screen");
+      const composer = document
+        .querySelector('[data-testid="composer-textarea"]')
+        ?.closest(".group\\/composer");
+      if (
+        !(shell instanceof HTMLElement) ||
+        !(compare instanceof HTMLElement) ||
+        !(composer instanceof HTMLElement)
+      ) {
+        return null;
+      }
+      const view = window.visualViewport;
+      const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
+      return {
+        dockb: Math.round(
+          Number.parseFloat(getComputedStyle(shell).getPropertyValue("--dockb")),
+        ),
+        expected: Math.round(
+          Math.max(0, viewBottom - composer.getBoundingClientRect().top),
+        ),
+        compareBottom: Math.round(compare.getBoundingClientRect().bottom),
+        composerTop: Math.round(composer.getBoundingClientRect().top),
+      };
+    });
+    expect(closed).not.toBeNull();
+    expect(closed!.dockb).toBe(closed!.expected);
+    expect(closed!.compareBottom).toBeLessThanOrEqual(closed!.composerTop);
+  });
+
+  test("leaving phone Compare returns focus to Chat menu", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const menu = page.getByRole("button", { name: "Chat menu" });
+
+    await menu.click();
+    const compareItem = page.getByRole("menuitem", { name: "Compare Models" });
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".g-shell-compare-screen")).toHaveCount(0);
+    await expect(menu).toBeFocused();
+
+    await menu.click();
+    await expect(compareItem).toBeVisible();
+    await compareItem.click();
+    await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
+    await page.getByRole("button", { name: "Back to chat" }).click();
+    await expect(page.locator(".g-shell-compare-screen")).toHaveCount(0);
+    await expect(menu).toBeFocused();
+  });
+
   test("details open makes the list step aside", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await enableGlass(page);
@@ -426,6 +842,9 @@ test.describe("glass shell and notices", () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(page.locator(".g-tb-plate.left")).toHaveCount(0);
+    await expect
+      .poll(async () => page.locator(".g-tb-plate button").count())
+      .toBeGreaterThan(0);
     const wide = await page.locator(".g-tb-plate button").evaluateAll((buttons) =>
       buttons.map((button) => {
         const box = button.getBoundingClientRect();
@@ -610,6 +1029,16 @@ test.describe("glass shell and notices", () => {
     expect(rest.right / rest.width).toBeGreaterThan(0.14);
     expect(rest.right / rest.width).toBeLessThan(0.18);
 
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const main = document.getElementById("glass-main");
+          return [...(main?.querySelectorAll<HTMLElement>("*") ?? [])].some(
+            (node) => getComputedStyle(node).overflowY === "auto",
+          );
+        }),
+      )
+      .toBe(true);
     await page.evaluate(() => {
       const main = document.getElementById("glass-main");
       const scroller = [...(main?.querySelectorAll<HTMLElement>("*") ?? [])].find(
@@ -620,6 +1049,7 @@ test.describe("glass shell and notices", () => {
       spacer.style.height = "1400px";
       scroller.appendChild(spacer);
       scroller.scrollTop = 400;
+      scroller.dispatchEvent(new Event("scroll"));
     });
     await expect(page.locator(".g-shell")).toHaveClass(/under-t/);
     await expect
@@ -721,8 +1151,27 @@ test.describe("glass shell and notices", () => {
     await waitForBootstrap(page);
     const open = page.getByRole("button", { name: "Open sidebar" });
     await open.click();
-    const list = page.getByRole("dialog", { name: "Chats" });
+    const list = page.locator(".g-shell-list-screen");
     await expect(list).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chats" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Chats" })).toHaveCount(1);
+    await expect(
+      page.getByRole("navigation", { name: "Conversation history" }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("complementary", { name: "Chats" })).toHaveCount(0);
+    const menu = page.getByRole("button", { name: "Chat menu" });
+    const menuBox = await menu.boundingBox();
+    expect(menuBox).not.toBeNull();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          ({ x, y }) =>
+            document.elementFromPoint(x, y)?.closest(".g-shell-list-screen") !=
+            null,
+          { x: menuBox!.x + menuBox!.width / 2, y: menuBox!.y + menuBox!.height / 2 },
+        ),
+      )
+      .toBe(true);
     await expect
       .poll(async () =>
         list.evaluate((node) => node.contains(document.activeElement)),
@@ -1068,6 +1517,35 @@ test.describe("glass shell and notices", () => {
         }
       });
     }
+  });
+
+  test("flag off does not load area CSS", async ({ page }) => {
+    await disableGlass(page);
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await expectGlassOff(page);
+    const areaToken = await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--glass-area-composer")
+        .trim(),
+    );
+    expect(areaToken).toBe("");
+  });
+
+  test("flag on loads composer area CSS on demand", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await expect
+      .poll(async () =>
+        page.evaluate(() =>
+          getComputedStyle(document.documentElement)
+            .getPropertyValue("--glass-area-composer")
+            .trim(),
+        ),
+      )
+      .toBe("1");
   });
 });
 

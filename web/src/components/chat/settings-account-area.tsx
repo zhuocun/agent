@@ -1,5 +1,9 @@
 "use client";
 
+import type { ComponentType } from "react";
+
+import { AuthDialog } from "@/components/chat/auth-dialog";
+import { ShareDialog } from "@/components/chat/share-dialog";
 import type { SettingsDialogProps } from "@/components/chat/settings-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,17 +15,34 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import type { AccountInfo } from "@/lib/types";
 
 export type SettingsAccountSettingsProps = SettingsDialogProps;
-export { SettingsDialog as SettingsAccountSettings } from "@/components/chat/lazy-chat-surfaces";
+export { SettingsAccountSettings } from "@/components/chat/settings-area";
 
 export type SettingsAccountAuthProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: (account: AccountInfo) => void;
+  guestSignInCopy?: string | null;
 };
-export { AuthDialog as SettingsAccountAuth } from "@/components/chat/auth-dialog";
+
+export function SettingsAccountAuth(props: SettingsAccountAuthProps) {
+  const Glass = (useGlassArea("auth-dialog") as ComponentType<
+        SettingsAccountAuthProps & { current: typeof AuthDialog }
+      > | null);
+
+  if (Glass && props.open) {
+    const View = Glass;
+    return <View current={AuthDialog} {...props} />;
+  }
+  const { guestSignInCopy: _guestSignInCopy, ...authProps } = props;
+  void _guestSignInCopy;
+  return <AuthDialog {...authProps} />;
+}
 
 export type SettingsAccountShareProps = {
   open: boolean;
@@ -29,7 +50,18 @@ export type SettingsAccountShareProps = {
   conversationId: string | null;
   conversationTitle: string | null;
 };
-export { ShareDialog as SettingsAccountShare } from "@/components/chat/share-dialog";
+
+export function SettingsAccountShare(props: SettingsAccountShareProps) {
+  const Glass = (useGlassArea("share-dialog") as ComponentType<
+        SettingsAccountShareProps & { current: typeof ShareDialog }
+      > | null);
+
+  if (Glass && props.open) {
+    const View = Glass;
+    return <View current={ShareDialog} {...props} />;
+  }
+  return <ShareDialog {...props} />;
+}
 
 export interface SettingsAccountDeleteDialogProps {
   open: boolean;

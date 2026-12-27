@@ -18,7 +18,10 @@ import {
   readAiDisclosureShown,
   subscribeAiDisclosureShown,
 } from "@/components/chat/ai-disclosure";
+
 import { Button } from "@/components/ui/button";
+
+export { AiDisclosure };
 
 export interface WelcomeScreenProps {
   userName?: string;
@@ -34,6 +37,7 @@ export interface WelcomeScreenProps {
   // recency / next-step affordances (e.g. the conversation list is non-empty),
   // so the welcome state shouldn't double-up with banner + prompt rails.
   compact?: boolean;
+  DisclosureComponent?: typeof AiDisclosure;
 }
 
 // Stable icon-key → glyph map for bootstrap suggestions. Exhaustive over the
@@ -62,7 +66,9 @@ export function WelcomeScreen({
   suggestions,
   onConnect,
   compact = false,
+  DisclosureComponent = AiDisclosure,
 }: WelcomeScreenProps) {
+  const DisclosureView = DisclosureComponent;
   const heading =
     !userName &&
     typeof document !== "undefined" &&
@@ -158,7 +164,7 @@ export function WelcomeScreen({
             className="animate-welcome-enter"
             style={{ animationDelay: "80ms" }}
           >
-            <AiDisclosure />
+            <DisclosureView />
           </div>
         ) : null}
 

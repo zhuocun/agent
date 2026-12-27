@@ -53,7 +53,9 @@ import {
   ChatListSearch,
   ChatListSidebar,
 } from "@/components/chat/chat-list-area";
-import { ComposerArea, ComposerWelcome } from "@/components/chat/composer-area";
+import { ComposerArea } from "@/components/chat/composer-area";
+import { ConversationArea } from "@/components/chat/conversation-area";
+import { ComposerWelcome } from "@/components/chat/welcome-area";
 import {
   accountDraftHoldPending,
   markAppReady,
@@ -85,18 +87,18 @@ import {
   subscribeLazyModules,
 } from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
-import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
 import { ResearchArea } from "@/components/chat/research-area";
 import {
   SettingsAccountAuth,
   SettingsAccountDeleteDialog,
-  SettingsAccountSettings,
   SettingsAccountShare,
 } from "@/components/chat/settings-account-area";
+import { SettingsAccountSettings } from "@/components/chat/settings-area";
 import { useComposerTools } from "@/components/chat/use-composer-tools";
 import { resolveContinueTurnTools } from "@/components/chat/use-continue-turn";
 import { useQuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
+import { clearGlassAreas } from "@/lib/glass-published-areas";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosure";
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
@@ -717,22 +719,13 @@ export function ChatThread() {
     resetAfterSend,
   } = useComposerTools();
   const glass = useGlassAttr();
-  const [ConversationAreaGlass, setConversationAreaGlass] = useState<
-    typeof import("@/components/chat/conversation-area-glass").ConversationAreaGlass | null
-  >(null);
   useEffect(() => {
-    if (!glass) return;
+    if (!glass) {
+      clearGlassAreas();
+      return;
+    }
     void import("@/components/chat/thread-behaviour-glass");
-    let cancelled = false;
-    void import("@/components/chat/conversation-area-glass").then((mod) => {
-      if (!cancelled) setConversationAreaGlass(() => mod.ConversationAreaGlass);
-    });
-    return () => {
-      cancelled = true;
-    };
   }, [glass]);
-  const ConversationView =
-    glass && ConversationAreaGlass ? ConversationAreaGlass : ConversationArea;
   const {
     policy: questionScrollPolicy,
     pinnedQuestionId,
@@ -844,6 +837,9 @@ export function ChatThread() {
   // fan-out (so its id is never persisted/listed), and no compare turn ever
   // commits into `messages` or the sidebar.
   const [compareMode, setCompareMode] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [conversationLoading, setConversationLoading] = useState(false);
+  const [conversationLoadFailed, setConversationLoadFailed] = useState(false);
   // The two tiers being compared, in column order. Seeded once compare turns on
   // (see handleToggleCompare) so the two slots start DISTINCT.
   const [compareTierIds, setCompareTierIds] = useState<
@@ -2412,10 +2408,8 @@ export function ChatThread() {
       }
       return slot === 0 ? [id, prev[1]] : [prev[0], id];
     });
-    // A live turn's columns are pinned to the tiers they started with; clear it
-    // so the next send fans out with the new selection (and the stale columns
-    // stop streaming).
-    resetCompareTurn();
+    // Flag off keeps today's reset. Flag on keeps the answers until the next send.
+    if (!glass) resetCompareTurn();
   };
 
   // Enter/exit compare. Entering seeds two distinct tiers (the current single-
@@ -3363,11 +3357,14 @@ export function ChatThread() {
     // in-flight response below checks it before committing — late responses
     // for an abandoned id are dropped.
     setMessages([]);
+    setConversationLoading(true);
+    setConversationLoadFailed(false);
     selectConversationTokenRef.current = id;
     void (async () => {
       try {
         const conversation = await fetchConversation(id);
         if (selectConversationTokenRef.current !== id) return;
+        setConversationLoading(false);
         setMessages(hydrateConversationMessages(conversation.messages));
         setSelectedTierId(conversation.selectedTierId);
         setSelectedProviderId(
@@ -3379,6 +3376,8 @@ export function ChatThread() {
         );
       } catch (cause) {
         if (selectConversationTokenRef.current !== id) return;
+        setConversationLoading(false);
+        setConversationLoadFailed(true);
         const title =
           cause instanceof ApiError ? cause.title : "Couldn't load chat";
         setLiveMessage(title);
@@ -4145,12 +4144,12 @@ export function ChatThread() {
 
   const handleToggleJsonMode = (next: boolean): void => {
     setJsonModeEnabled(next);
-    persistPopupDefault({ jsonModeDefault: next });
+    if (!glass) persistPopupDefault({ jsonModeDefault: next });
   };
 
   const handleToggleDeepResearch = (next: boolean): void => {
     setDeepResearchEnabled(next);
-    persistPopupDefault({ deepResearchDefault: next });
+    if (!glass) persistPopupDefault({ deepResearchDefault: next });
   };
 
   // Persist a new monthly spend cap (Feature 3). Routes through the SAME
@@ -4364,6 +4363,8 @@ export function ChatThread() {
 
   const showWelcome =
     !compareMode &&
+    !(glass && conversationLoading) &&
+    !(glass && conversationLoadFailed) &&
     ((messages.length === 0 && !pendingMessage) || welcomeExiting);
 
   // One release for the signed-in draft hold. Welcome restore still calls
@@ -4871,7 +4872,19 @@ export function ChatThread() {
     switch (id) {
       case "palette":
         // Plain palette summon always lands in the default action/conversation
-        // listbox (never filter mode).
+        // listbox (never filter mode). On a flagged phone the palette stays
+        // closed: search lives on the Chats screen.
+        if (glass && (innerWidth < 768 || innerHeight < 480)) {
+          setMobileNavOpen(true);
+          setTimeout(() => {
+            document
+              .querySelector<HTMLInputElement>(
+                '[aria-label="Search conversations"]',
+              )
+              ?.focus();
+          }, 0);
+          return;
+        }
         setPaletteFilterMode(false);
         setPaletteOpen((v) => !v);
         return;
@@ -4975,7 +4988,12 @@ export function ChatThread() {
   const shortcutBoundActions: CommandAction[] = PALETTE_ACTION_META.map(
     (meta) => ({
       id: meta.id,
-      label: meta.label,
+      label:
+        glass && meta.id === "toggle-sidebar"
+          ? sidebarOpen
+            ? "Hide Sidebar"
+            : "Show Sidebar"
+          : meta.label,
       icon: meta.icon,
       shortcut: meta.hasBinding ? effectiveBindings[meta.id] : undefined,
       section: meta.section,
@@ -5421,6 +5439,7 @@ export function ChatThread() {
               setAuthOpen(true);
             }}
             onSignOut={handleSignOut}
+            listLoading={bootstrap == null}
             onCollapse={() => {
               setSidebarOpen(false);
               setMobileNavOpen(false);
@@ -5430,6 +5449,45 @@ export function ChatThread() {
         sidebarOpen={sidebarOpen}
         mobileNavOpen={mobileNavOpen}
         onMobileNavOpenChange={setMobileNavOpen}
+        detailsOpen={detailsOpen}
+        compareOpen={compareMode}
+        onDetailsOpenChange={setDetailsOpen}
+        onCompareOpenChange={setCompareMode}
+        details={
+          glass ? (
+            <ResearchArea
+              liveSubagents={state.subagents}
+              liveRunCost={state.runCost}
+              agenticCoercion={state.agenticCoercion}
+              detailsOpen={detailsOpen}
+              onDetailsOpenChange={setDetailsOpen}
+              sources={state.sources}
+              onStopResearch={handleStop}
+            />
+          ) : null
+        }
+        compare={
+          glass && compareMode && compareTierA && compareTierB ? (
+            <CompareArea
+              tiers={[compareTierA, compareTierB]}
+              userMessage={compareUserMessage}
+              turn={compareTurn}
+              defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
+              handleRef={compareViewRef}
+              onStreamingChange={setCompareStreaming}
+              requireSearchRanForUngrounded={glass}
+              layout="single"
+              onExit={() => setCompareMode(false)}
+              onSelectTier={(index, tierId) =>
+                handleSelectCompareTier(index, tierId)
+              }
+              isTemporary={isTemporary}
+              statusBannerActive={degradedActive}
+              offline={!online}
+              usageLimit={usageLimitActive}
+            />
+          ) : null
+        }
       >
         {/* Three-layer chrome stack: messages scroll *under* gradient strips at
             the top and bottom, with the floating header buttons and composer
@@ -5501,6 +5559,7 @@ export function ChatThread() {
                 paletteShortcut={effectiveBindings["palette"]}
                 isTemporary={isTemporary || (!appReady && prebootTemporary)}
                 onToggleTemporary={handleToggleTemporary}
+                onToggleCompare={handleToggleCompare}
                 onCopyConversation={handleCopyConversation}
                 canCopyConversation={messages.length > 0}
                 onDownloadConversation={handleDownloadConversation}
@@ -5509,6 +5568,15 @@ export function ChatThread() {
                 onDownloadDocx={handleDownloadDocx}
                 onShareConversation={handleOpenShare}
                 canShareConversation={canShareActiveConversation}
+                compareSlot={
+                  glass && compareMode ? (
+                    <CompareComposerBar
+                      tiers={compareModelTiers}
+                      compareTierIds={compareTierIds}
+                      onSelect={handleSelectCompareTier}
+                    />
+                  ) : null
+                }
                 centerSlot={
                   // Welcome-only centered wordmark — the brand moment lives on
                   // the first-run surface (the sidebar wordmark stays demoted
@@ -5578,6 +5646,11 @@ export function ChatThread() {
               handleRef={compareViewRef}
               onStreamingChange={setCompareStreaming}
               requireSearchRanForUngrounded={glass}
+              layout={glass ? "single" : "columns"}
+              onExit={() => setCompareMode(false)}
+              onSelectTier={(index, tierId) =>
+                handleSelectCompareTier(index, tierId)
+              }
               isTemporary={isTemporary || (!appReady && prebootTemporary)}
               statusBannerActive={degradedActive}
               offline={!online}
@@ -5599,9 +5672,24 @@ export function ChatThread() {
               usageLimit={usageLimitActive}
               onPromptSelect={handlePromptSelect}
               onConnect={() => openSettings()}
+              onTurnOffTemporary={() => setIsTemporary(false)}
             />
+          ) : glass && conversationLoadFailed ? (
+            <div role="alert">
+              <p>Couldn&apos;t Load This Chat</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeConversationId) {
+                    handleSelectConversation(activeConversationId);
+                  }
+                }}
+              >
+                Try Again
+              </button>
+            </div>
           ) : (
-            <ConversationView
+            <ConversationArea
               messages={messages}
               pendingTurn={
                 pendingMessage
@@ -5631,6 +5719,7 @@ export function ChatThread() {
               selectedTierId={selectedTierId}
               scrollPolicy={questionScrollPolicy}
               pinnedQuestionId={pinnedQuestionId}
+              requireSearchRanForUngrounded={glass}
               onEditUserMessage={handleEditUserMessage}
               onBranchFromMessage={handleBranchFromMessage}
               onRegenerate={handleRegenerate}
@@ -5639,7 +5728,11 @@ export function ChatThread() {
               onContinue={handleContinue}
               onToolDecision={handleToolDecision}
               onFeedback={setFeedback}
-              onFollowUp={handlePromptSelect}
+              onFollowUp={
+                glass
+                  ? (text) => handleSend(text, [])
+                  : handlePromptSelect
+              }
               onMemoryOpen={() => openSettings("memory")}
               onViewSpend={() => openSettings("general", "spend")}
               onOpenSettings={() => openSettings("general")}
@@ -5652,11 +5745,13 @@ export function ChatThread() {
               }
             />
           )}
-          <ResearchArea
-            liveSubagents={state.subagents}
-            liveRunCost={state.runCost}
-            agenticCoercion={state.agenticCoercion}
-          />
+          {glass ? null : (
+            <ResearchArea
+              liveSubagents={state.subagents}
+              liveRunCost={state.runCost}
+              agenticCoercion={state.agenticCoercion}
+            />
+          )}
 
           {/* Bottom chrome strip — mirror of the top: a masked backdrop-blur
               frosts the messages scrolling beneath the composer, and a LIGHT
@@ -5676,7 +5771,7 @@ export function ChatThread() {
               }}
             />
             <div className="pointer-events-auto">
-              {compareMode ? (
+              {compareMode && !glass ? (
                 <CompareComposerBar
                   tiers={compareModelTiers}
                   compareTierIds={compareTierIds}
@@ -5767,6 +5862,7 @@ export function ChatThread() {
                 deepResearchEnabled={deepResearchEnabled}
                 onToggleDeepResearch={handleToggleDeepResearch}
                 resetToolsAfterSend={glass}
+                usualCostUsd={null}
               />
             </div>
           </div>
@@ -5843,6 +5939,11 @@ export function ChatThread() {
         open={authOpen}
         onOpenChange={setAuthOpen}
         onSuccess={handleAuthSuccess}
+        guestSignInCopy={
+          guestSearchBlocked || guestDeepResearchBlocked
+            ? "Sign in to use Web Search and Deep Research."
+            : null
+        }
       />
 
       <SettingsAccountShare
@@ -5965,6 +6066,20 @@ export function ChatThread() {
           handleDeleteAccount(value);
         }}
       />
+
+      {glass ? (
+        <div hidden>
+          <ResearchArea
+            liveSubagents={state.subagents}
+            liveRunCost={state.runCost}
+            agenticCoercion={state.agenticCoercion}
+            detailsOpen={detailsOpen}
+            onDetailsOpenChange={setDetailsOpen}
+            sources={state.sources}
+            onStopResearch={handleStop}
+          />
+        </div>
+      ) : null}
 
       <LiveRegion message={liveMessage} />
     </>

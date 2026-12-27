@@ -1,8 +1,10 @@
 "use client";
 
+import type { ComponentType } from "react";
+
 import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import type { CommandAction } from "@/components/chat/command-palette";
-import type { SidebarProps } from "@/components/chat/sidebar";
+import { Sidebar, type SidebarProps } from "@/components/chat/sidebar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,10 +15,28 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import type { ConversationSummary, Project, Tag } from "@/lib/types";
 
-export type ChatListSidebarProps = SidebarProps;
-export { Sidebar as ChatListSidebar } from "@/components/chat/sidebar";
+export type ChatListSidebarProps = SidebarProps & {
+  listLoading?: boolean;
+};
+
+export function ChatListSidebar(props: ChatListSidebarProps) {
+  const Glass = (useGlassArea("sidebar") as ComponentType<
+        ChatListSidebarProps & { current: typeof Sidebar }
+      > | null);
+
+  if (Glass) {
+    const View = Glass;
+    return <View current={Sidebar} {...props} />;
+  }
+  const { listLoading: _listLoading, ...sidebarProps } = props;
+  void _listLoading;
+  return <Sidebar {...sidebarProps} />;
+}
 
 export interface ChatListSearchProps {
   open: boolean;
@@ -31,6 +51,14 @@ export interface ChatListSearchProps {
 }
 
 export function ChatListSearch(props: ChatListSearchProps) {
+  const Glass = (useGlassArea("command-palette") as ComponentType<
+        ChatListSearchProps & { current: typeof CommandPalette }
+      > | null);
+
+  if (Glass && props.open) {
+    const View = Glass;
+    return <View current={CommandPalette} {...props} />;
+  }
   return <CommandPalette {...props} />;
 }
 

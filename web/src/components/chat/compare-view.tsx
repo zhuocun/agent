@@ -103,6 +103,7 @@ interface CompareViewProps {
   // affordance in the parent.
   onStreamingChange?: (active: boolean) => void;
   requireSearchRanForUngrounded?: boolean;
+  Column?: typeof CompareColumn;
 }
 
 // The 2-up compare surface. Owns N CompareColumn instances (each with its own
@@ -118,6 +119,7 @@ export function CompareView({
   handleRef,
   onStreamingChange,
   requireSearchRanForUngrounded = false,
+  Column = CompareColumn,
 }: CompareViewProps) {
   // One handle per column, addressed by tier id so re-orders can't cross wires.
   const columnHandlesRef = useRef<Map<string, CompareColumnHandle | null>>(
@@ -231,7 +233,7 @@ export function CompareView({
             tabIndex={undefined}
             className={cn(activeTab === index ? "block" : "hidden md:block")}
           >
-            <CompareColumn
+            <Column
               tier={tier}
               position={index + 1}
               total={tiers.length}

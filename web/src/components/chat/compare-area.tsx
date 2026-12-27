@@ -1,6 +1,6 @@
 "use client";
 
-import type { Ref } from "react";
+import type { ComponentType, Ref } from "react";
 
 import { CompareView } from "@/components/chat/lazy-chat-surfaces";
 import type {
@@ -11,8 +11,11 @@ import {
   CHAT_CHROME_PAD_CLASS,
   topChromePaddingStyle,
 } from "@/lib/chat-chrome-padding";
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import { cn } from "@/lib/utils";
-import type { ChatMessage, ModelTier } from "@/lib/types";
+import type { ChatMessage, ModelTier, ModelTierId } from "@/lib/types";
 
 export { CompareTierBar as CompareComposerBar } from "@/components/chat/lazy-chat-surfaces";
 
@@ -27,11 +30,24 @@ export interface CompareAreaProps {
   statusBannerActive: boolean;
   offline: boolean;
   usageLimit: boolean;
-  // Phone Compare later shows one answer at a time. The current view stays
-  // two columns at every width.
   layout?: "columns" | "single";
   requireSearchRanForUngrounded?: boolean;
+  onExit?: () => void;
+  onSelectTier?: (index: 0 | 1, tierId: ModelTierId) => void;
 }
+
+type CompareGlassProps = {
+  tiers: [ModelTier, ModelTier];
+  userMessage: ChatMessage | null;
+  turn: CompareTurn | null;
+  defaultReasoningOpen: boolean;
+  handleRef: Ref<CompareViewHandle>;
+  onStreamingChange: (active: boolean) => void;
+  requireSearchRanForUngrounded?: boolean;
+  layout?: "columns" | "single";
+  onExit?: () => void;
+  onSelectTier?: (index: 0 | 1, tierId: ModelTierId) => void;
+};
 
 export function CompareArea({
   tiers,
@@ -46,8 +62,26 @@ export function CompareArea({
   usageLimit,
   layout = "columns",
   requireSearchRanForUngrounded = false,
+  onExit,
+  onSelectTier,
 }: CompareAreaProps) {
-  void layout;
+  const Glass = (useGlassArea("area-compare") as ComponentType<
+        CompareGlassProps & { current: typeof CompareView }
+      > | null);
+  const View = Glass;
+
+  const viewProps: CompareGlassProps = {
+    tiers,
+    userMessage,
+    turn,
+    defaultReasoningOpen,
+    handleRef,
+    onStreamingChange,
+    requireSearchRanForUngrounded,
+    layout,
+    onExit,
+    onSelectTier,
+  };
 
   return (
     <div
@@ -62,15 +96,19 @@ export function CompareArea({
         usageLimit,
       })}
     >
-      <CompareView
-        tiers={tiers}
-        userMessage={userMessage}
-        turn={turn}
-        defaultReasoningOpen={defaultReasoningOpen}
-        handleRef={handleRef}
-        onStreamingChange={onStreamingChange}
-        requireSearchRanForUngrounded={requireSearchRanForUngrounded}
-      />
+      {View ? (
+        <View current={CompareView} {...viewProps} />
+      ) : (
+        <CompareView
+          tiers={tiers}
+          userMessage={userMessage}
+          turn={turn}
+          defaultReasoningOpen={defaultReasoningOpen}
+          handleRef={handleRef}
+          onStreamingChange={onStreamingChange}
+          requireSearchRanForUngrounded={requireSearchRanForUngrounded}
+        />
+      )}
     </div>
   );
 }

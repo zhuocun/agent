@@ -1,0 +1,4 @@
+/* Area E styles. Loaded on demand with the settings glass files. */
+:root[data-glass] {
+  --glass-area-settings: 1;
+}

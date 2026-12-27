@@ -1,5 +1,10 @@
 "use client";
 
+import type { ComponentType } from "react";
+
+import {
+  useGlassArea,
+} from "@/lib/glass-published-areas";
 import type {
   AgenticCoercionState,
   RunCostState,
@@ -7,9 +12,6 @@ import type {
 } from "@/lib/stream-client";
 import type { SourceItem } from "@/lib/types";
 
-// Area D owns research, tools and sources. Live research still paints inside
-// the assistant bubble. This slot is the details-panel mount the redesign
-// will fill. It renders nothing today, so the current layout is unchanged.
 export interface ResearchAreaProps {
   liveSubagents?: SubagentActivity[];
   liveRunCost?: RunCostState | null;
@@ -21,6 +23,12 @@ export interface ResearchAreaProps {
 }
 
 export function ResearchArea(props: ResearchAreaProps) {
+  const Glass = (useGlassArea("research-area") as ComponentType<ResearchAreaProps> | null);
+
+  if (Glass) {
+    const View = Glass;
+    return <View {...props} />;
+  }
   void props;
   return null;
 }

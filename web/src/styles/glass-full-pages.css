@@ -1,0 +1,4 @@
+/* Area G styles. Loaded on demand with the full-page glass files. */
+:root[data-glass] {
+  --glass-area-full-pages: 1;
+}

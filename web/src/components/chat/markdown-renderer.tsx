@@ -309,6 +309,7 @@ export function MarkdownRenderer({
   className,
   sources,
   onCitationClick,
+  LinkComponent = MarkdownLink,
 }: {
   children: string;
   className?: string;
@@ -318,7 +319,9 @@ export function MarkdownRenderer({
   // as before (default off) so every existing call site is unchanged.
   sources?: SourceItem[];
   onCitationClick?: (id: number) => void;
+  LinkComponent?: typeof MarkdownLink;
 }) {
+  const LinkView = LinkComponent;
   const { resolvedTheme } = useTheme();
   const rootRef = useRef<HTMLDivElement>(null);
   const [codePlugin, setCodePlugin] = useState<CodeHighlighterPlugin | null>(
@@ -441,7 +444,7 @@ export function MarkdownRenderer({
     // each override reads only the props it names, so cast through `unknown`
     // rather than contorting the signature.
     if (!citationsEnabled || !onCitationClick) {
-      return { img: Img, a: MarkdownLink } as unknown as Components;
+      return { img: Img, a: LinkView } as unknown as Components;
     }
     const Cite = (props: {
       children?: ReactNode;
@@ -454,8 +457,8 @@ export function MarkdownRenderer({
         {props.children}
       </CitationChip>
     );
-    return { img: Img, a: MarkdownLink, [CITATION_TAG]: Cite } as unknown as Components;
-  }, [citationsEnabled, onCitationClick]);
+    return { img: Img, a: LinkView, [CITATION_TAG]: Cite } as unknown as Components;
+  }, [citationsEnabled, onCitationClick, LinkView]);
 
   return (
     // `contents`: a ref host for useScrollRegions that adds no box, so the

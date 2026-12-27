@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./coverage-fixture";
 
 import { enableGlass, gotoWithGlass } from "./glass-helpers";
 import {
+  BE_URL,
   modelModeTrigger,
   signInAsNewAccount,
   waitForBootstrap,
@@ -26,6 +27,35 @@ async function openChatDefaults(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Chat Defaults" }).click();
 }
 
+function spendPayload(days: number) {
+  const daily = Array.from({ length: days }, (_, i) => ({
+    date: `2026-05-${String(i + 1).padStart(2, "0")}`,
+    costUsd: i === days - 1 ? 0.3 : i === 0 ? 0.5 : 0,
+    messageCount: i === days - 1 ? 1 : i === 0 ? 1 : 0,
+  }));
+  return {
+    rangeDays: days,
+    currency: "USD",
+    survivingMessagesUsd: 0.8,
+    cumulativeMeterUsd: 1.25,
+    daily,
+    byModel: [],
+    byConversation: [],
+  };
+}
+
+async function mockSpend(page: Page): Promise<void> {
+  await page.route(`${BE_URL}/api/account/spend**`, async (route) => {
+    const url = new URL(route.request().url());
+    const days = Number(url.searchParams.get("days") ?? "30");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(spendPayload(days)),
+    });
+  });
+}
+
 async function searchIsOn(page: Page): Promise<boolean> {
   await modelModeTrigger(page).click();
   await page.getByTestId("picker-advanced").click();
@@ -41,6 +71,7 @@ test.describe("glass settings, usage and keys", () => {
     page,
   }) => {
     await enableGlass(page);
+    await mockSpend(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await openSettings(page);
@@ -67,6 +98,7 @@ test.describe("glass settings, usage and keys", () => {
 
   test("budget menus open a custom amount page", async ({ page }) => {
     await enableGlass(page);
+    await mockSpend(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await openSettings(page);

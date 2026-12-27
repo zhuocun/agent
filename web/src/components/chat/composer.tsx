@@ -136,9 +136,9 @@ function sendButtonAtRelease(event: PointerEvent): boolean {
 }
 
 function isPrimarySendPress(event: PointerEvent): boolean {
-  // Primary pointer, main button, and not a macOS Ctrl-click that opens the
-  // context menu. Any other button must leave the join untouched.
-  return event.isPrimary && event.button === 0 && !event.ctrlKey;
+  // Track every primary-pointer press with button 0, whatever modifier keys
+  // are held. Any other button must leave the join untouched.
+  return event.isPrimary && event.button === 0;
 }
 
 function sendHoldActive(): boolean {
@@ -203,6 +203,18 @@ function bindSendHoldListeners(): void {
   };
   document.addEventListener("pointermove", endLostPressIfNoButton, true);
   document.addEventListener("pointerover", endLostPressIfNoButton, true);
+  document.addEventListener(
+    "contextmenu",
+    () => {
+      // A macOS Ctrl-click opens the menu and does not fire click. End the
+      // tracked press here and join then.
+      if (!sendPointerHeld && !sendClickPending) return;
+      sendPointerHeld = false;
+      sendClickPending = false;
+      flushPendingSendCombine();
+    },
+    true,
+  );
   document.addEventListener(
     "pointercancel",
     () => {

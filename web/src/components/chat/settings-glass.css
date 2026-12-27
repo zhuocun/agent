@@ -1,0 +1,391 @@
+:root[data-glass] .g-set-host {
+  display: contents;
+}
+
+:root[data-glass] .g-dlg.g-set,
+:root[data-glass] .g-sheet.g-set {
+  color: var(--label);
+}
+
+:root[data-glass] .g-dlg.g-set {
+  width: min(880px, calc(100% - 48px));
+  height: min(660px, calc(100dvh - 48px));
+  max-height: min(660px, calc(100dvh - 48px));
+}
+
+:root[data-glass] .g-set-layout {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+}
+
+:root[data-glass] .g-snav {
+  display: none;
+}
+
+:root[data-glass] .g-dlg.g-set .g-snav {
+  display: block;
+  width: 236px;
+  flex: none;
+  overflow-y: auto;
+  padding: 16px 10px;
+  border-right: 1px solid var(--sep);
+  scrollbar-width: thin;
+}
+
+:root[data-glass] .g-snav h2 {
+  margin: 0;
+  padding: 2px 12px 12px;
+  font-size: min(var(--t3), 23px);
+  line-height: min(var(--t3-l), 29px);
+  font-weight: 600;
+}
+
+:root[data-glass] .g-snav h3 {
+  margin: 0;
+  padding: 14px 12px 4px;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  font-weight: 500;
+  color: var(--label2);
+}
+
+:root[data-glass] .g-ni {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--label);
+  font-size: min(var(--bd), 23px);
+  line-height: var(--bd-l);
+  text-align: left;
+}
+
+:root[data-glass] .g-ni svg {
+  color: var(--tint);
+  flex: none;
+}
+
+:root[data-glass] .g-ni[aria-current="page"] {
+  background: var(--fill2);
+  font-weight: 600;
+}
+
+:root[data-glass] .g-ni:focus-visible {
+  outline-offset: -3px;
+}
+
+:root[data-glass] .g-smain {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-glass] .g-dlg.g-set .g-pane {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+:root[data-glass] .g-grp {
+  margin: 0 16px 28px;
+}
+
+:root[data-glass] .g-dlg.g-set .g-grp {
+  margin-bottom: 20px;
+}
+
+:root[data-glass] .g-grp > h3 {
+  margin: 0;
+  padding: 0 16px 8px;
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
+}
+
+:root[data-glass] .g-ft {
+  margin: 0;
+  padding: 8px 16px 0;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: calc(var(--fn) * 1.42);
+}
+
+:root[data-glass] .g-row .g-m {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-glass] .g-row .g-v {
+  color: var(--label2);
+  text-align: right;
+  max-width: 55%;
+  min-width: 0;
+}
+
+:root[data-glass] .g-row .g-chev,
+:root[data-glass] .g-row .g-pick {
+  color: var(--label3);
+  flex: none;
+}
+
+:root[data-glass] .g-row .g-lead {
+  width: 26px;
+  display: grid;
+  place-items: center;
+  color: var(--tint);
+  flex: none;
+}
+
+:root[data-glass] .g-lead-slot {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+:root[data-glass] .g-row-red,
+:root[data-glass] .g-row.g-act {
+  color: var(--tint);
+  font-weight: 500;
+}
+
+:root[data-glass] .g-row-red {
+  color: var(--red);
+}
+
+:root[data-glass] .g-sec {
+  color: var(--label2);
+}
+
+:root[data-glass] .g-num {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-glass] .g-account-ava {
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  display: grid;
+  place-items: center;
+  background: var(--fill);
+  font-size: 21px;
+  font-weight: 600;
+  flex: none;
+}
+
+:root[data-glass] .g-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 60px 24px 24px;
+  text-align: center;
+}
+
+:root[data-glass] .g-meter {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill2);
+  overflow: hidden;
+}
+
+:root[data-glass] .g-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tint);
+}
+
+:root[data-glass] .g-usage-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+
+:root[data-glass] .g-usage-meter .g-meter {
+  width: 64px;
+  flex: none;
+}
+
+:root[data-glass] .g-usage-warning {
+  color: var(--orange);
+}
+
+:root[data-glass] .g-usage-critical {
+  color: var(--red);
+}
+
+:root[data-glass] .g-usage-byok {
+  color: var(--tint);
+}
+
+:root[data-glass] .g-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 132px;
+  padding: 0 16px;
+}
+
+:root[data-glass] .g-chart button {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+:root[data-glass] .g-chart i,
+:root[data-glass] .g-chart .sk {
+  display: block;
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--tint) 45%, var(--cell));
+  min-height: 2px;
+}
+
+:root[data-glass] .g-chart button.on i {
+  background: var(--tint);
+}
+
+:root[data-glass] .g-chart-skel {
+  margin-top: 18px;
+}
+
+:root[data-glass] .g-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 16px 0;
+}
+
+:root[data-glass] .g-spend-hero {
+  padding: 16px 16px 14px;
+}
+
+:root[data-glass] .g-spend-skel,
+:root[data-glass] .g-spend-skel-row {
+  padding: 18px 16px;
+}
+
+:root[data-glass] .g-spend-model {
+  display: block;
+}
+
+:root[data-glass] .g-spend-model-line {
+  display: flex;
+  gap: 10px;
+}
+
+:root[data-glass] .g-spend-model .g-meter {
+  margin-top: 8px;
+}
+
+:root[data-glass] .g-tbl {
+  margin: 0;
+  padding: 0 16px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+:root[data-glass] .g-tbl table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--sh);
+  line-height: calc(var(--sh) * 1.4);
+}
+
+:root[data-glass] .g-tbl th,
+:root[data-glass] .g-tbl td {
+  text-align: left;
+  vertical-align: top;
+  padding: 9px 14px 9px 0;
+  border-bottom: 0.5px solid var(--sep);
+}
+
+:root[data-glass] .g-tbl th {
+  font-weight: 600;
+}
+
+:root[data-glass] .g-budget-edit {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  align-items: center;
+}
+
+:root[data-glass] .g-budget-edit .g-field {
+  flex: 1;
+}
+
+:root[data-glass] .g-hosted {
+  padding: 0 4px 12px;
+}
+
+:root[data-glass] .g-byok-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px 0;
+}
+
+:root[data-glass] .g-theme-check {
+  margin-left: auto;
+}
+
+:root[data-glass] .g-delete-copy {
+  padding: 4px 32px 22px;
+}
+
+:root[data-glass] .g-delete-go {
+  padding: 0 16px 16px;
+}
+
+:root[data-glass] .g-delete-go .g-btn {
+  width: 100%;
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .g-ni {
+    min-height: 36px;
+    font-size: min(var(--bd), 23px);
+  }
+
+  :root[data-glass] .g-grp > h3 {
+    padding-inline: 14px;
+  }
+
+  :root[data-glass] .g-ft {
+    padding-inline: 14px;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .g-meter,
+  :root[data-glass] .g-chart i,
+  :root[data-glass] .g-ni,
+  :root[data-glass] .g-account-ava {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  :root[data-glass] .g-ni[aria-current="page"],
+  :root[data-glass] .g-chart button.on i,
+  :root[data-glass] .g-meter > i {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

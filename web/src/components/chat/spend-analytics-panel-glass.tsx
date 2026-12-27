@@ -1,0 +1,480 @@
+"use client";
+
+import { useEffect, useMemo, useState, type JSX } from "react";
+
+import { ButtonGlass } from "@/components/ui/button-glass";
+import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
+import { SegmentGlass } from "@/components/ui/segment-glass";
+import { SkeletonGlass } from "@/components/ui/skeleton-glass";
+import { fetchSpendAnalytics } from "@/lib/apiClient";
+import { formatUsdCurrency } from "@/lib/money";
+import type { SpendAnalytics } from "@/lib/types";
+
+const RANGE_OPTIONS: ReadonlyArray<{ days: number; label: string }> = [
+  { days: 7, label: "7 Days" },
+  { days: 30, label: "30 Days" },
+  { days: 90, label: "90 Days" },
+];
+
+const LOADING_BARS = [38, 55, 30, 70, 46, 82, 60, 35, 64, 50, 74, 42, 58, 88, 66];
+
+function formatDayLabel(isoDate: string): string {
+  const parsed = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function csvField(value: string | number): string {
+  const text = String(value);
+  if (/[",\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+function toCsv(data: SpendAnalytics): string {
+  const rows: string[] = ["section,label,costUsd,messageCount"];
+  rows.push(
+    `summary,${csvField("Cumulative meter")},${data.cumulativeMeterUsd},`,
+  );
+  rows.push(
+    `summary,${csvField("Surviving messages")},${data.survivingMessagesUsd},`,
+  );
+  for (const day of data.daily) {
+    rows.push(`daily,${csvField(day.date)},${day.costUsd},${day.messageCount}`);
+  }
+  for (const model of data.byModel) {
+    rows.push(
+      `model,${csvField(model.label)},${model.costUsd},${model.messageCount}`,
+    );
+  }
+  for (const convo of data.byConversation) {
+    rows.push(
+      `conversation,${csvField(convo.title)},${convo.costUsd},${convo.messageCount}`,
+    );
+  }
+  return rows.join("\n");
+}
+
+function downloadBlob(filename: string, contents: string, mime: string): void {
+  const blob = new Blob([contents], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function stampRangeTestIds(root: HTMLElement | null): void {
+  if (!root) return;
+  for (const option of RANGE_OPTIONS) {
+    const radio = root.querySelector(
+      `[role="radio"][aria-checked]`,
+    );
+    void radio;
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    const match = buttons.find((button) => button.textContent === option.label);
+    if (match) match.dataset.testid = `spend-range-${option.days}`;
+  }
+}
+
+export function SpendAnalyticsPanelGlass({
+  active = true,
+}: {
+  active?: boolean;
+}): JSX.Element {
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState<SpendAnalytics | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [table, setTable] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [rangeHost, setRangeHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    stampRangeTestIds(rangeHost);
+  }, [days, rangeHost]);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const result = await fetchSpendAnalytics(days, controller.signal);
+        if (controller.signal.aborted) return;
+        setData(result);
+        setError(null);
+      } catch {
+        if (controller.signal.aborted) return;
+        setError("Couldn't Load Usage");
+      }
+    })();
+    return () => controller.abort();
+  }, [active, days, reloadToken]);
+
+  const displayed = data !== null && data.rangeDays === days ? data : null;
+  const loading = displayed === null && error === null;
+  const bins = useMemo(() => {
+    if (!displayed) return [];
+    if (days <= 30) return displayed.daily;
+    const grouped: SpendAnalytics["daily"] = [];
+    displayed.daily.forEach((day, index) => {
+      const bucket = Math.floor(index / 3);
+      const current = grouped[bucket];
+      if (!current) {
+        grouped[bucket] = { ...day };
+        return;
+      }
+      current.costUsd += day.costUsd;
+      current.messageCount += day.messageCount;
+    });
+    return grouped;
+  }, [days, displayed]);
+  const maxDaily = bins.reduce((acc, day) => Math.max(acc, day.costUsd), 0);
+  const selectedBin = selected === null ? null : bins[selected] ?? null;
+  const modelMax = displayed
+    ? displayed.byModel.reduce((acc, model) => Math.max(acc, model.costUsd), 0)
+    : 0;
+
+  return (
+    <section
+      className="g-spend"
+      data-testid="spend-analytics-panel"
+      aria-labelledby="spend-analytics-heading"
+    >
+      <h3 id="spend-analytics-heading" className="sr-only">
+        Usage and spend
+      </h3>
+
+      <section className="g-grp">
+        <div ref={setRangeHost}>
+          <SegmentGlass
+            label="Period"
+            value={String(days)}
+            options={RANGE_OPTIONS.map((option) => ({
+              value: String(option.days),
+              label: option.label,
+            }))}
+            onChange={(value) => {
+              const nextDays = Number(value);
+              if (!RANGE_OPTIONS.some((option) => option.days === nextDays)) {
+                return;
+              }
+              if (nextDays !== days) {
+                setError(null);
+                setSelected(null);
+              }
+              setDays(nextDays);
+            }}
+          />
+        </div>
+      </section>
+
+      {error ? (
+        <div className="g-empty" role="alert">
+          <h3 className="t-t3">Couldn&apos;t Load Usage</h3>
+          <p className="t-sh g-sec">Spend data could not be loaded.</p>
+          <ButtonGlass
+            type="button"
+            variant="primary"
+            onClick={() => {
+              setError(null);
+              setData(null);
+              setReloadToken((token) => token + 1);
+            }}
+          >
+            Try Again
+          </ButtonGlass>
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div aria-hidden="true">
+          <p className="sr-only" role="status">
+            Loading usage
+          </p>
+          <section className="g-grp">
+            <CardGlass>
+              <div className="g-spend-skel">
+                <SkeletonGlass width="92px" height={10} label="Loading usage" />
+                <SkeletonGlass
+                  width="136px"
+                  height={24}
+                  label="Loading usage"
+                  style={{ marginTop: 12 }}
+                />
+                <div className="g-chart g-chart-skel">
+                  {LOADING_BARS.map((height, index) => (
+                    <span
+                      key={index}
+                      className="sk"
+                      style={{ flex: 1, height: `${height}%` }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </CardGlass>
+          </section>
+          <section className="g-grp">
+            <CardGlass>
+              {[70, 54, 62].map((width) => (
+                <div key={width} className="g-spend-skel-row">
+                  <SkeletonGlass width={`${width}%`} label="Loading usage" />
+                  <SkeletonGlass
+                    width="100%"
+                    height={6}
+                    label="Loading usage"
+                    style={{ marginTop: 13 }}
+                  />
+                </div>
+              ))}
+            </CardGlass>
+          </section>
+        </div>
+      ) : null}
+
+      {displayed ? (
+        <>
+          <section className="g-grp">
+            <CardGlass>
+              <div className="g-spend-hero">
+                <div className="t-fn g-sec">
+                  {selectedBin
+                    ? formatDayLabel(selectedBin.date)
+                    : `Last ${days} days`}
+                </div>
+                <div className="t-t1 g-num">
+                  {formatUsdCurrency(
+                    selectedBin
+                      ? selectedBin.costUsd
+                      : displayed.survivingMessagesUsd,
+                  )}
+                </div>
+              </div>
+              {table ? (
+                displayed.daily.length > 0 ? (
+                  <div className="g-tbl">
+                    <table className="g-num" data-testid="spend-daily-table">
+                      <caption className="sr-only">Daily spend</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Day</th>
+                          <th scope="col">Spend</th>
+                          <th scope="col">Messages</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[...displayed.daily].reverse().map((day) => (
+                          <tr key={day.date}>
+                            <th scope="row">{formatDayLabel(day.date)}</th>
+                            <td>{formatUsdCurrency(day.costUsd)}</td>
+                            <td>{day.messageCount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="g-ft">No spend in this window.</p>
+                )
+              ) : displayed.daily.length > 0 ? (
+                <>
+                  <div
+                    className="g-chart"
+                    role="group"
+                    aria-label="Spend by day"
+                    data-testid="spend-daily-bars"
+                  >
+                    {bins.map((day, index) => {
+                      const heightPct =
+                        maxDaily > 0 ? (day.costUsd / maxDaily) * 100 : 0;
+                      return (
+                        <button
+                          key={day.date}
+                          type="button"
+                          className={index === selected ? "on" : undefined}
+                          aria-label={`${formatDayLabel(day.date)}, ${formatUsdCurrency(day.costUsd)}`}
+                          aria-pressed={index === selected}
+                          onClick={() =>
+                            setSelected((current) =>
+                              current === index ? null : index,
+                            )
+                          }
+                        >
+                          <i
+                            style={{
+                              height: `${Math.max(heightPct, day.costUsd > 0 ? 4 : 1.5)}%`,
+                            }}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="g-chart-axis t-c1 g-sec">
+                    <span>{formatDayLabel(displayed.daily[0]!.date)}</span>
+                    <span>Today</span>
+                  </div>
+                  <table className="sr-only" data-testid="spend-daily-table">
+                    <caption>Daily spend</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Day</th>
+                        <th scope="col">Cost</th>
+                        <th scope="col">Messages</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displayed.daily.map((day) => (
+                        <tr key={day.date}>
+                          <th scope="row">{formatDayLabel(day.date)}</th>
+                          <td>{formatUsdCurrency(day.costUsd)}</td>
+                          <td>{day.messageCount}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              ) : (
+                <p className="g-ft">No spend in this window.</p>
+              )}
+              <CardRowGlass
+                as="button"
+                data-testid="spend-table-toggle"
+                onClick={() => setTable((open) => !open)}
+              >
+                {table ? "Show as Chart" : "Show as Table"}
+              </CardRowGlass>
+            </CardGlass>
+          </section>
+
+          <section className="g-grp">
+            <CardGlass>
+              <CardRowGlass>
+                <span className="g-m">
+                  <span className="t-bd" style={{ display: "block" }}>
+                    Cumulative meter
+                  </span>
+                  <span className="t-fn g-sec">
+                    Monthly rollups the window touches, in full
+                  </span>
+                </span>
+                <span
+                  className="g-v g-num"
+                  data-testid="spend-total-cumulative"
+                >
+                  {formatUsdCurrency(displayed.cumulativeMeterUsd)}
+                </span>
+              </CardRowGlass>
+              <CardRowGlass>
+                <span className="g-m">Surviving messages</span>
+                <span
+                  className="g-v g-num"
+                  data-testid="spend-total-surviving"
+                >
+                  {formatUsdCurrency(displayed.survivingMessagesUsd)}
+                </span>
+              </CardRowGlass>
+            </CardGlass>
+            <p className="g-ft">
+              The cumulative meter sums the monthly rollups the selected window
+              touches, including each of those months in full. Regenerated or
+              deleted turns stay in the cumulative meter, and surviving messages
+              are only the replies still in your threads.
+            </p>
+          </section>
+
+          {displayed.byModel.length > 0 ? (
+            <section className="g-grp">
+              <h3>By Model</h3>
+              <CardGlass>
+                <div data-testid="spend-by-model">
+                  {displayed.byModel.map((model) => (
+                    <div key={model.label} className="g-row g-spend-model">
+                      <div className="g-spend-model-line">
+                        <span className="g-m">{model.label}</span>
+                        <span className="g-sec g-num">
+                          {formatUsdCurrency(model.costUsd)}
+                        </span>
+                      </div>
+                      <div className="g-meter">
+                        <i
+                          style={{
+                            width: `${modelMax > 0 ? (model.costUsd / modelMax) * 100 : 0}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="t-fn g-sec">{model.messageCount} msg</span>
+                    </div>
+                  ))}
+                </div>
+              </CardGlass>
+            </section>
+          ) : null}
+
+          {displayed.byConversation.length > 0 ? (
+            <section className="g-grp">
+              <h3>Top Chats</h3>
+              <CardGlass>
+                <div data-testid="spend-by-conversation">
+                  {displayed.byConversation.map((convo) => (
+                    <CardRowGlass key={convo.conversationId}>
+                      <span className="g-m">
+                        {convo.title || "Untitled"}
+                        <span className="t-fn g-sec">
+                          {" "}
+                          {convo.messageCount} msg
+                        </span>
+                      </span>
+                      <span className="g-v g-num">
+                        {formatUsdCurrency(convo.costUsd)}
+                      </span>
+                    </CardRowGlass>
+                  ))}
+                </div>
+              </CardGlass>
+            </section>
+          ) : null}
+
+          <section className="g-grp">
+            <CardGlass>
+              <CardRowGlass
+                as="button"
+                data-testid="spend-export-csv"
+                disabled={!displayed}
+                onClick={() => {
+                  downloadBlob(
+                    `spend-${displayed.rangeDays}d.csv`,
+                    toCsv(displayed),
+                    "text/csv;charset=utf-8",
+                  );
+                }}
+              >
+                Export CSV
+              </CardRowGlass>
+              <CardRowGlass
+                as="button"
+                data-testid="spend-export-json"
+                onClick={() => {
+                  downloadBlob(
+                    `spend-${displayed.rangeDays}d.json`,
+                    JSON.stringify(displayed, null, 2),
+                    "application/json",
+                  );
+                }}
+              >
+                Export JSON
+              </CardRowGlass>
+            </CardGlass>
+          </section>
+        </>
+      ) : null}
+    </section>
+  );
+}

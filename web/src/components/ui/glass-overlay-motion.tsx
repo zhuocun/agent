@@ -352,6 +352,26 @@ export function sheetTopM(want: number): number {
   return Math.max(sheetTopL(), H - 8 - Math.min(want || H * 0.55, H * 0.62));
 }
 
+const SHEET_FLICK_MS = 160;
+const SHEET_FLICK_SPEED = 600;
+
+export function sheetReleaseVelocity(
+  drag: { lastY: number; lastT: number; vy: number; t0: number },
+  event: { timeStamp: number; clientY: number },
+): number {
+  const dt = event.timeStamp - drag.lastT;
+  let vy = dt < 90 ? drag.vy : 0;
+  if (dt > 0 && Math.abs(event.clientY - drag.lastY) > 0.5) {
+    vy = ((event.clientY - drag.lastY) / dt) * 1000;
+  }
+  const flick =
+    event.timeStamp - drag.t0 < SHEET_FLICK_MS &&
+    dt < 90 &&
+    Math.abs(vy) >= SHEET_FLICK_SPEED;
+  if (!flick) vy = 0;
+  return Math.min(3000, Math.max(-3000, vy));
+}
+
 export function sheetTop(node: HTMLElement): number {
   const geom = sheetGeom.get(node);
   const want = sheetWant(node);

@@ -518,6 +518,54 @@ test.describe("glass shared UI", () => {
       .toBeLessThan(20);
   });
 
+  test("header drag down from large settles at medium", async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+
+    const modes: Array<"mouse" | "touch"> = ["mouse"];
+    if (browserName === "chromium") modes.push("touch");
+
+    for (const mode of modes) {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+        const sheet = page.locator(".g-sheet");
+        await expect(sheet).toBeVisible();
+        await waitSheetSettled(page);
+        const rest = await sheetTop(page);
+        expect(rest).toBeGreaterThan(500);
+
+        await sheet.getByRole("button", { name: "Expand sheet" }).click();
+        await waitSheetSettled(page);
+        expect(await sheetTop(page)).toBeLessThan(40);
+
+        const header = await sheet.locator(".g-shh").boundingBox();
+        expect(header).toBeTruthy();
+        if (!header) return;
+        await dragBy(
+          page,
+          header.x + header.width - 48,
+          header.y + 36,
+          420,
+          mode === "touch",
+        );
+        await expect(sheet).toBeVisible();
+        await waitSheetSettled(page);
+        expect(await sheetTop(page)).toBeGreaterThan(rest - 20);
+        expect(await sheet.locator(".g-grab").getAttribute("aria-label")).toBe(
+          "Expand sheet",
+        );
+        await page.keyboard.press("Escape");
+        await expect(sheet).toBeHidden();
+      }
+    }
+  });
+
   test("caller actionsRef closes dialog, menu, and popover", async ({
     page,
   }) => {

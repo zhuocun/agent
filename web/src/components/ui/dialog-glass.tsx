@@ -24,6 +24,7 @@ import {
   sheetTop,
   sheetTopL,
   sheetTopM,
+  sheetReleaseVelocity,
   sheetWant,
   topGlassOverlay,
   viewHeight,
@@ -226,6 +227,7 @@ export function DialogGlassContent({
     fromPane: boolean;
     fromGrab: boolean;
     vy: number;
+    t0: number;
   } | null>(null);
   const skipGrabClick = useRef(false);
 
@@ -319,6 +321,7 @@ export function DialogGlassContent({
         fromPane: true,
         fromGrab: false,
         vy: 0,
+        t0: event.timeStamp,
       };
       return;
     }
@@ -332,6 +335,7 @@ export function DialogGlassContent({
       fromPane: false,
       fromGrab,
       vy: 0,
+      t0: event.timeStamp,
     };
     const handle = Boolean(target.closest(".g-grab,.g-shh"));
     const interactive = Boolean(
@@ -419,12 +423,7 @@ export function DialogGlassContent({
       if (drag.fromGrab) motion.sheet.toggleSize();
       return;
     }
-    const dt = event.timeStamp - drag.lastT;
-    let vy = dt < 90 ? drag.vy : 0;
-    if (dt > 0 && Math.abs(event.clientY - drag.lastY) > 0.5) {
-      vy = ((event.clientY - drag.lastY) / dt) * 1000;
-    }
-    settleSheet(Math.min(3000, Math.max(-3000, vy)));
+    settleSheet(sheetReleaseVelocity(drag, event));
   };
 
   const onSheetPointerCancel = () => {

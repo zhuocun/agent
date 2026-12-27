@@ -102,9 +102,11 @@ import { cn } from "@/lib/utils";
 
 const SLASH_PATTERN = /^\/(\w*)$/;
 
-// Hold the saved-draft join while Send is pressed or a submit chord is down.
-// The browser then sends whatever text is in the composer, and a cancelled
-// press joins the draft afterwards. Module state survives a remount.
+// A tracked press always has a defined end, and no draft joins between a
+// primary press and its click. Hold the saved-draft join while Send is
+// pressed or a submit chord is down. The browser then sends whatever text
+// is in the composer, and a cancelled press joins the draft afterwards.
+// Module state survives a remount.
 let sendPointerHeld = false;
 let sendKeyHeld = false;
 let sendClickPending = false;
@@ -133,6 +135,12 @@ function sendButtonAtRelease(event: PointerEvent): boolean {
   return false;
 }
 
+function isPrimarySendPress(event: PointerEvent): boolean {
+  // Primary pointer, main button, and not a macOS Ctrl-click that opens the
+  // context menu. Any other button must leave the join untouched.
+  return event.isPrimary && event.button === 0 && !event.ctrlKey;
+}
+
 function sendHoldActive(): boolean {
   return sendPointerHeld || sendKeyHeld || sendClickPending;
 }
@@ -151,12 +159,23 @@ function releaseSendHolds(): void {
   flushPendingSendCombine();
 }
 
+function endLostSendPress(): void {
+  if (!sendPointerHeld) return;
+  sendPointerHeld = false;
+  sendClickPending = false;
+  flushPendingSendCombine();
+}
+
 function bindSendHoldListeners(): void {
   if (sendHoldListenersBound || typeof document === "undefined") return;
   sendHoldListenersBound = true;
   document.addEventListener(
     "pointerdown",
     (event: PointerEvent) => {
+      // A new pointerdown while a press is still tracked means the earlier
+      // release happened outside the window and was never seen.
+      if (sendPointerHeld) endLostSendPress();
+      if (!isPrimarySendPress(event)) return;
       if (!sendButtonFromEvent(event)) return;
       sendPointerHeld = true;
       sendClickPending = false;
@@ -166,6 +185,7 @@ function bindSendHoldListeners(): void {
   document.addEventListener(
     "pointerup",
     (event: PointerEvent) => {
+      if (!isPrimarySendPress(event)) return;
       if (!sendPointerHeld && !sendClickPending) return;
       sendPointerHeld = false;
       if (sendButtonAtRelease(event)) {
@@ -178,6 +198,11 @@ function bindSendHoldListeners(): void {
     },
     true,
   );
+  const endLostPressIfNoButton = (event: PointerEvent) => {
+    if (sendPointerHeld && event.buttons === 0) endLostSendPress();
+  };
+  document.addEventListener("pointermove", endLostPressIfNoButton, true);
+  document.addEventListener("pointerover", endLostPressIfNoButton, true);
   document.addEventListener(
     "pointercancel",
     () => {
@@ -208,9 +233,6 @@ function bindSendHoldListeners(): void {
     },
     true,
   );
-  window.addEventListener("blur", () => {
-    releaseSendHolds();
-  });
 }
 
 // The saved draft for this visit, captured before combine writes the joined

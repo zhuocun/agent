@@ -108,6 +108,7 @@ async function startGesture(page: Page, gesture: Gesture): Promise<void> {
     await send.dispatchEvent("pointerdown", {
       pointerType: "touch",
       button: 0,
+      isPrimary: true,
       bubbles: true,
     });
     return;
@@ -135,6 +136,7 @@ async function finishGesture(page: Page, gesture: Gesture): Promise<void> {
     await send.dispatchEvent("pointerup", {
       pointerType: "touch",
       button: 0,
+      isPrimary: true,
       bubbles: true,
     });
     await send.dispatchEvent("click", { bubbles: true });
@@ -399,6 +401,7 @@ test.describe("composer send uses the text visible at gesture start", () => {
     await send.dispatchEvent("pointerdown", {
       pointerType: "touch",
       button: 0,
+      isPrimary: true,
       bubbles: true,
       clientX: startX,
       clientY: startY,
@@ -410,6 +413,7 @@ test.describe("composer send uses the text visible at gesture start", () => {
           new PointerEvent("pointerup", {
             pointerType: "touch",
             button: 0,
+            isPrimary: true,
             bubbles: true,
             clientX: x,
             clientY: y,
@@ -459,6 +463,7 @@ test.describe("composer send uses the text visible at gesture start", () => {
     await send.dispatchEvent("pointerdown", {
       pointerType: "touch",
       button: 0,
+      isPrimary: true,
       bubbles: true,
       clientX: startX,
       clientY: startY,
@@ -470,6 +475,7 @@ test.describe("composer send uses the text visible at gesture start", () => {
           new PointerEvent("pointerup", {
             pointerType: "touch",
             button: 0,
+            isPrimary: true,
             bubbles: true,
             clientX: x,
             clientY: y,
@@ -481,6 +487,7 @@ test.describe("composer send uses the text visible at gesture start", () => {
     await send.dispatchEvent("pointerdown", {
       pointerType: "touch",
       button: 0,
+      isPrimary: true,
       bubbles: true,
       clientX: startX,
       clientY: startY,
@@ -488,6 +495,7 @@ test.describe("composer send uses the text visible at gesture start", () => {
     await send.dispatchEvent("pointerup", {
       pointerType: "touch",
       button: 0,
+      isPrimary: true,
       bubbles: true,
       clientX: startX,
       clientY: startY,
@@ -538,5 +546,103 @@ test.describe("composer send uses the text visible at gesture start", () => {
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toBe("space after cancel");
     await expect(field).toHaveValue("");
+  });
+
+  test("window blur during a held Send still sends only the typed text", async ({
+    page,
+  }) => {
+    const posts = captureMessagePosts(page);
+    await saveAccountDraft(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await typeEarly(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await expect
+      .poll(async () =>
+        page
+          .getByTestId("composer-send")
+          .evaluate((button) => (button as HTMLButtonElement).disabled),
+      )
+      .toBe(false);
+    await startGesture(page, "click");
+    release();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await finishGesture(page, "click");
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toBe(TYPED);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(SAVED);
+    await page.unroute("**/api/bootstrap");
+  });
+
+  test("a lost release outside the window joins the draft and sends nothing", async ({
+    page,
+  }) => {
+    const posts = captureMessagePosts(page);
+    await saveAccountDraft(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await typeEarly(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await expect
+      .poll(async () =>
+        page
+          .getByTestId("composer-send")
+          .evaluate((button) => (button as HTMLButtonElement).disabled),
+      )
+      .toBe(false);
+    await startGesture(page, "click");
+    release();
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(TYPED);
+    await page.evaluate(() => {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          buttons: 0,
+        }),
+      );
+    });
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(COMBINED, {
+      timeout: 15_000,
+    });
+    expect(posts).toEqual([]);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    expect(posts).toEqual([]);
+    await page.unroute("**/api/bootstrap");
+  });
+
+  test("a right click on Send still joins the saved draft", async ({
+    page,
+  }) => {
+    await saveAccountDraft(page);
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await typeEarly(page);
+    const field = page.getByTestId("composer-textarea");
+    const send = page.getByTestId("composer-send");
+    await expect(field).toHaveValue(TYPED);
+    await expect
+      .poll(async () =>
+        send.evaluate((button) => (button as HTMLButtonElement).disabled),
+      )
+      .toBe(false);
+    // Send stays aria-disabled until the draft joins, so Playwright's
+    // actionability check would refuse a normal click.
+    await send.click({ button: "right", force: true });
+    release();
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue(COMBINED, { timeout: 15_000 });
+    await expect(send).toBeEnabled();
+    await page.unroute("**/api/bootstrap");
   });
 });

@@ -35,11 +35,30 @@ export interface GlassMotionActions {
   close: () => void;
 }
 
+export function useForwardedActionsRef<T>(
+  motionRef: RefObject<T | null>,
+  callerRef: RefObject<T | null> | undefined,
+): RefObject<T | null> {
+  return useMemo(() => {
+    if (!callerRef) return motionRef;
+    return {
+      get current() {
+        return motionRef.current ?? callerRef.current;
+      },
+      set current(value: T | null) {
+        motionRef.current = value;
+        callerRef.current = value;
+      },
+    };
+  }, [callerRef, motionRef]);
+}
+
 export interface GlassSheetHandle {
   toggleSize: () => void;
   setSize: (size: GlassSheetSize) => void;
   size: () => GlassSheetSize;
   onlyLarge: () => boolean;
+  setDragging: (dragging: boolean) => void;
 }
 
 interface GlassMotionContextValue {
@@ -148,7 +167,7 @@ function measurePhoneMenu(node: HTMLElement): PhoneMenuGeom {
     a.h = 44;
   }
   const W = window.innerWidth;
-  const H = window.innerHeight;
+  const H = viewHeight();
   const list = node.querySelector(".lg-body");
   const scrollH =
     list instanceof HTMLElement ? list.scrollHeight : node.scrollHeight;
@@ -178,7 +197,10 @@ function placePhoneMenu(node: HTMLElement, value: number): void {
   const x = lerp(a.x, geom.fx, v);
   const w = Math.max(20, lerp(a.w, geom.w, v));
   const hh = Math.max(20, lerp(a.h, h, v));
-  const y = Math.min(geom.up ? lerp(a.y, geom.end - h, v) : a.y, window.innerHeight);
+  const y = Math.min(
+    geom.up ? lerp(a.y, geom.end - h, v) : a.y,
+    viewOffsetTop() + viewHeight(),
+  );
   node.style.position = "fixed";
   node.style.left = `${x}px`;
   node.style.top = `${y}px`;
@@ -213,6 +235,32 @@ function placePhoneMenu(node: HTMLElement, value: number): void {
   }
 }
 
+function keepWideOverlayOnScreen(node: HTMLElement): void {
+  const host = node.parentElement;
+  if (!(host instanceof HTMLElement)) return;
+  const box = node.getBoundingClientRect();
+  const pad = 12;
+  const height = window.innerHeight;
+  const width = window.innerWidth;
+  let top = box.top;
+  let left = box.left;
+  if (top < pad) top = pad;
+  if (top + box.height > height - pad) {
+    top = Math.max(pad, height - pad - box.height);
+  }
+  if (left < pad) left = pad;
+  if (left + box.width > width - pad) {
+    left = Math.max(pad, width - pad - box.width);
+  }
+  if (Math.abs(top - box.top) < 0.5 && Math.abs(left - box.left) < 0.5) return;
+  host.style.position = "fixed";
+  host.style.transform = "none";
+  host.style.left = `${left}px`;
+  host.style.top = `${top}px`;
+  host.style.right = "auto";
+  host.style.bottom = "auto";
+}
+
 function originForWideMenu(node: HTMLElement): string {
   const trigger = findTrigger(node);
   const popup = node.getBoundingClientRect();
@@ -242,7 +290,7 @@ export function readSafeArea(): { top: number; bottom: number } {
   if (safeAreaBucket === bucket) return safeAreaCache;
   const probe = document.createElement("div");
   probe.style.cssText =
-    "position:fixed;visibility:hidden;pointer-events:none;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);height:0;";
+    "position:fixed;visibility:hidden;pointer-events:none;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);left:0;right:0;";
   document.body.append(probe);
   const box = probe.getBoundingClientRect();
   probe.remove();
@@ -256,6 +304,21 @@ export function readSafeArea(): { top: number; bottom: number } {
 
 function forgetSafeArea(): void {
   safeAreaBucket = -1;
+}
+
+export function viewHeight(): number {
+  if (typeof window === "undefined") return 0;
+  const height = window.visualViewport?.height;
+  return height && height > 0 ? height : window.innerHeight;
+}
+
+export function viewOffsetTop(): number {
+  if (typeof window === "undefined") return 0;
+  return window.visualViewport?.offsetTop ?? 0;
+}
+
+function sheetCloseY(): number {
+  return viewHeight() + 30;
 }
 
 export function sheetTopL(): number {
@@ -278,20 +341,21 @@ function paneContentHeight(pane: HTMLElement): number {
 
 export function sheetWant(node: HTMLElement): number {
   const pane = node.querySelector(".g-pane");
-  const H = window.innerHeight;
+  const H = viewHeight();
   const scroll =
     pane instanceof HTMLElement ? paneContentHeight(pane) : node.scrollHeight;
   return Math.min(H * 0.62, Math.max(220, scroll + 4));
 }
 
 export function sheetTopM(want: number): number {
-  const H = window.innerHeight;
+  const H = viewHeight();
   return Math.max(sheetTopL(), H - 8 - Math.min(want || H * 0.55, H * 0.62));
 }
 
 export function sheetTop(node: HTMLElement): number {
   const geom = sheetGeom.get(node);
-  const want = geom?.want ?? sheetWant(node);
+  const want = sheetWant(node);
+  if (geom) geom.want = want;
   if (geom?.onlyLarge || geom?.size === "l") return sheetTopL();
   return sheetTopM(want);
 }
@@ -307,7 +371,7 @@ function placeSheet(
     onlyLarge: false,
   };
   sheetGeom.set(node, geom);
-  const H = window.innerHeight;
+  const H = viewHeight();
   const W = window.innerWidth;
   const l = sheetTopL();
   const m = sheetTopM(geom.want);
@@ -315,13 +379,13 @@ function placeSheet(
   const ins = lerp(8, 0, t);
   const rest = geom.onlyLarge ? l : m;
   const down = Math.max(0, y - rest);
-  const top = Math.min(y, rest) + down;
+  const top = Math.min(y, rest) + down + viewOffsetTop();
   node.style.left = `${ins}px`;
   node.style.right = "auto";
   node.style.bottom = "auto";
   node.style.top = `${top}px`;
   node.style.width = `${W - 2 * ins}px`;
-  node.style.height = `${H - ins - (top - down)}px`;
+  node.style.height = `${H - ins - (top - viewOffsetTop() - down)}px`;
   node.style.maxHeight = "none";
   node.style.transform = "none";
   node.style.opacity = "1";
@@ -365,12 +429,14 @@ export function applyGlassMotion(
     node.style.transformOrigin = originForWideMenu(node);
     node.style.transform = `scale(${lerp(0.94, 1, value)})`;
     node.style.opacity = String(clamp(value * 1.4, 0, 1));
+    if (value >= 0.98) keepWideOverlayOnScreen(node);
     return;
   }
   if (kind === "popover") {
     node.style.transformOrigin = originForPopover(node);
     node.style.transform = `scale(${lerp(0.95, 1, value)})`;
     node.style.opacity = String(clamp(value * 1.3, 0, 1));
+    if (value >= 0.98) keepWideOverlayOnScreen(node);
     return;
   }
   node.style.transformOrigin = "50% 40%";
@@ -423,6 +489,8 @@ export function useGlassMotionController(
   const nodeRef = useRef<HTMLElement | null>(null);
   const scrimRef = useRef<HTMLElement | null>(null);
   const springRef = useRef<Spring | null>(null);
+  const sheetDrag = useRef(false);
+  const sheetClosing = useRef(false);
   const kindRef = useRef(kind);
   const phoneRef = useRef(phone);
   useLayoutEffect(() => {
@@ -482,7 +550,7 @@ export function useGlassMotionController(
       spring.eps = open.eps ?? 0.0008;
       spring.done = undefined;
       if (sheet) {
-        const start = window.innerHeight + 20;
+        const start = sheetCloseY() - 10;
         if (prefersReducedMotion()) {
           spring.set(sheetTop(node));
           paint(sheetTop(node));
@@ -515,6 +583,7 @@ export function useGlassMotionController(
           ? details.preventUnmountOnClose
           : undefined;
       if (open) {
+        sheetClosing.current = false;
         const next = openSpringFor(
           sheet ? "sheet" : kindRef.current,
           phoneRef.current,
@@ -532,17 +601,24 @@ export function useGlassMotionController(
         }
         if (prefersReducedMotion()) {
           spring.set(1);
+          if (node) keepWideOverlayOnScreen(node);
           return;
         }
+        spring.done = () => {
+          const current = nodeRef.current;
+          if (current) keepWideOverlayOnScreen(current);
+        };
         spring.to(1);
         return;
       }
       holdClose?.();
+      sheetClosing.current = true;
       const finish = () => {
+        sheetClosing.current = false;
         actionsRef.current?.unmount();
       };
       if (prefersReducedMotion() || !node) {
-        spring.set(sheet ? window.innerHeight + 30 : 0);
+        spring.set(sheet ? sheetCloseY() : 0);
         if (scrimRef.current) {
           scrimRef.current.style.opacity = "0";
           scrimRef.current.style.pointerEvents = "none";
@@ -561,7 +637,7 @@ export function useGlassMotionController(
       spring.tune(close.response ?? 0.2, close.damping ?? 1);
       spring.eps = close.eps ?? 0.0008;
       spring.done = finish;
-      spring.to(sheet ? window.innerHeight + 30 : 0);
+      spring.to(sheet ? sheetCloseY() : 0);
     },
     [ensureSpring],
   );
@@ -612,6 +688,9 @@ export function useGlassMotionController(
       onlyLarge: () => {
         const node = nodeRef.current;
         return node ? Boolean(sheetGeom.get(node)?.onlyLarge) : false;
+      },
+      setDragging: (dragging) => {
+        sheetDrag.current = dragging;
       },
     }),
     [ensureSpring],
@@ -673,8 +752,17 @@ export function useGlassMotionController(
         const geom = sheetGeom.get(node);
         if (geom) geom.want = sheetWant(node);
         const rest = sheetTop(node);
-        if (Math.abs(spring.v - rest) < 2 || spring.v > window.innerHeight) {
+        const closeY = sheetCloseY();
+        if (sheetDrag.current) {
+          paint(spring.v);
+          return;
+        }
+        if (sheetClosing.current) {
+          spring.to(closeY);
+        } else if (prefersReducedMotion()) {
           spring.set(rest);
+        } else {
+          spring.to(rest);
         }
         paint(spring.v);
         return;
@@ -682,10 +770,23 @@ export function useGlassMotionController(
       if (kindRef.current === "menu" && phoneRef.current) {
         phoneMenuGeom.set(node, measurePhoneMenu(node));
         paint(spring.v);
+        return;
+      }
+      if (
+        (kindRef.current === "menu" || kindRef.current === "popover") &&
+        spring.v >= 0.999
+      ) {
+        keepWideOverlayOnScreen(node);
       }
     };
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("scroll", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.visualViewport?.removeEventListener("resize", onResize);
+      window.visualViewport?.removeEventListener("scroll", onResize);
+    };
   }, [paint]);
 
   useEffect(() => {

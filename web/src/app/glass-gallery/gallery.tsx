@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
 import { Glass } from "@/components/glass/glass";
@@ -59,6 +59,19 @@ export function GlassGallery() {
   const [searchOn, setSearchOn] = useState(true);
   const [appearance, setAppearance] = useState("light");
   const [fact, setFact] = useState("");
+  const [sheetNotify, setSheetNotify] = useState(false);
+  const [sheetNote, setSheetNote] = useState("");
+  const [sheetPicked, setSheetPicked] = useState(false);
+  const dialogActions = useRef<{ unmount: () => void; close: () => void } | null>(
+    null,
+  );
+  const menuActions = useRef<{ unmount: () => void; close: () => void } | null>(
+    null,
+  );
+  const popoverActions = useRef<{
+    unmount: () => void;
+    close: () => void;
+  } | null>(null);
   const spring = useSpring(0, SPRING.panel);
   const [springValue, setSpringValue] = useState(0);
   useEffect(() => {
@@ -286,7 +299,7 @@ export function GlassGallery() {
       </CardGlass>
 
       <section style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <MenuGlass>
+        <MenuGlass actionsRef={menuActions}>
           <MenuGlassTrigger className="g-btn sm">Open menu</MenuGlassTrigger>
           <MenuGlassContent>
             <MenuGlassItem>Rename</MenuGlassItem>
@@ -302,7 +315,7 @@ export function GlassGallery() {
             <MenuGlassItem destructive>Delete</MenuGlassItem>
           </MenuGlassContent>
         </MenuGlass>
-        <PopoverGlass>
+        <PopoverGlass actionsRef={popoverActions}>
           <PopoverGlassTrigger className="g-btn sm">
             Open popover
           </PopoverGlassTrigger>
@@ -310,7 +323,7 @@ export function GlassGallery() {
             <p className="t-bd">Model picker</p>
           </PopoverGlassContent>
         </PopoverGlass>
-        <DialogGlass>
+        <DialogGlass actionsRef={dialogActions}>
           <DialogGlassTrigger className="g-btn sm">
             Open dialog
           </DialogGlassTrigger>
@@ -480,9 +493,57 @@ export function GlassGallery() {
             <CardGlass>
               <CardRowGlass>Account</CardRowGlass>
               <CardRowGlass as="button">Sign Out</CardRowGlass>
+              <CardRowGlass
+                onClick={() => setSheetPicked((value) => !value)}
+                data-picked={sheetPicked ? "true" : "false"}
+              >
+                Notifications
+              </CardRowGlass>
             </CardGlass>
+            <label className="t-bd" htmlFor="sheet-notify">
+              Notify
+            </label>
+            <SwitchGlass
+              id="sheet-notify"
+              checked={sheetNotify}
+              onCheckedChange={setSheetNotify}
+              aria-labelledby="sheet-notify-label"
+            />
+            <span className="t-bd" id="sheet-notify-label">
+              Sheet notify
+            </span>
+            <FieldGlass
+              placeholder="Note"
+              aria-label="Sheet note"
+              value={sheetNote}
+              onChange={(event) => setSheetNote(event.target.value)}
+            />
           </DialogGlassContent>
         </DialogGlass>
+      </section>
+
+      <section>
+        <button
+          type="button"
+          className="g-btn sm"
+          onClick={() => dialogActions.current?.close()}
+        >
+          Close dialog actions
+        </button>
+        <button
+          type="button"
+          className="g-btn sm"
+          onClick={() => menuActions.current?.close()}
+        >
+          Close menu actions
+        </button>
+        <button
+          type="button"
+          className="g-btn sm"
+          onClick={() => popoverActions.current?.close()}
+        >
+          Close popover actions
+        </button>
       </section>
 
       <section>

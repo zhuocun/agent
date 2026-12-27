@@ -8,6 +8,7 @@ import { type ReactNode } from "react";
 import { Glass } from "@/components/glass/glass";
 import {
   GlassMotionProvider,
+  useForwardedActionsRef,
   useGlassMotionController,
   useGlassMotionNode,
 } from "@/components/ui/glass-overlay-motion";
@@ -38,15 +39,15 @@ export function MenuGlass({
   actionsRef,
   ...props
 }: MenuPrimitive.Root.Props) {
-  void actionsRef;
   const layout = useLayout();
   const phone = layout.mode === "phone";
   const motion = useGlassMotionController("menu", phone);
+  const forwardedActions = useForwardedActionsRef(motion.actionsRef, actionsRef);
   return (
     <GlassMotionProvider value={motion}>
       <MenuPrimitive.Root
         data-slot="menu"
-        actionsRef={motion.actionsRef}
+        actionsRef={forwardedActions}
         onOpenChange={(open, details) => {
           motion.onOpenChange(open, details);
           onOpenChange?.(open, details);
@@ -66,15 +67,15 @@ export function ContextMenuGlass({
   actionsRef,
   ...props
 }: ContextMenuPrimitive.Root.Props) {
-  void actionsRef;
   const layout = useLayout();
   const phone = layout.mode === "phone";
   const motion = useGlassMotionController("menu", phone);
+  const forwardedActions = useForwardedActionsRef(motion.actionsRef, actionsRef);
   return (
     <GlassMotionProvider value={motion}>
       <ContextMenuPrimitive.Root
         data-slot="context-menu"
-        actionsRef={motion.actionsRef}
+        actionsRef={forwardedActions}
         onOpenChange={(open, details) => {
           motion.onOpenChange(open, details);
           onOpenChange?.(open, details);
@@ -317,16 +318,18 @@ export function MenuGlassLabel({
 
 export function MenuGlassSub({
   onOpenChange,
+  actionsRef,
   ...props
 }: MenuPrimitive.SubmenuRoot.Props) {
   const layout = useLayout();
   const phone = layout.mode === "phone";
   const motion = useGlassMotionController("menu", phone);
+  const forwardedActions = useForwardedActionsRef(motion.actionsRef, actionsRef);
   return (
     <GlassMotionProvider value={motion}>
       <MenuPrimitive.SubmenuRoot
         data-slot="menu-sub"
-        actionsRef={motion.actionsRef}
+        actionsRef={forwardedActions}
         onOpenChange={(open, details) => {
           motion.onOpenChange(open, details);
           onOpenChange?.(open, details);

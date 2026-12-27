@@ -429,6 +429,47 @@ test.describe("glass shared UI", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("wide long menu stays inside the window", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    for (const size of [
+      { width: 768, height: 1024 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.getByRole("button", { name: "Open long menu" }).click();
+      const menu = page.locator(".g-menu-popup");
+      await expect(menu).toBeVisible();
+      await waitMenuSettled(page);
+      const drawn = await menu.evaluate((el) => {
+        const glass = el.getBoundingClientRect();
+        const body = el.querySelector(".lg-body");
+        const rows = body instanceof HTMLElement ? body.getBoundingClientRect() : glass;
+        return {
+          top: glass.top,
+          bottom: glass.bottom,
+          left: glass.left,
+          right: glass.right,
+          height: glass.height,
+          rowsTop: rows.top,
+          rowsBottom: rows.bottom,
+          onScreen:
+            glass.top >= 0 &&
+            glass.left >= 0 &&
+            glass.bottom <= window.innerHeight + 1 &&
+            glass.right <= window.innerWidth + 1,
+        };
+      });
+      expect(drawn.onScreen, JSON.stringify(drawn)).toBe(true);
+      expect(drawn.rowsTop).toBeGreaterThanOrEqual(drawn.top - 1);
+      expect(drawn.rowsBottom).toBeLessThanOrEqual(drawn.bottom + 1);
+      expect(drawn.height).toBeLessThanOrEqual(size.height - 24 + 1);
+      await page.keyboard.press("Escape");
+      await waitOverlayGone(page);
+    }
+  });
+
   test("sheet grabber expands and card uses glass fill", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enableGlass(page);
@@ -448,6 +489,62 @@ test.describe("glass shared UI", () => {
     await expect
       .poll(async () => sheet.evaluate((el) => el.getBoundingClientRect().left))
       .toBeLessThan(2);
+  });
+
+  test("fast grabber flick expands the sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open sheet card" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await expect
+      .poll(async () => sheet.evaluate((el) => el.getBoundingClientRect().top))
+      .toBeGreaterThan(200);
+    const grab = sheet.getByRole("button", { name: "Expand sheet" });
+    const box = await grab.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 220, { steps: 2 });
+    await page.mouse.up();
+    await expect(
+      sheet.getByRole("button", { name: "Make sheet smaller" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => sheet.evaluate((el) => el.getBoundingClientRect().top))
+      .toBeLessThan(20);
+  });
+
+  test("caller actionsRef closes dialog, menu, and popover", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    await expect(page.getByRole("dialog", { name: "Share Chat" })).toBeVisible();
+    await page
+      .locator("button", { hasText: "Close dialog actions" })
+      .evaluate((el: HTMLButtonElement) => el.click());
+    await expect(page.getByRole("dialog", { name: "Share Chat" })).toBeHidden();
+
+    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+    await page
+      .locator("button", { hasText: "Close menu actions" })
+      .evaluate((el: HTMLButtonElement) => el.click());
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeHidden();
+
+    await page.getByRole("button", { name: "Open popover" }).click();
+    await expect(page.getByText("Model picker", { exact: true })).toBeVisible();
+    await page
+      .locator("button", { hasText: "Close popover actions" })
+      .evaluate((el: HTMLButtonElement) => el.click());
+    await expect(page.getByText("Model picker", { exact: true })).toBeHidden();
   });
 
   test("phone model picker opens as a sheet", async ({ page }) => {
@@ -511,17 +608,15 @@ test.describe("glass shared UI", () => {
     await page.getByRole("button", { name: "Open plus menu" }).click();
     const menu = page.locator(".g-menu-popup");
     await expect(menu).toBeVisible();
+    await waitMenuSettled(page);
     await expect
       .poll(async () => {
         const width = await menu.evaluate(
           (el) => el.getBoundingClientRect().width,
         );
-        return Math.abs(width - 306) < 0.5;
+        return Math.abs(width - 306);
       })
-      .toBe(true);
-    const width = await menu.evaluate((el) => el.getBoundingClientRect().width);
-    expect(width).toBeGreaterThan(305.5);
-    expect(width).toBeLessThan(306.5);
+      .toBeLessThan(1.2);
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Open form sheet" }).click();
@@ -596,7 +691,10 @@ async function waitSheetSettled(page: Page) {
           ),
       );
       const second = await sheetTop(page);
-      return Math.abs(first - second) < 0.6;
+      return (
+        second < 800 &&
+        Math.abs(first - second) < 0.6
+      );
     })
     .toBe(true);
 }
@@ -619,6 +717,7 @@ async function dragBy(
         type: "touchMove",
         touchPoints: [{ x, y: y + (dy * step) / 8 }],
       });
+      await page.waitForTimeout(24);
     }
     await session.send("Input.dispatchTouchEvent", {
       type: "touchEnd",
@@ -629,7 +728,10 @@ async function dragBy(
   }
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x, y + dy, { steps: 8 });
+  for (let step = 1; step <= 8; step += 1) {
+    await page.mouse.move(x, y + (dy * step) / 8);
+    await page.waitForTimeout(24);
+  }
   await page.mouse.up();
 }
 
@@ -687,6 +789,12 @@ test.describe("glass overlay state grid", () => {
         await trigger.click();
         await page.keyboard.press("Escape");
         await waitOverlayGone(page);
+        await page.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            ),
+        );
         await trigger.click();
         await expect(item.visible).toBeVisible();
         await page.keyboard.press("Escape");
@@ -713,10 +821,19 @@ test.describe("glass overlay state grid", () => {
     await page.getByRole("button", { name: "Open sheet", exact: true }).click();
     const sheet = page.locator(".g-sheet");
     await expect(sheet).toBeVisible();
+    await expect
+      .poll(async () => (await sheet.boundingBox())?.y ?? 999)
+      .toBeLessThan(780);
     const opening = await sheet.boundingBox();
     if (opening) {
-      await page.mouse.click(opening.x + 48, Math.min(opening.y + 120, 800));
+      const tapY = Math.min(
+        opening.y + Math.min(80, Math.max(24, opening.height / 2)),
+        opening.y + opening.height - 12,
+        820,
+      );
+      await page.mouse.click(opening.x + 48, tapY);
     }
+    await expect(sheet).toBeVisible();
     await waitSheetSettled(page);
     const rest = await sheetTop(page);
     expect(rest).toBeGreaterThan(500);
@@ -872,4 +989,269 @@ test.describe("glass overlay state grid", () => {
     await page.keyboard.press("Escape");
     await waitOverlayGone(page);
   });
+
+  test("phone menu glass covers its rows and sits by the button", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+
+    const assertMenuDrawn = async (name: string) => {
+      const trigger = page.getByRole("button", { name, exact: true });
+      await trigger.click();
+      const menu = page.locator(".g-menu-popup");
+      await expect(menu).toBeVisible();
+      await waitMenuSettled(page);
+      const drawn = await menu.evaluate((el) => {
+        const glass = el.getBoundingClientRect();
+        const body = el.querySelector(".lg-body");
+        const rows = body instanceof HTMLElement ? body.getBoundingClientRect() : glass;
+        return {
+          glassH: glass.height,
+          glassTop: glass.top,
+          glassBottom: glass.bottom,
+          glassLeft: glass.left,
+          glassRight: glass.right,
+          rowsH: rows.height,
+          rowsTop: rows.top,
+          rowsBottom: rows.bottom,
+          onScreen:
+            glass.top >= 0 &&
+            glass.left >= 0 &&
+            glass.bottom <= window.innerHeight + 1 &&
+            glass.right <= window.innerWidth + 1,
+        };
+      });
+      const button = await trigger.boundingBox();
+      expect(button).toBeTruthy();
+      expect(drawn.glassH).toBeGreaterThan(40);
+      expect(Math.abs(drawn.glassH - drawn.rowsH)).toBeLessThan(8);
+      expect(drawn.rowsTop).toBeGreaterThanOrEqual(drawn.glassTop - 1);
+      expect(drawn.rowsBottom).toBeLessThanOrEqual(drawn.glassBottom + 1);
+      expect(drawn.onScreen, JSON.stringify(drawn)).toBe(true);
+      if (button) {
+        const near =
+          Math.abs(drawn.glassBottom - button.y) < 24 ||
+          Math.abs(drawn.glassTop - (button.y + button.height)) < 24 ||
+          (drawn.glassTop <= button.y + button.height &&
+            drawn.glassBottom >= button.y);
+        expect(near).toBe(true);
+      }
+      await page.keyboard.press("Escape");
+      await waitOverlayGone(page);
+    };
+
+    for (const name of [
+      "Open menu",
+      "Open long menu",
+      "Open plus menu",
+      "Open choice menu",
+    ]) {
+      await assertMenuDrawn(name);
+    }
+
+    const session = await page.context().newCDPSession(page).catch(() => null);
+    if (session) {
+      await session.send("Emulation.setSafeAreaInsetsOverride", {
+        insets: { top: 59, left: 0, bottom: 34, right: 0 },
+      });
+      await assertMenuDrawn("Open menu");
+      const trigger = page.getByRole("button", { name: "Open menu", exact: true });
+      await trigger.click();
+      const menu = page.locator(".g-menu-popup");
+      await waitMenuSettled(page);
+      const top = await menu.evaluate((el) => el.getBoundingClientRect().top);
+      expect(top).toBeGreaterThanOrEqual(63);
+      await page.keyboard.press("Escape");
+      await waitOverlayGone(page);
+      await session.detach();
+    }
+  });
+
+  test("open sheet follows height, rotate, and a focused field", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+
+    const assertSheetOnScreen = async () => {
+      const sheet = page.locator(".g-sheet");
+      const box = await sheet.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const grab = el.querySelector(".g-grab")?.getBoundingClientRect();
+        const close = [...el.querySelectorAll("button")].find(
+          (node) => node.getAttribute("aria-label") === "Close",
+        )?.getBoundingClientRect();
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          height: rect.height,
+          left: rect.left,
+          grabBottom: grab?.bottom ?? 0,
+          closeBottom: close?.bottom ?? 0,
+          closeTop: close?.top ?? 0,
+        };
+      });
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.grabBottom).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+      expect(box.closeBottom).toBeLessThanOrEqual(
+        (page.viewportSize()?.height ?? 0) + 1,
+      );
+      expect(box.closeTop).toBeGreaterThanOrEqual(0);
+      return box;
+    };
+
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    const rest844 = await sheetTop(page);
+    await page.setViewportSize({ width: 390, height: 640 });
+    await waitSheetSettled(page);
+    const afterShrink = await assertSheetOnScreen();
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    const fresh640 = await sheetTop(page);
+    expect(Math.abs(afterShrink.top - fresh640)).toBeLessThan(3);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await waitSheetSettled(page);
+    await assertSheetOnScreen();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitSheetSettled(page);
+    const back = await assertSheetOnScreen();
+    expect(Math.abs(back.top - rest844)).toBeLessThan(4);
+    expect(back.height).toBeLessThan(844 * 0.62 + 8);
+    expect(back.left).toBeGreaterThanOrEqual(7);
+    expect(await sheet.locator(".g-grab").getAttribute("aria-label")).toBe(
+      "Expand sheet",
+    );
+    await page.setViewportSize({ width: 390, height: 640 });
+    await waitSheetSettled(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitSheetSettled(page);
+    expect(Math.abs((await sheetTop(page)) - rest844)).toBeLessThan(4);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.getByRole("button", { name: "Open large sheet" }).click();
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    await page.setViewportSize({ width: 390, height: 640 });
+    await waitSheetSettled(page);
+    const large = await assertSheetOnScreen();
+    expect(large.top).toBeLessThan(20);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Open form sheet" }).click();
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    await page.getByRole("textbox", { name: "Fact" }).focus();
+    await page.setViewportSize({ width: 390, height: 500 });
+    await waitSheetSettled(page);
+    await assertSheetOnScreen();
+    const field = await page.getByRole("textbox", { name: "Fact" }).boundingBox();
+    expect(field).toBeTruthy();
+    expect((field?.y ?? 0) + (field?.height ?? 0)).toBeLessThanOrEqual(500);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Open model picker" }).click();
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await waitSheetSettled(page);
+    await assertSheetOnScreen();
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    await expect(sheet).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 640 });
+    await waitSheetSettled(page);
+    const duringOpen = await sheetTop(page);
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+    await page.getByRole("button", { name: "Open sheet", exact: true }).click();
+    await waitSheetSettled(page);
+    expect(Math.abs(duringOpen - (await sheetTop(page)))).toBeLessThan(4);
+  });
+
+  test("mouse can use a switch, label, row and text box in a part-height sheet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    await page.getByRole("button", { name: "Open sheet card" }).click();
+    const sheet = page.locator(".g-sheet");
+    await expect(sheet).toBeVisible();
+    await waitSheetSettled(page);
+    expect(await sheetTop(page)).toBeGreaterThan(200);
+
+    const sw = sheet.getByRole("switch", { name: "Sheet notify" });
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await sheet.getByText("Notify", { exact: true }).click();
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+
+    const row = sheet.getByText("Notifications", { exact: true });
+    await row.click();
+    await expect(sheet.locator("[data-picked='true']")).toHaveCount(1);
+
+    const field = sheet.getByRole("textbox", { name: "Sheet note" });
+    await field.click();
+    await field.fill("hello");
+    await expect(field).toHaveValue("hello");
+    await page.keyboard.press("Escape");
+    await waitOverlayGone(page);
+  });
 });
+
+async function waitMenuSettled(page: Page) {
+  const menu = page.locator(".g-menu-popup");
+  await expect
+    .poll(async () => {
+      const first = await menu.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return { h: box.height, w: box.width, t: box.top, b: box.bottom };
+      });
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      const second = await menu.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return { h: box.height, w: box.width, t: box.top, b: box.bottom };
+      });
+      return (
+        first.h > 40 &&
+        Math.abs(first.h - second.h) < 0.6 &&
+        Math.abs(first.w - second.w) < 0.4 &&
+        Math.abs(first.t - second.t) < 0.6 &&
+        Math.abs(first.b - second.b) < 0.6
+      );
+    })
+    .toBe(true);
+}

@@ -26,6 +26,9 @@ import {
   sheetTopM,
   sheetWant,
   topGlassOverlay,
+  viewHeight,
+  viewOffsetTop,
+  useForwardedActionsRef,
   useGlassMotion,
   useGlassMotionController,
   useGlassMotionNode,
@@ -88,13 +91,13 @@ export function DialogGlass({
   actionsRef,
   ...props
 }: DialogPrimitive.Root.Props) {
-  void actionsRef;
   const layout = useLayout();
   const historyId = useId();
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen === true);
   const open = openProp ?? uncontrolledOpen;
   const asSheet = layout.mode === "phone";
   const motion = useGlassMotionController(asSheet ? "sheet" : "dialog", asSheet);
+  const forwardedActions = useForwardedActionsRef(motion.actionsRef, actionsRef);
 
   const setOpen = (next: boolean) => {
     if (openProp === undefined) setUncontrolledOpen(next);
@@ -116,7 +119,7 @@ export function DialogGlass({
         data-slot="dialog"
         modal={modal}
         open={open}
-        actionsRef={motion.actionsRef}
+        actionsRef={forwardedActions}
         onOpenChange={(next, details) => {
           motion.onOpenChange(next, details);
           setOpen(next);
@@ -222,6 +225,7 @@ export function DialogGlassContent({
     moved: boolean;
     fromPane: boolean;
     fromGrab: boolean;
+    vy: number;
   } | null>(null);
   const skipGrabClick = useRef(false);
 
@@ -308,26 +312,33 @@ export function DialogGlassContent({
     ) {
       dragRef.current = {
         y0: spring.v,
-        pointer: event.clientY,
+        pointer: event.clientY - viewOffsetTop(),
         lastY: event.clientY,
         lastT: event.timeStamp,
         moved: false,
         fromPane: true,
         fromGrab: false,
+        vy: 0,
       };
       return;
     }
     const fromGrab = Boolean(target.closest(".g-grab"));
     dragRef.current = {
       y0: spring.v,
-      pointer: event.clientY,
+      pointer: event.clientY - viewOffsetTop(),
       lastY: event.clientY,
       lastT: event.timeStamp,
       moved: false,
       fromPane: false,
       fromGrab,
+      vy: 0,
     };
-    if (fromGrab || !target.closest("button,a,input,textarea,.g-seg")) {
+    const handle = Boolean(target.closest(".g-grab,.g-shh"));
+    const interactive = Boolean(
+      target.closest("button,a,input,textarea,.g-seg"),
+    );
+    if (fromGrab || (handle && !interactive)) {
+      motion.sheet.setDragging(true);
       event.currentTarget.setPointerCapture(event.pointerId);
     }
   };
@@ -338,14 +349,17 @@ export function DialogGlassContent({
     const spring = motion?.springRef.current;
     if (!drag || !node || !spring) return;
     if (event.clientY === 0 && event.pointerType === "touch") return;
-    const dy = event.clientY - drag.pointer;
+    const pointerY = event.clientY - viewOffsetTop();
+    const dy = pointerY - drag.pointer;
     if (drag.fromPane && dy <= 0) {
       dragRef.current = null;
+      if (motion) motion.sheet.setDragging(false);
       return;
     }
     if (Math.abs(dy) < 7 && !drag.moved) return;
     if (!drag.moved) {
       drag.moved = true;
+      if (motion) motion.sheet.setDragging(true);
       spring.set(spring.v);
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -356,6 +370,8 @@ export function DialogGlassContent({
     if (y < topL) y = topL - Math.sqrt(topL - y) * 2;
     spring.set(y);
     driveSheetSpring(node, y, motion?.scrimRef.current ?? null);
+    const dt = event.timeStamp - drag.lastT;
+    if (dt > 0) drag.vy = ((event.clientY - drag.lastY) / dt) * 1000;
     drag.lastY = event.clientY;
     drag.lastT = event.timeStamp;
   };
@@ -368,7 +384,7 @@ export function DialogGlassContent({
     const want = sheetWant(node);
     const m = sheetTopM(want);
     const l = sheetTopL();
-    const H = window.innerHeight;
+    const H = viewHeight();
     const onlyLarge = motion.sheet.onlyLarge();
     if (onlyLarge ? p > l + H * 0.28 : p > m + (H - m) * 0.42) {
       closeRef.current?.click();
@@ -395,6 +411,7 @@ export function DialogGlassContent({
     const node = popupRef.current;
     const spring = motion?.springRef.current;
     dragRef.current = null;
+    if (motion) motion.sheet.setDragging(false);
     if (!drag || !node || !spring || !motion) return;
     if (drag.fromGrab) skipGrabClick.current = true;
     if (!drag.moved) {
@@ -402,15 +419,19 @@ export function DialogGlassContent({
       if (drag.fromGrab) motion.sheet.toggleSize();
       return;
     }
-    const dt = Math.max(1, event.timeStamp - drag.lastT);
-    const vy = ((event.clientY - drag.lastY) / dt) * 1000;
-    settleSheet(vy);
+    const dt = event.timeStamp - drag.lastT;
+    let vy = dt < 90 ? drag.vy : 0;
+    if (dt > 0 && Math.abs(event.clientY - drag.lastY) > 0.5) {
+      vy = ((event.clientY - drag.lastY) / dt) * 1000;
+    }
+    settleSheet(Math.min(3000, Math.max(-3000, vy)));
   };
 
   const onSheetPointerCancel = () => {
     const node = popupRef.current;
     const spring = motion?.springRef.current;
     dragRef.current = null;
+    if (motion) motion.sheet.setDragging(false);
     if (!node || !spring) return;
     spring.to(sheetTop(node));
   };

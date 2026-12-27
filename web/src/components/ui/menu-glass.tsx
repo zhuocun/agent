@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 
@@ -178,7 +177,7 @@ export function ContextMenuGlassTrigger({
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       data-lift={lift ? "true" : undefined}
-      onPointerDown={(event: ReactPointerEvent<HTMLElement>) => {
+      onPointerDown={(event) => {
         if (event.currentTarget instanceof HTMLElement) {
           setContextLiftSrc(event.currentTarget);
         }
@@ -205,7 +204,7 @@ export function ContextMenuGlassTrigger({
         }
         onPointerDown?.(event);
       }}
-      onPointerMove={(event: ReactPointerEvent<HTMLElement>) => {
+      onPointerMove={(event) => {
         const current = press.current;
         if (current && !current.held) {
           const dx = event.clientX - current.x;
@@ -214,11 +213,11 @@ export function ContextMenuGlassTrigger({
         }
         onPointerMove?.(event);
       }}
-      onPointerUp={(event: ReactPointerEvent<HTMLElement>) => {
+      onPointerUp={(event) => {
         clearPress();
         onPointerUp?.(event);
       }}
-      onPointerCancel={(event: ReactPointerEvent<HTMLElement>) => {
+      onPointerCancel={(event) => {
         clearPress();
         onPointerCancel?.(event);
       }}

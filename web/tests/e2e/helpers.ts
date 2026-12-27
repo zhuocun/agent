@@ -165,6 +165,17 @@ export async function waitForBootstrap(page: Page): Promise<void> {
   await expect(page.getByTestId("composer-textarea")).toBeVisible({ timeout: 15_000 });
 }
 
+/** Create an account from the guest session so signed-in search stays available. */
+export async function signInAsNewAccount(page: Page): Promise<void> {
+  const email = `search-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+  const upgraded = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
+    data: { email, password: "supersecret" },
+  });
+  expect(upgraded.ok()).toBe(true);
+  await page.reload();
+  await waitForBootstrap(page);
+}
+
 /**
  * Return the `sid` session cookie set by the BE on its own origin, or null
  * if the BE hasn't issued one yet. The FE talks to the BE with

@@ -19,6 +19,7 @@ import {
   BE_URL,
   modelModeTrigger,
   reloadIntoConversation,
+  signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
 
@@ -163,6 +164,7 @@ test.describe("streaming", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     // Capture the message-create POST body to confirm `webSearch: true` rode
     // along, plus the conversation id from the SSE URL.

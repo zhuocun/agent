@@ -64,6 +64,11 @@ export interface ModelModePickerProps {
   // search, the toggle is hidden entirely (the BE would ignore the flag).
   searchEnabled: boolean;
   onToggleSearch: (next: boolean) => void;
+  // When search is unavailable because the caller is a guest, show the row
+  // with a sign-in action instead of a dead switch. Both the live picker and
+  // the glass composer use this same control.
+  searchUnavailableReason?: "guest" | null;
+  onRequestSignIn?: () => void;
   // JSON-mode (structured-output) toggle. Unlike web search this is NOT
   // tier-gated — every tier accepts it (the BE handles provider-specific
   // best-effort), so the "JSON output" section always renders.
@@ -109,6 +114,8 @@ export function ModelModePicker({
   effortSupported = true,
   searchEnabled,
   onToggleSearch,
+  searchUnavailableReason = null,
+  onRequestSignIn,
   jsonModeEnabled,
   onToggleJsonMode,
   showDeepResearch = false,
@@ -130,6 +137,7 @@ export function ModelModePicker({
   // also clears `searchEnabled` when switching to a non-supporting tier, so
   // this is a pure display gate.
   const showWebSearch = tier?.supportsWebSearch === true;
+  const guestSearchBlocked = searchUnavailableReason === "guest";
   const availableProviderCount = providerOptions.filter(
     (p) => p.status === "available",
   ).length;
@@ -249,14 +257,21 @@ export function ModelModePicker({
               state change is seen. */}
           <DropdownMenuGroup className="mt-1.5">
             {showWebSearch ? (
-              <ToggleRow
-                icon={Globe}
-                label="Web search"
-                description="Ground answers with a live web search."
-                checked={searchEnabled}
-                onToggle={onToggleSearch}
-                testId="web-search-toggle"
-              />
+              guestSearchBlocked ? (
+                <GuestSearchRow
+                  onRequestSignIn={onRequestSignIn}
+                  variant="menu"
+                />
+              ) : (
+                <ToggleRow
+                  icon={Globe}
+                  label="Web search"
+                  description="Ground answers with a live web search."
+                  checked={searchEnabled}
+                  onToggle={onToggleSearch}
+                  testId="web-search-toggle"
+                />
+              )
             ) : null}
             {showDeepResearch && onToggleDeepResearch ? (
               <ToggleRow
@@ -418,13 +433,20 @@ export function ModelModePicker({
                 title only repeated the row's own label. */}
             <SheetSection>
               {showWebSearch ? (
-                <SheetToggleRow
-                  label="Web search"
-                  description="Ground answers with a live web search."
-                  checked={searchEnabled}
-                  onCheckedChange={onToggleSearch}
-                  testId="web-search-toggle"
-                />
+                guestSearchBlocked ? (
+                  <GuestSearchRow
+                    onRequestSignIn={onRequestSignIn}
+                    variant="sheet"
+                  />
+                ) : (
+                  <SheetToggleRow
+                    label="Web search"
+                    description="Ground answers with a live web search."
+                    checked={searchEnabled}
+                    onCheckedChange={onToggleSearch}
+                    testId="web-search-toggle"
+                  />
+                )
               ) : null}
               {showDeepResearch && onToggleDeepResearch ? (
                 <SheetToggleRow
@@ -619,6 +641,78 @@ function CompactRow({
       </div>
     </DropdownMenuItem>
   );
+}
+
+// Guest sessions cannot search. Follow the BYOK guest pattern: say why, and
+// offer a short sign-in action instead of a disabled switch.
+function GuestSearchRow({
+  onRequestSignIn,
+  variant,
+}: {
+  onRequestSignIn?: () => void;
+  variant: "menu" | "sheet";
+}): JSX.Element {
+  const body = (
+    <>
+      <Globe
+        aria-hidden
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">Web search</span>
+          <span className="ui-caption text-muted-foreground">Unavailable</span>
+        </div>
+        <p className="ui-caption leading-snug text-muted-foreground">
+          Sign in to search the web.
+        </p>
+        {onRequestSignIn ? (
+          <span className="mt-1 inline-flex text-sm font-medium text-foreground">
+            Sign in to search
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+
+  switch (variant) {
+    case "sheet":
+      return (
+        <li>
+          <button
+            type="button"
+            data-testid="web-search-guest"
+            onClick={() => {
+              haptic("selection");
+              onRequestSignIn?.();
+            }}
+            className={cn(
+              "flex min-h-11 w-full items-start gap-3 rounded-xl px-4 py-2.5 text-left transition-colors",
+              "hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
+            )}
+          >
+            {body}
+          </button>
+        </li>
+      );
+    case "menu":
+      return (
+        <DropdownMenuItem
+          data-testid="web-search-guest"
+          className="items-start py-1.5"
+          onClick={() => {
+            haptic("selection");
+            onRequestSignIn?.();
+          }}
+        >
+          {body}
+        </DropdownMenuItem>
+      );
+    default: {
+      const _exhaustive: never = variant;
+      return _exhaustive;
+    }
+  }
 }
 
 // Switch-like toggle row for Web search / JSON output. `closeOnClick={false}`

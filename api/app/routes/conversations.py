@@ -117,7 +117,7 @@ from app.providers.tiers import (
     platform_provider_usable,
     route_adapter_available,
     tier_requires_pro,
-    web_search_available_for_binding,
+    web_search_allowed_for_caller,
 )
 from app.runtime.context import RuntimeContext, derive_session_factory
 from app.safety import SafetyDecision, check_user_turn
@@ -2850,8 +2850,10 @@ async def send_message(
 
         # Effective web-search opt-in for this turn. Unsupported provider/config
         # combinations degrade silently: the turn still answers, just ungrounded.
-        effective_web_search = body.web_search and web_search_available_for_binding(
-            binding,
+        # Guests never search, even when the client sends webSearch true.
+        effective_web_search = body.web_search and web_search_allowed_for_caller(
+            is_anonymous=user.is_anonymous,
+            binding=binding,
             settings=settings,
         )
         # Structured-output (JSON mode) opt-in. Build the provider protocol object

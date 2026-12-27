@@ -22,6 +22,7 @@ from app.schemas.tier import ModelTier, ProviderDataPolicy, ProviderRouteOption
 from app.search.factory import search_enabled
 
 ProviderRouteStatus = Literal["available", "pending", "unavailable"]
+WebSearchUnavailableReason = Literal["guest"]
 
 # Where a provider route stands in our data-handling / privacy review (T07).
 # Distinct from `status` (does an adapter exist + is it operationally usable):
@@ -682,6 +683,38 @@ def web_search_available_for_binding(
         return True
     s = settings if settings is not None else get_settings()
     return search_enabled(s)
+
+
+def web_search_unavailable_reason(
+    *,
+    is_anonymous: bool,
+) -> WebSearchUnavailableReason | None:
+    """Why this caller cannot use web search, or None when the guest rule is off.
+
+    Guests are blocked even when the selected route can search. Signed-in
+    callers get None here; route capability stays on `supportsWebSearch`.
+    """
+    if is_anonymous:
+        return "guest"
+    return None
+
+
+def web_search_allowed_for_caller(
+    *,
+    is_anonymous: bool,
+    binding: TierBinding,
+    settings: Settings | None = None,
+) -> bool:
+    """Whether this caller may run web search on this binding.
+
+    The guest rule lives here so every send path — ordinary, temporary,
+    compare, edit, regenerate, continue, resume, Deep Research, and BYOK —
+    shares one gate. A guest request never reaches a search backend or a
+    provider's hosted search.
+    """
+    if web_search_unavailable_reason(is_anonymous=is_anonymous) is not None:
+        return False
+    return web_search_available_for_binding(binding, settings=settings)
 
 
 def tier_requires_pro(tier_id: ModelTierId) -> bool:

@@ -35,6 +35,7 @@ from app.providers.protocol import (
     SubagentStarted,
     UsageUpdate,
 )
+from tests.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
@@ -2978,7 +2979,7 @@ async def test_web_search_emits_status_sources_and_persists_parts(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     """`webSearch=true` -> status/sources plus persisted tool transcript parts."""
-    await client.get("/api/bootstrap")
+    await sign_in(client)
     user_id = await _current_user_id(session_factory)
     conv_id = await _seed_conversation(session_factory, user_id=user_id)
 
@@ -3126,7 +3127,7 @@ async def test_web_search_replay_reconstructs_status_and_sources(
     """An idempotent re-POST of a web-search turn replays the persisted parts
     back into `status` + `sources` frames so a reconnecting client still sees
     the grounded turn's citations."""
-    await client.get("/api/bootstrap")
+    await sign_in(client)
     user_id = await _current_user_id(session_factory)
     conv_id = await _seed_conversation(session_factory, user_id=user_id)
 

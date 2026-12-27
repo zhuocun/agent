@@ -94,12 +94,14 @@ function singleAvailableProviderTier(id: "auto" | "fast", label: string) {
 function bootstrapPayload(overrides: Record<string, unknown> = {}) {
   return {
     account: {
-      name: "Guest",
-      email: "",
+      name: "Ada",
+      email: "ada@example.com",
       planLabel: "Free",
       byokEnabled: false,
-      isAnonymous: true,
+      isAnonymous: false,
     },
+    webSearchAvailable: true,
+    webSearchUnavailableReason: null,
     preferences: {
       defaultTierId: "auto",
       temporaryByDefault: false,
@@ -134,12 +136,14 @@ test.describe("provider selection", () => {
         contentType: "application/json",
         body: JSON.stringify({
           account: {
-            name: "Guest",
-            email: "",
+            name: "Ada",
+            email: "ada@example.com",
             planLabel: "Free",
             byokEnabled: false,
-            isAnonymous: true,
+            isAnonymous: false,
           },
+          webSearchAvailable: true,
+          webSearchUnavailableReason: null,
           preferences: {
             defaultTierId: "auto",
             temporaryByDefault: false,

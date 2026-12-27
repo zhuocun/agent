@@ -91,12 +91,14 @@ function defaultPreferences(): Record<string, unknown> {
 function bootstrapPayload(prefs: Record<string, unknown>): Record<string, unknown> {
   return {
     account: {
-      name: "Guest",
-      email: "",
+      name: "Ada",
+      email: "ada@example.com",
       planLabel: "Free",
       byokEnabled: false,
-      isAnonymous: true,
+      isAnonymous: false,
     },
+    webSearchAvailable: true,
+    webSearchUnavailableReason: null,
     preferences: prefs,
     usage: {
       used: 0,

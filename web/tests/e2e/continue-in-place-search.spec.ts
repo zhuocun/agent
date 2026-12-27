@@ -4,6 +4,7 @@ import {
   BE_URL,
   modelModeTrigger,
   reloadIntoConversation,
+  signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
 
@@ -146,6 +147,7 @@ test.describe("continue-in-place search citations", () => {
     test.setTimeout(120_000);
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableWebSearch(page);
 
     let capturedConvId: string | null = null;
@@ -259,6 +261,9 @@ test.describe("continue-in-place search citations", () => {
       .toContain("See continuation [4].");
 
     await reloadIntoConversation(page, capturedConvId!);
+    await expect
+      .poll(async () => visibleAnswerText(page), { timeout: 10_000 })
+      .toContain("[4][5]");
     const reloadedVisible = await visibleAnswerText(page);
     const reloadedSaved = await savedAnswerText(page, capturedConvId!);
     expect(reloadedVisible).toContain("[4][5]");

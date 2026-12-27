@@ -114,6 +114,8 @@ export interface ComposerAreaProps {
   effortSupported: boolean;
   searchEnabled: boolean;
   onToggleSearch: (next: boolean) => void;
+  searchUnavailableReason?: "guest" | null;
+  onRequestSignIn?: () => void;
   jsonModeEnabled: boolean;
   onToggleJsonMode: (next: boolean) => void;
   showDeepResearch: boolean;
@@ -137,6 +139,8 @@ export function ComposerArea({
   effortSupported,
   searchEnabled,
   onToggleSearch,
+  searchUnavailableReason = null,
+  onRequestSignIn,
   jsonModeEnabled,
   onToggleJsonMode,
   showDeepResearch,
@@ -165,6 +169,8 @@ export function ComposerArea({
           effortSupported={effortSupported}
           searchEnabled={searchEnabled}
           onToggleSearch={onToggleSearch}
+          searchUnavailableReason={searchUnavailableReason}
+          onRequestSignIn={onRequestSignIn}
           jsonModeEnabled={jsonModeEnabled}
           onToggleJsonMode={onToggleJsonMode}
           showDeepResearch={showDeepResearch}

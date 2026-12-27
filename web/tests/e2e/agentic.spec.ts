@@ -25,6 +25,7 @@ import {
   BE_URL,
   modelModeTrigger,
   reloadIntoConversation,
+  signInAsNewAccount,
   snapshotAgenticTurn,
   waitForBootstrap,
 } from "./helpers";
@@ -141,9 +142,9 @@ test.describe("agentic mode (deep research)", () => {
     await waitForBootstrap(page);
 
     await modelModeTrigger(page).click();
-    // Control: the picker is open (the peer Web search toggle renders) but the
+    // Control: the picker is open (the guest Web search row renders) but the
     // Deep Research toggle is absent.
-    await expect(page.getByTestId("web-search-toggle")).toBeVisible();
+    await expect(page.getByTestId("web-search-guest")).toBeVisible();
     await expect(page.getByTestId("deep-research-toggle")).toHaveCount(0);
   });
 
@@ -323,6 +324,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
     await enableWebSearch(page);
 
@@ -545,6 +547,7 @@ test.describe("agentic mode (deep research)", () => {
   test("agentic turn renders equivalently after reload", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
     await enableWebSearch(page);
 
@@ -738,6 +741,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
     // Workers also run their search transcript, so the cut-off rows carry
     // nested activity, as a real mid-search Stop would.
@@ -902,6 +906,7 @@ test.describe("agentic mode (deep research)", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
     await enableWebSearch(page);
 

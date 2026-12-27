@@ -8,7 +8,7 @@
 
 import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { modelModeTrigger, waitForBootstrap } from "./helpers";
+import { modelModeTrigger, signInAsNewAccount, waitForBootstrap } from "./helpers";
 
 async function hitRegion(locator: Locator): Promise<{ w: number; h: number }> {
   return locator.evaluate((el) => {
@@ -76,6 +76,7 @@ test.describe("pointer target floor", () => {
   test("citation markers meet the 24 px pointer floor", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     const assistant = await sendWebSearchTurn(page);
     await expectFloor(assistant.getByTestId("citation-marker").first(), 24);
   });
@@ -91,6 +92,7 @@ test.describe("touch tablet target floor", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     const assistant = await sendWebSearchTurn(page);
 
     await expectInlineCitationFloor(assistant.getByTestId("citation-marker").first());
@@ -117,6 +119,7 @@ test.describe("phone target floor", () => {
   test("citation markers reach 44 px wide within the line box on a phone", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     const assistant = await sendWebSearchTurn(page);
     await expectInlineCitationFloor(assistant.getByTestId("citation-marker").first());
   });
@@ -126,6 +129,7 @@ test.describe("phone target floor", () => {
   }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     const assistant = await sendWebSearchTurn(page);
     // The fake answer opens "Based on the sources [1][2], ".
     const one = assistant.locator('[data-testid="citation-marker"][data-citation-id="1"]').first();

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from app.schemas.account import AccountInfo, UsageBudget
 from app.schemas.common import CamelModel
 from app.schemas.conversation import ConversationSummary
@@ -9,6 +11,11 @@ from app.schemas.preferences import UserPreferences
 from app.schemas.project import ProjectSummary
 from app.schemas.tag import Tag
 from app.schemas.tier import ModelTier, PromptSuggestion
+
+# Why web search is unavailable for this caller. `guest` means the session is
+# anonymous. Null means the guest rule is not blocking search; route capability
+# stays on each tier's `supportsWebSearch`. Old clients ignore both fields.
+WebSearchUnavailableReason = Literal["guest"]
 
 
 class BootstrapResponse(CamelModel):
@@ -30,3 +37,7 @@ class BootstrapResponse(CamelModel):
     # a mode the server would ignore. Defaults False so a flag-off build's
     # bootstrap shape is unchanged.
     agentic_enabled: bool = False
+    # Caller-level search permission. False for guests even when a tier reports
+    # `supportsWebSearch`. Defaults keep a stale client's parse unchanged.
+    web_search_available: bool = True
+    web_search_unavailable_reason: WebSearchUnavailableReason | None = None

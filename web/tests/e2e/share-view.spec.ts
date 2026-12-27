@@ -16,7 +16,7 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { BE_URL, modelModeTrigger, waitForBootstrap } from "./helpers";
+import { BE_URL, modelModeTrigger, signInAsNewAccount, waitForBootstrap } from "./helpers";
 
 // Flip the Deep Research toggle ON via the model-mode picker (minimal copy of
 // agentic.spec.ts's helper — the toggle is a Base UI menu checkbox item, so its
@@ -143,6 +143,7 @@ test.describe("public share view", () => {
     // longer produced via coerce-to-single; web search nests under workers.
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableDeepResearch(page);
     await enableWebSearch(page);
 
@@ -242,6 +243,7 @@ test.describe("public share view", () => {
   test("ungrounded marker appears on the share view", async ({ page }) => {
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableWebSearch(page);
 
     let capturedConvId: string | null = null;

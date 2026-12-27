@@ -53,6 +53,13 @@ export interface BootstrapResponse {
   // Research toggle so the FE never offers a mode the server would ignore.
   // May be absent on a stale BE; the FE treats a missing value as false.
   agenticEnabled?: boolean;
+  // Caller-level search permission. False for guests even when a tier reports
+  // `supportsWebSearch`. Absent on a stale BE; the FE then treats an anonymous
+  // account as blocked.
+  webSearchAvailable?: boolean;
+  // Why search is unavailable for this caller. `guest` means the session is
+  // anonymous. Null or absent means the guest rule is not blocking search.
+  webSearchUnavailableReason?: "guest" | null;
 }
 
 export type BillingCheckoutKind = "pro_subscription" | "credit_purchase";

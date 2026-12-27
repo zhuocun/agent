@@ -89,38 +89,61 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
   const [stack, setStack] = useState<ReactElement<SheetGlassPageProps>[]>(
     roots.slice(0, 1),
   );
+  const [leaving, setLeaving] =
+    useState<ReactElement<SheetGlassPageProps> | null>(null);
   const panesRef = useRef<HTMLDivElement | null>(null);
   const springRef = useRef<Spring | null>(null);
   const nRef = useRef(0);
+  const stackRef = useRef(stack);
+  useLayoutEffect(() => {
+    stackRef.current = stack;
+  }, [stack]);
 
   const current = stack[stack.length - 1];
   const previous = stack[stack.length - 2];
 
+  const focusSheet = () => {
+    panesRef.current
+      ?.closest<HTMLElement>("[data-slot='dialog-content']")
+      ?.focus({ preventScroll: true });
+  };
+
   const pop = useCallback(() => {
-    setStack((pages) => {
-      if (pages.length < 2) return pages;
-      const next = pages.slice(0, -1);
+    const pages = stackRef.current;
+    if (pages.length < 2) return;
+    const gone = pages[pages.length - 1];
+    const next = pages.slice(0, -1);
+    const from = pages.length - 1;
+    setLeaving(gone ?? null);
+    setStack(next);
+    queueMicrotask(() => {
+      const panes = panesRef.current
+        ? [...panesRef.current.querySelectorAll<HTMLElement>(".g-pane")]
+        : [];
       const spring = springRef.current;
-      const from = pages.length - 1;
-      if (spring) {
-        spring.done = () => {
-          const panes = panesRef.current
-            ? [...panesRef.current.querySelectorAll<HTMLElement>(".g-pane")]
-            : [];
-          slidePages(panes, next.length - 1);
-        };
-        if (prefersReducedMotion()) spring.set(next.length - 1);
-        else {
-          spring.set(from);
-          spring.to(next.length - 1);
-        }
+      if (!spring) {
+        setLeaving(null);
+        return;
       }
-      return next;
+      spring.done = () => {
+        slidePages(panes, next.length - 1);
+        setLeaving(null);
+      };
+      if (prefersReducedMotion()) {
+        spring.set(next.length - 1);
+        setLeaving(null);
+      } else {
+        spring.set(from);
+        spring.to(next.length - 1);
+      }
+      slidePages(panes, spring.v);
+      focusSheet();
     });
   }, []);
 
   const push = useCallback(
     (page: ReactElement<SheetGlassPageProps>) => {
+      setLeaving(null);
       setStack((pages) => {
         const next = [...pages, page];
         const from = pages.length - 1;
@@ -137,10 +160,7 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
             spring.to(from + 1);
           }
           slidePages(panes, spring.v);
-          if (!prefersReducedMotion()) {
-            panesRef.current?.closest<HTMLElement>("[data-slot='dialog-content']")
-              ?.focus({ preventScroll: true });
-          }
+          focusSheet();
         });
         return next;
       });
@@ -274,11 +294,13 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
   return (
     <SheetPagesContext.Provider value={handle}>
       <div className="g-panes" ref={panesRef}>
-        {stack.map((page, index) => (
+        {(leaving ? [...stack, leaving] : stack).map((page, index) => (
           <div
             className="g-pane"
             key={`${page.props.title}-${index}`}
-            data-current={index === stack.length - 1 ? "true" : "false"}
+            data-current={
+              !leaving && index === stack.length - 1 ? "true" : "false"
+            }
           >
             {page.props.children}
           </div>

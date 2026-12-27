@@ -462,6 +462,17 @@ html[data-glass] .g-field:disabled {
   background: var(--fill);
   color: var(--label3);
 }
+html[data-glass] .g-field.g-field-outline:focus,
+html[data-glass] input.g-field.g-field-outline:focus,
+html[data-glass] input.g-field.g-field-outline:focus-visible,
+html[data-glass] textarea.g-field.g-field-outline:focus,
+html[data-glass] textarea.g-field.g-field-outline:focus-visible,
+html[data-glass].ic .g-field.g-field-outline:focus,
+html[data-glass].ic input.g-field.g-field-outline:focus-visible,
+html[data-glass].ic textarea.g-field.g-field-outline:focus-visible {
+  outline: 3px solid var(--tint) !important;
+  outline-offset: 0 !important;
+}
 html[data-glass] .g-card {
   border-radius: 26px; overflow: hidden; background: var(--cell);
 }

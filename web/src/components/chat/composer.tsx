@@ -1199,11 +1199,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             persistSnapshot(null, carried);
           }
         } else if (opened.stored) {
-          // A restore that started before the reader kept typing must not
-          // put the older draft back over those keystrokes.
-          if (valueRef.current === valueAtLoadStart) {
-            applyIfCurrent(opened.stored);
-          }
+          applyIfCurrent(opened.stored);
         } else if (
           valueRef.current === valueAtLoadStart &&
           attachmentsRef.current.length === attachmentsAtLoadStart

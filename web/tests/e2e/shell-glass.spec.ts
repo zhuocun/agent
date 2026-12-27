@@ -570,6 +570,11 @@ test.describe("glass shell and notices", () => {
     await expect(field).toBeFocused();
     await field.fill("Compare from the phone");
     await expect(send).toBeEnabled();
+    // The glass skin puts Send on the left. Next.js paints its dev badge
+    // over that corner, and the badge is not part of the Compare screen.
+    await page.addStyleTag({
+      content: "nextjs-portal { display: none !important; }",
+    });
     const hits = await page.evaluate(() => {
       const fieldNode = document.querySelector('[data-testid="composer-textarea"]');
       const sendNode = document.querySelector('[data-testid="composer-send"]');

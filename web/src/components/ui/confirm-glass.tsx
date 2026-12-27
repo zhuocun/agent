@@ -5,6 +5,7 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
@@ -103,22 +104,60 @@ export function ConfirmGlassContent({
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const actionRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
+  const [popupNode, setPopupNode] = useState<HTMLDivElement | null>(null);
 
   const setRefs = (node: HTMLDivElement | null) => {
     rootRef.current = node;
     bindNode(node);
+    setPopupNode(node);
   };
 
   useLayoutEffect(() => {
-    const node = rootRef.current;
-    if (!node) return;
+    const node = popupNode;
+    if (!node) {
+      return;
+    }
+    let userMoved = false;
+    const openedAt = performance.now();
+    const markUser = (event: Event) => {
+      if (
+        event.type === "pointerdown" &&
+        performance.now() - openedAt < 300
+      ) {
+        return;
+      }
+      userMoved = true;
+    };
     const focus = () => {
+      if (userMoved) return;
       if (phone) node.focus({ preventScroll: true });
       else cancelRef.current?.focus({ preventScroll: true });
     };
-    const timer = window.setTimeout(focus, phone ? 30 : 20);
-    return () => window.clearTimeout(timer);
-  }, [phone]);
+    const keepPlate = (event: FocusEvent) => {
+      if (!phone || userMoved) return;
+      if (event.target === node) return;
+      if (!(event.target instanceof Node) || !node.contains(event.target)) {
+        return;
+      }
+      node.focus({ preventScroll: true });
+    };
+    node.addEventListener("pointerdown", markUser);
+    node.addEventListener("keydown", markUser);
+    node.addEventListener("focusin", keepPlate);
+    document.addEventListener("focusin", keepPlate);
+    const first = window.setTimeout(focus, phone ? 30 : 20);
+    const second = window.setTimeout(focus, phone ? 80 : 40);
+    const third = window.setTimeout(focus, phone ? 160 : 60);
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(second);
+      window.clearTimeout(third);
+      node.removeEventListener("pointerdown", markUser);
+      node.removeEventListener("keydown", markUser);
+      node.removeEventListener("focusin", keepPlate);
+      document.removeEventListener("focusin", keepPlate);
+    };
+  }, [phone, popupNode]);
 
   const close = () => {
     motion?.actionsRef.current?.close();

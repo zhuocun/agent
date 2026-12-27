@@ -1,0 +1,324 @@
+/* Area B1 styles. Imported only from the B1 glass files. */
+
+:root[data-glass] .g-msg-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow-x: hidden;
+}
+
+:root[data-glass] .g-msg-scroll {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: calc(var(--g-top) + 44px + 20px + var(--nt));
+  scroll-padding-bottom: calc(var(--dockb, 68px) + 12px);
+}
+
+:root[data-glass] .g-msg-col {
+  list-style: none;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 680px;
+  padding-left: 18px;
+  padding-right: 18px;
+  padding-bottom: calc(var(--dockb, 68px) + 24px);
+}
+
+:root[data-glass] .g-msg-row {
+  min-width: 0;
+  list-style: none;
+}
+
+:root[data-glass] .g-row-user {
+  margin-bottom: 16px;
+}
+
+:root[data-glass] .g-row-assistant {
+  margin-bottom: 32px;
+}
+
+:root[data-glass] .g-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0;
+}
+
+:root[data-glass] .g-u {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 18px 0 4px 34px;
+  gap: 0;
+  width: 100%;
+}
+
+:root[data-glass] .g-bb {
+  background: var(--bubble);
+  border-radius: 22px;
+  padding: 10px 15px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-touch-callout: none;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+  color: var(--label);
+}
+
+:root[data-glass] .g-more {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--label2);
+  flex: none;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  padding: 0;
+}
+
+:root[data-glass] .g-more:active {
+  background: var(--fill);
+}
+
+@media (hover: hover) {
+  :root[data-glass] .g-more:hover {
+    background: var(--fill);
+  }
+}
+
+:root[data-glass] .g-more.quiet:not(:focus-visible) {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-glass] .g-u:focus-within .g-more.quiet,
+:root[data-glass] .g-turn[data-active="true"] .g-more.quiet {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:root[data-glass] .g-att {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 16px;
+  width: 100%;
+  color: var(--label);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+:root[data-glass] .g-att + .g-u {
+  padding-top: 6px;
+}
+
+:root[data-glass] .g-att-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-glass] .g-sec {
+  color: var(--label2);
+}
+
+:root[data-glass] .g-edit {
+  width: 100%;
+  padding-top: 14px;
+}
+
+:root[data-glass] .g-edit textarea {
+  width: 100%;
+  background: var(--bubble);
+  border: 0;
+  border-radius: 22px;
+  padding: 12px 16px;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+  color: var(--label);
+  resize: none;
+  outline: none;
+}
+
+:root[data-glass] .g-edit .g-edit-note {
+  padding: 8px 16px 0;
+  margin: 0;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+
+:root[data-glass] .g-edit .g-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+:root[data-glass] .g-foot {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--label2);
+  margin-right: -12px;
+}
+
+:root[data-glass] .g-continue {
+  margin-top: 8px;
+}
+
+:root[data-glass] :has(> [data-glass-mount="message-actions-glass"] .g-continue) {
+  opacity: 1;
+}
+
+:root[data-glass] .g-jump-slot {
+  pointer-events: none;
+  position: absolute;
+  z-index: 20;
+  right: 16px;
+  bottom: calc(var(--dockb, 68px) + 12px);
+  opacity: 0;
+}
+
+:root[data-glass] .g-jump-glass {
+  width: var(--ct, 44px);
+  height: var(--ct, 44px);
+}
+
+:root[data-glass] .g-jump-btn {
+  pointer-events: auto;
+  width: var(--ct, 44px);
+  height: var(--ct, 44px);
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  color: var(--label);
+  background: transparent;
+}
+
+:root[data-glass] .g-chat-load {
+  padding: 18px 0 8px;
+}
+
+:root[data-glass] .g-chat-load .g-sk-q {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 18px;
+}
+
+:root[data-glass] .g-chat-load .g-sk-a {
+  display: grid;
+  gap: 10px;
+}
+
+:root[data-glass] .g-copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .g-msg-scroll {
+    scroll-padding-top: calc(var(--g-top) + var(--ct) + 20px + var(--nt));
+  }
+
+  :root[data-glass] .g-msg-col {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  :root[data-glass] .g-bb {
+    max-width: 560px;
+  }
+
+  :root[data-glass] .g-u {
+    padding-left: 20%;
+  }
+
+  :root[data-glass] .g-jump-slot {
+    right: max(16px, calc((100% - 680px) / 2));
+  }
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .g-bb {
+    border-radius: 19px;
+    padding: 9px 14px;
+  }
+
+  :root[data-glass] .g-more {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  :root[data-glass] .g-more.quiet:not(:focus-visible) {
+    position: static;
+    pointer-events: auto;
+    opacity: 0;
+  }
+
+  :root[data-glass] .g-turn:hover .g-more.quiet,
+  :root[data-glass] .g-u:focus-within .g-more.quiet {
+    opacity: 1;
+  }
+
+  :root[data-glass] .g-foot {
+    min-height: 36px;
+    margin-right: 0;
+  }
+
+  :root[data-glass] .g-edit textarea {
+    border-radius: 18px;
+  }
+}
+
+:root[data-glass].ax .g-u {
+  padding-left: 0;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+}
+
+:root[data-glass].ax .g-bb,
+:root[data-glass].ax .g-att {
+  overflow-wrap: break-word;
+}
+
+:root[data-glass].ax .g-att {
+  flex-wrap: wrap;
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .g-bb,
+  :root[data-glass] .g-edit textarea {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+
+  :root[data-glass] .g-more,
+  :root[data-glass] .g-jump-btn {
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+}

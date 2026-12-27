@@ -470,11 +470,11 @@ test.describe("glass area mounts", () => {
       )
       .toEqual({
         sameNode: true,
-        minHeight: "72px",
-        paddingLeft: "16px",
-        paddingTop: "16px",
-        radius: "20px",
-        order: "send,picker,more",
+        minHeight: "auto",
+        paddingLeft: "18px",
+        paddingTop: "14px",
+        radius: "26px",
+        order: "more,picker,send",
       });
     await field.evaluate((node) => {
       node.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));

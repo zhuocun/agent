@@ -243,6 +243,7 @@ export function GlassGallery() {
           Disabled control
         </button>
         <ActivityGlass label="Still working" />
+        <ActivityGlass label="Typing" hidden />
         <Glass level="thick" radius={22} className="g-palette" style={{ padding: 16 }}>
           Command palette
         </Glass>

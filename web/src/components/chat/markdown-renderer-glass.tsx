@@ -452,7 +452,7 @@ export function MarkdownRendererGlass({
         // Streamdown's memo ignores `rehypePlugins`, so a sources-only update
         // would otherwise keep the previous chip set. Token-by-token text
         // updates keep the same key and do not remount the answer.
-        key={idsKey}
+        key={`${mathPlugin ? "math-ready" : "math-pending"}:${idsKey}`}
         parseIncompleteMarkdown
         remend={{ katex: false }}
         controls={{ code: { download: false } }}

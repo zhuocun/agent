@@ -326,6 +326,81 @@ html[data-glass] .g-note-stop {
   color: var(--label2);
 }
 
+html[data-glass] .g-note-err {
+  color: var(--red);
+}
+
+html[data-glass] .g-note-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+html[data-glass] .g-note-title {
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
+  color: var(--label);
+}
+
+html[data-glass] .g-note-body {
+  margin: 2px 0 10px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+html[data-glass] .g-note-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+html[data-glass] .g-note-btn {
+  min-height: 44px;
+  border: 0;
+  border-radius: 25px;
+  padding: 4px 18px;
+  font-size: var(--sh);
+  line-height: 1.25;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  background: var(--fill);
+  color: var(--label);
+  cursor: pointer;
+}
+
+html[data-glass] .g-note-btn:disabled,
+html[data-glass] .g-note-btn[aria-disabled="true"] {
+  color: var(--label3);
+  cursor: default;
+}
+
+html[data-glass] .g-note-details {
+  margin-top: 8px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+html[data-glass] .g-note-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 html[data-glass] .g-ungrounded {
   padding: 6px 0;
   font-size: var(--fn);

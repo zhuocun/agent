@@ -11,9 +11,9 @@ import {
 } from "react";
 import Link from "next/link";
 import {
-  Activity,
   AlertTriangle,
   Brain,
+  CircleAlert,
   CircleStop,
   Loader2,
   RotateCcw,
@@ -60,7 +60,6 @@ import {
   shouldRenderTextInMainBubble,
   shouldShowSourcesInMainPanel,
 } from "@/lib/agentic-layout";
-import { cn } from "@/lib/utils";
 import { EMPTY_REPLY_FALLBACK_COPY } from "@/lib/empty-reply";
 import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 import type { MessagePart } from "@/lib/types";
@@ -68,36 +67,91 @@ import type { ToolGroup, WebSearchGroup } from "@/lib/tool-groups";
 
 import "./answer-glass.css";
 
-// Length above which the error body collapses into an expandable Details
-// disclosure. Short bodies sit inline next to the chip; longer bodies (full
-// sentences, links, etc.) would dominate the message footer otherwise.
+// Length above which the error body also offers a Details disclosure.
 const ERROR_BODY_INLINE_MAX = 80;
 
-// Calm, non-judgmental language for a SAFETY_BLOCKED turn. The BE envelope's
-// `meta.source` says WHICH input tripped the rule; `meta.reasonCode` is the
-// category. Never a silent/generic block — we always say the why.
-function safetySourceLabel(source?: string): string {
-  switch (source) {
-    case "message":
-      return "your message";
-    case "attachment":
-      return "an attachment";
-    case "custom_instructions":
-      return "your custom instructions";
-    default:
-      return "your input";
+function citationMarkerFor(id: number): HTMLElement | null {
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    active.dataset.testid === "citation-marker" &&
+    active.dataset.citationId === String(id)
+  ) {
+    return active;
   }
+  return document.querySelector<HTMLElement>(
+    `[data-testid="citation-marker"][data-citation-id="${id}"]`,
+  );
 }
 
-function safetyReasonLabel(reasonCode?: string): string {
-  switch (reasonCode) {
-    case "configured_blocklist":
-      return "matched a content safety rule";
-    default:
-      return reasonCode
-        ? `matched a safety rule (${reasonCode})`
-        : "matched a safety rule";
+function visibleSourceCard(id: number): HTMLElement | null {
+  const cards = document.querySelectorAll<HTMLElement>(
+    `[data-testid="source-card"][data-source-id="${id}"]`,
+  );
+  for (const card of cards) {
+    if (card.getClientRects().length > 0) return card;
   }
+  return cards[0] ?? null;
+}
+
+function focusSourceCard(id: number): void {
+  let frames = 0;
+  const step = (): void => {
+    const card = visibleSourceCard(id);
+    if (card && card.getClientRects().length > 0) {
+      if (
+        card.tabIndex < 0 &&
+        card.tagName !== "A" &&
+        card.tagName !== "BUTTON"
+      ) {
+        card.tabIndex = -1;
+      }
+      card.focus({ preventScroll: true });
+      return;
+    }
+    frames += 1;
+    if (frames < 40) window.requestAnimationFrame(step);
+  };
+  window.requestAnimationFrame(step);
+}
+
+function startEditPrecedingUserMessage(from: HTMLElement): void {
+  const assistant =
+    from.closest('[data-testid="assistant-message"]') ?? from;
+  const userTexts = document.querySelectorAll<HTMLElement>(
+    '[data-testid="user-message-text"]',
+  );
+  let userText: HTMLElement | null = null;
+  for (const node of userTexts) {
+    if (
+      assistant.compareDocumentPosition(node) &
+      Node.DOCUMENT_POSITION_PRECEDING
+    ) {
+      userText = node;
+    }
+  }
+  if (!userText) return;
+  const host = userText.closest("article") ?? userText.parentElement;
+  const edit = host?.querySelector<HTMLButtonElement>(
+    'button[aria-label="Edit"]',
+  );
+  if (edit) {
+    edit.click();
+    return;
+  }
+  const text = userText.textContent?.trim();
+  if (!text) return;
+  const composer = document.querySelector<HTMLTextAreaElement>(
+    '[data-testid="composer-textarea"]',
+  );
+  if (!composer) return;
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  )?.set;
+  setter?.call(composer, text);
+  composer.dispatchEvent(new Event("input", { bubbles: true }));
+  composer.focus();
 }
 
 function metaString(
@@ -218,6 +272,23 @@ export function AssistantMessageGlass({
     return collectGlobalSourceItems(message.parts);
   }, [message.parts]);
   const sourcesPanelRef = useRef<SourcesPanelHandle>(null);
+  const citationReturnRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const citation = citationReturnRef.current;
+      if (!citation || !document.contains(citation)) return;
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement)) return;
+      if (active.dataset.testid !== "source-card") return;
+      event.preventDefault();
+      citation.focus();
+      citationReturnRef.current = null;
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const hasContent = message.parts.some(
     (p) =>
@@ -416,9 +487,11 @@ export function AssistantMessageGlass({
               <MarkdownView
                 current={currents.markdownRenderer}
                 sources={textSources.length > 0 ? textSources : sourceItems}
-                onCitationClick={(id) =>
-                  sourcesPanelRef.current?.revealSource(id)
-                }
+                onCitationClick={(id) => {
+                  citationReturnRef.current = citationMarkerFor(id);
+                  sourcesPanelRef.current?.revealSource(id);
+                  focusSourceCard(id);
+                }}
               >
                 {part.text}
               </MarkdownView>
@@ -798,39 +871,31 @@ function ErrorFooter({
   onDismissError?: () => void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // Fallback: when the envelope is absent (shouldn't happen — the
-  // terminal handler always synthesizes one), keep a calm, non-empty surface
-  // so the bubble still reads as "this errored" rather than going silent.
-  const title = error?.title ?? "Message couldn't finish";
-  const body = error?.body ?? "";
-  // Destructive red is reserved for data-loss class errors.
-  // ErrorSeverity = "info" | "warning" | "error" | "fatal" (apiClient.ts);
-  // only "fatal" maps to the destructive token. Everything else — including
-  // the common stream/network "error" severity — uses the warning role so
-  // the chip reads as "couldn't finish", not "something is broken".
-  const isDestructive = error?.severity === "fatal";
-  const hasLongBody = body.length > ERROR_BODY_INLINE_MAX;
-  const hasShortBody = body.length > 0 && !hasLongBody;
-
-  // Rate-limit (429) cooldown: when the envelope carries `retryAfterMs`,
-  // disable Retry and count down so the user can't immediately re-fire and
-  // 429 again. `secondsLeft` ticks to 0, then Retry re-enables. When
-  // `retryAfterMs` is absent, the countdown is inert and Retry stays generic.
+  const isSafetyBlocked = error?.code === "SAFETY_BLOCKED";
   const retryAfterMs = error?.retryAfterMs;
-  // Derive a fixed deadline from the first render that carries this envelope
-  // (error is set once per errored turn, so retryAfterMs is stable per mount).
-  // The effect then only ever calls setState inside the interval callback —
-  // not synchronously in the effect body — to satisfy the repo's
-  // react-hooks/set-state-in-effect lint (see share-dialog.tsx note).
+  const isRateLimited =
+    error?.code === "RATE_LIMITED" || (retryAfterMs != null && retryAfterMs > 0);
+  const isProviderError = error?.code === "PROVIDER_UPSTREAM";
+  const title = isSafetyBlocked
+    ? "We couldn't send this"
+    : isRateLimited
+      ? "Rate limited"
+      : isProviderError
+        ? "Message couldn't finish"
+        : (error?.title ?? "Message couldn't finish");
+  const body = isSafetyBlocked
+    ? "Your message matched a content safety rule. You can edit it and try again, or ask us to review this decision."
+    : isRateLimited
+      ? "The model provider is limiting requests right now."
+      : (error?.body ?? "");
+  const hasLongBody = body.length > ERROR_BODY_INLINE_MAX;
+
   const [deadline] = useState(() =>
     retryAfterMs && retryAfterMs > 0 ? Date.now() + retryAfterMs : 0,
   );
   const secondsFromDeadline = () =>
     deadline > 0 ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
   const [secondsLeft, setSecondsLeft] = useState(secondsFromDeadline);
-  // Announce the wait once when it starts and once when Retry is available.
-  // The visible count still ticks every second; putting that tick in the live
-  // region would speak every remaining second (UI-STATE-3).
   const [retryAnnouncement, setRetryAnnouncement] = useState(() => {
     const initial = secondsFromDeadline();
     return initial > 0 ? `Try again in ${initial} seconds` : "";
@@ -851,6 +916,9 @@ function ErrorFooter({
 
   const retryDisabled = secondsLeft > 0;
   const extraActions = error?.actions ?? [];
+  const retryLabel = retryDisabled
+    ? `Try Again in ${secondsLeft} s`
+    : "Try Again";
 
   const handleAction = (action: ErrorActionPayload): void => {
     switch (action.kind) {
@@ -870,13 +938,6 @@ function ErrorFooter({
     }
   };
 
-  // SAFETY_BLOCKED: surface the WHY (category + which input) in calm language
-  // and offer a request-review action. Mapped from the error envelope's meta.
-  const isSafetyBlocked = error?.code === "SAFETY_BLOCKED";
-  // PROVIDER_UPSTREAM is a platform/provider-side failure, so offer a quiet
-  // link to the public status page where the user can see if it's a known
-  // incident. Calm, non-blocking — sits beside Retry.
-  const isProviderError = error?.code === "PROVIDER_UPSTREAM";
   const safetyReasonCode = metaString(error?.meta, "reasonCode");
   const safetySource = metaString(error?.meta, "source");
   const [appealStatus, setAppealStatus] = useState<
@@ -897,149 +958,134 @@ function ErrorFooter({
     }
   };
 
+  const showRetry = Boolean(onRetry) && !isSafetyBlocked;
+
   return (
-    <div className="space-y-2 pt-1" data-testid="assistant-error">
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          role="status"
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ui-caption",
-            isDestructive
-              ? "border-destructive/30 bg-destructive/10 text-destructive-text"
-              : "border-warning-foreground/20 bg-warning text-warning-foreground",
-          )}
-        >
-          <AlertTriangle aria-hidden className="size-3.5" />
-          <span>{title}</span>
-        </span>
-        {hasShortBody ? (
-          <span className="ui-caption text-muted-foreground">{body}</span>
+    <div
+      className="g-note"
+      role="alert"
+      data-testid="assistant-error"
+      data-safety={isSafetyBlocked ? "true" : undefined}
+    >
+      <span className={isSafetyBlocked ? "g-note-warn" : "g-note-err"}>
+        <CircleAlert aria-hidden size={20} />
+      </span>
+      <div className="g-note-copy">
+        <div className="g-note-title">{title}</div>
+        {isSafetyBlocked ? (
+          <div data-testid="safety-blocked-detail">
+            <p className="g-note-body">{body}</p>
+          </div>
+        ) : body ? (
+          <p className="g-note-body">{body}</p>
         ) : null}
-        {onRetry ? (
-          <>
-            <Button
+        <div className="g-note-acts">
+          {isSafetyBlocked ? (
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
+              className="g-note-btn"
+              data-testid="assistant-error-edit"
+              onClick={(event) =>
+                startEditPrecedingUserMessage(event.currentTarget)
+              }
+            >
+              Edit Message
+            </button>
+          ) : null}
+          {showRetry ? (
+            <button
+              type="button"
+              className="g-note-btn"
               onClick={() => {
                 if (retryDisabled) return;
-                onRetry();
+                onRetry?.();
               }}
+              disabled={retryDisabled}
               aria-disabled={retryDisabled}
-              className="rounded-full px-4 [@media(hover:none)]:min-h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50"
               data-testid="assistant-error-retry"
             >
-              <RotateCcw aria-hidden />
-              <span>Try Again</span>
-            </Button>
-            {retryDisabled ? (
-              <span
-                aria-hidden
-                className="ui-caption text-muted-foreground tabular-nums"
-                data-testid="assistant-retry-countdown"
-              >
-                Try again in {secondsLeft}s
-              </span>
-            ) : null}
-            {retryAnnouncement ? (
-              <span
-                className="sr-only"
-                role="status"
-                aria-live="polite"
-                data-testid="assistant-retry-countdown-live"
-              >
-                {retryAnnouncement}
-              </span>
-            ) : null}
-          </>
-        ) : null}
-        {extraActions.map((action, index) => {
-          if (action.kind === "retry" && onRetry) return null;
-          return (
-            <Button
-              key={`${action.kind}-${action.label}-${index}`}
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => handleAction(action)}
-              className="rounded-full px-4 [@media(hover:none)]:min-h-11"
-              data-testid={`assistant-error-action-${action.kind}`}
+              {retryDisabled ? (
+                <span data-testid="assistant-retry-countdown">{retryLabel}</span>
+              ) : (
+                retryLabel
+              )}
+            </button>
+          ) : null}
+          {retryAnnouncement && showRetry ? (
+            <span
+              className="g-note-sr"
+              role="status"
+              aria-live="polite"
+              data-testid="assistant-retry-countdown-live"
             >
-              <span>{action.label}</span>
-            </Button>
-          );
-        })}
-        {isProviderError ? (
-          <Button
-            nativeButton={false}
-            render={<Link href="/status" />}
-            variant="ghost"
-            size="sm"
-            className="rounded-full px-4 [@media(hover:none)]:min-h-11"
-            data-testid="assistant-error-status"
-          >
-            <Activity aria-hidden />
-            <span>Check Status</span>
-          </Button>
-        ) : null}
-      </div>
-      {isSafetyBlocked ? (
-        <div
-          className="space-y-2 rounded-xl border border-warning-foreground/20 bg-warning px-3 py-2"
-          data-testid="safety-blocked-detail"
-        >
-          <p className="ui-body leading-snug text-warning-foreground">
-            We couldn&apos;t send this because {safetySourceLabel(safetySource)}{" "}
-            {safetyReasonLabel(safetyReasonCode)}. You can edit and try again, or
-            ask us to review this decision.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {appealStatus === "done" ? (
+              {retryAnnouncement}
+            </span>
+          ) : null}
+          {extraActions.map((action, index) => {
+            if (action.kind === "retry" && onRetry) return null;
+            return (
+              <button
+                key={`${action.kind}-${action.label}-${index}`}
+                type="button"
+                className="g-note-btn"
+                onClick={() => handleAction(action)}
+                data-testid={`assistant-error-action-${action.kind}`}
+              >
+                {action.label}
+              </button>
+            );
+          })}
+          {isProviderError ? (
+            <Link
+              href="/status"
+              className="g-note-btn"
+              data-testid="assistant-error-status"
+            >
+              Check Status
+            </Link>
+          ) : null}
+          {isSafetyBlocked ? (
+            appealStatus === "done" ? (
               <p
                 role="status"
-                className="ui-caption text-muted-foreground"
+                className="g-note-body"
                 data-testid="safety-appeal-confirmation"
               >
-                Thanks — we&apos;ll review this block.
+                Review Requested
               </p>
             ) : (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
+                className="g-note-btn"
                 onClick={() => void requestReview()}
                 disabled={appealStatus === "pending"}
-                className="rounded-full px-4 [@media(hover:none)]:min-h-11"
                 data-testid="safety-request-review"
               >
                 {appealStatus === "pending" ? "Sending…" : "Request Review"}
-              </Button>
-            )}
-            {appealStatus === "error" ? (
-              <p role="alert" className="ui-body text-destructive-text">
-                Couldn&apos;t send your request. Please try again.
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      {hasLongBody ? (
-        <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
-          <CollapsibleTrigger
-            render={
-              <button
-                type="button"
-                className="ui-body text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {detailsOpen ? "Hide details" : "Details"}
               </button>
-            }
-          />
-          <CollapsibleContent className="pt-2 ui-caption text-muted-foreground">
-            {body}
-          </CollapsibleContent>
-        </Collapsible>
-      ) : null}
+            )
+          ) : null}
+        </div>
+        {appealStatus === "error" ? (
+          <p role="alert" className="g-note-err">
+            Couldn&apos;t send your request. Please try again.
+          </p>
+        ) : null}
+        {hasLongBody ? (
+          <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
+            <CollapsibleTrigger
+              render={
+                <button type="button" className="g-note-details">
+                  {detailsOpen ? "Hide details" : "Details"}
+                </button>
+              }
+            />
+            <CollapsibleContent className="g-note-body">
+              {body}
+            </CollapsibleContent>
+          </Collapsible>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -24,6 +24,22 @@ async function sendAndSettle(page: Page, prompt: string) {
   return assistant;
 }
 
+async function sendAndFail(page: Page, prompt: string) {
+  const field = page.getByTestId("composer-textarea");
+  await field.fill(prompt);
+  const send = page.getByTestId("composer-send");
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(page.getByTestId("user-message-text").last()).toBeVisible({
+    timeout: 15_000,
+  });
+  const assistant = page.getByTestId("assistant-message").last();
+  await expect(assistant).toHaveAttribute("data-status", "error", {
+    timeout: 20_000,
+  });
+  return assistant;
+}
+
 async function rewriteAnswer(
   page: Page,
   marker: string,
@@ -59,6 +75,7 @@ async function enableWebSearch(page: Page): Promise<void> {
   }
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
+  await expect(toggle).toBeHidden();
 }
 
 async function openMemory(page: Page): Promise<void> {
@@ -132,6 +149,9 @@ test.describe("glass answer content", () => {
     const work = assistant.getByTestId("answer-work-line");
     await expect(work).toBeVisible();
     await expect(work).toContainText("search");
+    await expect(
+      page.locator('[data-glass-mount="web-search-panel-glass"]').first(),
+    ).toBeAttached();
     await work.click();
     await expect(assistant.getByTestId("reasoning-panel")).toBeVisible();
     await expect(
@@ -231,5 +251,167 @@ test.describe("glass answer content", () => {
     await expect(assistant.locator(".chat-md")).toContainText("价格是");
     await expect(assistant.locator("table")).toBeVisible();
     await expect(assistant.locator('[data-streamdown="code-block"]')).toBeVisible();
+  });
+
+  test("display math written as $$ or brackets renders", async ({ page }) => {
+    await rewriteAnswer(
+      page,
+      "MATH_DD",
+      "Above the formula.\n\nThe formula is $$x^2+y^2=z^2$$.",
+    );
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const dollars = await sendAndSettle(page, "MATH_DD: display dollars");
+    await expect(dollars.locator(".katex").first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(dollars.locator(".chat-md")).not.toContainText("$$");
+
+    await rewriteAnswer(
+      page,
+      "MATH_BR",
+      "Above the formula.\n\nThe formula is \\[x^2+y^2=z^2\\].",
+    );
+    const brackets = await sendAndSettle(page, "MATH_BR: display brackets");
+    await expect(brackets.locator(".katex").first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("a dollar formula still renders", async ({ page }) => {
+    await rewriteAnswer(page, "MATH_IN", "The formula is $x^2+y^2=z^2$.");
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const assistant = await sendAndSettle(page, "MATH_IN: inline dollars");
+    await expect(assistant.locator(".katex").first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("late math leaves the paragraph above in place", async ({ page }) => {
+    await page.route("**/*", async (route) => {
+      const url = route.request().url();
+      if (url.includes("katex") || url.includes("math-plugin")) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+      await route.continue();
+    });
+    await rewriteAnswer(
+      page,
+      "MATH_LATE",
+      "Above the formula.\n\nThe formula is $$x^2+y^2=z^2$$.",
+    );
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("MATH_LATE: delayed math");
+    await page.getByTestId("composer-send").click();
+    const assistant = page.getByTestId("assistant-message").last();
+    const above = assistant.getByText("Above the formula.");
+    await expect(above).toBeVisible({ timeout: 20_000 });
+    await expect(assistant.locator(".katex")).toHaveCount(0);
+    const before = await above.boundingBox();
+    expect(before).not.toBeNull();
+    await expect(assistant.locator(".katex").first()).toBeVisible({
+      timeout: 15_000,
+    });
+    const after = await above.boundingBox();
+    expect(after).not.toBeNull();
+    expect(Math.abs(after!.y - before!.y)).toBeLessThan(2);
+  });
+
+  test("a provider error uses the prototype note", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const assistant = await sendAndFail(page, "FORCE_ERROR: stop midway");
+    const note = assistant.getByTestId("assistant-error");
+    await expect(note).toBeVisible();
+    await expect(note).toHaveAttribute("role", "alert");
+    await expect(note.getByText("Message couldn't finish")).toBeVisible();
+    await expect(note.getByTestId("assistant-error-retry")).toHaveText(
+      "Try Again",
+    );
+    await expect(note.getByTestId("assistant-error-status")).toHaveText(
+      "Check Status",
+    );
+    await expect(note.locator(".g-note-btn").first()).toBeVisible();
+  });
+
+  test("a rate limit puts the wait on Try Again", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const assistant = await sendAndFail(page, "FORCE_RATE_LIMIT: wait");
+    const note = assistant.getByTestId("assistant-error");
+    await expect(note.getByText("Rate limited")).toBeVisible();
+    await expect(
+      note.getByText("The model provider is limiting requests right now."),
+    ).toBeVisible();
+    const retry = note.getByTestId("assistant-error-retry");
+    await expect(retry).toHaveText(/Try Again in \d+ s/);
+    await expect(retry).toBeDisabled();
+    await expect(retry).toHaveText("Try Again", { timeout: 8_000 });
+    await expect(retry).toBeEnabled();
+  });
+
+  test("a safety block uses the prototype note", async ({ page }) => {
+    await page.route(`${BE_URL}/api/conversations/*/messages`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "SAFETY_BLOCKED",
+            severity: "warning",
+            title: "Message blocked",
+            body: "The message could not be sent because it matched a configured safety rule.",
+            meta: { reasonCode: "configured_blocklist", source: "message" },
+          },
+        }),
+      });
+    });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("blocked phrase");
+    await page.getByTestId("composer-send").click();
+    const note = page.getByTestId("assistant-error");
+    await expect(note).toBeVisible({ timeout: 15_000 });
+    await expect(note.getByText("We couldn't send this")).toBeVisible();
+    await expect(
+      note.getByText(
+        "Your message matched a content safety rule. You can edit it and try again, or ask us to review this decision.",
+      ),
+    ).toBeVisible();
+    await expect(note.getByTestId("assistant-error-retry")).toHaveCount(0);
+    await expect(note.getByTestId("assistant-error-edit")).toHaveText(
+      "Edit Message",
+    );
+    await expect(note.getByTestId("safety-request-review")).toHaveText(
+      "Request Review",
+    );
+    await note.getByTestId("assistant-error-edit").click();
+    await expect(page.getByTestId("composer-textarea")).toHaveValue(
+      "blocked phrase",
+    );
+  });
+
+  test("Enter on a citation focuses the source card", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableWebSearch(page);
+    const assistant = await sendAndSettle(page, "cite these sources");
+    const citation = assistant.getByTestId("citation-marker").first();
+    await expect(citation).toBeVisible();
+    await citation.focus();
+    await expect(citation).toBeFocused();
+    await page.keyboard.press("Enter");
+    const card = page.locator('[data-testid="source-card"]').first();
+    await expect(card).toBeFocused({ timeout: 5_000 });
+    await page.keyboard.press("Escape");
+    await expect(citation).toBeFocused();
   });
 });

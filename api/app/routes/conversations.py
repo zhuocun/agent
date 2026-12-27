@@ -2306,6 +2306,30 @@ async def send_message(
             tier_id=body.tier_id,
             api_key=resolved_api_key,
         )
+        # Temporary chats skip persistence, but they still spend the platform
+        # key. Apply the same monthly gate saved chats already use, including
+        # guests. BYOK stays exempt. The per-conversation cap stays off this
+        # path: there is no persisted conversation cost to read.
+        if effective_quota_usd > 0 and resolved_api_key is None:
+            has_allowance = await usage_repo.has_platform_allowance(
+                db,
+                user_id=user.id,
+                monthly_quota_usd=effective_quota_usd,
+            )
+            if not has_allowance:
+                async with derive_session_factory(db)() as event_db:
+                    await analytics_repo.record(
+                        event_db,
+                        user_id=user.id,
+                        event_type="budget.exceeded",
+                        properties={
+                            "conversationId": str(conversation_id),
+                            "requestedTierId": body.tier_id,
+                            "providerId": selected_provider_id,
+                        },
+                    )
+                    await event_db.commit()
+                raise _budget_exceeded()
 
     provider_attachments: list[AttachmentPayload] = []
     # Regenerate / continue / toolApproval all reuse the existing trailing user

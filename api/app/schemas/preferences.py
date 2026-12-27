@@ -54,8 +54,9 @@ class UserPreferences(CamelModel):
     monthly_budget_usd: float | None = None
     # User-set per-conversation platform-spend ceiling in USD. None means "no
     # per-conversation cap". Enforced in the send-gate for platform-key turns
-    # (BYOK/temporary turns are exempt) once a conversation's accumulated
-    # assistant cost reaches it.
+    # (BYOK turns are exempt) once a conversation's accumulated assistant cost
+    # reaches it. Temporary chats stay exempt: they persist no conversation
+    # cost ledger.
     per_conversation_budget_usd: float | None = None
     # Transparent long-term memory opt-in. OFF by default. When True (and
     # the turn is not temporary) the user's saved facts are injected into the

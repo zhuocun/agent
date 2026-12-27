@@ -87,7 +87,7 @@ import {
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
-import { ResearchArea } from "@/components/chat/research-area";
+import { ResearchAreaMount } from "@/lib/glass-area-mounts";
 import {
   SettingsAccountAuth,
   SettingsAccountDeleteDialog,
@@ -844,6 +844,7 @@ export function ChatThread() {
   // fan-out (so its id is never persisted/listed), and no compare turn ever
   // commits into `messages` or the sidebar.
   const [compareMode, setCompareMode] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   // The two tiers being compared, in column order. Seeded once compare turns on
   // (see handleToggleCompare) so the two slots start DISTINCT.
   const [compareTierIds, setCompareTierIds] = useState<
@@ -5430,6 +5431,8 @@ export function ChatThread() {
         sidebarOpen={sidebarOpen}
         mobileNavOpen={mobileNavOpen}
         onMobileNavOpenChange={setMobileNavOpen}
+        detailsOpen={detailsOpen}
+        compareOpen={compareMode}
       >
         {/* Three-layer chrome stack: messages scroll *under* gradient strips at
             the top and bottom, with the floating header buttons and composer
@@ -5652,10 +5655,12 @@ export function ChatThread() {
               }
             />
           )}
-          <ResearchArea
+          <ResearchAreaMount
             liveSubagents={state.subagents}
             liveRunCost={state.runCost}
             agenticCoercion={state.agenticCoercion}
+            detailsOpen={detailsOpen}
+            onDetailsOpenChange={setDetailsOpen}
           />
 
           {/* Bottom chrome strip — mirror of the top: a masked backdrop-blur

@@ -2,10 +2,13 @@
 
 import type { Ref } from "react";
 
-import { Composer, type ComposerHandle } from "@/components/chat/composer";
-import { ModelModePicker } from "@/components/chat/model-mode-picker";
-import { TypingIndicator } from "@/components/chat/typing-indicator";
-import { WelcomeScreen } from "@/components/chat/welcome-screen";
+import { type ComposerHandle } from "@/components/chat/composer";
+import {
+  ComposerMount,
+  ModelModePickerMount,
+  TypingIndicatorMount,
+  WelcomeScreenMount,
+} from "@/lib/glass-area-mounts";
 import {
   CHAT_CHROME_PAD_CLASS,
   topChromePaddingStyle,
@@ -61,7 +64,7 @@ export function ComposerWelcome({
         usageLimit,
       })}
     >
-      <WelcomeScreen
+      <WelcomeScreenMount
         userName={userName}
         exiting={exiting}
         onPromptSelect={onPromptSelect}
@@ -71,7 +74,7 @@ export function ComposerWelcome({
       />
       {exiting ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom-inset)+10rem)] flex justify-center">
-          <TypingIndicator />
+          <TypingIndicatorMount />
         </div>
       ) : null}
     </div>
@@ -158,7 +161,6 @@ export function ComposerArea({
   appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
-  void resetToolsAfterSend;
   void composerSearch;
   const pickerTiers: ModelTier[] =
     tiers.length > 0
@@ -185,12 +187,13 @@ export function ComposerArea({
         ];
 
   return (
-    <Composer
+    <ComposerMount
       ref={composerRef}
       {...composerProps}
       appReady={appReady}
+      resetToolsAfterSend={resetToolsAfterSend}
       modelPicker={
-        <ModelModePicker
+        <ModelModePickerMount
           disabled={!appReady}
           tiers={pickerTiers}
           selectedTierId={selectedTierId}

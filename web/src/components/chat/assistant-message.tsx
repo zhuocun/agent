@@ -11,24 +11,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-import { ReasoningPanel } from "@/components/chat/reasoning-panel";
-import {
-  SourcesPanel,
-  type SourcesPanelHandle,
-} from "@/components/chat/sources-panel";
-import { ToolPartView } from "@/components/chat/tool-part";
-import { ToolGroupPanel } from "@/components/chat/tool-group-panel";
-import { WebSearchPanel } from "@/components/chat/web-search-panel";
-import {
-  SubagentPanel,
-  type SubagentSection,
-} from "@/components/chat/subagent-panel";
-import { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
-import { UngroundedMarker } from "@/components/chat/ungrounded-marker";
-import { AttributionRow } from "@/components/chat/attribution-row";
-import { MessageActions } from "@/components/chat/message-actions";
-import { FollowUpChips } from "@/components/chat/follow-up-chips";
-import { TypingIndicator } from "@/components/chat/typing-indicator";
+import { type SubagentSection } from "@/components/chat/subagent-panel";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -68,6 +51,21 @@ import type {
   ProviderTierOption,
   StreamStatus,
 } from "@/lib/types";
+import { type SourcesPanelHandle } from "@/components/chat/sources-panel";
+import {
+  AttributionRowMount,
+  FollowUpChipsMount,
+  MarkdownRendererMount,
+  MessageActionsMount,
+  ReasoningPanelMount,
+  SourcesPanelMount,
+  SubagentPanelMount,
+  ToolGroupPanelMount,
+  ToolPartViewMount,
+  TypingIndicatorMount,
+  UngroundedMarkerMount,
+  WebSearchPanelMount,
+} from "@/lib/glass-area-mounts";
 
 interface AssistantMessageProps {
   message: ChatMessage;
@@ -345,7 +343,7 @@ export function AssistantMessage({
       data-active={active ? "true" : undefined}
       onClick={handleToggleActive}
     >
-      {showTyping ? <TypingIndicator /> : null}
+      {showTyping ? <TypingIndicatorMount /> : null}
 
       {agenticCoercion ? (
         <p
@@ -379,7 +377,7 @@ export function AssistantMessage({
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroupCb(part)) return null;
           return (
-            <WebSearchPanel
+            <WebSearchPanelMount
               key={idx}
               group={part}
               onDecision={isAwaitingApproval ? onToolDecision : undefined}
@@ -392,7 +390,7 @@ export function AssistantMessage({
           // mirroring `isNestedWebSearchGroup`.
           if (isNestedToolGroupCb(part)) return null;
           return (
-            <ToolGroupPanel
+            <ToolGroupPanelMount
               key={idx}
               group={part}
               // Uniform with the flat path: a group only ever holds settled
@@ -405,7 +403,7 @@ export function AssistantMessage({
         if (part.type === "subagent") {
           // The panel covers ALL sections; render it once at the first marker.
           return idx === firstSubagentIdx ? (
-            <SubagentPanel
+            <SubagentPanelMount
               key={idx}
               sections={subagentSections}
               runCost={runCost}
@@ -424,7 +422,7 @@ export function AssistantMessage({
           // the global reasoning panel renders untagged reasoning only.
           if (part.subagentId) return null;
           return (
-            <ReasoningPanel
+            <ReasoningPanelMount
               key={idx}
               text={part.text}
               durationSec={part.durationSec}
@@ -445,14 +443,14 @@ export function AssistantMessage({
           const textSources = resolveSourcesForTextPart(message.parts, part);
           return part.text ? (
             <div key={idx} data-testid="assistant-answer">
-              <MarkdownRenderer
+              <MarkdownRendererMount
                 sources={textSources.length > 0 ? textSources : sourceItems}
                 onCitationClick={(id) =>
                   sourcesPanelRef.current?.revealSource(id)
                 }
               >
                 {part.text}
-              </MarkdownRenderer>
+              </MarkdownRendererMount>
             </div>
           ) : null;
         }
@@ -479,11 +477,11 @@ export function AssistantMessage({
               message.parts,
               requireSearchRanForUngrounded,
             ) ? (
-              <UngroundedMarker key={idx} />
+              <UngroundedMarkerMount key={idx} />
             ) : null;
           }
           return (
-            <SourcesPanel key={idx} ref={sourcesPanelRef} items={part.items} />
+            <SourcesPanelMount key={idx} ref={sourcesPanelRef} items={part.items} />
           );
         }
         if (part.type === "tool_call" || part.type === "tool_result") {
@@ -493,7 +491,7 @@ export function AssistantMessage({
           // and still render in place.
           if (toolLayout.nestedParts.has(part)) return null;
           return (
-            <ToolPartView
+            <ToolPartViewMount
               key={idx}
               part={part}
               // Only the trailing paused turn gets live approve/deny controls;
@@ -561,7 +559,7 @@ export function AssistantMessage({
               to just the toolbar when there's no attribution. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {message.attribution ? (
-              <AttributionRow attribution={message.attribution} />
+              <AttributionRowMount attribution={message.attribution} />
             ) : null}
             {message.attribution?.memoryApplied ? (
               <MemoryUsedChip
@@ -578,7 +576,7 @@ export function AssistantMessage({
                 transition — pointer-events stay auto so toolbar buttons remain
                 hit-testable without a prior synthetic hover. */}
             <div className="ml-auto flex flex-wrap items-center gap-2 opacity-100 transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/msg:opacity-100 group-data-[active=true]/msg:opacity-100">
-              <MessageActions
+              <MessageActionsMount
                 text={effectiveAnswerText}
                 feedback={message.feedback ?? null}
                 canBranch={canBranch}
@@ -600,7 +598,7 @@ export function AssistantMessage({
               every answer. Stopped/errored turns are excluded — they aren't a
               settled answer to follow up on. */}
           {isDone && showFollowUps && onFollowUp && effectiveAnswerText.trim() ? (
-            <FollowUpChips text={effectiveAnswerText} onSelect={onFollowUp} />
+            <FollowUpChipsMount text={effectiveAnswerText} onSelect={onFollowUp} askedOnly />
           ) : null}
         </div>
       ) : null}

@@ -10,11 +10,11 @@ import {
   type Ref,
 } from "react";
 
-import { AssistantMessage } from "@/components/chat/assistant-message";
 import { Button } from "@/components/ui/button";
 import { useApiStream, type TerminalResult } from "@/lib/stream-client";
 import type { ApiStreamState } from "@/lib/stream-client";
 import type { ChatMessage, ModelTier, MessagePart } from "@/lib/types";
+import { AssistantMessageMount } from "@/lib/glass-area-mounts";
 
 // A single compare column owns ONE `useApiStream` instance — the hook holds all
 // of its state in component-local refs + an own AbortController (no singletons),
@@ -269,7 +269,7 @@ export function CompareColumn({
       </header>
       <div className="min-w-0">
         {hasStarted ? (
-          <AssistantMessage
+          <AssistantMessageMount
             message={message}
             status={message.status ?? "submitted"}
             reasoningStreaming={state.reasoningStreaming}

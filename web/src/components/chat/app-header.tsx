@@ -23,11 +23,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { KeyCaps } from "@/components/chat/key-caps";
 import { GlassSeam } from "@/lib/glass-seam";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
 import type { ShortcutKeys } from "@/lib/use-keyboard-shortcuts";
+import { KeyCapsMount } from "@/lib/glass-area-mounts";
 
 export interface AppHeaderProps {
   onNewChat?: () => void;
@@ -187,7 +187,7 @@ function AppHeaderCurrent({
               >
                 <Search className="size-[18px]" strokeWidth={2.25} />
                 {paletteShortcut ? (
-                  <KeyCaps
+                  <KeyCapsMount
                     shortcut={paletteShortcut}
                     className="hidden md:flex"
                   />

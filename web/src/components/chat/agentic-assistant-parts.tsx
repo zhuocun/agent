@@ -2,17 +2,7 @@
 
 import { useMemo, useRef, type RefObject } from "react";
 
-import { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
-import { ReasoningPanel } from "@/components/chat/reasoning-panel";
-import {
-  SourcesPanel,
-  type SourcesPanelHandle,
-} from "@/components/chat/sources-panel";
-import { SubagentPanel } from "@/components/chat/subagent-panel";
-import { ToolGroupPanel } from "@/components/chat/tool-group-panel";
-import { WebSearchPanel } from "@/components/chat/web-search-panel";
-import { ToolPartView } from "@/components/chat/tool-part";
-import { UngroundedMarker } from "@/components/chat/ungrounded-marker";
+import { type SourcesPanelHandle } from "@/components/chat/sources-panel";
 import {
   buildAgenticPanelLayout,
   buildSubagentRoleById,
@@ -32,6 +22,16 @@ import type { MessagePart } from "@/lib/types";
 import { EMPTY_REPLY_FALLBACK_COPY } from "@/lib/empty-reply";
 import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 import { AlertTriangle } from "lucide-react";
+import {
+  MarkdownRendererMount,
+  ReasoningPanelMount,
+  SourcesPanelMount,
+  SubagentPanelMount,
+  ToolGroupPanelMount,
+  ToolPartViewMount,
+  UngroundedMarkerMount,
+  WebSearchPanelMount,
+} from "@/lib/glass-area-mounts";
 
 export function AgenticAssistantParts({
   parts,
@@ -94,15 +94,15 @@ export function AgenticAssistantParts({
       {renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroup(part, nestInPanel)) return null;
-          return <WebSearchPanel key={idx} group={part} />;
+          return <WebSearchPanelMount key={idx} group={part} />;
         }
         if (part.type === "tool_group") {
           if (isNestedToolGroup(part, nestInPanel)) return null;
-          return <ToolGroupPanel key={idx} group={part} />;
+          return <ToolGroupPanelMount key={idx} group={part} />;
         }
         if (part.type === "subagent") {
           return idx === firstSubagentIdx ? (
-            <SubagentPanel
+            <SubagentPanelMount
               key={idx}
               sections={subagentSections}
               runCost={runCost}
@@ -118,7 +118,7 @@ export function AgenticAssistantParts({
         if (part.type === "reasoning") {
           if (part.subagentId) return null;
           return (
-            <ReasoningPanel
+            <ReasoningPanelMount
               key={idx}
               text={part.text}
               durationSec={part.durationSec}
@@ -136,14 +136,14 @@ export function AgenticAssistantParts({
           const textSources = resolveSourcesForTextPart(parts, part);
           return part.text ? (
             <div key={idx} data-testid={answerTestId}>
-              <MarkdownRenderer
+              <MarkdownRendererMount
                 sources={textSources}
                 onCitationClick={(id) =>
                   sourcesPanelRef.current?.revealSource(id)
                 }
               >
                 {part.text}
-              </MarkdownRenderer>
+              </MarkdownRendererMount>
             </div>
           ) : null;
         }
@@ -168,16 +168,16 @@ export function AgenticAssistantParts({
               parts,
               requireSearchRanForUngrounded === true,
             ) ? (
-              <UngroundedMarker key={idx} />
+              <UngroundedMarkerMount key={idx} />
             ) : null;
           }
           return (
-            <SourcesPanel key={idx} ref={sourcesPanelRef} items={part.items} />
+            <SourcesPanelMount key={idx} ref={sourcesPanelRef} items={part.items} />
           );
         }
         if (part.type === "tool_call" || part.type === "tool_result") {
           if (toolLayout.nestedParts.has(part)) return null;
-          return <ToolPartView key={idx} part={part} />;
+          return <ToolPartViewMount key={idx} part={part} />;
         }
         if (part.type === "agentic_run_summary" || part.type === "attachment") {
           return null;

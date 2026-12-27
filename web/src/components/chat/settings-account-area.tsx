@@ -14,14 +14,14 @@ import { Input } from "@/components/ui/input";
 import type { AccountInfo } from "@/lib/types";
 
 export type SettingsAccountSettingsProps = SettingsDialogProps;
-export { SettingsDialog as SettingsAccountSettings } from "@/components/chat/lazy-chat-surfaces";
+export { SettingsDialogMount as SettingsAccountSettings } from "@/lib/glass-area-mounts";
 
 export type SettingsAccountAuthProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: (account: AccountInfo) => void;
 };
-export { AuthDialog as SettingsAccountAuth } from "@/components/chat/auth-dialog";
+export { AuthDialogMount as SettingsAccountAuth } from "@/lib/glass-area-mounts";
 
 export type SettingsAccountShareProps = {
   open: boolean;
@@ -29,7 +29,7 @@ export type SettingsAccountShareProps = {
   conversationId: string | null;
   conversationTitle: string | null;
 };
-export { ShareDialog as SettingsAccountShare } from "@/components/chat/share-dialog";
+export { ShareDialogMount as SettingsAccountShare } from "@/lib/glass-area-mounts";
 
 export interface SettingsAccountDeleteDialogProps {
   open: boolean;

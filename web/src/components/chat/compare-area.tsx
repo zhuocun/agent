@@ -2,7 +2,7 @@
 
 import type { Ref } from "react";
 
-import { CompareView } from "@/components/chat/lazy-chat-surfaces";
+import { CompareViewMount } from "@/lib/glass-area-mounts";
 import type {
   CompareTurn,
   CompareViewHandle,
@@ -62,7 +62,7 @@ export function CompareArea({
         usageLimit,
       })}
     >
-      <CompareView
+      <CompareViewMount
         tiers={tiers}
         userMessage={userMessage}
         turn={turn}

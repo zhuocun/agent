@@ -2,7 +2,6 @@
 
 import { ChevronDown, Wrench } from "lucide-react";
 
-import { ToolPartView } from "@/components/chat/tool-part";
 import {
   Collapsible,
   CollapsibleContent,
@@ -10,6 +9,7 @@ import {
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import type { ToolGroup } from "@/lib/tool-groups";
+import { ToolPartViewMount } from "@/lib/glass-area-mounts";
 
 interface ToolGroupPanelProps {
   group: ToolGroup;
@@ -84,7 +84,7 @@ export function ToolGroupPanel({ group, onDecision, embedded = false }: ToolGrou
               if (!part) return null;
               return (
                 <li key={`${run.id}-${idx}`} className="list-none">
-                  <ToolPartView part={part} onDecision={onDecision} embedded={embedded} />
+                  <ToolPartViewMount part={part} onDecision={onDecision} embedded={embedded} />
                 </li>
               );
             })}

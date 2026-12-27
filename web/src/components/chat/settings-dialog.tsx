@@ -51,22 +51,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { ByokForm } from "@/components/chat/byok-form";
-import { TierPicker } from "@/components/chat/tier-picker";
-import { ThemeToggle } from "@/components/chat/theme-toggle";
-import {
-  getUsagePresentation,
-  UsageMeter,
-} from "@/components/chat/usage-meter";
-import { SpendAnalyticsPanel } from "@/components/chat/spend-analytics-panel";
-import { MemoryBody } from "@/components/chat/memory-dialog";
-import { TemplateLibraryBody } from "@/components/chat/template-library-dialog";
-import { ActivityBody } from "@/components/chat/activity-dialog";
-import { ModelDirectoryBody } from "@/components/chat/model-directory-dialog";
-import {
-  ShortcutsBody,
-  type ShortcutsBodyProps,
-} from "@/components/chat/shortcuts-dialog";
+import { getUsagePresentation } from "@/components/chat/usage-meter";
+import { type ShortcutsBodyProps } from "@/components/chat/shortcuts-dialog";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { MODEL_TIERS } from "@/lib/model-tiers";
 import { formatUsdCurrencyOrNa } from "@/lib/money";
@@ -86,6 +72,18 @@ import {
 import type { ProjectUpdateInput } from "@/lib/apiClient";
 import { haptic } from "@/lib/use-haptic";
 import { cn } from "@/lib/utils";
+import {
+  ActivityBodyMount,
+  ByokFormMount,
+  MemoryBodyMount,
+  ModelDirectoryBodyMount,
+  ShortcutsBodyMount,
+  SpendAnalyticsPanelMount,
+  TemplateLibraryBodyMount,
+  ThemeToggleMount,
+  TierPickerMount,
+  UsageMeterMount,
+} from "@/lib/glass-area-mounts";
 
 /**
  * SSR-safe breakpoint hook for the md (768px) boundary. Returns `true` at
@@ -881,7 +879,7 @@ function UsageDetails({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="ui-list-row font-medium">Bring your own key</p>
-              <UsageMeter usage={usage} />
+              <UsageMeterMount usage={usage} />
             </div>
             <p className="ui-caption leading-snug text-muted-foreground">
               Model token charges bill to your provider key. Platform credits
@@ -898,7 +896,7 @@ function UsageDetails({
           </div>
         </div>
         <div className="border-t border-border/50 pt-3">
-          <SpendAnalyticsPanel />
+          <SpendAnalyticsPanelMount />
         </div>
       </div>
     );
@@ -940,7 +938,7 @@ function UsageDetails({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="ui-list-row font-medium">Platform credits</p>
-            <UsageMeter usage={usage} />
+            <UsageMeterMount usage={usage} />
           </div>
           <p className="ui-caption leading-snug text-muted-foreground">
             {helper}
@@ -966,7 +964,7 @@ function UsageDetails({
         />
       </div>
       <div className="border-t border-border/50 pt-3">
-        <SpendAnalyticsPanel />
+        <SpendAnalyticsPanelMount />
       </div>
     </div>
   );
@@ -1448,7 +1446,7 @@ export function SettingsDialog({
               Bring your own key
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-3">
-              <ByokForm
+              <ByokFormMount
                 key={formEpoch}
                 account={account}
                 preferences={preferences}
@@ -1472,7 +1470,7 @@ export function SettingsDialog({
             <SettingRow
               label="Theme"
               helper="Match your system, or pick light or dark."
-              control={<ThemeToggle />}
+              control={<ThemeToggleMount />}
             />
           </section>
 
@@ -1485,7 +1483,7 @@ export function SettingsDialog({
               label="Default model"
               helper="The tier new chats start with."
               control={
-                <TierPicker
+                <TierPickerMount
                   tiers={MODEL_TIERS}
                   selectedId={preferences.defaultTierId}
                   onSelect={(id) =>
@@ -1746,7 +1744,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("memory", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <MemoryBody
+            <MemoryBodyMount
               active
               memoryEnabled={memoryEnabled}
               onMemoryEnabledChange={onMemoryEnabledChange}
@@ -1764,7 +1762,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("templates", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <TemplateLibraryBody
+            <TemplateLibraryBodyMount
               active
               onDirtyChange={(dirty) => {
                 dirtyFormsRef.current.templates = dirty;
@@ -1780,7 +1778,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("models", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ModelDirectoryBody active />
+            <ModelDirectoryBodyMount active />
           </TabsContent>
         ) : null}
 
@@ -1791,7 +1789,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("shortcuts", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ShortcutsBody
+            <ShortcutsBodyMount
               shortcuts={shortcuts}
               editable={shortcutsEditable}
               effectiveBindings={effectiveBindings}
@@ -1810,7 +1808,7 @@ export function SettingsDialog({
             {...tabPanelLabelProps("activity", tablistId, isDesktop)}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <ActivityBody active onSwitchRoute={onActivitySwitchRoute} />
+            <ActivityBodyMount active onSwitchRoute={onActivitySwitchRoute} />
           </TabsContent>
         ) : null}
         </Tabs>

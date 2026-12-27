@@ -1,10 +1,12 @@
 "use client";
 
-import { AssistantMessage } from "@/components/chat/assistant-message";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
-import { MessageList } from "@/components/chat/message-list";
 import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
-import { UserMessage } from "@/components/chat/user-message";
+import {
+  AssistantMessageMount,
+  MessageListMount,
+  UserMessageMount,
+} from "@/lib/glass-area-mounts";
 import type {
   AgenticCoercionState,
   RunCostState,
@@ -117,12 +119,14 @@ export function ConversationArea({
           : "relative flex min-h-0 flex-1 flex-col"
       }
     >
-      <MessageList
+      <MessageListMount
         isTemporary={isTemporary}
         statusBannerActive={statusBannerActive}
         offline={offline}
         usageLimit={usageLimit}
         followBottom={!holdForPin}
+        scrollPolicy={scrollPolicy}
+        pinnedQuestionId={pinnedQuestionId}
       >
         {messages.map((m, index) => {
           let precedingUserIsLocal = false;
@@ -150,7 +154,7 @@ export function ConversationArea({
             return null;
           }
           return m.role === "user" ? (
-            <UserMessage
+            <UserMessageMount
               key={m.id}
               message={m}
               canEdit={
@@ -164,7 +168,7 @@ export function ConversationArea({
               }
             />
           ) : (
-            <AssistantMessage
+            <AssistantMessageMount
               key={m.id}
               message={m}
               status={m.status ?? "done"}
@@ -227,7 +231,7 @@ export function ConversationArea({
         })}
 
         {pendingTurn ? (
-          <AssistantMessage
+          <AssistantMessageMount
             message={pendingTurn.message}
             status={pendingTurn.status}
             reasoningStreaming={pendingTurn.reasoningStreaming}
@@ -236,7 +240,7 @@ export function ConversationArea({
             agenticCoercion={pendingTurn.agenticCoercion}
           />
         ) : null}
-      </MessageList>
+      </MessageListMount>
     </div>
   );
 }

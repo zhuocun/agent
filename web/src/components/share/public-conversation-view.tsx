@@ -4,12 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FileText, Image as ImageIcon, Loader2, MessageSquareText, RotateCw } from "lucide-react";
 
-import {
-  AgenticAssistantParts,
-  useSourcesFromParts,
-} from "@/components/chat/agentic-assistant-parts";
-import { ThemeToggle } from "@/components/chat/theme-toggle";
-import { PublicAttributionRow } from "@/components/share/public-attribution-row";
+import { useSourcesFromParts } from "@/components/chat/agentic-assistant-parts";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { ApiError, fetchPublicConversation } from "@/lib/apiClient";
@@ -24,6 +19,11 @@ import type {
   PublicConversation,
   PublicMessage,
 } from "@/lib/types";
+import {
+  AgenticAssistantPartsMount,
+  PublicAttributionRowMount,
+  ThemeToggleMount,
+} from "@/lib/glass-area-mounts";
 
 // Read-only public-by-link snapshot. NO composer, NO sidebar, NO message
 // actions (copy/regenerate/feedback), NO edit — anyone with the link reads a
@@ -139,7 +139,7 @@ function PublicHeader() {
         </span>
       </Link>
       <div className="ml-auto flex items-center gap-1">
-        <ThemeToggle />
+        <ThemeToggleMount />
         <Button
           nativeButton={false}
           render={<Link href="/" />}
@@ -262,7 +262,7 @@ function PublicMessageItem({ message }: { message: PublicMessage }) {
       aria-label="Assistant message"
       data-testid="public-assistant-message"
     >
-      <AgenticAssistantParts
+      <AgenticAssistantPartsMount
         parts={message.parts}
         sourcesPanelRef={sourcesPanelRef}
         sourceItems={sourceItems}
@@ -285,7 +285,7 @@ function PublicMessageItem({ message }: { message: PublicMessage }) {
 
       {message.attribution ? (
         <div className="pt-1">
-          <PublicAttributionRow attribution={message.attribution} />
+          <PublicAttributionRowMount attribution={message.attribution} />
         </div>
       ) : null}
     </div>

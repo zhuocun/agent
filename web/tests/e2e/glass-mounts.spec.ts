@@ -379,7 +379,10 @@ test.describe("glass area mounts", () => {
       releaseComposer = resolve;
     });
     await page.route("**/*", async (route) => {
-      if (route.request().url().includes("composer-glass")) {
+      const url = route.request().url();
+      // Hold the script only. Holding the CSS chunk can stall data-app-ready
+      // on the coverage webpack server, and the app never becomes ready.
+      if (url.includes("composer-glass") && url.endsWith(".js")) {
         await held;
       }
       await route.continue();

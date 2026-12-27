@@ -455,6 +455,20 @@ test.describe("glass shell and notices", () => {
       )
       .toBe("visible");
 
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect
+      .poll(async () =>
+        page.evaluate(() => matchMedia("(forced-colors: active)").matches),
+      )
+      .toBe(true);
+    await expect(page.locator(".g-shell")).toHaveClass(/under-t/);
+    await expect
+      .poll(async () =>
+        edge.evaluate((node) => getComputedStyle(node, "::before").display),
+      )
+      .toBe("none");
+    await page.emulateMedia({ forcedColors: "none" });
+
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect
       .poll(async () =>

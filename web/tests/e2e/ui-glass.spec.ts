@@ -1046,6 +1046,31 @@ test.describe("glass shared UI", () => {
   });
 
 
+  test("answer field draws a 3 px outline at offset 0", async ({ page }) => {
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const answer = page.getByRole("textbox", { name: "Answer" });
+    await answer.focus();
+    const style = await answer.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        width: computed.outlineWidth,
+        style: computed.outlineStyle,
+        offset: computed.outlineOffset,
+      };
+    });
+    expect(style.style).toBe("solid");
+    expect(style.width).toBe("3px");
+    expect(style.offset).toBe("0px");
+
+    const email = page.getByRole("textbox", { name: "Email" });
+    await email.focus();
+    const emailOutline = await email.evaluate(
+      (el) => getComputedStyle(el).outlineStyle,
+    );
+    expect(emailOutline).toBe("none");
+  });
 
   test("work line opens in place and turns the chevron", async ({ page }) => {
     await enableGlass(page);

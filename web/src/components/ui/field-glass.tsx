@@ -7,12 +7,17 @@ import { cn } from "@/lib/utils";
 
 export function FieldGlass({
   className,
+  outline = "caret",
   ...props
-}: ComponentProps<"input">) {
+}: ComponentProps<"input"> & { outline?: "caret" | "always" }) {
   return (
     <InputPrimitive
       data-slot="input"
-      className={cn("g-field", className)}
+      className={cn(
+        "g-field",
+        outline === "always" && "g-field-outline",
+        className,
+      )}
       {...props}
     />
   );
@@ -20,12 +25,17 @@ export function FieldGlass({
 
 export function FieldAreaGlass({
   className,
+  outline = "caret",
   ...props
-}: ComponentProps<"textarea">) {
+}: ComponentProps<"textarea"> & { outline?: "caret" | "always" }) {
   return (
     <textarea
       data-slot="textarea"
-      className={cn("g-field", className)}
+      className={cn(
+        "g-field",
+        outline === "always" && "g-field-outline",
+        className,
+      )}
       {...props}
     />
   );

@@ -12,6 +12,7 @@ import {
 } from "@/lib/chat-chrome-padding";
 import type { ComposerDraft, DraftTools } from "@/lib/offline-store";
 import { REASONING_EFFORTS } from "@/lib/reasoning-efforts";
+import type { ComposerSearchState } from "@/lib/composer-search-state";
 import { cn } from "@/lib/utils";
 import type {
   AttachmentPart,
@@ -117,13 +118,15 @@ export interface ComposerAreaProps {
   searchUnavailableReason?: "guest" | null;
   onRequestSignIn?: () => void;
   deepResearchUnavailableReason?: "guest" | null;
+  // New-composer state for the screen worker. The current picker ignores it.
+  composerSearch?: ComposerSearchState;
   jsonModeEnabled: boolean;
   onToggleJsonMode: (next: boolean) => void;
   showDeepResearch: boolean;
   deepResearchEnabled: boolean;
   onToggleDeepResearch: (next: boolean) => void;
-  // The thread owner resets the tool flags after send when the glass flag
-  // is on. This prop records that choice for the composer mount.
+  // The thread owner resets JSON Output and Deep Research after send when
+  // the glass flag is on. Web Search stays as the reader left it.
   resetToolsAfterSend?: boolean;
 }
 
@@ -143,6 +146,7 @@ export function ComposerArea({
   searchUnavailableReason = null,
   onRequestSignIn,
   deepResearchUnavailableReason = null,
+  composerSearch,
   jsonModeEnabled,
   onToggleJsonMode,
   showDeepResearch,
@@ -152,6 +156,7 @@ export function ComposerArea({
   ...composerProps
 }: ComposerAreaProps) {
   void resetToolsAfterSend;
+  void composerSearch;
 
   return (
     <Composer

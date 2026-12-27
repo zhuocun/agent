@@ -50,6 +50,7 @@ _VALID_BODY = {
     "defaultReasoningEffortId": "extended",
     "defaultProviderId": "deepseek",
     "webSearchDefault": True,
+    "webSearchChoice": "on",
     "jsonModeDefault": True,
     "deepResearchDefault": True,
 }
@@ -84,6 +85,7 @@ async def test_bootstrap_returns_defaults_when_no_row(
         "defaultReasoningEffortId": "auto",
         "defaultProviderId": None,
         "webSearchDefault": False,
+        "webSearchChoice": "unset",
         "jsonModeDefault": False,
         "deepResearchDefault": False,
         "updatedAt": None,
@@ -808,3 +810,107 @@ async def test_preferences_base_updated_at_matches_equivalent_instant(
     )
     assert response.status_code == 204
     assert response.headers["x-preferences-updated-at"]
+
+
+async def test_false_echo_keeps_unset_and_on_to_off_is_explicit(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """An unchanged false write is not an explicit off.
+
+    The current UI echoes `webSearchDefault: false` on unrelated saves. That
+    echo must leave unset in place. Turning the stored boolean from true to
+    false is the explicit off.
+    """
+    await client.get("/api/bootstrap")
+    echo = dict(_VALID_BODY)
+    echo["webSearchDefault"] = False
+    echo.pop("webSearchChoice")
+    assert (await client.put("/api/preferences", json=echo)).status_code == 204
+
+    boot = await client.get("/api/bootstrap")
+    prefs = boot.json()["preferences"]
+    assert prefs["webSearchDefault"] is False
+    assert prefs["webSearchChoice"] == "unset"
+
+    turned_on = dict(_VALID_BODY)
+    turned_on.pop("webSearchChoice")
+    assert (await client.put("/api/preferences", json=turned_on)).status_code == 204
+    boot = await client.get("/api/bootstrap")
+    assert boot.json()["preferences"]["webSearchChoice"] == "on"
+    assert boot.json()["preferences"]["webSearchDefault"] is True
+
+    turned_off = dict(_VALID_BODY)
+    turned_off["webSearchDefault"] = False
+    turned_off.pop("webSearchChoice")
+    assert (await client.put("/api/preferences", json=turned_off)).status_code == 204
+    boot = await client.get("/api/bootstrap")
+    prefs = boot.json()["preferences"]
+    assert prefs["webSearchChoice"] == "off"
+    assert prefs["webSearchDefault"] is False
+
+    echo_again = dict(_VALID_BODY)
+    echo_again["webSearchDefault"] = False
+    echo_again.pop("webSearchChoice")
+    assert (await client.put("/api/preferences", json=echo_again)).status_code == 204
+    boot = await client.get("/api/bootstrap")
+    assert boot.json()["preferences"]["webSearchChoice"] == "off"
+
+    async with session_factory() as session:
+        row = (await session.execute(select(Preferences))).scalar_one()
+        assert row.web_search_choice is False
+        assert row.web_search_default is False
+
+
+async def test_explicit_choice_is_kept_after_a_later_boolean_echo(
+    client: AsyncClient,
+) -> None:
+    await client.get("/api/bootstrap")
+    body = dict(_VALID_BODY)
+    body["webSearchDefault"] = False
+    body["webSearchChoice"] = "off"
+    assert (await client.put("/api/preferences", json=body)).status_code == 204
+
+    echo = dict(_VALID_BODY)
+    echo["webSearchDefault"] = False
+    echo.pop("webSearchChoice")
+    assert (await client.put("/api/preferences", json=echo)).status_code == 204
+
+    boot = await client.get("/api/bootstrap")
+    prefs = boot.json()["preferences"]
+    assert prefs["webSearchChoice"] == "off"
+    assert prefs["webSearchDefault"] is False
+
+
+async def test_stale_unset_cannot_erase_a_remembered_choice(
+    client: AsyncClient,
+) -> None:
+    """A client that still holds unset must not turn off or on back into unset."""
+    await client.get("/api/bootstrap")
+    off = dict(_VALID_BODY)
+    off["webSearchDefault"] = False
+    off["webSearchChoice"] = "off"
+    assert (await client.put("/api/preferences", json=off)).status_code == 204
+
+    stale = dict(_VALID_BODY)
+    stale["webSearchDefault"] = False
+    stale["webSearchChoice"] = "unset"
+    stale["sendOnEnter"] = True
+    assert (await client.put("/api/preferences", json=stale)).status_code == 204
+
+    boot = await client.get("/api/bootstrap")
+    prefs = boot.json()["preferences"]
+    assert prefs["webSearchChoice"] == "off"
+    assert prefs["webSearchDefault"] is False
+    assert prefs["sendOnEnter"] is True
+
+    on = dict(_VALID_BODY)
+    on["webSearchChoice"] = "on"
+    assert (await client.put("/api/preferences", json=on)).status_code == 204
+    stale_on = dict(_VALID_BODY)
+    stale_on["webSearchChoice"] = "unset"
+    stale_on["webSearchDefault"] = True
+    assert (await client.put("/api/preferences", json=stale_on)).status_code == 204
+    boot = await client.get("/api/bootstrap")
+    assert boot.json()["preferences"]["webSearchChoice"] == "on"
+

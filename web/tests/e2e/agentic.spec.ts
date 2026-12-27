@@ -140,10 +140,30 @@ test.describe("agentic mode (deep research)", () => {
 
     await page.goto("/");
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
 
     await modelModeTrigger(page).click();
-    // Control: the picker is open (the guest Web search row renders) but the
-    // Deep Research toggle is absent.
+    // Control: the picker is open (the signed-in Web search toggle renders)
+    // but the Deep Research toggle is absent.
+    await expect(page.getByTestId("web-search-toggle")).toBeVisible();
+    await expect(page.getByTestId("web-search-guest")).toHaveCount(0);
+    await expect(page.getByTestId("deep-research-toggle")).toHaveCount(0);
+  });
+
+  test("a guest also sees no Deep Research toggle when bootstrap does not advertise agenticEnabled", async ({
+    page,
+  }) => {
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      body.agenticEnabled = false;
+      await route.fulfill({ response, json: body });
+    });
+
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    await modelModeTrigger(page).click();
     await expect(page.getByTestId("web-search-guest")).toBeVisible();
     await expect(page.getByTestId("deep-research-toggle")).toHaveCount(0);
   });

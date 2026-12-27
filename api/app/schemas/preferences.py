@@ -10,6 +10,7 @@ from pydantic import Field, StringConstraints
 from app.schemas.common import CamelModel, ModelTierId, ReasoningEffortId
 
 CustomInstructions = Annotated[str, StringConstraints(max_length=4000)]
+WebSearchChoice = Literal["unset", "on", "off"]
 
 
 class ShortcutOverride(CamelModel):
@@ -81,6 +82,9 @@ class UserPreferences(CamelModel):
     # Composer toggles persisted from the popup. All OFF by default to keep the
     # baseline turn cheap and private.
     web_search_default: bool = False
+    # unset / on / off. Old clients ignore this field and keep reading
+    # `web_search_default`, which is true only when the choice is on.
+    web_search_choice: WebSearchChoice = "unset"
     json_mode_default: bool = False
     deep_research_default: bool = False
     # Row mutation instant. None on the hard-coded defaults (no row yet).
@@ -118,6 +122,7 @@ class UserPreferencesRequest(CamelModel):
     # concrete id, or `null` to clear back to "no preference").
     default_provider_id: str | None = None
     web_search_default: bool | None = None
+    web_search_choice: WebSearchChoice | None = None
     json_mode_default: bool | None = None
     deep_research_default: bool | None = None
     # Optimistic concurrency token. Omitted by old clients, which keep the

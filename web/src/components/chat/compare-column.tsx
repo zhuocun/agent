@@ -30,6 +30,7 @@ export interface CompareColumnHandle {
     conversationId: string;
     clientMessageId: string;
     text: string;
+    webSearch?: boolean;
   }) => void;
   stop: () => void;
 }
@@ -127,6 +128,7 @@ export function CompareColumn({
           tierId: tier.id,
           providerId: tier.providerId,
           text: args.text,
+          webSearch: args.webSearch || undefined,
           // INVARIANT: every compare column sends isTemporary so the BE skips
           // the active-stream claim and N parallel POSTs to one conversation
           // never 409 (AGENTS brief + conversations.py:1093/1242).

@@ -83,6 +83,7 @@ function defaultPreferences(): Record<string, unknown> {
     defaultReasoningEffortId: "auto",
     defaultProviderId: null,
     webSearchDefault: false,
+    webSearchChoice: "unset",
     jsonModeDefault: false,
     deepResearchDefault: false,
   };

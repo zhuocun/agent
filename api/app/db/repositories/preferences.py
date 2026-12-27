@@ -25,6 +25,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Preferences
+from app.db.web_search_choice import choice_from_row, columns_for_choice
 from app.schemas.common import ModelTierId, ReasoningEffortId
 from app.schemas.preferences import (
     KeyboardShortcuts,
@@ -87,6 +88,7 @@ _DEFAULTS = UserPreferences(
     default_reasoning_effort_id="auto",
     default_provider_id=None,
     web_search_default=False,
+    web_search_choice="unset",
     json_mode_default=False,
     deep_research_default=False,
 )
@@ -116,6 +118,7 @@ def _row_to_schema(row: Preferences) -> UserPreferences:
     effort: ReasoningEffortId = (
         effort_value if effort_value in _VALID_REASONING_EFFORTS else "auto"
     )
+    search_choice = choice_from_row(row.web_search_choice, row.web_search_default)
     return UserPreferences(
         default_tier_id=tier,
         temporary_by_default=row.temporary_by_default,
@@ -131,7 +134,8 @@ def _row_to_schema(row: Preferences) -> UserPreferences:
         keyboard_shortcuts=_coerce_shortcuts(row.keyboard_shortcuts),
         default_reasoning_effort_id=effort,
         default_provider_id=row.default_provider_id,
-        web_search_default=row.web_search_default,
+        web_search_default=search_choice == "on",
+        web_search_choice=search_choice,
         json_mode_default=row.json_mode_default,
         deep_research_default=row.deep_research_default,
         updated_at=_as_utc(row.updated_at),
@@ -179,6 +183,7 @@ class PreferencesConflictError(Exception):
 
 def _preference_values(prefs: UserPreferences, now: datetime) -> dict[str, object]:
     """Column values for a full preferences replace, including `updated_at`."""
+    search_columns = columns_for_choice(prefs.web_search_choice)
     return {
         "default_tier_id": prefs.default_tier_id,
         "temporary_by_default": prefs.temporary_by_default,
@@ -194,7 +199,8 @@ def _preference_values(prefs: UserPreferences, now: datetime) -> dict[str, objec
         "keyboard_shortcuts": _shortcuts_to_db(prefs.keyboard_shortcuts),
         "default_reasoning_effort_id": prefs.default_reasoning_effort_id,
         "default_provider_id": prefs.default_provider_id,
-        "web_search_default": prefs.web_search_default,
+        "web_search_default": search_columns[0],
+        "web_search_choice": search_columns[1],
         "json_mode_default": prefs.json_mode_default,
         "deep_research_default": prefs.deep_research_default,
         "updated_at": now,
@@ -277,7 +283,8 @@ async def upsert(
             keyboard_shortcuts=_shortcuts_to_db(prefs.keyboard_shortcuts),
             default_reasoning_effort_id=prefs.default_reasoning_effort_id,
             default_provider_id=prefs.default_provider_id,
-            web_search_default=prefs.web_search_default,
+            web_search_default=columns_for_choice(prefs.web_search_choice)[0],
+            web_search_choice=columns_for_choice(prefs.web_search_choice)[1],
             json_mode_default=prefs.json_mode_default,
             deep_research_default=prefs.deep_research_default,
             updated_at=now,
@@ -298,7 +305,8 @@ async def upsert(
         row.keyboard_shortcuts = _shortcuts_to_db(prefs.keyboard_shortcuts)
         row.default_reasoning_effort_id = prefs.default_reasoning_effort_id
         row.default_provider_id = prefs.default_provider_id
-        row.web_search_default = prefs.web_search_default
+        row.web_search_default = columns_for_choice(prefs.web_search_choice)[0]
+        row.web_search_choice = columns_for_choice(prefs.web_search_choice)[1]
         row.json_mode_default = prefs.json_mode_default
         row.deep_research_default = prefs.deep_research_default
         # `updated_at` has no onupdate hook; touch it explicitly so the column

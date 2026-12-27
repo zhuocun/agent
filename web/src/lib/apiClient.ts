@@ -469,6 +469,10 @@ export interface PutPreferencesOptions {
   // seen a token. `null` is sent when the server said the row has none.
   baseUpdatedAt?: string | null;
   signal?: AbortSignal;
+  // Send the three-state choice only when the reader actually changed the
+  // saved default. An incidental save omits it, the same way an old client
+  // does, so a stale "unset" cannot erase a remembered on or off.
+  webSearchChoice?: "on" | "off";
 }
 
 export interface PutPreferencesResult {
@@ -487,7 +491,11 @@ export async function putPreferences(
 ): Promise<PutPreferencesResult> {
   const fields: Record<string, unknown> = { ...prefs };
   delete fields.updatedAt;
+  delete fields.webSearchChoice;
   const body: Record<string, unknown> = { ...fields };
+  if (options?.webSearchChoice) {
+    body.webSearchChoice = options.webSearchChoice;
+  }
   if (options && options.baseUpdatedAt !== undefined) {
     body.baseUpdatedAt = options.baseUpdatedAt;
   }

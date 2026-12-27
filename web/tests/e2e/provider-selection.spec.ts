@@ -346,7 +346,7 @@ test.describe("provider selection", () => {
             email: "",
             planLabel: "Free",
             byokEnabled: false,
-            isAnonymous: true,
+            isAnonymous: false,
           },
           preferences: {
             defaultTierId: "auto",

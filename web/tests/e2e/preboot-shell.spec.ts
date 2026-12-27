@@ -1434,8 +1434,10 @@ test.describe("preboot welcome shell", () => {
     await page.getByTestId("composer-textarea").fill("first chat");
     await page.getByTestId("composer-send").click();
     await expect(page.getByTestId("user-message-text")).toHaveText("first chat");
+    await expect(page.getByTestId("assistant-message").first()).toBeVisible();
     await expect(page.getByTestId("sidebar-conversation-link")).toHaveCount(1);
     await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("composer-textarea")).toHaveValue("");
     await page.getByTestId("composer-textarea").fill("saved account draft");
     await expect
       .poll(async () =>

@@ -251,21 +251,23 @@ export function MessageActionsGlass({
                   {showProviders ? (
                     <>
                       <MenuGlassSeparator />
-                      <MenuGlassLabel>Provider</MenuGlassLabel>
-                      {availableProviders.map((provider) => (
-                        <MenuGlassItem
-                          key={provider.providerId}
-                          onClick={() => {
-                            haptic("selection");
-                            onRegenerateWith(
-                              regenerateOptions.selectedTierId,
-                              provider.providerId,
-                            );
-                          }}
-                        >
-                          {provider.label}
-                        </MenuGlassItem>
-                      ))}
+                      <MenuGlassGroup>
+                        <MenuGlassLabel>Provider</MenuGlassLabel>
+                        {availableProviders.map((provider) => (
+                          <MenuGlassItem
+                            key={provider.providerId}
+                            onClick={() => {
+                              haptic("selection");
+                              onRegenerateWith(
+                                regenerateOptions.selectedTierId,
+                                provider.providerId,
+                              );
+                            }}
+                          >
+                            {provider.label}
+                          </MenuGlassItem>
+                        ))}
+                      </MenuGlassGroup>
                     </>
                   ) : null}
                 </MenuGlassSubContent>

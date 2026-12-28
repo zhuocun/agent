@@ -221,4 +221,115 @@ test.describe("glass message list", () => {
       page.getByRole("menuitem", { name: "Edit Question" }),
     ).toBeVisible();
   });
+
+  test("edit field and actions span the question column", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await sendAndSettle(page, "Name the colours");
+    const question = page.getByRole("article", { name: "You" }).first();
+    await question.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const edit = page.getByTestId("user-message-edit");
+    await expect(edit).toBeVisible();
+    const widths = await page.evaluate(() => {
+      const column = document.querySelector<HTMLElement>(".g-msg-col");
+      const field = document.querySelector<HTMLElement>(
+        "[data-testid='user-message-edit'] textarea",
+      );
+      const buttons = document.querySelector<HTMLElement>(".g-edit .g-btns");
+      if (!column || !field || !buttons) return null;
+      const style = getComputedStyle(column);
+      const columnInner =
+        column.getBoundingClientRect().width -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      return {
+        columnInner,
+        field: field.getBoundingClientRect().width,
+        buttons: buttons.getBoundingClientRect().width,
+      };
+    });
+    expect(widths).not.toBeNull();
+    expect(Math.abs((widths?.field ?? 0) - (widths?.columnInner ?? 0))).toBeLessThan(
+      2,
+    );
+    expect(
+      Math.abs((widths?.buttons ?? 0) - (widths?.columnInner ?? 0)),
+    ).toBeLessThan(2);
+  });
+
+  test("the replace note shows only when a later question exists", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await sendAndSettle(page, "Name the colours");
+    const first = page.getByRole("article", { name: "You" }).first();
+    await first.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await expect(
+      page.getByText("Sending again replaces everything after this message."),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await sendAndSettle(page, "Name the shapes");
+    await first.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await expect(
+      page.getByText("Sending again replaces everything after this message."),
+    ).toBeVisible();
+  });
+
+  test("Regenerate With lists tiers and providers without a runtime error", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await sendAndSettle(page, "Name the colours");
+    const answer = page.getByTestId("assistant-message").last();
+    await answer.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Regenerate With" }).click();
+    await expect(page.getByTestId("regenerate-with-tier-fast")).toBeVisible();
+    await expect(page.getByText("Provider", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Application error" })).toHaveCount(
+      0,
+    );
+  });
+
+  test("Cancel asks before discarding a dirty edit", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await sendAndSettle(page, "Name the colours");
+    const question = page.getByRole("article", { name: "You" }).first();
+    await question.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByTestId("user-message-edit")).toHaveCount(0);
+    await expect(question.getByTestId("user-message-text")).toHaveText(
+      "Name the colours",
+    );
+
+    await question.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await page.getByLabel("Edit message").fill("Name the colours, edited");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("alertdialog", { name: "Discard Changes?" })).toBeVisible();
+    await expect(
+      page.getByText("Your original message stays as it was."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(page.getByLabel("Edit message")).toHaveValue(
+      "Name the colours, edited",
+    );
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Discard Changes" }).click();
+    await expect(page.getByTestId("user-message-edit")).toHaveCount(0);
+    await expect(question.getByTestId("user-message-text")).toHaveText(
+      "Name the colours",
+    );
+  });
 });

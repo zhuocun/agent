@@ -15,6 +15,11 @@ import { FileText, Image as ImageIcon, MoreHorizontal } from "lucide-react";
 import type { UserMessage } from "@/components/chat/user-message";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import {
+  ConfirmGlass,
+  ConfirmGlassContent,
+  ConfirmGlassTrigger,
+} from "@/components/ui/confirm-glass";
+import {
   ContextMenuGlass,
   ContextMenuGlassTrigger,
   MenuGlass,
@@ -68,13 +73,13 @@ function isNewestQuestion(node: HTMLElement | null): boolean {
   return true;
 }
 
-function hasLaterTurn(node: HTMLElement | null): boolean {
+function hasLaterQuestion(node: HTMLElement | null): boolean {
   if (!node) return false;
-  const row = node.closest("[data-message-id]");
+  const row = node.closest("[data-message-role='user']");
   if (!row) return false;
   let next = row.nextElementSibling;
   while (next) {
-    if (next.getAttribute("data-message-id")) return true;
+    if (next.getAttribute("data-message-role") === "user") return true;
     next = next.nextElementSibling;
   }
   return false;
@@ -110,6 +115,7 @@ export function UserMessageGlass({
   const [menuOpen, setMenuOpen] = useState(false);
   const [newest, setNewest] = useState(true);
   const [replaceLater, setReplaceLater] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -126,7 +132,7 @@ export function UserMessageGlass({
 
   useEffect(() => {
     setNewest(isNewestQuestion(rootRef.current));
-    setReplaceLater(hasLaterTurn(rootRef.current));
+    setReplaceLater(hasLaterQuestion(rootRef.current));
   }, [message.id, isEditing]);
 
   useEffect(() => {
@@ -180,8 +186,17 @@ export function UserMessageGlass({
   };
 
   const cancelEdit = () => {
+    setDiscardOpen(false);
     setIsEditing(false);
     setDraft(text);
+  };
+
+  const requestCancel = () => {
+    if (draft === text) {
+      cancelEdit();
+      return;
+    }
+    setDiscardOpen(true);
   };
 
   const saveEdit = () => {
@@ -203,7 +218,7 @@ export function UserMessageGlass({
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      cancelEdit();
+      requestCancel();
       return;
     }
     if (event.key === "Enter" && !event.shiftKey) {
@@ -293,9 +308,32 @@ export function UserMessageGlass({
           </p>
         ) : null}
         <div className="g-btns">
-          <ButtonGlass type="button" size="sm" onClick={cancelEdit}>
-            Cancel
-          </ButtonGlass>
+          <ConfirmGlass
+            open={discardOpen}
+            onOpenChange={(open) => {
+              if (open) {
+                requestCancel();
+                return;
+              }
+              setDiscardOpen(false);
+              textareaRef.current?.focus();
+            }}
+          >
+            <ConfirmGlassTrigger
+              render={
+                <ButtonGlass type="button" size="sm">
+                  Cancel
+                </ButtonGlass>
+              }
+            />
+            <ConfirmGlassContent
+              title="Discard Changes?"
+              body="Your original message stays as it was."
+              action="Discard Changes"
+              cancel="Keep Editing"
+              onConfirm={cancelEdit}
+            />
+          </ConfirmGlass>
           <ButtonGlass
             type="button"
             size="sm"

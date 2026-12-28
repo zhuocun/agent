@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, holdScript } from "./glass-helpers";
 import { BE_URL, waitForBootstrap } from "./helpers";
 
 async function seedChat(page: Page, prompt: string): Promise<void> {
@@ -296,30 +296,6 @@ test.describe("glass chat list and search", () => {
 
 // Holds the scripts whose URL contains `name`. The returned release lets them
 // through and waits until one has arrived and had time to take effect.
-async function holdScript(
-  page: Page,
-  name: string,
-): Promise<() => Promise<void>> {
-  const isScript = (url: string) => url.includes(name) && !url.includes(".css");
-  let open: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  await page.route(
-    (url) => isScript(url.href),
-    async (route) => {
-      await held;
-      await route.continue();
-    },
-  );
-  return async () => {
-    const arrived = page.waitForResponse((response) => isScript(response.url()));
-    open();
-    await (await arrived).finished();
-    await page.waitForTimeout(1000);
-  };
-}
-
 test.describe("glass sidebar arriving while the current one is in use", () => {
   for (const width of [1280, 390] as const) {
     test(`an open menu stays, works, and then the sidebar swaps at ${width}`, async ({

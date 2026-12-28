@@ -185,3 +185,28 @@ export async function openGlassGuestSearch(page: Page): Promise<void> {
   }
   await expect(page.getByTestId("web-search-guest").first()).toBeVisible();
 }
+
+// Holds a lazy script until the returned function releases it.
+export async function holdScript(
+  page: Page,
+  name: string,
+): Promise<() => Promise<void>> {
+  const isScript = (url: string) => url.includes(name) && !url.includes(".css");
+  let open: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  await page.route(
+    (url) => isScript(url.href),
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  return async () => {
+    const arrived = page.waitForResponse((response) => isScript(response.url()));
+    open();
+    await (await arrived).finished();
+    await page.waitForTimeout(1000);
+  };
+}

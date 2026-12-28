@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { disableGlass, enableGlass, expectGlassOff, gotoWithGlass } from "./glass-helpers";
+import {
+  disableGlass,
+  enableGlass,
+  expectGlassOff,
+  gotoWithGlass,
+  holdScript,
+} from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
 
 async function waitForWelcomeGlass(page: Page): Promise<void> {
@@ -667,4 +673,37 @@ test.describe("glass new chat at the largest text size", () => {
         .toBeGreaterThanOrEqual(0);
     });
   });
+});
+
+test.describe("glass picker arriving while the current one is in use", () => {
+  for (const width of [1280, 390] as const) {
+    test(`an open panel stays until it closes at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "model-mode-picker-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      const glass = page.locator('[data-glass-mount="model-mode-picker-glass"]');
+      await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+      const panel = page.getByTestId("picker-advanced");
+      await expect(panel).toBeVisible();
+      await release();
+      await expect(panel).toBeVisible();
+      await expect(glass).toHaveCount(0);
+
+      await page.keyboard.press("Escape");
+      await expect(glass).toBeAttached();
+    });
+
+    test(`a held button still opens a panel at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "model-mode-picker-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await page.locator('[data-testid="model-mode-trigger"]:visible').hover();
+      await page.mouse.down();
+      await release();
+      await page.mouse.up();
+      await expect(page.getByTestId("picker-advanced")).toBeVisible();
+    });
+  }
 });

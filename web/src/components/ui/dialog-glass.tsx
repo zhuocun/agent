@@ -296,14 +296,16 @@ export function DialogGlassContent({
   const paged = Boolean(pages);
   useLayoutEffect(() => {
     if (!popupNode) return;
-    const host = paged ? popupNode.querySelector(".g-panes") : paneRef.current;
+    // The page stack can be replaced, as when its key changes, so listen on the
+    // element around it, which stays.
+    const host = paneRef.current;
     const edge = edgeRef.current;
     if (!(host instanceof HTMLElement) || !edge) return;
     // Pages slide, so two can show under the title at once. Fade for whichever
     // of the showing pages is scrolled furthest.
     const paint = () => {
       const panes = paged
-        ? [...host.querySelectorAll<HTMLElement>(":scope > .g-pane")]
+        ? [...host.querySelectorAll<HTMLElement>(".g-panes > .g-pane")]
         : [host];
       const scrolled = panes.map((pane) =>
         pane.style.visibility === "hidden" ? 0 : pane.scrollTop,
@@ -684,7 +686,7 @@ export function DialogGlassContent({
             <div className="g-shedge" ref={edgeRef} aria-hidden="true" />
             <div
               className={pages ? "g-panes-host" : "g-pane"}
-              ref={pages ? undefined : paneRef}
+              ref={paneRef}
             >
               {children}
             </div>

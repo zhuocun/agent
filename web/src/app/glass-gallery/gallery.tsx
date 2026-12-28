@@ -264,6 +264,28 @@ function LongProbe() {
   );
 }
 
+// Switching sections replaces the whole page stack, as Settings does.
+function KeyedSheet() {
+  const [section, setSection] = useState(1);
+  return (
+    <DialogGlass>
+      <DialogGlassTrigger className="g-btn sm">
+        Open keyed sheet
+      </DialogGlassTrigger>
+      <DialogGlassContent>
+        <button type="button" onClick={() => setSection((n) => n + 1)}>
+          Next section
+        </button>
+        <SheetGlassPages key={section}>
+          <SheetGlassPage title={`Section ${section}`}>
+            <LongProbe />
+          </SheetGlassPage>
+        </SheetGlassPages>
+      </DialogGlassContent>
+    </DialogGlass>
+  );
+}
+
 function PagedSheetRoot({ onRename }: { onRename: () => void }) {
   const pages = useSheetGlassPages();
   return (
@@ -797,6 +819,7 @@ export function GlassGallery() {
           </DialogGlassContent>
         </DialogGlass>
         <GuardedDialog />
+        <KeyedSheet />
         <SheetGlass>
           <SheetGlassTrigger className="g-btn sm">
             Open paged sheet

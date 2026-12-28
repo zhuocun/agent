@@ -150,6 +150,11 @@ test.describe("glass compare", () => {
       "done",
       { timeout: 15_000 },
     );
+    // `done` can show a beat before the last words: the Markdown renderer
+    // applies text in a transition. This prompt always gets this reply.
+    await expect(columns.nth(0).getByTestId("assistant-answer")).toHaveText(
+      "Yes, I can help with that.",
+    );
     const kept = await columns
       .nth(0)
       .getByTestId("assistant-answer")

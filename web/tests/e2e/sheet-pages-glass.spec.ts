@@ -564,6 +564,25 @@ test.describe("glass sheet header", () => {
     }
   }
 
+  for (const width of [390, 1280]) {
+    test(`${width}: the fade follows a replaced page stack`, async ({ page }) => {
+      await openGallery(page, width);
+      await page.getByRole("button", { name: "Open keyed sheet" }).click();
+      await settled(page);
+      await page.getByRole("button", { name: "Next section" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Section 2" }),
+      ).toBeVisible();
+      await settled(page);
+      const edge = page.locator('[data-slot="dialog-content"] .g-shedge');
+      await expect(edge).toHaveCSS("opacity", "0");
+      const box = await restingBox(page.getByRole("dialog"));
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 400);
+      await expect(edge).toHaveCSS("opacity", "1");
+    });
+  }
+
   test("a wide title starts at the header's left edge", async ({ page }) => {
     await openGallery(page, 1280);
     await page.getByRole("button", { name: "Open paged sheet" }).click();

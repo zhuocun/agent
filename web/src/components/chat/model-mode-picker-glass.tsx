@@ -204,7 +204,7 @@ function ModelPane({
                   <span className="g-model-copy">
                     <span className="g-model-name">{item.label}</span>
                     <span className="g-model-sub">
-                      {tierDescription(item, tiers)}
+                      {item.description}
                     </span>
                     {price ? (
                       <span className="g-model-price">{price}</span>
@@ -318,19 +318,6 @@ function moveModelRadio(
   }
   event.preventDefault();
   selectIndex(next);
-}
-
-function tierDescription(tier: ModelTier, tiers: ModelTier[]): string {
-  if (tier.id === "auto") return tier.description;
-  const fast = tiers.find((item) => item.id === "fast");
-  const sameAsFast =
-    tier.id === "smart" &&
-    Boolean(fast?.modelLabel) &&
-    fast?.modelLabel === tier.modelLabel;
-  const extra = sameAsFast
-    ? " Same model as Fast, but it thinks before it answers."
-    : "";
-  return tier.description + extra;
 }
 
 function formatRate(value: number): string {

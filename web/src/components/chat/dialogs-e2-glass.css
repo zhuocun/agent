@@ -13,7 +13,6 @@
   flex-direction: column;
   gap: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
   color: var(--label);
 }
 

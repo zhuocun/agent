@@ -19,7 +19,7 @@ from app.config import get_settings
 from app.errors import AppError
 from app.providers.pricing import compute_cost_breakdown, set_pricing_clock
 from app.providers.protocol import Complete, UsageUpdate
-from app.providers.tiers import get_binding
+from app.providers.tiers import flash_binding, get_binding
 from app.streaming.turn_money import TurnMoney, price_provider_call
 from app.streaming.turn_reducer import TurnState
 from app.tools.agent_loop import make_usage_folder
@@ -42,7 +42,7 @@ _SECOND_TOKENS = 2_000_000
 
 
 def _binding():
-    binding = get_binding("smart")
+    binding = flash_binding(get_binding("smart"))
     assert binding is not None
     assert binding.provider_id == "deepseek"
     return binding

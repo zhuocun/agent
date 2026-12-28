@@ -42,7 +42,7 @@ from app.providers.protocol import (
     ToolResult,
     UsageUpdate,
 )
-from app.providers.tiers import get_binding
+from app.providers.tiers import flash_binding, get_binding
 from tests.conftest import sign_in
 
 # Fixtures ---------------------------------------------------------------------
@@ -210,7 +210,7 @@ def _answer(frames: list[tuple[str, dict[str, object]]]) -> str:
 
 def _fake_worker_cost() -> float:
     """USD cost of one fake deep-research worker completion (smart tier)."""
-    binding = get_binding("smart")
+    binding = flash_binding(get_binding("smart"))
     usage = UsageUpdate(input_tokens=50, output_tokens=100, reasoning_tokens=10)
     breakdown = compute_cost_breakdown(usage=usage, binding=binding)
     return breakdown.subtotal_usd
@@ -289,6 +289,49 @@ async def test_pre_spawn_estimate_exceeds_cap_no_workers_spawned(
     run_cost = next((d for n, d in frames if n == "run_cost"), None)
     assert run_cost is not None
     assert run_cost["capUsd"] == pytest.approx(0.000001)
+
+
+@pytest.mark.parametrize(
+    ("tier_id", "agentic_mode", "model_label"),
+    [
+        ("smart", "deep_research", "DeepSeek V4.1 Flash"),
+        ("auto", "deep_research", "DeepSeek V4.1 Flash"),
+        ("auto", None, "DeepSeek V4.1 Flash"),
+        ("smart", None, "DeepSeek V4 Pro"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_only_a_direct_smart_answer_uses_v4_pro(
+    agentic_client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    tier_id: str,
+    agentic_mode: str | None,
+    model_label: str,
+) -> None:
+    """Auto and Deep Research stay on Flash, so a run fits the default cap."""
+    await agentic_client.get("/api/bootstrap")
+    user_id = await _current_user_id(session_factory)
+    conv_id = await _seed_conversation(session_factory, user_id=user_id, tier_id=tier_id)
+
+    # "analyze" makes `route_auto` pick the smart tier.
+    frames = await _collect_sse(
+        agentic_client,
+        f"/api/conversations/{conv_id}/messages",
+        {
+            "clientMessageId": "50000000-0000-0000-0000-000000000009",
+            "tierId": tier_id,
+            "text": "DEEP_RESEARCH: analyze topic a | topic b",
+            "agenticMode": agentic_mode,
+        },
+    )
+
+    terminal = frames[-1][1]
+    assert terminal["status"] == "done"
+    attribution = terminal["attribution"]
+    assert attribution["servedTierId"] == "smart"
+    assert attribution["servedModelLabel"] == model_label
+    workers = [d for n, d in frames if n == "subagent_started" and d.get("role") == "worker"]
+    assert bool(workers) == (agentic_mode is not None)
 
 
 @pytest.mark.asyncio

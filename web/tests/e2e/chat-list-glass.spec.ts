@@ -264,8 +264,28 @@ test.describe("glass chat list and search", () => {
         };
       });
     const readable = { fill: true, text: true };
+    // The actions button lies over the row, beside the link and not inside it.
+    const actions = page
+      .locator(`[data-conversation-id="${id}"]`)
+      .getByRole("button", { name: "Conversation actions" });
+    const actionsPaint = () =>
+      actions.evaluate((node) => {
+        const probe = document.createElement("i");
+        probe.style.color = "HighlightText";
+        probe.style.forcedColorAdjust = "none";
+        document.body.append(probe);
+        const ink = getComputedStyle(probe).color;
+        probe.remove();
+        return [node, ...node.querySelectorAll("*")].every(
+          (part) => getComputedStyle(part).color === ink,
+        );
+      });
     await page.mouse.move(900, 400);
     expect(await paint()).toEqual(readable);
+    await expect(actions).toHaveCSS("opacity", "1");
+    expect(await actionsPaint()).toBe(true);
+    await actions.hover();
+    expect(await actionsPaint()).toBe(true);
     await row.hover();
     expect(await paint()).toEqual(readable);
     await page.mouse.down();

@@ -10,6 +10,9 @@ import {
 export type UserMessageAreaProps = ComponentProps<typeof UserMessage> & {
   // A Compare question: the bubble alone, with no options.
   readOnly?: boolean;
+  // No question follows this one. The glass bubble keeps its options button in
+  // view, and editing it warns of nothing to replace.
+  newestQuestion?: boolean;
 };
 
 type UserMessageGlassProps = UserMessageAreaProps & {

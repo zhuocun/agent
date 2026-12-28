@@ -3955,7 +3955,8 @@ async def stream_and_persist(
             envelope = unavailable_envelope(
                 binding.model_id,
                 handler_settings,
-                saved=True,
+                # A temporary chat stores nothing.
+                saved=not is_temporary,
                 retry_after_ms=exc.envelope.retry_after_ms,
             )
         elif isinstance(exc, AppError):

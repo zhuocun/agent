@@ -42,6 +42,7 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import openai
 import structlog
@@ -81,10 +82,14 @@ from app.tools.agent_loop import parse_tool_feedback_history
 _log = structlog.get_logger(__name__)
 
 
-def _history_message(message: ChatMessage) -> dict[str, Any]:
+def _history_message(message: ChatMessage, *, with_reasoning: bool) -> dict[str, Any]:
     """Map a provider-history turn to an OpenAI chat message."""
     payload: dict[str, Any] = {"role": message.role, "content": message.text}
-    if message.role == "assistant" and message.reasoning_content is not None:
+    if (
+        with_reasoning
+        and message.role == "assistant"
+        and message.reasoning_content is not None
+    ):
         payload["reasoning_content"] = message.reasoning_content
     return payload
 
@@ -149,6 +154,14 @@ def _is_deepseek_base_url(base_url: str | None) -> bool:
     openai.com host).
     """
     return "deepseek" in (base_url or "").lower()
+
+
+def _calls_openai(base_url: str | None) -> bool:
+    """Whether requests go to OpenAI itself: the SDK default or an openai.com host."""
+    if not base_url:
+        return True
+    host = urlsplit(base_url).hostname or ""
+    return host == "openai.com" or host.endswith(".openai.com")
 
 
 _SEARCH_STATUS_LABEL = "Searching the web…"
@@ -657,7 +670,12 @@ class OpenAIProvider:
 
         # Build messages: history + the current user turn. Only user/assistant
         # roles (no system role), which keeps o-series models happy.
-        messages: list[dict[str, Any]] = [_history_message(m) for m in history]
+        # `reasoning_content` is DeepSeek's own field. A chat that began there
+        # must not carry it to OpenAI; other endpoints are sent it as before.
+        with_reasoning = not _calls_openai(self._base_url)
+        messages: list[dict[str, Any]] = [
+            _history_message(m, with_reasoning=with_reasoning) for m in history
+        ]
         # Steer ONLY the current user turn (real-provider, outgoing request,
         # never persisted). History stays verbatim. See app/providers/steering.py.
         # On a non-vision binding native image/PDF blocks are suppressed
@@ -750,12 +768,15 @@ class OpenAIProvider:
                     for result in fed_tool_results
                 ],
             }
-            assistant_tool_message.update(
-                _tool_turn_reasoning(
-                    fed_assistant_reasoning,
-                    thinking_enabled=thinking_enabled,
+            # Thinking is DeepSeek's mode, so a thinking round needs the field
+            # wherever the endpoint is.
+            if with_reasoning or thinking_enabled:
+                assistant_tool_message.update(
+                    _tool_turn_reasoning(
+                        fed_assistant_reasoning,
+                        thinking_enabled=thinking_enabled,
+                    )
                 )
-            )
             messages.append(assistant_tool_message)
             for result in fed_tool_results:
                 messages.append(

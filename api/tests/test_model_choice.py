@@ -764,13 +764,25 @@ def openai_requests(
         sent.append({**kwargs, "messages": list(kwargs["messages"])})
         offered = [t["function"]["name"] for t in kwargs.get("tools") or []]
         searched = any(m["role"] == "tool" for m in kwargs["messages"])
+        asks_time = "What time is it?" in str(kwargs["messages"][-1]["content"])
         delta = SimpleNamespace(content="An answer.", tool_calls=None)
-        if "web_search" in offered and not searched:
-            function = SimpleNamespace(name="web_search", arguments='{"query": "q"}')
+        wanted = "get_current_time" if asks_time else "web_search"
+        if wanted in offered and not searched:
+            arguments = "{}" if asks_time else '{"query": "q"}'
+            function = SimpleNamespace(name=wanted, arguments=arguments)
             call = SimpleNamespace(index=0, id="call_1", function=function)
             delta = SimpleNamespace(content=None, tool_calls=[call])
+        thought = (
+            SimpleNamespace(content=None, tool_calls=None, reasoning_content="Hmm.")
+            if kwargs["model"].startswith("deepseek")
+            else None
+        )
 
         async def _chunks() -> Any:
+            if thought is not None:
+                yield SimpleNamespace(
+                    choices=[SimpleNamespace(delta=thought)], usage=None
+                )
             yield SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=None)
 
         return _chunks()
@@ -881,6 +893,69 @@ async def test_approving_a_paused_tool_on_a_model_without_tools(
     )
     # The tool's result still reaches the model, as text.
     assert any("[tool-results]" in str(m["content"]) for m in outgoing["messages"])
+
+
+@pytest.mark.parametrize(
+    "switch",
+    [{"modelId": "gpt-4o"}, {"tierId": "smart", "providerId": "openai"}],
+    ids=["picked model", "tier with own key"],
+)
+async def test_openai_is_not_sent_deepseeks_reasoning_field(
+    client: AsyncClient,
+    openai_requests: list[dict[str, Any]],
+    switch: dict[str, str],
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH)
+    openai_requests.clear()
+
+    frames = await _send(client, chat["id"], **switch)
+
+    assert frames["terminal"]["status"] == "done"
+    sent = openai_requests[0]
+    assert sent["model"] == "gpt-4o"
+    assert "assistant" in [m["role"] for m in sent["messages"]]
+    assert all("reasoning_content" not in m for m in sent["messages"])
+
+
+async def test_deepseek_is_still_sent_its_reasoning_field(
+    client: AsyncClient, openai_requests: list[dict[str, Any]]
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH)
+    openai_requests.clear()
+
+    await _send(client, chat["id"], modelId=FLASH, text="What time is it?")
+
+    first, after_the_tool = openai_requests
+    earlier = next(m for m in first["messages"] if m["role"] == "assistant")
+    assert earlier["reasoning_content"] == "Hmm."
+    tool_turn = next(m for m in after_the_tool["messages"] if "tool_calls" in m)
+    assert tool_turn["reasoning_content"] == "Hmm."
+
+
+@pytest.mark.parametrize("temporary", [False, True])
+async def test_only_a_saved_chat_says_a_failed_message_was_saved(
+    client: AsyncClient, temporary: bool
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO, isTemporary=temporary)
+
+    frames = await _send(
+        client,
+        chat["id"],
+        modelId=PRO,
+        isTemporary=temporary,
+        text="FORCE_FALLBACK_RETRY: x",
+    )
+
+    advice = "Try again, or let V4.1 Flash answer this one."
+    assert frames["error"]["body"] == (
+        advice if temporary else f"Your message is saved. {advice}"
+    )
 
 
 @pytest.mark.parametrize("body", [{}, {"tierId": "fast", "modelId": FLASH}])

@@ -785,6 +785,9 @@ export function useGlassMotionController(
           : undefined;
       if (open) {
         sheetClosing.current = false;
+        // Base UI mounts a menu on a later frame. Until then bindNode owns the
+        // open, or the mount time is counted and the menu skips its growth.
+        if (kindRef.current === "menu" && !node?.isConnected) return;
         const next = openSpringFor(
           sheet ? "sheet" : kindRef.current,
           phoneRef.current,

@@ -56,6 +56,13 @@ function isPage(
   return isValidElement(node) && node.type === SheetGlassPage;
 }
 
+// A page's pane key is fixed when it enters the stack, so a title change
+// never remounts its content.
+interface StackEntry {
+  key: number;
+  page: ReactElement<SheetGlassPageProps>;
+}
+
 function slidePages(panes: HTMLElement[], n: number): void {
   panes.forEach((pane, index) => {
     const k = index - n;
@@ -85,22 +92,23 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
   const layout = useLayout();
   const phone = layout.mode === "phone";
   const historyId = useId();
-  const roots = Children.toArray(children).filter(isPage);
-  const [stack, setStack] = useState<ReactElement<SheetGlassPageProps>[]>(
-    roots.slice(0, 1),
-  );
-  const [leaving, setLeaving] =
-    useState<ReactElement<SheetGlassPageProps> | null>(null);
+  // The root page is read from the children on every render so its header
+  // follows the parent. Pushed pages keep the element they were pushed with.
+  const root = Children.toArray(children).find(isPage);
+  const [pushed, setPushed] = useState<StackEntry[]>([]);
+  const [leaving, setLeaving] = useState<StackEntry | null>(null);
+  const stack = root ? [{ key: 0, page: root }, ...pushed] : pushed;
+  const lastKeyRef = useRef(0);
   const panesRef = useRef<HTMLDivElement | null>(null);
   const springRef = useRef<Spring | null>(null);
   const nRef = useRef(0);
   const stackRef = useRef(stack);
   useLayoutEffect(() => {
     stackRef.current = stack;
-  }, [stack]);
+  });
 
-  const current = stack[stack.length - 1];
-  const previous = stack[stack.length - 2];
+  const current = stack[stack.length - 1]?.page.props;
+  const previousTitle = stack[stack.length - 2]?.page.props.title ?? null;
 
   const focusSheet = () => {
     panesRef.current
@@ -115,7 +123,7 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
     const next = pages.slice(0, -1);
     const from = pages.length - 1;
     setLeaving(gone ?? null);
-    setStack(next);
+    setPushed((list) => list.slice(0, next.length - 1));
     queueMicrotask(() => {
       const panes = panesRef.current
         ? [...panesRef.current.querySelectorAll<HTMLElement>(".g-pane")]
@@ -144,9 +152,10 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
   const push = useCallback(
     (page: ReactElement<SheetGlassPageProps>) => {
       setLeaving(null);
-      setStack((pages) => {
-        const next = [...pages, page];
-        const from = pages.length - 1;
+      const key = ++lastKeyRef.current;
+      setPushed((list) => {
+        const next = [...list, { key, page }];
+        const from = list.length;
         queueMicrotask(() => {
           const panes = panesRef.current
             ? [...panesRef.current.querySelectorAll<HTMLElement>(".g-pane")]
@@ -168,18 +177,22 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
     [],
   );
 
+  const title = current?.title ?? "";
+  const done = current?.done;
+  const doneDisabled = current?.doneDisabled;
+  const onDone = current?.onDone;
   const handle = useMemo<SheetPagesHandle>(
     () => ({
-      title: current?.props.title ?? "",
-      previousTitle: previous?.props.title ?? null,
+      title,
+      previousTitle,
       depth: stack.length,
-      done: current?.props.done,
-      doneDisabled: current?.props.doneDisabled,
-      onDone: current?.props.onDone,
+      done,
+      doneDisabled,
+      onDone,
       pop,
       push,
     }),
-    [current, pop, previous, push, stack.length],
+    [done, doneDisabled, onDone, pop, previousTitle, push, stack.length, title],
   );
 
   useOverlayHistory({
@@ -294,10 +307,10 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
   return (
     <SheetPagesContext.Provider value={handle}>
       <div className="g-panes" ref={panesRef}>
-        {(leaving ? [...stack, leaving] : stack).map((page, index) => (
+        {(leaving ? [...stack, leaving] : stack).map(({ key, page }, index) => (
           <div
             className="g-pane"
-            key={`${page.props.title}-${index}`}
+            key={key}
             data-current={
               !leaving && index === stack.length - 1 ? "true" : "false"
             }

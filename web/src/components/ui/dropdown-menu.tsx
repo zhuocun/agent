@@ -36,6 +36,7 @@ type MenuLazyContextValue = {
   mountImpl: boolean;
   holdForPointer: () => void;
   releasePointer: () => void;
+  triggerId: string;
 };
 
 const MenuLazyContext = React.createContext<MenuLazyContextValue | null>(null);
@@ -90,6 +91,7 @@ function DropdownMenu(props: React.ComponentProps<typeof MenuImplRoot>) {
     mountImpl: deferred.mountImpl,
     holdForPointer: deferred.holdForPointer,
     releasePointer: deferred.releasePointer,
+    triggerId: deferred.triggerId,
   };
 
   if (!impl || !deferred.mountImpl) {
@@ -126,6 +128,7 @@ function DropdownMenuTrigger(
             ...props,
             "aria-haspopup": "menu",
             "aria-expanded": lazy?.open === true,
+            "data-lazy-trigger": lazy?.triggerId,
           } as never
         }
         openOnArrow
@@ -143,7 +146,9 @@ function DropdownMenuTrigger(
       />
     );
   }
-  return <impl.DropdownMenuTrigger {...props} />;
+  return (
+    <impl.DropdownMenuTrigger data-lazy-trigger={lazy?.triggerId} {...props} />
+  );
 }
 
 function DropdownMenuContent(

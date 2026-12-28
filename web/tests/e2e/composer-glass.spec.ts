@@ -4,6 +4,7 @@ import type { Locator } from "@playwright/test";
 import { gotoWithGlass } from "./glass-helpers";
 import {
   modelModeTrigger,
+  createAccount,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
@@ -152,9 +153,7 @@ async function stubBootstrap(
 
 async function openSignedIn(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
-  await gotoWithGlass(page, "/");
-  await waitForBootstrap(page);
-  await signInAsNewAccount(page);
+  await createAccount(page);
   await gotoWithGlass(page, "/");
   await waitForBootstrap(page);
   await expect(page.locator('[data-glass-mount="composer-glass"]')).toHaveCount(

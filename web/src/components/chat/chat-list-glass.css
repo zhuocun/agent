@@ -664,7 +664,7 @@ html[data-glass]:not(:has([data-testid="app-shell-glass"])) .g-menu-phone-host {
   }
   html[data-glass] .g-row[aria-current="page"] * { color: HighlightText; }
   /* The actions button lies over the open row. */
-  html[data-glass] .g-rowwrap:has(> .g-row[aria-current="page"]) .g-rm {
+  html[data-glass] .g-rowwrap:has(.g-row[aria-current="page"]) .g-rm {
     color: HighlightText;
     forced-color-adjust: none;
   }

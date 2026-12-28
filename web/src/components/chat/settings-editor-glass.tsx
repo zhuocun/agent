@@ -122,7 +122,6 @@ export function EditorGlass({
   onDirtyChange: (dirty: boolean) => void;
   children: ReactNode;
 }): JSX.Element {
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const leaveRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -137,17 +136,13 @@ export function EditorGlass({
   };
   const discard = useDiscardConfirm(go);
 
-  const requestLeave = (leave: () => void) => {
+  const requestLeave = (leave: () => void, anchor: HTMLElement | null) => {
     leaveRef.current = leave;
     if (!dirty) {
       go();
       return;
     }
-    discard.ask(
-      rootRef.current
-        ?.closest('[data-slot="dialog-content"], .e2-body')
-        ?.querySelector<HTMLElement>(`[data-testid="${backTestId}"]`) ?? null,
-    );
+    discard.ask(anchor);
   };
 
   const inStack = useSheetGlassPageHeader({
@@ -161,7 +156,6 @@ export function EditorGlass({
 
   return (
     <div
-      ref={rootRef}
       className="e2-body"
       onFocus={discard.remember}
       data-testid={inStack ? undefined : testId}
@@ -172,7 +166,7 @@ export function EditorGlass({
           <ButtonGlass
             type="button"
             data-testid={backTestId}
-            onClick={() => requestLeave(host.close)}
+            onClick={(event) => requestLeave(host.close, event.currentTarget)}
           >
             Back
           </ButtonGlass>

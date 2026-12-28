@@ -23,6 +23,7 @@ import {
 import { FieldGlass } from "@/components/ui/field-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import { SegmentGlass } from "@/components/ui/segment-glass";
+import { glassLeaveAnchor } from "@/components/ui/sheet-glass";
 import {
   ApiError,
   ApiNetworkError,
@@ -97,7 +98,8 @@ export function AuthDialogGlass({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [guestHasChats, setGuestHasChats] = useState(false);
-  const formRef = useRef<HTMLFormElement | null>(null);
+  const actionsRef = useRef<{ close: () => void; unmount: () => void }>(null);
+  const discardingRef = useRef(false);
 
   const dirty = email.trim().length > 0 || password.length > 0;
 
@@ -128,9 +130,11 @@ export function AuthDialogGlass({
     setPending(false);
   };
 
+  // Lets the next close through, so the dialog leaves as it usually does.
   const closeNow = () => {
-    resetForm();
-    onOpenChange(false);
+    discardingRef.current = true;
+    actionsRef.current?.close();
+    discardingRef.current = false;
   };
 
   const discard = useDiscardConfirm(closeNow);
@@ -141,13 +145,9 @@ export function AuthDialogGlass({
     ComponentProps<typeof DialogGlass>["onOpenChange"]
   > = (next, details) => {
     if (!next) {
-      if (dirty && !pending) {
+      if (dirty && !pending && !discardingRef.current) {
         details.cancel();
-        discard.ask(
-          formRef.current
-            ?.closest('[data-slot="dialog-content"]')
-            ?.querySelector<HTMLElement>('.g-shh [aria-label="Close"]') ?? null,
-        );
+        discard.ask(glassLeaveAnchor(details.event));
         return;
       }
       resetForm();
@@ -200,7 +200,11 @@ export function AuthDialogGlass({
   return (
     <>
       <span hidden data-glass-mount="auth-dialog-glass" />
-      <DialogGlass open={open} onOpenChange={handleOpenChange}>
+      <DialogGlass
+        open={open}
+        onOpenChange={handleOpenChange}
+        actionsRef={actionsRef}
+      >
         <DialogGlassContent className="e2-auth" size="l">
           <DialogGlassTitle>Account</DialogGlassTitle>
           {guestSignInCopy ? (
@@ -225,7 +229,6 @@ export function AuthDialogGlass({
             />
           </section>
           <form
-            ref={formRef}
             onFocus={discard.remember}
             onSubmit={handleSubmit}
             noValidate

@@ -31,7 +31,10 @@ async function openSignIn(page: Page): Promise<void> {
 async function openSettingsTab(page: Page, testId: string): Promise<void> {
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  // The glass sheet names itself after the section on screen.
+  await expect(
+    page.getByRole("dialog", { name: /^(Settings|General)$/ }),
+  ).toBeVisible();
   await page.getByTestId(testId).click();
 }
 
@@ -156,15 +159,15 @@ test.describe("E2 glass dialogs", () => {
     await expect(body).toBeVisible();
     await expect(page.locator('[data-glass-mount="memory-dialog-glass"]')).toBeAttached();
     await body.getByTestId("memory-enabled-switch").click();
-    await body.getByTestId("memory-add-button").click();
-    await body.getByTestId("memory-add-input").fill("I prefer metric units.");
-    await body.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-input").fill("I prefer metric units.");
+    await page.getByTestId("memory-add-button").click();
     await expect(body.getByTestId("memory-list")).toContainText(
       "I prefer metric units.",
     );
     await body.getByTestId("memory-edit-button").click();
-    await expect(body.getByTestId("memory-edit-input")).toBeVisible();
-    await body.getByTestId("memory-delete-button").click();
+    await expect(page.getByTestId("memory-edit-input")).toBeVisible();
+    await page.getByTestId("memory-delete-button").click();
     await expect(page.getByTestId("memory-delete-confirm")).toBeVisible();
     await page.getByTestId("memory-delete-confirm").click();
     await expect(body.getByText("Nothing Saved")).toBeVisible();
@@ -177,9 +180,9 @@ test.describe("E2 glass dialogs", () => {
     const body = page.getByTestId("template-dialog");
     await expect(body).toBeVisible();
     await page.getByRole("button", { name: "Add a template" }).click();
-    await body.getByTestId("template-add-title").fill("Standup");
-    await body.getByTestId("template-add-body").fill("Summarise {{topic}}.");
-    await body.getByTestId("template-add-button").click();
+    await page.getByTestId("template-add-title").fill("Standup");
+    await page.getByTestId("template-add-body").fill("Summarise {{topic}}.");
+    await page.getByTestId("template-add-button").click();
     await expect(body.getByTestId("template-list")).toContainText("Standup");
   });
 
@@ -353,11 +356,11 @@ test.describe("E2 glass dialogs", () => {
     await waitForBootstrap(page);
     await openSettingsTab(page, "open-memory-button");
     const body = page.getByTestId("memory-dialog");
-    await expect(body.getByTestId("memory-add-button")).toBeVisible();
+    await expect(page.getByTestId("memory-add-button")).toBeVisible();
     await body.getByTestId("memory-enabled-switch").click();
-    await body.getByTestId("memory-add-button").click();
-    await body.getByTestId("memory-add-input").fill("I prefer metric units.");
-    await body.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-input").fill("I prefer metric units.");
+    await page.getByTestId("memory-add-button").click();
     await expect(body.getByTestId("memory-list")).toContainText(
       "I prefer metric units.",
     );
@@ -408,9 +411,9 @@ test.describe("E2 glass dialogs", () => {
     await openSettingsTab(page, "open-memory-button");
     const body = page.getByTestId("memory-dialog");
     await body.getByTestId("memory-enabled-switch").click();
-    await body.getByTestId("memory-add-button").click();
-    await body.getByTestId("memory-add-input").fill("I prefer metric units.");
-    await body.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-input").fill("I prefer metric units.");
+    await page.getByTestId("memory-add-button").click();
     await body.getByTestId("memory-edit-button").click();
     await page.route("**/api/account/memory/*", async (route) => {
       if (route.request().method() === "DELETE") {
@@ -423,7 +426,7 @@ test.describe("E2 glass dialogs", () => {
       }
       await route.continue();
     });
-    await body.getByTestId("memory-delete-button").click();
+    await page.getByTestId("memory-delete-button").click();
     await page.getByTestId("memory-delete-confirm").click();
     const deleteConfirm = page.getByRole("alertdialog", {
       name: "Delete this fact?",
@@ -432,7 +435,7 @@ test.describe("E2 glass dialogs", () => {
     await expect(deleteConfirm.getByRole("alert")).toHaveText(
       "Couldn't delete that fact. Please try again.",
     );
-    await expect(body.getByTestId("memory-edit-input")).toBeVisible();
+    await expect(page.getByTestId("memory-edit-input")).toBeVisible();
   });
 
   test("a delete that fails after Back asks nothing about another fact", async ({
@@ -443,9 +446,9 @@ test.describe("E2 glass dialogs", () => {
     await openSettingsTab(page, "open-memory-button");
     const body = page.getByTestId("memory-dialog");
     for (const fact of ["Keep me.", "Delete me."]) {
-      await body.getByTestId("memory-add-button").click();
-      await body.getByTestId("memory-add-input").fill(fact);
-      await body.getByTestId("memory-add-button").click();
+      await page.getByTestId("memory-add-button").click();
+      await page.getByTestId("memory-add-input").fill(fact);
+      await page.getByTestId("memory-add-button").click();
       await expect(body.getByTestId("memory-list")).toContainText(fact);
     }
     let fail: () => void = () => {};
@@ -461,9 +464,9 @@ test.describe("E2 glass dialogs", () => {
       await route.fulfill({ status: 500, body: "{}" });
     });
     await body.getByRole("button", { name: "Delete me." }).click();
-    await body.getByTestId("memory-delete-button").click();
+    await page.getByTestId("memory-delete-button").click();
     await page.getByTestId("memory-delete-confirm").click();
-    await body.getByTestId("memory-edit-cancel").click();
+    await page.getByTestId("memory-edit-cancel").click();
     const answered = page.waitForResponse(
       (response) => response.request().method() === "DELETE",
     );
@@ -473,7 +476,7 @@ test.describe("E2 glass dialogs", () => {
       "Couldn't delete that fact. Please try again.",
     );
     await body.getByRole("button", { name: "Keep me." }).click();
-    await expect(body.getByTestId("memory-edit-input")).toHaveValue("Keep me.");
+    await expect(page.getByTestId("memory-edit-input")).toHaveValue("Keep me.");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
   });
 
@@ -483,9 +486,9 @@ test.describe("E2 glass dialogs", () => {
     await openSettingsTab(page, "open-templates-button");
     const body = page.getByTestId("template-dialog");
     await page.getByRole("button", { name: "Add a template" }).click();
-    await body.getByTestId("template-add-title").fill("Standup");
-    await body.getByTestId("template-add-body").fill("Summarise {{topic}}.");
-    await body.getByTestId("template-add-button").click();
+    await page.getByTestId("template-add-title").fill("Standup");
+    await page.getByTestId("template-add-body").fill("Summarise {{topic}}.");
+    await page.getByTestId("template-add-button").click();
     await body.getByTestId("template-edit-button").click();
     await page.route("**/api/account/prompt-templates/*", async (route) => {
       if (route.request().method() === "DELETE") {
@@ -494,7 +497,7 @@ test.describe("E2 glass dialogs", () => {
       }
       await route.continue();
     });
-    await body.getByTestId("template-delete-button").click();
+    await page.getByTestId("template-delete-button").click();
     await page.getByTestId("template-delete-confirm").click();
     await expect(
       page

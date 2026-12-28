@@ -98,15 +98,6 @@
   width: min(400px, calc(100% - 32px));
 }
 
-/* Lies over the control, so the confirm opens from there. */
-:root[data-glass] .e2-discard-anchor {
-  position: absolute;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
 :root[data-glass] .e2-share-copy {
   margin: 2px 16px 16px;
   font-size: var(--bd);
@@ -290,7 +281,6 @@
 }
 
 :root[data-glass] .e2-back {
-  position: relative;
   margin: 0 0 12px;
 }
 

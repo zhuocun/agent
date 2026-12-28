@@ -697,10 +697,9 @@ test.describe("glass compare follows the design", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await modelModeTrigger(page).click();
-    await page
-      .locator('[data-slot="dropdown-menu-item"]:visible', { hasText: "Smart" })
-      .first()
-      .click();
+    await page.getByRole("radio", { name: /^Smart\b/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
     await enableCompare(page);
     await expect(page.getByTestId("compare-slot-0")).toContainText("Smart");
     await expect(page.getByTestId("compare-slot-1")).toContainText("Pro");

@@ -1,53 +1,34 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { disableGlass, enableGlass, expectGlassOff, gotoWithGlass } from "./glass-helpers";
 import {
-  modelModeTrigger,
+  disableGlass,
+  enableGlass,
+  expectGlassOff,
+  glassToolToggleIsOn,
+  gotoWithGlass,
+  openGlassGuestSearch,
+  setGlassToolToggle,
+} from "./glass-helpers";
+import {
   reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
 
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const checked = (await toggle.getAttribute("aria-checked")) === "true";
-  if (checked !== on) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", on ? "true" : "false");
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "web-search-toggle", on);
 }
 
 async function searchIsOn(page: Page): Promise<boolean> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const on = (await toggle.getAttribute("aria-checked")) === "true";
-  await page.keyboard.press("Escape");
-  return on;
+  return glassToolToggleIsOn(page, "web-search-toggle");
 }
 
 async function setJsonMode(page: Page, on: boolean): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("json-mode-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const checked = (await toggle.getAttribute("aria-checked")) === "true";
-  if (checked !== on) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", on ? "true" : "false");
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "json-mode-toggle", on);
 }
 
 async function jsonModeIsOn(page: Page): Promise<boolean> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("json-mode-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const on = (await toggle.getAttribute("aria-checked")) === "true";
-  await page.keyboard.press("Escape");
-  return on;
+  return glassToolToggleIsOn(page, "json-mode-toggle");
 }
 
 function isMessagePost(url: string, method: string): boolean {
@@ -457,10 +438,11 @@ test.describe("thread behaviour with the glass flag on", () => {
     await signInAsNewAccount(page);
     await page.getByRole("button", { name: "Chat menu" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
 
     await setWebSearch(page, true);
     await send(page, "Temporary search leaves nothing");
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
       "done",
@@ -492,7 +474,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await signInAsNewAccount(page);
     await page.getByRole("button", { name: "Chat menu" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
 
     await setWebSearch(page, true);
     const first = page.waitForRequest((request) =>
@@ -507,6 +489,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       "done",
       { timeout: 15_000 },
     );
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
     expect(await searchIsOn(page)).toBe(true);
 
     const second = page.waitForRequest((request) =>
@@ -821,9 +804,13 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    await modelModeTrigger(page).click();
-    await page.getByTestId("picker-advanced").click();
-    await expect(page.getByTestId("web-search-guest").first()).toBeVisible();
+    await openGlassGuestSearch(page);
+    await expect(
+      page
+        .getByTestId("tools-sign-in")
+        .or(page.getByTestId("web-search-guest"))
+        .first(),
+    ).toBeVisible();
     await expect(page.getByTestId("web-search-toggle")).toHaveCount(0);
   });
 

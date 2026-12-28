@@ -57,6 +57,10 @@ export const BE_ENV = {
   // any fan-out. Scoped to `agenticMode: "deep_research"` sends, so this too
   // is a no-op for every other test.
   AGENTIC_PLAN_APPROVAL: "true",
+  // Clarify-before-plan: a deep-research turn can pause on questions first.
+  // The fake provider pauses only when the user text contains `CLARIFY:`, so
+  // existing Deep Research tests that omit that marker stay on the plan path.
+  AGENTIC_CLARIFY_BEFORE_PLAN: "true",
   // Fake billing so specs that need a Pro entitlement (e.g. settings.spec.ts)
   // can grant it over HTTP. Deep Research itself is NOT Pro/BYOK-gated — it
   // uses the platform provider key; spend stays gated by usage quotas. The

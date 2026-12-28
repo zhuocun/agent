@@ -254,16 +254,18 @@
 }
 
 /* The shared page brings its own screen-high frame and header. */
-:root[data-glass] .e2-shared > div {
+:root[data-glass] .e2-shared .fp-page,
+:root[data-glass] .e2-shared .fp-scroll {
   min-height: 0;
+  z-index: auto;
   background: transparent;
 }
 
-:root[data-glass] .e2-shared > div > header {
+:root[data-glass] .e2-shared .fp-head {
   display: none;
 }
 
-:root[data-glass] .e2-shared > div > main {
+:root[data-glass] .e2-shared .fp-col {
   padding: 0 2px 16px;
 }
 

@@ -344,7 +344,9 @@ test.describe("E2 glass dialogs", () => {
     await expect(preview.getByTestId("public-conversation-title")).toBeInViewport();
     await expect(
       preview.getByRole("button", { name: "Start Your Own Chat" }),
-    ).toBeVisible();
+    ).toBeInViewport();
+    // The public page's own header, with its link home, stays out.
+    await expect(preview.getByRole("link")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Share Chat" })).toBeVisible();
     await expect(page.getByLabel("Public share link")).toBeVisible();

@@ -34,7 +34,7 @@ from app.db.repositories import messages as messages_repo
 from app.db.session import get_db
 from app.errors import AppError
 from app.providers.router import route_auto
-from app.providers.tiers import TierBinding, get_binding
+from app.providers.tiers import TierBinding, flash_binding, get_binding
 from app.routes import conversations as conversations_route
 from app.streaming import handler as handler_mod
 from app.streaming.handler import ResumeToolSeed
@@ -1972,10 +1972,10 @@ async def test_paused_fallback_worker_is_billed_and_attributed_on_the_fallback_b
         ToolCall,
         UsageUpdate,
     )
-    from app.providers.tiers import get_binding
+    from app.providers.tiers import flash_binding, get_binding
     from app.streaming import handler as handler_mod
 
-    binding = get_binding("smart")
+    binding = flash_binding(get_binding("smart"))
     fallback_binding = get_binding("pro")
     assert binding is not None and fallback_binding is not None
     # Pro and Smart now share `deepseek-flash`, so make the fallback card
@@ -2723,7 +2723,7 @@ async def test_resume_accepts_a_legacy_deepseek_model_id(
     await agentic_client.get("/api/bootstrap")
     user_id = await _current_user_id(session_factory)
     await _grant_pro(session_factory, user_id=user_id)
-    current = get_binding("smart")
+    current = flash_binding(get_binding("smart"))
     assert current is not None
     assert current.provider_id == "deepseek"
     assert current.model_id == "deepseek-flash"
@@ -3031,7 +3031,7 @@ async def test_producer_settlement_incomplete_surfaces_as_409(
     caught only `ApprovalDecisionConflict`, so that raise escaped as an
     unhandled error instead of the 409 the route path returns.
     """
-    binding = get_binding("smart")
+    binding = flash_binding(get_binding("smart"))
     assert binding is not None
 
     async with session_factory() as session:

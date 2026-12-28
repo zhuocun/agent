@@ -289,20 +289,38 @@ export function DialogGlassContent({
     };
   }, [asSheet, popupNode]);
 
+  const paged = Boolean(pages);
   useLayoutEffect(() => {
     if (!popupNode) return;
-    const pane =
-      popupNode.querySelector('.g-pane[data-current="true"]') ??
-      paneRef.current;
+    const host = paged ? popupNode.querySelector(".g-panes") : paneRef.current;
     const edge = edgeRef.current;
-    if (!(pane instanceof HTMLElement) || !edge) return;
+    if (!(host instanceof HTMLElement) || !edge) return;
+    // Pages slide, so two can show under the title at once. Fade for whichever
+    // of the showing pages is scrolled furthest.
     const paint = () => {
-      edge.style.opacity = String(smoothstep(pane.scrollTop, 2, 20));
+      const panes = paged
+        ? [...host.querySelectorAll<HTMLElement>(":scope > .g-pane")]
+        : [host];
+      const scrolled = panes.map((pane) =>
+        pane.style.visibility === "hidden" ? 0 : pane.scrollTop,
+      );
+      edge.style.opacity = String(smoothstep(Math.max(0, ...scrolled), 2, 20));
     };
     paint();
-    pane.addEventListener("scroll", paint, { passive: true });
-    return () => pane.removeEventListener("scroll", paint);
-  }, [pages?.title, popupNode]);
+    const options = { capture: true, passive: true };
+    host.addEventListener("scroll", paint, options);
+    // The slide writes each page's style; going back removes a page.
+    const observer = new MutationObserver(paint);
+    observer.observe(host, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["style"],
+    });
+    return () => {
+      observer.disconnect();
+      host.removeEventListener("scroll", paint, options);
+    };
+  }, [paged, popupNode]);
 
   useLayoutEffect(() => {
     if (!popupNode || !pages) return;

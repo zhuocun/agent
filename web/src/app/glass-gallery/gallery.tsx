@@ -234,6 +234,36 @@ function GuardedRoot({
   );
 }
 
+// A page long enough to scroll under the title, which can push another with the
+// same title, or one with a long title.
+function LongProbe() {
+  const pages = useSheetGlassPages();
+  const push = (title: string) =>
+    pages.push(
+      <SheetGlassPage title={title}>
+        <LongProbe />
+      </SheetGlassPage>,
+    );
+  return (
+    <CardGlass>
+      {Array.from({ length: 30 }, (_, index) => (
+        <CardRowGlass key={index}>Row {index + 1}</CardRowGlass>
+      ))}
+      <CardRowGlass as="button" onClick={() => push("Long list")}>
+        Another long list
+      </CardRowGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          push("A title much too long to fit beside the header buttons at all")
+        }
+      >
+        Long title
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
 function PagedSheetRoot({ onRename }: { onRename: () => void }) {
   const pages = useSheetGlassPages();
   return (
@@ -241,6 +271,18 @@ function PagedSheetRoot({ onRename }: { onRename: () => void }) {
       <input aria-label="Sheet note" />
       <CardRowGlass as="button" onClick={onRename}>
         Rename sheet
+      </CardRowGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Long list">
+              <LongProbe />
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Long list
       </CardRowGlass>
       <CardRowGlass
         as="button"

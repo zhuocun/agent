@@ -290,7 +290,11 @@ export function ByokFormGlass({
                     {status?.maskedKey ? status.maskedKey : "Not set"}
                   </span>
                 </span>
-                {status ? <span className="g-v">In use</span> : null}
+                {status ? (
+                  <span className="g-v">
+                    {status.usable === false ? "Not currently usable" : "In use"}
+                  </span>
+                ) : null}
                 <ChevronRight aria-hidden className="g-chev" size={18} />
               </CardRowGlass>
             );

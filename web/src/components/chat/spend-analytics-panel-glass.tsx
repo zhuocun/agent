@@ -30,6 +30,22 @@ function formatDayLabel(isoDate: string): string {
   });
 }
 
+// A 90-day bar adds up several days, so it is named for all of them.
+function formatBinLabel(start: string, end: string): string {
+  const first = formatDayLabel(start);
+  if (start === end) return first;
+  const last = formatDayLabel(end);
+  const [month] = first.split(" ");
+  return `${first}–${last.startsWith(`${month} `) ? last.slice(month!.length + 1) : last}`;
+}
+
+// The server's running total counts whole months, in UTC, from the one the
+// period opens in.
+function meterStart(days: number): Date {
+  const opens = new Date(Date.now() - days * 86_400_000);
+  return new Date(Date.UTC(opens.getUTCFullYear(), opens.getUTCMonth(), 1));
+}
+
 function csvField(value: string | number): string {
   const text = String(value);
   if (/[",\n]/.test(text)) {
@@ -88,6 +104,7 @@ export function SpendAnalyticsPanelGlass({
   const [selected, setSelected] = useState<number | null>(null);
   const [countMode, setCountMode] = useState<"all" | "kept">("all");
   const [reloadToken, setReloadToken] = useState(0);
+  const [since, setSince] = useState(() => meterStart(30));
 
   useEffect(() => {
     if (!active) return;
@@ -97,6 +114,7 @@ export function SpendAnalyticsPanelGlass({
         const result = await fetchSpendAnalytics(days, controller.signal);
         if (controller.signal.aborted) return;
         setData(result);
+        setSince(meterStart(days));
         setError(null);
       } catch {
         if (controller.signal.aborted) return;
@@ -110,15 +128,19 @@ export function SpendAnalyticsPanelGlass({
   const loading = displayed === null && error === null;
   const bins = useMemo(() => {
     if (!displayed) return [];
-    if (days <= 30) return displayed.daily;
-    const grouped: SpendAnalytics["daily"] = [];
+    const grouped: Array<SpendAnalytics["daily"][number] & { endDate: string }> =
+      [];
+    if (days <= 30) {
+      return displayed.daily.map((day) => ({ ...day, endDate: day.date }));
+    }
     displayed.daily.forEach((day, index) => {
       const bucket = Math.floor(index / 3);
       const current = grouped[bucket];
       if (!current) {
-        grouped[bucket] = { ...day };
+        grouped[bucket] = { ...day, endDate: day.date };
         return;
       }
+      current.endDate = day.date;
       current.costUsd += day.costUsd;
       current.messageCount += day.messageCount;
     });
@@ -239,8 +261,10 @@ export function SpendAnalyticsPanelGlass({
               <div className="g-spend-hero">
                 <div className="t-fn g-sec">
                   {selectedBin
-                    ? formatDayLabel(selectedBin.date)
-                    : `Last ${days} days`}
+                    ? formatBinLabel(selectedBin.date, selectedBin.endDate)
+                    : countMode === "all"
+                      ? `Since ${formatDayLabel(since.toISOString().slice(0, 10))}`
+                      : `Last ${days} days`}
                 </div>
                 <div
                   className="t-t1 g-num"
@@ -299,7 +323,7 @@ export function SpendAnalyticsPanelGlass({
                           key={day.date}
                           type="button"
                           className={index === selected ? "on" : undefined}
-                          aria-label={`${formatDayLabel(day.date)}, ${formatUsdCurrency(day.costUsd)}`}
+                          aria-label={`${formatBinLabel(day.date, day.endDate)}, ${formatUsdCurrency(day.costUsd)}`}
                           aria-pressed={index === selected}
                           onClick={() =>
                             setSelected((current) =>
@@ -376,7 +400,7 @@ export function SpendAnalyticsPanelGlass({
             />
             <p className="g-ft">
               {countMode === "all"
-                ? "Every charge in this period, including chats you deleted."
+                ? `Every charge since ${since.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}, including chats you deleted.`
                 : "Only chats that still exist. Deleted and temporary chats are left out."}
             </p>
           </section>
@@ -433,8 +457,12 @@ export function SpendAnalyticsPanelGlass({
             </section>
           ) : null}
 
-          {afterBreakdown}
+        </>
+      ) : null}
 
+      {afterBreakdown}
+
+      {displayed ? (
           <section className="g-grp">
             <CardGlass>
               <CardRowGlass
@@ -467,7 +495,6 @@ export function SpendAnalyticsPanelGlass({
               </CardRowGlass>
             </CardGlass>
           </section>
-        </>
       ) : null}
     </section>
   );

@@ -98,6 +98,7 @@ async function openSection(page: Page, name: string): Promise<void> {
 }
 
 type Bootstrap = {
+  account: { byokKeys?: Array<Record<string, unknown>>; byokEnabled: boolean };
   agenticEnabled: boolean;
   modelTiers: Array<{
     id: string;
@@ -116,6 +117,23 @@ async function rewriteBootstrap(
     rewrite(body);
     await route.fulfill({ response, json: body });
   });
+}
+
+async function holdRequests(
+  page: Page,
+  url: string,
+  method: string,
+): Promise<Array<(failed?: boolean) => Promise<void>>> {
+  const held: Array<(failed?: boolean) => Promise<void>> = [];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    held.push((failed) =>
+      failed
+        ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+        : route.fallback(),
+    );
+  });
+  return held;
 }
 
 const PHONE = { width: 390, height: 844 };
@@ -668,6 +686,8 @@ test.describe("glass settings, usage and keys", () => {
       });
       expect(created.ok()).toBe(true);
     }
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
     await openSettings(page);
     const nav = page.getByRole("navigation", { name: "Settings" });
     const pane = page.locator('.g-pane[data-current="true"]');
@@ -849,6 +869,25 @@ test.describe("glass settings, usage and keys", () => {
     await expect(ready).toBeVisible();
   });
 
+  test("phone Platform Status asks again each time it is opened", async ({
+    page,
+  }) => {
+    await openPhoneSettings(page);
+    let failing = true;
+    await page.route(`${BE_URL}/api/status`, async (route) => {
+      if (failing) await route.fulfill({ status: 500, body: "" });
+      else await route.fallback();
+    });
+    await page.getByRole("button", { name: "Platform Status" }).click();
+    await expect(
+      page.getByText("Couldn't Load Platform Status"),
+    ).toBeVisible();
+    await page.getByTestId("settings-back-button").click();
+    failing = false;
+    await page.getByRole("button", { name: "Platform Status" }).click();
+    await expect(page.getByTestId("platform-status")).toBeVisible();
+  });
+
   test("a failed save stays on its page and says so", async ({ page }) => {
     await openMemberSettings(page);
     let failing = true;
@@ -889,12 +928,47 @@ test.describe("glass settings, usage and keys", () => {
 
     await page.getByTestId("settings-back-button").first().click();
     await page.getByTestId("discard-settings-changes").click();
+
+    await page.getByRole("button", { name: "Project Instructions" }).click();
+    const instructions = page.getByTestId("project-instructions-input");
+    await typeInto(instructions, "Use metric units.");
+    await save.click();
+    await expect(save).toBeEnabled();
+    await expect(instructions).toHaveValue("Use metric units.");
+    failing = false;
+    await save.click();
+    await expect(
+      page.getByRole("button", { name: "Project Instructions" }),
+    ).toContainText("On");
+    failing = true;
+
     await page.getByRole("button", { name: "Delete Project" }).click();
     await page
       .getByRole("alertdialog")
       .getByRole("button", { name: "Delete Project" })
       .click();
     await expect(page.getByTestId("project-settings-panel")).toBeVisible();
+
+    let failTag = true;
+    await page.route(`${BE_URL}/api/tags**`, async (route) => {
+      if (failTag && route.request().method() === "POST") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: "{}",
+        });
+      } else await route.fallback();
+    });
+    await openSection(page, "Projects and Tags");
+    await page.getByRole("button", { name: "New Tag" }).click();
+    const tagName = page.getByRole("textbox", { name: "Tag name" });
+    await typeInto(tagName, "urgent");
+    await save.click();
+    await expect(save).toBeEnabled();
+    await expect(tagName).toHaveValue("urgent");
+    failTag = false;
+    await save.click();
+    await expect(page.getByRole("button", { name: "urgent" })).toBeVisible();
   });
 
   test("a guest's usage page shows only the message count", async ({ page }) => {
@@ -949,5 +1023,243 @@ test.describe("glass settings, usage and keys", () => {
     await expect(page.getByTestId("web-search-default")).toBeDisabled();
     await expect(page.getByText("Not available right now")).toBeVisible();
     await expect(page.getByText(/in every chat\./)).toHaveCount(0);
+  });
+
+  test("projects and tags changed in Settings reach the chat list", async ({
+    page,
+  }) => {
+    await openMemberSettings(page);
+    const held = await holdRequests(page, `${BE_URL}/api/projects`, "POST");
+    await openSection(page, "Projects and Tags");
+    const pane = page.locator('.g-pane[data-current="true"]');
+    await page.getByRole("button", { name: "New Project" }).click();
+    await typeInto(page.getByRole("textbox", { name: "Project name" }), "Stock");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => held.length).toBe(1);
+    await held[0]!();
+    await expect(pane.getByRole("button", { name: "Stock" })).toBeVisible();
+    await page.getByRole("button", { name: "New Tag" }).click();
+    await typeInto(page.getByRole("textbox", { name: "Tag name" }), "urgent");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(pane.getByRole("button", { name: "urgent" })).toBeVisible();
+
+    const openFilter = async () => {
+      await page.getByRole("button", { name: "Close" }).click();
+      await page.getByRole("button", { name: "Filter chats" }).click();
+    };
+    await openFilter();
+    await expect(page.getByTestId("sidebar-project")).toHaveText("Stock");
+    await expect(page.getByTestId("sidebar-tag")).toHaveText("urgent");
+    await page.keyboard.press("Escape");
+
+    await openSettings(page);
+    await openSection(page, "Projects and Tags");
+    await pane.getByRole("button", { name: "Stock" }).click();
+    await page.getByRole("button", { name: "Delete Project" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete Project" })
+      .click();
+    await expect(pane.getByRole("button", { name: "New Project" })).toBeVisible();
+    await openFilter();
+    await expect(page.getByTestId("sidebar-tag")).toHaveText("urgent");
+    await expect(page.getByTestId("sidebar-project")).toHaveCount(0);
+  });
+
+  test("a late key save leaves the page opened after it alone", async ({
+    page,
+  }) => {
+    await openPhoneSettings(page, true);
+    const held = await holdRequests(page, `${BE_URL}/api/account/byok`, "PUT");
+    await page.getByTestId("byok-section-toggle").click();
+    await page.getByTestId("byok-provider-deepseek").click();
+    const field = page.getByLabel("API key", { exact: true });
+    await typeInto(field, "sk-deepseek-slow-1234");
+    await page.getByTestId("byok-key-save").click();
+    await expect.poll(() => held.length).toBe(1);
+    await page.getByTestId("settings-back-button").click();
+    await page.getByTestId("discard-settings-changes").click();
+    await page.getByTestId("byok-provider-anthropic").click();
+    await typeInto(field, "sk-ant-still-typing");
+
+    await held[0]!();
+    await expect(page.getByTestId("toast-glass")).toContainText("Key saved");
+    await expect(
+      page.getByRole("heading", { name: "Anthropic Key" }),
+    ).toBeVisible();
+    await expect(field).toHaveValue("sk-ant-still-typing");
+  });
+
+  test("late project setting responses leave what the server holds", async ({
+    page,
+  }) => {
+    await openMemberSettings(page);
+    const created = await page.request.post(`${BE_URL}/api/projects`, {
+      data: { name: "Stock" },
+    });
+    expect(created.ok()).toBe(true);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Projects and Tags");
+    const held = await holdRequests(page, `${BE_URL}/api/projects/*`, "PATCH");
+    await page.getByRole("button", { name: "Stock" }).click();
+    const panel = page.getByTestId("project-settings-panel");
+    const keep = panel.getByRole("button", { name: /^Keep Chats/ });
+    const model = panel.getByRole("button", { name: /^Default Model/ });
+    const pick = async (row: Locator, name: RegExp) => {
+      await row.click();
+      await page.getByRole("menuitemradio", { name }).click();
+    };
+
+    await pick(keep, /^30 Days/);
+    await pick(model, /^Fast/);
+    await expect.poll(() => held.length).toBe(2);
+    await held[1]!();
+    await held[0]!();
+    await expect(keep).toContainText("30 Days");
+    await expect(model).toContainText("Fast");
+    // One request for each change, not two.
+    expect(held).toHaveLength(2);
+
+    // Two changes to one setting, both refused: back to what was accepted.
+    await pick(keep, /^90 Days/);
+    await pick(keep, /^Inherit/);
+    await expect.poll(() => held.length).toBe(4);
+    await held[2]!(true);
+    await held[3]!(true);
+    await expect(keep).toContainText("30 Days");
+    await expect(model).toContainText("Fast");
+  });
+
+  test("Settings keeps projects and tags when their lists cannot be fetched", async ({
+    page,
+  }) => {
+    await openMemberSettings(page);
+    for (const [path, name] of [
+      ["projects", "Stock"],
+      ["tags", "urgent"],
+    ]) {
+      const created = await page.request.post(`${BE_URL}/api/${path}`, {
+        data: { name },
+      });
+      expect(created.ok()).toBe(true);
+      await page.route(`${BE_URL}/api/${path}`, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        await route.fulfill({ status: 500, body: "" });
+      });
+    }
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Projects and Tags");
+    const pane = page.locator('.g-pane[data-current="true"]');
+    await expect(pane.getByRole("button", { name: "Stock" })).toBeVisible();
+    await expect(pane.getByRole("button", { name: "urgent" })).toBeVisible();
+    await expect(pane.getByText("No projects yet")).toHaveCount(0);
+  });
+
+  test("the budget rows stay when spend cannot load", async ({ page }) => {
+    await openMemberSettings(page);
+    await page.route(`${BE_URL}/api/account/spend**`, (route) =>
+      route.fulfill({ status: 500, body: "" }),
+    );
+    await openSection(page, "Usage and Spend");
+    await expect(page.getByText("Couldn't Load Usage")).toBeVisible();
+    await expect(page.getByText("Used This Month")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Monthly Budget/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Limit per Chat/ }),
+    ).toBeVisible();
+  });
+
+  test("a key that cannot be used is not shown as in use", async ({ page }) => {
+    await rewriteBootstrap(page, (body) => {
+      body.account.byokEnabled = true;
+      body.account.byokKeys = [
+        {
+          providerId: "deepseek",
+          providerLabel: "DeepSeek",
+          maskedKey: "sk-...1234",
+          usable: false,
+        },
+      ];
+    });
+    await openMemberSettings(page);
+    await openSection(page, "Your API Keys");
+    const row = page.getByTestId("byok-provider-deepseek");
+    await expect(row).toContainText("Not currently usable");
+    await expect(row).not.toContainText("In use");
+  });
+
+  test("Everything says which day it counts from, and 90-day bars name their days", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date("2026-01-05T00:30:00Z"));
+    await openMemberSettings(page);
+    await page.route(`${BE_URL}/api/account/spend**`, async (route) => {
+      const days = Number(
+        new URL(route.request().url()).searchParams.get("days") ?? "30",
+      );
+      // Ends on 5 April, so a bar straddles two months.
+      const daily = Array.from({ length: days }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 0, 30 + index)).toISOString().slice(0, 10),
+        costUsd: 0.1,
+        messageCount: 1,
+      }));
+      await route.fulfill({
+        json: { ...spendPayload(days), daily },
+      });
+    });
+    await openSection(page, "Usage and Spend");
+    const panel = page.getByTestId("spend-analytics-panel");
+    await expect(panel).toContainText("Since Dec 1");
+    await expect(panel).toContainText("Every charge since December 1,");
+    await page.getByTestId("spend-range-90").click();
+    await expect(panel).toContainText("Since Oct 1");
+    const first = page.getByRole("button", { name: "Jan 30–Feb 1, $0.30" });
+    await first.click();
+    await expect(panel).toContainText("Jan 30–Feb 1");
+    await expect(
+      page.getByRole("button", { name: "Feb 2–4, $0.30" }),
+    ).toBeVisible();
+    await page.getByTestId("spend-count-kept").click();
+    await first.click();
+    await expect(panel).toContainText("Last 90 days");
+  });
+
+  test("a custom amount has to be a plain decimal", async ({ page }) => {
+    await openMemberSettings(page);
+    await openSection(page, "Usage and Spend");
+    await page.getByRole("button", { name: /^Monthly Budget/ }).click();
+    await page.getByRole("menuitem", { name: "Custom Amount…" }).click();
+    const field = page.getByTestId("budget-cap-input");
+    const save = page.getByTestId("budget-cap-save");
+    for (const value of ["0x10", "1e3", "-1", "Infinity"]) {
+      await typeInto(field, value);
+      await expect(save, value).toBeDisabled();
+    }
+    for (const value of ["7.50", ".5", "12"]) {
+      await typeInto(field, value);
+      await expect(save, value).toBeEnabled();
+    }
+  });
+});
+
+test.describe("glass settings on iOS Safari", () => {
+  // No `beforeinstallprompt` there, so the row has to say where to tap.
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+  });
+
+  test("Add to Home Screen says how", async ({ page }) => {
+    await openPhoneSettings(page);
+    await page.getByRole("button", { name: "Add to Home Screen" }).click();
+    await expect(page.getByTestId("toast-glass")).toContainText(
+      "In Safari, tap Share, then Add to Home Screen.",
+    );
   });
 });

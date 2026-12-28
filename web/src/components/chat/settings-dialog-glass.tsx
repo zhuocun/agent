@@ -76,25 +76,15 @@ import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { SwitchGlass } from "@/components/ui/switch-glass";
 import { showToast } from "@/components/ui/toast";
 import {
-  ApiError,
-  ApiNetworkError,
   createBillingCheckout,
   createBillingPortal,
-  createProject,
-  createTag,
-  deleteProject,
-  deleteTag,
   fetchBootstrap,
   fetchPlatformStatus,
-  fetchProjects,
-  fetchTags,
-  updateProject,
-  updateTag,
   type BillingCheckoutKind,
   type BootstrapResponse,
   type ProjectUpdateInput,
 } from "@/lib/apiClient";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { GLASSBELL_RELEASED, installTitleFor, PRODUCT_NAME } from "@/lib/brand";
 import { MODEL_TIERS } from "@/lib/model-tiers";
 import { formatUsdCurrency, formatUsdCurrencyOrNa } from "@/lib/money";
 import {
@@ -162,9 +152,7 @@ type SettingsLive = {
   customDraft: string;
   setCustomDraft: (value: string) => void;
   projects: Project[];
-  setProjects: (projects: Project[] | ((current: Project[]) => Project[])) => void;
   tags: Tag[];
-  setTags: (tags: Tag[] | ((current: Tag[]) => Tag[])) => void;
   tiers: ModelTier[];
   agenticEnabled: boolean;
   searchOn: boolean;
@@ -253,16 +241,18 @@ function retentionLabel(value: number | null, inherit = false): string {
   return `${value} Days`;
 }
 
-function reportFailure(cause: unknown, fallback: string) {
+// Chromium has a prompt to show. iOS Safari has none, so say where to tap, as
+// the chat list's install row does.
+function install(mode: ReturnType<typeof usePwaInstallMode>) {
+  if (mode === "prompt") {
+    void promptPwaInstall();
+    return;
+  }
   showToast({
-    severity: "error",
-    title: cause instanceof ApiError ? cause.title : fallback,
-    body:
-      cause instanceof ApiError
-        ? cause.body
-        : cause instanceof ApiNetworkError
-          ? cause.message
-          : undefined,
+    severity: "info",
+    title: installTitleFor(GLASSBELL_RELEASED),
+    body: "In Safari, tap Share, then Add to Home Screen.",
+    durationMs: 10_000,
   });
 }
 
@@ -492,8 +482,9 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     (dirty: boolean) => markUnsaved("templates", dirty),
     [markUnsaved],
   );
-  const [projects, setProjects] = useState<Project[]>(props.projects ?? []);
-  const [tags, setTags] = useState<Tag[]>([]);
+  // The chat screen owns these, so the chat list sees every change.
+  const projects = props.projects ?? [];
+  const tags = props.tags ?? [];
   const [tiers, setTiers] = useState<ModelTier[]>(
     () => settingsBootstrapCache?.modelTiers ?? MODEL_TIERS,
   );
@@ -550,16 +541,6 @@ function SettingsGlassBody(props: SettingsDialogProps) {
         setAgenticEnabled(bootstrap.agenticEnabled === true);
       })
       .catch(() => undefined);
-    void fetchProjects()
-      .then((next) => {
-        if (!cancelled) setProjects(next);
-      })
-      .catch(() => undefined);
-    void fetchTags()
-      .then((next) => {
-        if (!cancelled) setTags(next);
-      })
-      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -612,20 +593,8 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     }
   };
 
-  const saveProject = async (id: string, patch: ProjectUpdateInput) => {
-    try {
-      const next = await updateProject(id, patch);
-      setProjects((current) =>
-        current.map((project) => (project.id === id ? next : project)),
-      );
-      // Keeps the chat list's copy in step; it sends the same change again.
-      props.onUpdateProject?.(id, patch);
-      return true;
-    } catch (cause) {
-      reportFailure(cause, "Couldn't update project");
-      return false;
-    }
-  };
+  const saveProject = async (id: string, patch: ProjectUpdateInput) =>
+    (await props.onUpdateProject?.(id, patch)) !== false;
 
   const liveValue: SettingsLive = {
     phone,
@@ -640,9 +609,7 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     customDraft,
     setCustomDraft,
     projects,
-    setProjects,
     tags,
-    setTags,
     tiers,
     agenticEnabled,
     searchOn,
@@ -1028,9 +995,7 @@ function PhoneRoot({
             <GoRow
               label="Add to Home Screen"
               subtitle="Opens full screen, like an app."
-              onClick={() => {
-                if (installMode === "prompt") void promptPwaInstall();
-              }}
+              onClick={() => install(installMode)}
             />
           </CardGlass>
         </section>
@@ -1131,7 +1096,7 @@ function SectionBody({ section }: { section: SectionId }) {
 
 function KeyPage({ providerId }: { providerId: string }) {
   const { props, markUnsaved, askDiscard } = useSettingsLive();
-  const pages = useSheetGlassPages();
+  const leave = useLeaveIfCurrent();
   const key = useId();
   const onDirtyChange = useCallback(
     (dirty: boolean) => markUnsaved(key, dirty),
@@ -1145,7 +1110,7 @@ function KeyPage({ providerId }: { providerId: string }) {
       providerId={providerId}
       onDirtyChange={onDirtyChange}
       onAskDiscard={askDiscard}
-      onSaved={pages.pop}
+      onSaved={leave}
     />
   );
 }
@@ -1270,9 +1235,7 @@ function GeneralPage(args: SettingsLive) {
             <GoRow
               label="Install App"
               subtitle="Opens in its own window, without browser bars."
-              onClick={() => {
-                if (args.installMode === "prompt") void promptPwaInstall();
-              }}
+              onClick={() => install(args.installMode)}
             />
           </CardGlass>
         </section>
@@ -1423,6 +1386,27 @@ function useSave(): [
   return [saving, run];
 }
 
+// Pops the calling page once its request is done, unless the reader has since
+// left it or gone further.
+function useLeaveIfCurrent(): () => void {
+  const pages = useSheetGlassPages();
+  const [depth] = useState(pages.depth);
+  const latest = useRef(pages);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    latest.current = pages;
+  });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return useCallback(() => {
+    if (mounted.current && latest.current.depth === depth) latest.current.pop();
+  }, [depth]);
+}
+
 function AmountPage({
   target,
   projectId,
@@ -1431,7 +1415,7 @@ function AmountPage({
   projectId?: string;
 }) {
   const args = useSettingsLive();
-  const pages = useSheetGlassPages();
+  const leave = useLeaveIfCurrent();
   const { props } = args;
   const current =
     target === "monthly"
@@ -1458,8 +1442,9 @@ function AmountPage({
         ? "conversation-cap-save"
         : "project-cap-save";
   const parsed = Number(draft.trim());
+  // A plain decimal: Number() alone would read "0x10" as sixteen dollars.
   const valid =
-    draft.trim() === "" || (Number.isFinite(parsed) && parsed >= 0);
+    draft.trim() === "" || /^(\d+(\.\d*)?|\.\d+)$/.test(draft.trim());
   useSheetGlassPageHeader({
     done: "Save",
     doneTestId: saveId,
@@ -1482,7 +1467,7 @@ function AmountPage({
         },
         () => {
           setSaved(draft);
-          pages.pop();
+          leave();
         },
       );
     },
@@ -1721,7 +1706,7 @@ function InstructionsPage(args: SettingsLive) {
 
 function ProjectInstructionsPage({ id }: { id: string }) {
   const args = useSettingsLive();
-  const pages = useSheetGlassPages();
+  const leave = useLeaveIfCurrent();
   const [saved, setSaved] = useState(
     () =>
       args.projects.find((project) => project.id === id)?.customInstructions ??
@@ -1742,7 +1727,7 @@ function ProjectInstructionsPage({ id }: { id: string }) {
           }),
         () => {
           setSaved(draft);
-          pages.pop();
+          leave();
         },
       );
     },
@@ -1823,16 +1808,8 @@ function CollectionsPage(args: SettingsLive) {
                 namePage("New Project", {
                   placeholder: "Project name",
                   initial: "",
-                  onSave: async (name) => {
-                    try {
-                      const project = await createProject({ name });
-                      args.setProjects((current) => [...current, project]);
-                      return true;
-                    } catch (cause) {
-                      reportFailure(cause, "Couldn't create project");
-                      return false;
-                    }
-                  },
+                  onSave: async (name) =>
+                    (await args.props.onCreateProject?.(name)) === true,
                 }),
               )
             }
@@ -1868,16 +1845,8 @@ function CollectionsPage(args: SettingsLive) {
                 namePage("New Tag", {
                   placeholder: "Tag name",
                   initial: "",
-                  onSave: async (name) => {
-                    try {
-                      const tag = await createTag({ name });
-                      args.setTags((current) => [...current, tag]);
-                      return true;
-                    } catch (cause) {
-                      reportFailure(cause, "Couldn't create tag");
-                      return false;
-                    }
-                  },
+                  onSave: async (name) =>
+                    (await args.props.onCreateTag?.(name)) === true,
                 }),
               )
             }
@@ -1891,7 +1860,10 @@ function CollectionsPage(args: SettingsLive) {
 function ProjectPage({ id }: { id: string }) {
   const args = useSettingsLive();
   const pages = useSheetGlassPages();
-  const project = args.projects.find((item) => item.id === id);
+  const leave = useLeaveIfCurrent();
+  // Kept while a delete is out: the list drops it before the server answers.
+  const [deleting, setDeleting] = useState<Project | null>(null);
+  const project = args.projects.find((item) => item.id === id) ?? deleting;
   if (!project) return <p className="g-ft">This project is gone.</p>;
   const onSave = args.saveProject;
   const tierLabel =
@@ -1997,15 +1969,11 @@ function ProjectPage({ id }: { id: string }) {
               body="Its chats are kept and moved out of the project."
               action="Delete Project"
               onConfirm={() => {
-                void deleteProject(project.id).then(
-                  () => {
-                    args.setProjects((current) =>
-                      current.filter((item) => item.id !== project.id),
-                    );
-                    pages.pop();
-                  },
-                  (cause) => reportFailure(cause, "Couldn't delete project"),
-                );
+                setDeleting(project);
+                void args.props.onDeleteProject?.(project.id).then((gone) => {
+                  if (gone) leave();
+                  else setDeleting(null);
+                });
               }}
             />
           </ConfirmGlass>
@@ -2019,7 +1987,9 @@ function ProjectPage({ id }: { id: string }) {
 function TagPage({ id }: { id: string }) {
   const args = useSettingsLive();
   const pages = useSheetGlassPages();
-  const tag = args.tags.find((item) => item.id === id);
+  const leave = useLeaveIfCurrent();
+  const [deleting, setDeleting] = useState<Tag | null>(null);
+  const tag = args.tags.find((item) => item.id === id) ?? deleting;
   if (!tag) return <p className="g-ft">This tag is gone.</p>;
   return (
     <section className="g-grp">
@@ -2031,18 +2001,8 @@ function TagPage({ id }: { id: string }) {
               namePage("Rename Tag", {
                 placeholder: "Tag name",
                 initial: tag.name,
-                onSave: async (name) => {
-                  try {
-                    const next = await updateTag(tag.id, { name });
-                    args.setTags((current) =>
-                      current.map((item) => (item.id === tag.id ? next : item)),
-                    );
-                    return true;
-                  } catch (cause) {
-                    reportFailure(cause, "Couldn't rename tag");
-                    return false;
-                  }
-                },
+                onSave: async (name) =>
+                  (await args.props.onRenameTag?.(tag.id, name)) === true,
               }),
             )
           }
@@ -2060,15 +2020,11 @@ function TagPage({ id }: { id: string }) {
             body="Chats with this tag are kept."
             action="Delete Tag"
             onConfirm={() => {
-              void deleteTag(tag.id).then(
-                () => {
-                  args.setTags((current) =>
-                    current.filter((item) => item.id !== tag.id),
-                  );
-                  pages.pop();
-                },
-                (cause) => reportFailure(cause, "Couldn't delete tag"),
-              );
+              setDeleting(tag);
+              void args.props.onDeleteTag?.(tag.id).then((gone) => {
+                if (gone) leave();
+                else setDeleting(null);
+              });
             }}
           />
         </ConfirmGlass>
@@ -2078,7 +2034,7 @@ function TagPage({ id }: { id: string }) {
 }
 
 function NamePage({ placeholder, initial, onSave }: NamePageProps) {
-  const pages = useSheetGlassPages();
+  const leave = useLeaveIfCurrent();
   const [saved, setSaved] = useState(initial);
   const [value, setValue] = useState(initial);
   const [saving, run] = useSave();
@@ -2093,7 +2049,7 @@ function NamePage({ placeholder, initial, onSave }: NamePageProps) {
         () => onSave(next),
         () => {
           setSaved(value);
-          pages.pop();
+          leave();
         },
       );
     },

@@ -115,12 +115,13 @@ interface StackEntry {
 }
 
 // The header button a question about leaving hangs from: the one pressed, else
-// Back, else Close. A dialog's onOpenChange passes details.event.
+// Back, else Close. A key such as Escape lands on whatever has focus, which is
+// not a press. A dialog's onOpenChange passes details.event.
 export function glassLeaveAnchor(event?: Event): HTMLElement | null {
   const dialogs = document.querySelectorAll('[data-slot="dialog-content"]');
   const dialog = dialogs[dialogs.length - 1];
   const pressed =
-    event?.target instanceof Element
+    event?.type === "click" && event.target instanceof Element
       ? event.target.closest<HTMLElement>("[data-leave]")
       : null;
   return (

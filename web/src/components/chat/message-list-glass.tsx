@@ -5,63 +5,107 @@ import {
   isValidElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentType,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import {
-  useVirtualMessageWindow,
-  type VirtualMessageItem,
-} from "@/lib/use-virtual-message-window";
-import { prefersReducedMotion } from "@/lib/motion";
+import type { MessageList } from "@/components/chat/message-list";
+import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
+import { Glass } from "@/components/glass/glass";
 import {
   CHAT_CHROME_PAD_CLASS,
   topChromePaddingStyle,
 } from "@/lib/chat-chrome-padding";
 import { haptic } from "@/lib/use-haptic";
+import { useLayout } from "@/lib/use-layout";
+import { useSpring } from "@/lib/use-spring";
+import {
+  useVirtualMessageWindow,
+  type VirtualMessageItem,
+} from "@/lib/use-virtual-message-window";
+import { prefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
+import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 
-// Pull the stable message id off a rendered child. UserMessage/AssistantMessage
-// both take a `message` prop (see chat-thread.tsx) — that id is what we track
-// for entrance animation. We can't read React `key`s here, and MessageList is
-// only ever fed those two element types, so `props.message.id` is the contract.
-function messageIdOf(child: React.ReactNode): string | null {
+import "./message-list-glass.css";
+
+const VIRTUALIZE_AFTER = 80;
+const MESSAGE_ROW_GAP_PX = 24;
+const USER_ROW_GAP_CLASS = "g-row-user";
+const ASSISTANT_ROW_GAP_CLASS = "g-row-assistant";
+const VIRTUAL_OVERSCAN_PX = 1100;
+const USER_MESSAGE_ESTIMATE_PX = 96;
+const ASSISTANT_MESSAGE_ESTIMATE_PX = 220;
+const JUMP_HIDE_MS = 2200;
+const JUMP_FAR_PX = 48;
+
+type HeldScroll = {
+  top: number;
+  questionOffset: number | null;
+};
+
+let heldScroll: HeldScroll | null = null;
+let heldScroller: HTMLElement | null = null;
+
+function readMessagesScroller(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return document.querySelector<HTMLElement>(
+    '[role="region"][aria-label="Messages"]',
+  );
+}
+
+function captureHeldScroll(): void {
+  const node = readMessagesScroller();
+  if (!node) return;
+  heldScroller = node;
+  const question = node.querySelector<HTMLElement>("[data-message-id]");
+  heldScroll = {
+    top: node.scrollTop,
+    questionOffset: question
+      ? question.getBoundingClientRect().top - node.getBoundingClientRect().top
+      : null,
+  };
+}
+
+if (typeof window !== "undefined") {
+  captureHeldScroll();
+}
+
+function messageIdOf(child: ReactNode): string | null {
   if (!isValidElement(child)) return null;
   const props = child.props as { message?: { id?: unknown } };
   const id = props.message?.id;
   return typeof id === "string" ? id : null;
 }
 
-function messageRoleOf(child: React.ReactNode): "assistant" | "user" | null {
+function messageRoleOf(child: ReactNode): "assistant" | "user" | null {
   if (!isValidElement(child)) return null;
   const props = child.props as { message?: { role?: unknown } };
   const role = props.message?.role;
   return role === "assistant" || role === "user" ? role : null;
 }
 
-const VIRTUALIZE_AFTER = 80;
-// Turn-grouping rhythm: the gap that trails a *user* row (binding the question
-// to the answer it provoked) is tighter than the gap that trails an *assistant*
-// row (the breath between turns). The two realized gaps below average to this
-// constant, which the virtualizer (>VIRTUALIZE_AFTER msgs) consumes as a single
-// uniform gap estimate — keeping the row-offset math centered while the DOM
-// renders the asymmetric, turn-grouped spacing.
-const MESSAGE_ROW_GAP_PX = 24;
-const USER_ROW_GAP_CLASS = "mb-4";
-const ASSISTANT_ROW_GAP_CLASS = "mb-8";
-const VIRTUAL_OVERSCAN_PX = 1100;
-const USER_MESSAGE_ESTIMATE_PX = 96;
-const ASSISTANT_MESSAGE_ESTIMATE_PX = 220;
+function messageStatusOf(child: ReactNode): string | null {
+  if (!isValidElement(child)) return null;
+  const props = child.props as {
+    status?: unknown;
+    message?: { status?: unknown };
+  };
+  const status = props.status ?? props.message?.status;
+  return typeof status === "string" ? status : null;
+}
 
 interface RenderedMessageItem {
   key: string;
   id: string | null;
   role: "assistant" | "user" | null;
-  child: React.ReactNode;
+  child: ReactNode;
   estimateSize: number;
 }
 
@@ -78,13 +122,11 @@ function useMeasuredRow(
   useEffect(() => {
     const row = rowRef.current;
     if (!row) return;
-
     const measure = () => onMeasure(key, row.getBoundingClientRect().height);
     measure();
-
-    const ro = new ResizeObserver(measure);
-    ro.observe(row);
-    return () => ro.disconnect();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
   }, [key, onMeasure]);
 
   return rowRef;
@@ -105,9 +147,6 @@ function MessageRow({
 }) {
   const rowRef = useMeasuredRow(item.key, onMeasure);
   return (
-    // animate-message-in carries its own reduced-motion alternate
-    // (globals.css), so the class alone is the complete contract — no
-    // inline transform that would fight it or overflow-anchor.
     <li
       ref={rowRef}
       role="listitem"
@@ -117,10 +156,7 @@ function MessageRow({
       aria-posinset={index + 1}
       aria-setsize={total}
       className={cn(
-        "chat-message-row min-w-0 list-none",
-        // Turn grouping: a user row sits closer to its answer; an assistant row
-        // opens a wider gap before the next turn. Last row carries no trailing
-        // gap (the list pad below owns the bottom breathing room).
+        "g-msg-row chat-message-row",
         index < total - 1 &&
           (item.role === "user" ? USER_ROW_GAP_CLASS : ASSISTANT_ROW_GAP_CLASS),
         isNew && "animate-message-in",
@@ -131,50 +167,128 @@ function MessageRow({
   );
 }
 
+function ChatOpeningGlass() {
+  return (
+    <div className="g-chat-load">
+      <p className="sr-only" role="status">
+        Loading chat
+      </p>
+      <div className="g-sk-q" aria-hidden="true">
+        <SkeletonGlass width="62%" height={44} announce={false} />
+      </div>
+      <div className="g-sk-a" aria-hidden="true">
+        <SkeletonGlass width="92%" height={12} announce={false} />
+        <SkeletonGlass width="84%" height={12} announce={false} />
+        <SkeletonGlass width="70%" height={12} announce={false} />
+      </div>
+    </div>
+  );
+}
+
+function columnPaddingBottomPx(scroller: HTMLElement): number {
+  const col = scroller.querySelector<HTMLElement>(".g-msg-col");
+  if (!col) return 0;
+  const pad = Number.parseFloat(getComputedStyle(col).paddingBottom);
+  return Number.isFinite(pad) ? pad : 0;
+}
+
+function endGapPx(scroller: HTMLElement): number {
+  const spacer = scroller.querySelector<HTMLElement>(
+    "[data-testid='pin-question-spacer']",
+  );
+  if (!spacer) {
+    return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  }
+  // The composer covers the foot of the scroller, so the newest content counts as
+  // seen only above the column's bottom padding, the same line as without a spacer.
+  return (
+    spacer.getBoundingClientRect().top -
+    (scroller.getBoundingClientRect().bottom - columnPaddingBottomPx(scroller))
+  );
+}
+
+function pinInsetPx(scroller: HTMLElement): number {
+  const col = scroller.querySelector<HTMLElement>(".g-msg-col");
+  if (col) {
+    const pad = Number.parseFloat(getComputedStyle(col).paddingTop);
+    if (Number.isFinite(pad) && pad > 0) return pad;
+  }
+  const scrollPad = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
+  return Number.isFinite(scrollPad) ? scrollPad : 0;
+}
+
+function pinSpacerHeightPx(scroller: HTMLElement): number {
+  // Column padding-bottom grows when the glass dock arrives. Shrink the pin
+  // spacer by the same amount so scrollHeight stays put and a pinned question
+  // does not move.
+  return Math.max(0, scroller.clientHeight - columnPaddingBottomPx(scroller));
+}
+
+function latestScrollTop(scroller: HTMLElement): number {
+  const spacer = scroller.querySelector<HTMLElement>(
+    "[data-testid='pin-question-spacer']",
+  );
+  if (!spacer) return scroller.scrollHeight;
+  const spacerTop =
+    spacer.getBoundingClientRect().top -
+    scroller.getBoundingClientRect().top +
+    scroller.scrollTop;
+  return Math.max(
+    0,
+    spacerTop - scroller.clientHeight + columnPaddingBottomPx(scroller) + 8,
+  );
+}
+
+function absoluteGapPx(scroller: HTMLElement): number {
+  return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+}
+
 export function MessageListGlass({
+  current: _Current,
   children,
   isTemporary = false,
   statusBannerActive = false,
   offline = false,
   usageLimit = false,
+  followBottom = true,
   scrollPolicy = "follow-bottom",
   pinnedQuestionId = null,
 }: {
-  children: React.ReactNode;
+  current?: ComponentType<Parameters<typeof MessageList>[0]>;
+  children: ReactNode;
   isTemporary?: boolean;
   statusBannerActive?: boolean;
   offline?: boolean;
   usageLimit?: boolean;
+  followBottom?: boolean;
   scrollPolicy?: QuestionScrollPolicy;
   pinnedQuestionId?: string | null;
 }) {
+  void _Current;
+  void followBottom;
+  const layout = useLayout();
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLOListElement>(null);
+  const [scrollerNode, setScrollerNode] = useState<HTMLElement | null>(null);
+  const jumpRef = useRef<HTMLButtonElement>(null);
+  const jumpSlotRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
-  const [atBottom, setAtBottom] = useState(true);
+  const atAbsoluteBottomRef = useRef(true);
+  const restoreRef = useRef<HeldScroll | null>(heldScroll);
+  const jumpTillRef = useRef(0);
+  const jumpTimerRef = useRef<number>(0);
+  const jumpWasFarRef = useRef(false);
+  const [jumpVisible, setJumpVisible] = useState(false);
+  const jumpSpring = useSpring(0, { response: 0.36, damping: 0.88 });
+  const syncJumpRef = useRef<(moved: boolean) => void>(() => undefined);
   const pinQuestion =
     scrollPolicy === "pin-question" && pinnedQuestionId != null;
   const [pinSpacerPx, setPinSpacerPx] = useState(0);
-
-  // Per-message entrance: only messages *appended while the list is already
-  // showing* animate. Existing history (initial mount, conversation open, and
-  // conversation switch) renders statically — a sibling slice owns the switch
-  // cross-fade.
-  //
-  // `entered` is an ADDITIVE, STICKY set of ids that have earned the entrance
-  // class. It lives in state (reading state during render is fine) and only
-  // grows within a conversation, so once a render applies `animate-message-in`
-  // to a node, no later render strips it. That stickiness is the whole point:
-  // a keyframe animation fires when `animation-name` goes none→named on an
-  // element, so we apply the class on the render *after* the append is detected
-  // and then leave it there — the animation starts cleanly and is never aborted
-  // mid-flight. (The prior attempt removed the class on the very next commit,
-  // which cancelled the keyframe before paint.) The set is reset to empty on a
-  // conversation switch so it can't leak the old thread's ids or grow unbounded.
   const [entered, setEntered] = useState<Set<string>>(() => new Set());
+  const holdRestoreRef = useRef(heldScroll != null);
+  const heldPinIdRef = useRef(pinnedQuestionId);
 
-  // Flatten once so the id traversal, virtual-window metadata, and render loop
-  // all agree on ordering.
   const items = useMemo<RenderedMessageItem[]>(() => {
     return Children.toArray(children).map((child, index) => {
       const id = messageIdOf(child);
@@ -189,25 +303,17 @@ export function MessageListGlass({
     });
   }, [children]);
   const ids = items.flatMap((item) => (item.id === null ? [] : [item.id]));
-  // A stable primitive view of `ids` for the effect's dependency array. `ids`
-  // is rebuilt every render so it can't be a dep directly (referentially new
-  // each time → behaves like no deps while falsely implying stability). The
-  // joined string changes iff the id sequence changes, which is exactly when
-  // the reconcile below must run — so depending on it is both correct AND
-  // satisfies react-hooks/exhaustive-deps without a disable. "\n" can't appear
-  // in a uuid or `local-…` id, so the join is unambiguous.
   const idsKey = ids.join("\n");
-
-  // The id list committed by the *previous* paint. A ref, not state: we only
-  // read/write it INSIDE the post-paint effect below, never during render, so
-  // React 19's refs-during-render rule is satisfied. `null` means we haven't
-  // committed yet (first commit) — its history must render static.
+  const liveKey = useMemo(() => {
+    for (let index = items.length - 1; index >= 0; index -= 1) {
+      const item = items[index];
+      if (item.role !== "assistant") continue;
+      const status = messageStatusOf(item.child);
+      if (status === "submitted" || status === "streaming") return item.key;
+    }
+    return null;
+  }, [items]);
   const prevIdsRef = useRef<string[] | null>(null);
-
-  // A message animates iff its id is in the sticky `entered` set. Everything
-  // else (initial history, switched-in history, streaming token re-renders, and
-  // the terminal placeholder→server-id same-length swap) renders static because
-  // the effect below never adds those ids to the set.
   const isNew = (id: string | null): boolean => id !== null && entered.has(id);
   const virtualItems = useMemo<VirtualMessageItem[]>(
     () =>
@@ -217,9 +323,6 @@ export function MessageListGlass({
       })),
     [items],
   );
-  // Print must include every row, including those the virtual window leaves
-  // out of the DOM (UI-PREF-5). `beforeprint` fires before pagination;
-  // `matchMedia("print")` covers Playwright's `page.pdf()`.
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -245,20 +348,49 @@ export function MessageListGlass({
     overscanPx: VIRTUAL_OVERSCAN_PX,
   });
   const refreshVirtualViewport = virtualWindow.refreshViewport;
+  const measuredKeysRef = useRef(new Set<string>());
+  const frozenMeasure = useCallback(
+    (key: string, size: number) => {
+      if (!Number.isFinite(size) || size <= 0) return;
+      if (
+        liveKey !== null &&
+        key !== liveKey &&
+        measuredKeysRef.current.has(key)
+      ) {
+        return;
+      }
+      measuredKeysRef.current.add(key);
+      virtualWindow.measureItem(key, size);
+    },
+    [liveKey, virtualWindow],
+  );
   const visibleItems = items.slice(
     virtualWindow.startIndex,
     virtualWindow.endIndex,
   );
 
-  const scrollToBottom = useCallback((smooth: boolean) => {
+  const applyHeldScroll = useCallback(() => {
+    const held = restoreRef.current;
     const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({
-      top: el.scrollHeight,
-      behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
-    });
+    if (!held || !el) return false;
+    el.scrollTop = held.top;
+    atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
     refreshVirtualViewport();
+    return true;
   }, [refreshVirtualViewport]);
+
+  const scrollToLatest = useCallback(
+    (smooth: boolean) => {
+      const el = scrollRef.current;
+      if (!el) return;
+      el.scrollTo({
+        top: latestScrollTop(el),
+        behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
+      });
+      refreshVirtualViewport();
+    },
+    [refreshVirtualViewport],
+  );
 
   const scrollPinnedQuestion = useCallback(() => {
     const el = scrollRef.current;
@@ -267,9 +399,14 @@ export function MessageListGlass({
       `[data-message-id="${CSS.escape(pinnedQuestionId)}"]`,
     );
     if (!row) return;
-    const rowTop = row.getBoundingClientRect().top;
+    // A new row is still rising into place, so take its translateY off and pin
+    // where it comes to rest.
+    const rise = new DOMMatrixReadOnly(getComputedStyle(row).transform).m42;
+    const rowTop = row.getBoundingClientRect().top - rise;
     const scrollerTop = el.getBoundingClientRect().top;
-    el.scrollTop += rowTop - scrollerTop;
+    el.scrollTop += rowTop - scrollerTop - pinInsetPx(el);
+    atBottomRef.current = false;
+    atAbsoluteBottomRef.current = false;
     refreshVirtualViewport();
   }, [pinnedQuestionId, refreshVirtualViewport]);
 
@@ -277,69 +414,146 @@ export function MessageListGlass({
     const el = scrollRef.current;
     if (!el) return;
     if (pinQuestion) {
-      setPinSpacerPx(el.clientHeight);
+      setPinSpacerPx(pinSpacerHeightPx(el));
+    }
+    if (restoreRef.current) {
+      applyHeldScroll();
+      return;
+    }
+    if (holdRestoreRef.current) {
+      if (!pinQuestion && atAbsoluteBottomRef.current) {
+        el.scrollTop = el.scrollHeight;
+        atBottomRef.current = true;
+        refreshVirtualViewport();
+      }
+      return;
+    }
+    if (pinQuestion) {
       window.requestAnimationFrame(scrollPinnedQuestion);
       return;
     }
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
-      scrollToBottom(false);
+      scrollToLatest(false);
       return;
     }
     el.scrollTop = 0;
     atBottomRef.current = true;
-    setAtBottom(true);
     refreshVirtualViewport();
-  }, [pinQuestion, scrollPinnedQuestion, scrollToBottom, refreshVirtualViewport]);
+  }, [
+    applyHeldScroll,
+    pinQuestion,
+    refreshVirtualViewport,
+    scrollPinnedQuestion,
+    scrollToLatest,
+  ]);
 
-  // Detect genuine appends AFTER paint (useEffect, not useLayoutEffect, so the
-  // just-applied entrance class is allowed to paint before any bookkeeping).
-  // Writing AND reading `prevIdsRef` here is allowed — the lint rule only
-  // forbids ref access during render. We compare this commit's id list to the
-  // previous one and decide whether each transition is an append or a bulk swap.
-  //
-  // First commit (prevIdsRef null/empty): the initial history is marked seen
-  // WITHOUT animating. Disjoint id set (conversation switch): reset `entered`
-  // and mark the new ids seen without animating. List did NOT grow (deletion,
-  // regenerate trim, or the streaming terminal same-length id-swap): static.
-  // Only a true append — same conversation AND the list grew — adds the
-  // newly-present ids to `entered` so the next render animates them once.
-  //
-  // The dep is `idsKey` (a primitive faithfully tracking `ids`), so the effect
-  // re-runs exactly when the id sequence changes — every commit that matters
-  // for entrance bookkeeping — and the lint rule is satisfied honestly (no
-  // disable). Under StrictMode's double-invoked effects the second run sees
-  // prevIdsRef already advanced to the current ids, so the id-set compares
-  // equal (not disjoint) and the diff (current minus previous) is empty —
-  // nothing is double-marked or skipped.
+  const syncJump = useCallback(
+    (moved: boolean) => {
+      const el = scrollRef.current;
+      const button = jumpRef.current;
+      if (!el) return;
+      const far = items.length > 0 && endGapPx(el) > JUMP_FAR_PX;
+      if (moved || (far && !jumpWasFarRef.current)) {
+        jumpTillRef.current = performance.now() + JUMP_HIDE_MS;
+      }
+      jumpWasFarRef.current = far;
+      window.clearTimeout(jumpTimerRef.current);
+      const hovered = Boolean(button?.matches(":hover"));
+      const focused = Boolean(button?.contains(document.activeElement));
+      const dockWidth = Math.min(720, layout.conversationWidth - 32);
+      const margin =
+        (layout.conversationWidth - dockWidth) / 2 >= layout.controlSize + 24;
+      const left = jumpTillRef.current - performance.now();
+      const on = far && (margin || hovered || focused || left > 0);
+      if (far && !margin && !hovered && !focused && left > 0) {
+        jumpTimerRef.current = window.setTimeout(
+          () => syncJumpRef.current(false),
+          left + 20,
+        );
+      }
+      setJumpVisible(on);
+      jumpSpring.to(on ? 1 : 0);
+      atBottomRef.current = !far;
+      atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
+    },
+    [items.length, jumpSpring, layout.controlSize, layout.conversationWidth],
+  );
   useEffect(() => {
-    // Reconstruct this commit's id list from the primitive dep so the effect
-    // body depends only on `idsKey` (an empty key = an empty list, not [""]).
+    syncJumpRef.current = syncJump;
+  }, [syncJump]);
+
+  const recompute = useCallback(() => {
+    refreshVirtualViewport();
+    syncJump(true);
+  }, [refreshVirtualViewport, syncJump]);
+
+  useLayoutEffect(() => {
+    const host = rootRef.current;
+    if (!host) return;
+    if (!heldScroller) {
+      captureHeldScroll();
+    }
+    const captured = heldScroller;
+    const reusable =
+      captured != null &&
+      (!captured.isConnected || captured.parentElement === host);
+    const node = reusable ? captured : document.createElement("div");
+    if (reusable) {
+      while (node.firstChild) node.removeChild(node.firstChild);
+    }
+    node.className = "g-msg-scroll chat-scroll";
+    node.setAttribute("role", "region");
+    node.setAttribute("aria-label", "Messages");
+    node.tabIndex = 0;
+    node.style.overflowAnchor = "auto";
+    if (node.parentElement !== host) {
+      host.insertBefore(node, host.firstChild);
+    }
+    heldScroller = node;
+    scrollRef.current = node as HTMLDivElement;
+    if (restoreRef.current) node.scrollTop = restoreRef.current.top;
+    setScrollerNode(node);
+    refreshVirtualViewport();
+  }, [refreshVirtualViewport]);
+
+  useEffect(() => {
+    const node = scrollerNode;
+    if (!node) return;
+    const onScroll = () => recompute();
+    node.addEventListener("scroll", onScroll, { passive: true });
+    return () => node.removeEventListener("scroll", onScroll);
+  }, [recompute, scrollerNode]);
+
+  useLayoutEffect(() => {
+    if (!restoreRef.current || !scrollerNode) return;
+    applyHeldScroll();
+    const frame = window.requestAnimationFrame(() => {
+      applyHeldScroll();
+      restoreRef.current = null;
+      heldScroll = null;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [applyHeldScroll, scrollerNode]);
+
+  useEffect(() => {
+    if (heldPinIdRef.current === pinnedQuestionId) return;
+    heldPinIdRef.current = pinnedQuestionId;
+    holdRestoreRef.current = false;
+  }, [pinnedQuestionId]);
+
+  useEffect(() => {
     const current = idsKey === "" ? [] : idsKey.split("\n");
     const prev = prevIdsRef.current;
     const prevSet = new Set(prev ?? []);
-    // "First commit" = no prior commit (prev === null) OR the prior commit was
-    // empty: in both cases this is an initial/bulk load, not an append into an
-    // already-populated list, so the whole list must render static. (In this
-    // app MessageList unmounts whenever the thread is empty — chat-thread shows
-    // the welcome surface instead — so it normally remounts fresh with the full
-    // history; this empty-prev guard is the belt-and-braces that keeps a
-    // bulk-populate from animating every row even if that ever changes.)
     const firstCommit = prev === null || prev.length === 0;
-    // Disjoint = a switch/fresh-load swapped in an entirely new id set.
-    const disjoint =
-      !firstCommit && !current.some((id) => prevSet.has(id));
+    const disjoint = !firstCommit && !current.some((id) => prevSet.has(id));
     const grew = current.length > (prev?.length ?? 0);
 
     if (firstCommit || disjoint) {
-      // Bulk: render the whole list static. Reset the set on a switch so the
-      // departed conversation's ids don't linger (and the set stays bounded).
       setEntered((cur) => (cur.size === 0 ? cur : new Set()));
-      // Pin to bottom only when the loaded thread overflows; short threads stay
-      // top-aligned so the first message clears the fixed header.
       window.requestAnimationFrame(pinScrollForContent);
     } else if (grew) {
-      // Genuine append in the same conversation — flag only the new ids.
       const added = current.filter((id) => !prevSet.has(id));
       if (added.length > 0) {
         setEntered((cur) => {
@@ -349,85 +563,93 @@ export function MessageListGlass({
         });
       }
     }
-    // else: same length, overlapping ids (token re-render, terminal id-swap,
-    // deletion) — leave `entered` untouched so nothing (re-)animates.
 
     prevIdsRef.current = current;
   }, [idsKey, pinScrollForContent]);
 
-  const recompute = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const next = distance < 80;
-    atBottomRef.current = next;
-    setAtBottom(next);
-    refreshVirtualViewport();
-  }, [refreshVirtualViewport]);
-
   useEffect(() => {
     const content = contentRef.current;
     if (!content) return;
-    // Auto-follow growth only while user is pinned at bottom.
-    const ro = new ResizeObserver(() => {
+    const observer = new ResizeObserver(() => {
       const el = scrollRef.current;
       if (!el) return;
       if (pinQuestion) {
-        setPinSpacerPx(el.clientHeight);
+        setPinSpacerPx(pinSpacerHeightPx(el));
+      }
+      if (restoreRef.current) {
+        applyHeldScroll();
+        return;
+      }
+      if (pinQuestion) {
+        syncJump(false);
+        return;
+      }
+      if (atAbsoluteBottomRef.current) {
+        el.scrollTop = el.scrollHeight;
+        refreshVirtualViewport();
+        syncJump(false);
+        return;
+      }
+      if (holdRestoreRef.current) {
+        syncJump(false);
         return;
       }
       const overflows = el.scrollHeight > el.clientHeight + 1;
       if (!overflows) {
         el.scrollTop = 0;
         atBottomRef.current = true;
-        setAtBottom(true);
+        atAbsoluteBottomRef.current = true;
         refreshVirtualViewport();
+        syncJump(false);
         return;
       }
-      if (atBottomRef.current) scrollToBottom(false);
+      if (atBottomRef.current) scrollToLatest(false);
+      syncJump(false);
     });
-    ro.observe(content);
-    return () => ro.disconnect();
-  }, [pinQuestion, scrollToBottom, refreshVirtualViewport]);
+    observer.observe(content, { box: "border-box" });
+    if (scrollerNode) observer.observe(scrollerNode, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [
+    applyHeldScroll,
+    pinQuestion,
+    refreshVirtualViewport,
+    scrollToLatest,
+    syncJump,
+    scrollerNode,
+  ]);
 
   useEffect(() => {
     if (!pinQuestion || !pinnedQuestionId) return;
     const el = scrollRef.current;
-    if (el) setPinSpacerPx(el.clientHeight);
+    if (el) setPinSpacerPx(pinSpacerHeightPx(el));
+    if (restoreRef.current || holdRestoreRef.current) return;
     window.requestAnimationFrame(scrollPinnedQuestion);
   }, [pinQuestion, pinnedQuestionId, idsKey, scrollPinnedQuestion]);
 
-  return (
-    <div className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden">
-      <span hidden data-glass-mount="message-list-glass" />
-      <div
-        ref={scrollRef}
-        onScroll={recompute}
-        role="region"
-        aria-label="Messages"
-        tabIndex={0}
-        // overflow-anchor:auto lets the browser keep the viewport visually
-        // pinned when content *above* the current scroll position reflows
-        // (e.g. an expanding reasoning panel earlier in the thread), so the
-        // reader doesn't get shoved. The JS ResizeObserver below still owns
-        // the "follow new tokens at the bottom" behavior; these are
-        // complementary — anchoring handles above-fold reflow, the observer
-        // handles below-fold growth.
-        style={{ overflowAnchor: "auto" }}
-        className="chat-scroll h-full overflow-y-auto overscroll-contain"
-      >
+  useEffect(() => {
+    syncJump(false);
+  }, [syncJump, pinSpacerPx, idsKey]);
+
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      const slot = jumpSlotRef.current;
+      if (slot) {
+        slot.style.opacity = String(jumpSpring.valueRef.current);
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [jumpSpring]);
+
+  const showOpening = items.length === 0;
+
+  const list = (
         <ol
           ref={contentRef}
           role="list"
-          // pt/pb clear the chat-thread chrome strips (header + safe-area-top
-          // above; composer + safe-area-bottom below) so message content scrolls
-          // *under* the gradient strips rather than colliding with them. Each
-          // visible status pill (offline, degraded, temporary) adds 3rem so the
-          // first message clears the stack, including the usage-limit notice.
-          className={cn(
-            "chat-column mx-auto w-full list-none px-4 pb-[calc(var(--bottom-inset)+12rem)]",
-            CHAT_CHROME_PAD_CLASS,
-          )}
+          className={cn("g-msg-col chat-column", CHAT_CHROME_PAD_CLASS)}
           style={topChromePaddingStyle("thread", {
             isTemporary,
             statusBannerActive,
@@ -435,10 +657,15 @@ export function MessageListGlass({
             usageLimit,
           })}
         >
+          {showOpening ? (
+            <li className="g-msg-row" aria-hidden={false}>
+              <ChatOpeningGlass />
+            </li>
+          ) : null}
           {virtualWindow.paddingTop > 0 ? (
             <li
               aria-hidden
-              className="list-none"
+              className="g-msg-row"
               style={{ height: virtualWindow.paddingTop }}
             />
           ) : null}
@@ -451,71 +678,59 @@ export function MessageListGlass({
                 index={index}
                 total={items.length}
                 isNew={isNew(item.id)}
-                onMeasure={virtualWindow.measureItem}
+                onMeasure={frozenMeasure}
               />
             );
           })}
           {virtualWindow.paddingBottom > 0 ? (
             <li
               aria-hidden
-              className="list-none"
+              className="g-msg-row"
               style={{ height: virtualWindow.paddingBottom }}
             />
           ) : null}
           {pinQuestion && pinSpacerPx > 0 ? (
             <li
               aria-hidden
-              className="list-none"
+              className="g-msg-row"
               data-testid="pin-question-spacer"
               style={{ height: pinSpacerPx }}
             />
           ) : null}
         </ol>
-      </div>
+  );
 
-      {/* Jump-to-latest. Kept MOUNTED at all times and animated on `atBottom`
-          so it springs in/out (opacity + scale + a small upward translate)
-          rather than hard-mounting. Under motion-reduce it collapses to a
-          plain opacity fade (no scale/translate). When hidden it's fully
-          non-interactive: pointer-events-none + aria-hidden + tabIndex -1 keep
-          it out of the tab order and from intercepting taps. 44pt (size-11)
-          meets the iOS touch-target floor; icon-only by design. */}
-      {/* Jump-to-latest anchor: clears the two-row composer card (~9rem of
-          bottom chrome; list `pb` uses +12rem).
-          Mobile parks the pill on the trailing edge at the same +9.5rem float;
-          md+ keeps the centered +9.5rem placement above the composer gap. */}
-      <div
-        className={cn(
-          "pointer-events-none absolute inset-x-0 z-30 flex",
-          "bottom-[calc(var(--bottom-inset)+9.5rem)]",
-          "justify-end pr-[max(env(safe-area-inset-right),1rem)]",
-          "md:justify-center md:pr-0",
-        )}
-      >
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            haptic("light");
-            scrollToBottom(true);
-          }}
-          aria-label="Jump to latest"
-          aria-hidden={atBottom}
-          tabIndex={atBottom ? -1 : 0}
-          className={cn(
-            // Dark scrim parity with the header float buttons: re-point the
-            // glass fill one tier up (regular → strong) so the circle keeps
-            // its icon contrast over the hero gradient's bottom counter-bloom
-            // while it fades at the welcome→thread seam, and over colored
-            // message content generally. Token-to-token, no literal color.
-            "glass-regular dark:[--glass-regular-bg:var(--glass-strong-bg)] size-11 rounded-full p-0 transition-[opacity,translate,scale] duration-300 ease-[var(--ease-ios-spring)] motion-reduce:transition-[opacity] motion-reduce:duration-150",
-            atBottom
-              ? "pointer-events-none translate-y-1 scale-90 opacity-0 motion-reduce:translate-y-0 motion-reduce:scale-100"
-              : "pointer-events-auto translate-y-0 scale-100 opacity-100",
-          )}
+  return (
+    <div ref={rootRef} className="g-msg-root">
+      <span hidden data-glass-mount="message-list-glass" />
+      {scrollerNode ? createPortal(list, scrollerNode) : null}
+
+      <div ref={jumpSlotRef} className="g-jump-slot">
+        <Glass
+          level="control"
+          radius={layout.controlSize / 2}
+          className="g-jump-glass"
         >
-          <ArrowDown className="size-4" />
-        </Button>
+          <button
+            ref={jumpRef}
+            type="button"
+            className="g-jump-btn"
+            aria-label="Jump to latest"
+            aria-hidden={!jumpVisible}
+            tabIndex={jumpVisible ? 0 : -1}
+            style={{ pointerEvents: jumpVisible ? "auto" : "none" }}
+            onClick={() => {
+              haptic("light");
+              scrollToLatest(true);
+            }}
+            onPointerEnter={() => syncJump(false)}
+            onPointerLeave={() => syncJump(false)}
+            onFocus={() => syncJump(false)}
+            onBlur={() => syncJump(false)}
+          >
+            <ArrowDown size={20} aria-hidden="true" />
+          </button>
+        </Glass>
       </div>
     </div>
   );

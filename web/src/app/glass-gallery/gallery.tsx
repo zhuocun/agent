@@ -178,7 +178,7 @@ function GuardedDialog() {
         <DialogGlassTrigger className="g-btn sm">
           Open guarded dialog
         </DialogGlassTrigger>
-        <DialogGlassContent>
+        <DialogGlassContent size="l">
           <SheetGlassPages>
             <SheetGlassPage title="Guarded">
               <GuardedRoot text={text} onText={setText} />

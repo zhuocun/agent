@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -8,8 +9,13 @@ import {
   type ComponentProps,
   type JSX,
 } from "react";
-import { ChevronRight, FileText } from "lucide-react";
+import { ChevronRight, FileText, Plus } from "lucide-react";
 
+import {
+  EditorGlass,
+  useEditorPages,
+  type EditorHost,
+} from "@/components/chat/settings-editor-glass";
 import type { TemplateLibraryBody } from "@/components/chat/template-library-dialog";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import {
@@ -33,71 +39,30 @@ const TITLE_MAX = 200;
 const BODY_MAX = 10000;
 const DESCRIPTION_MAX = 500;
 
-type TemplatePage =
-  | { kind: "list" }
-  | { kind: "new" }
-  | { kind: "edit"; template: PromptTemplate };
-
-export function TemplateLibraryBodyGlass({
-  active,
+function PromptEditor({
+  template,
+  host,
+  onSaved,
+  onDeleted,
+  onFailedElsewhere,
   onDirtyChange,
-}: ComponentProps<typeof TemplateLibraryBody>): JSX.Element {
-  const [templates, setTemplates] = useState<PromptTemplate[]>([]);
-  const [loaded, setLoaded] = useState(false);
+}: {
+  template: PromptTemplate | null;
+  host: EditorHost;
+  onSaved: (template: PromptTemplate) => void;
+  onDeleted: (id: string) => void;
+  onFailedElsewhere: (message: string) => void;
+  onDirtyChange: (dirty: boolean) => void;
+}): JSX.Element {
+  const [title, setTitle] = useState(template?.title ?? "");
+  const [body, setBody] = useState(template?.body ?? "");
+  const [description, setDescription] = useState(template?.description ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<TemplatePage>({ kind: "list" });
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
   const busyRef = useRef(false);
-  // Read by a request that settles after the reader has moved on.
-  const pageRef = useRef(page);
-  useLayoutEffect(() => {
-    pageRef.current = page;
-  });
-
-  useEffect(() => {
-    if (page.kind === "list") {
-      onDirtyChange?.(false);
-      return;
-    }
-    const original =
-      page.kind === "edit"
-        ? page.template
-        : { title: "", body: "", description: "" };
-    const dirty =
-      title !== original.title ||
-      body !== original.body ||
-      description !== (original.description ?? "");
-    onDirtyChange?.(dirty);
-  }, [body, description, onDirtyChange, page, title]);
-
-  useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    let cancelled = false;
-    void (async () => {
-      try {
-        const rows = await fetchPromptTemplates(controller.signal);
-        if (cancelled) return;
-        setTemplates(rows);
-        setLoaded(true);
-      } catch {
-        if (cancelled) return;
-        setError("Couldn't load your templates. Please try again.");
-        setLoaded(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [active]);
 
   useEffect(() => {
     if (!deleteOpen) return;
@@ -122,64 +87,49 @@ export function TemplateLibraryBodyGlass({
     return () => window.cancelAnimationFrame(raf);
   }, [deleteOpen]);
 
-  const loading = active && !loaded && error === null;
-  const showEmpty = !loading && !error && templates.length === 0;
+  const dirty =
+    title !== (template?.title ?? "") ||
+    body !== (template?.body ?? "") ||
+    description !== (template?.description ?? "");
+  const canSave =
+    title.trim().length > 0 && body.trim().length > 0 && dirty && !saving;
 
-  const goList = () => {
-    setPage({ kind: "list" });
-    setTitle("");
-    setBody("");
-    setDescription("");
-    setDeleteOpen(false);
-    setDeleteError(null);
+  const done = () => {
+    if (!host.isCurrent()) return;
+    host.release();
+    onDirtyChange(false);
+    host.close();
   };
 
-  const openEdit = (template: PromptTemplate) => {
-    setPage({ kind: "edit", template });
-    setTitle(template.title);
-    setBody(template.body);
-    setDescription(template.description ?? "");
-    setError(null);
-    setDeleteOpen(false);
-    setDeleteError(null);
+  const fail = (message: string, show: (message: string) => void) => {
+    if (host.isCurrent()) show(message);
+    else onFailedElsewhere(message);
   };
 
   const handleSave = async () => {
-    const nextTitle = title.trim();
-    const nextBody = body.trim();
-    if (!nextTitle || !nextBody || busyRef.current) return;
+    const next = {
+      title: title.trim(),
+      body: body.trim(),
+      description: description.trim() || null,
+    };
+    if (!next.title || !next.body || busyRef.current) return;
     busyRef.current = true;
     setSaving(true);
     setError(null);
-    setListError(null);
     try {
-      if (page.kind === "new") {
-        const created = await createPromptTemplate({
-          title: nextTitle,
-          body: nextBody,
-          description: description.trim() || null,
-        });
-        setTemplates((prev) => [created, ...prev]);
-      } else if (page.kind === "edit") {
-        const updated = await updatePromptTemplate(page.template.id, {
-          title: nextTitle,
-          body: nextBody,
-          description: description.trim() || null,
-        });
-        setTemplates((prev) =>
-          prev.map((template) =>
-            template.id === updated.id ? updated : template,
-          ),
-        );
-      }
-      if (pageRef.current === page) goList();
+      onSaved(
+        template
+          ? await updatePromptTemplate(template.id, next)
+          : await createPromptTemplate(next),
+      );
+      done();
     } catch {
-      const message =
-        page.kind === "new"
-          ? "Couldn't save that template. Please try again."
-          : "Couldn't update that template. Please try again.";
-      if (pageRef.current === page) setError(message);
-      else setListError(message);
+      fail(
+        template
+          ? "Couldn't update that template. Please try again."
+          : "Couldn't save that template. Please try again.",
+        setError,
+      );
     } finally {
       busyRef.current = false;
       setSaving(false);
@@ -187,165 +137,214 @@ export function TemplateLibraryBodyGlass({
   };
 
   const handleDelete = async () => {
-    if (page.kind !== "edit" || busyRef.current) return;
+    if (!template || busyRef.current) return;
     busyRef.current = true;
     setDeleting(true);
     setError(null);
     setDeleteError(null);
-    setListError(null);
-    const id = page.template.id;
-    const stillThere = () =>
-      pageRef.current.kind === "edit" && pageRef.current.template.id === id;
     try {
-      await deletePromptTemplate(id);
-      setTemplates((prev) => prev.filter((template) => template.id !== id));
-      if (stillThere()) goList();
+      await deletePromptTemplate(template.id);
+      onDeleted(template.id);
+      done();
     } catch {
-      const message = "Couldn't delete that template. Please try again.";
-      if (stillThere()) {
+      fail("Couldn't delete that template. Please try again.", (message) => {
         setDeleteError(message);
         setDeleteOpen(true);
-      } else {
-        setListError(message);
-      }
+      });
     } finally {
       busyRef.current = false;
       setDeleting(false);
     }
   };
 
-  if (page.kind !== "list") {
-    const original =
-      page.kind === "edit"
-        ? page.template
-        : { title: "", body: "", description: "" };
-    const canSave =
-      title.trim().length > 0 &&
-      body.trim().length > 0 &&
-      (title !== original.title ||
-        body !== original.body ||
-        description !== (original.description ?? "")) &&
-      !saving;
-    return (
-      <div data-testid="template-dialog" className="e2-body">
-        <span hidden data-glass-mount="template-library-dialog-glass" />
-        <div className="e2-toolbar e2-back">
-          <ButtonGlass
-            type="button"
-            onClick={goList}
-            data-testid="template-edit-cancel"
-          >
-            Back
-          </ButtonGlass>
-          <ButtonGlass
-            type="button"
-            variant="primary"
-            disabled={!canSave}
-            onClick={() => void handleSave()}
-            data-testid={
-              page.kind === "new" ? "template-add-button" : "template-edit-save"
-            }
-          >
-            Save
-          </ButtonGlass>
+  return (
+    <EditorGlass
+      host={host}
+      testId="template-dialog"
+      mount="template-library-dialog-glass"
+      dirty={dirty}
+      busy={saving || deleting}
+      canSave={canSave}
+      onSave={() => void handleSave()}
+      saveTestId={template ? "template-edit-save" : "template-add-button"}
+      backTestId="template-edit-cancel"
+      onDirtyChange={onDirtyChange}
+    >
+      <section className="g-card e2-group">
+        <div className="g-row e2-field-cell">
+          <FieldGlass
+            value={title}
+            maxLength={TITLE_MAX}
+            placeholder="Name"
+            aria-label="Name"
+            data-testid={template ? "template-edit-title" : "template-add-title"}
+            onChange={(event) => setTitle(event.currentTarget.value)}
+          />
         </div>
+        <div className="g-row e2-field-cell">
+          <FieldGlass
+            value={description}
+            maxLength={DESCRIPTION_MAX}
+            placeholder="Description (optional)"
+            aria-label="Description (optional)"
+            data-testid={template ? "template-edit-description" : "template-add-description"}
+            onChange={(event) => setDescription(event.currentTarget.value)}
+          />
+        </div>
+      </section>
+      <section className="g-card e2-group">
+        <div className="g-row e2-field-cell">
+          <FieldAreaGlass
+            value={body}
+            maxLength={BODY_MAX}
+            rows={8}
+            placeholder="Prompt text"
+            aria-label="Prompt text"
+            data-testid={template ? "template-edit-body" : "template-add-body"}
+            onChange={(event) => setBody(event.currentTarget.value)}
+          />
+        </div>
+      </section>
+      <p className="e2-foot">
+        Write a blank as {"{{name}}"}. The first blank is selected when you
+        insert the template.
+      </p>
+      {template ? (
         <section className="g-card e2-group">
-          <div className="g-row e2-field-cell">
-            <FieldGlass
-              value={title}
-              maxLength={TITLE_MAX}
-              placeholder="Name"
-              aria-label="Name"
-              data-testid={
-                page.kind === "new" ? "template-add-title" : "template-edit-title"
-              }
-              onChange={(event) => setTitle(event.currentTarget.value)}
-            />
-          </div>
-          <div className="g-row e2-field-cell">
-            <FieldGlass
-              value={description}
-              maxLength={DESCRIPTION_MAX}
-              placeholder="Description (optional)"
-              aria-label="Description (optional)"
-              data-testid={
-                page.kind === "new"
-                  ? "template-add-description"
-                  : "template-edit-description"
-              }
-              onChange={(event) => setDescription(event.currentTarget.value)}
-            />
-          </div>
-        </section>
-        <section className="g-card e2-group">
-          <div className="g-row e2-field-cell">
-            <FieldAreaGlass
-              value={body}
-              maxLength={BODY_MAX}
-              rows={8}
-              placeholder="Prompt text"
-              aria-label="Prompt text"
-              data-testid={
-                page.kind === "new" ? "template-add-body" : "template-edit-body"
-              }
-              onChange={(event) => setBody(event.currentTarget.value)}
-            />
-          </div>
-        </section>
-        <p className="e2-foot">
-          Write a blank as {"{{name}}"}. The first blank is selected when you
-          insert the template.
-        </p>
-        {page.kind === "edit" ? (
-          <section className="g-card e2-group">
-            <ConfirmGlass
-              open={deleteOpen}
-              onOpenChange={(next) => {
-                setDeleteOpen(next);
-                if (!next) setDeleteError(null);
-              }}
+          <ConfirmGlass
+            open={deleteOpen}
+            onOpenChange={(next) => {
+              setDeleteOpen(next);
+              if (!next) setDeleteError(null);
+            }}
+          >
+            <ConfirmGlassTrigger
+              className="g-row e2-act e2-red"
+              data-testid="template-delete-button"
+              disabled={deleting}
             >
-              <ConfirmGlassTrigger
-                className="g-row e2-act e2-red"
-                data-testid="template-delete-button"
-                disabled={deleting}
-              >
-                Delete Template
-              </ConfirmGlassTrigger>
-              <ConfirmGlassContent
-                title={`Delete "${page.template.title}"?`}
-                body="This can't be undone."
-                action="Delete Template"
-                cancel="Cancel"
-                onConfirm={() => void handleDelete()}
-              >
-                {deleteError ? (
-                  <p role="alert" className="e2-error e2-conf-error">
-                    {deleteError}
-                  </p>
-                ) : null}
-              </ConfirmGlassContent>
-            </ConfirmGlass>
-          </section>
-        ) : null}
-        {error ? (
-          <p role="alert" className="e2-error">
-            {error}
-          </p>
-        ) : null}
-      </div>
-    );
-  }
+              Delete Template
+            </ConfirmGlassTrigger>
+            <ConfirmGlassContent
+              title={`Delete "${template.title}"?`}
+              body="This can't be undone."
+              action="Delete Template"
+              cancel="Cancel"
+              onConfirm={() => void handleDelete()}
+            >
+              {deleteError ? (
+                <p role="alert" className="e2-error e2-conf-error">
+                  {deleteError}
+                </p>
+              ) : null}
+            </ConfirmGlassContent>
+          </ConfirmGlass>
+        </section>
+      ) : null}
+      {error ? (
+        <p role="alert" className="e2-error">
+          {error}
+        </p>
+      ) : null}
+    </EditorGlass>
+  );
+}
+
+export function TemplateLibraryBodyGlass({
+  active,
+  onDirtyChange,
+}: ComponentProps<typeof TemplateLibraryBody>): JSX.Element {
+  const [templates, setTemplates] = useState<PromptTemplate[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+
+  // An edit page keeps the callbacks it was opened with.
+  const dirtyRef = useRef(onDirtyChange);
+  useLayoutEffect(() => {
+    dirtyRef.current = onDirtyChange;
+  });
+  const reportDirty = useCallback((dirty: boolean) => {
+    dirtyRef.current?.(dirty);
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await fetchPromptTemplates(controller.signal);
+        if (cancelled) return;
+        setTemplates(rows);
+        setLoaded(true);
+      } catch {
+        if (cancelled) return;
+        setError("Couldn't load your templates. Please try again.");
+        setLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [active]);
+
+  const loading = active && !loaded && error === null;
+  const showEmpty = !loading && !error && templates.length === 0;
+
+  const editor = (
+    template: PromptTemplate | null,
+  ): [string, (host: EditorHost) => JSX.Element] => [
+    template ? "Edit Template" : "New Template",
+    (host) => (
+      <PromptEditor
+        template={template}
+        host={host}
+        onSaved={(saved) =>
+          setTemplates((prev) =>
+            template
+              ? prev.map((row) => (row.id === saved.id ? saved : row))
+              : [saved, ...prev],
+          )
+        }
+        onDeleted={(id) =>
+          setTemplates((prev) => prev.filter((row) => row.id !== id))
+        }
+        onFailedElsewhere={setListError}
+        onDirtyChange={reportDirty}
+      />
+    ),
+  ];
+
+  const pages = useEditorPages({
+    label: "Add a template",
+    icon: <Plus aria-hidden="true" size={20} />,
+    testId: undefined,
+    item: () => editor(null),
+  });
+  const openEditor = (template: PromptTemplate | null) => {
+    setError(null);
+    setListError(null);
+    pages.open(...editor(template));
+  };
+
+  if (pages.inline) return <>{pages.inline}</>;
 
   return (
     <div data-testid="template-dialog" className="e2-body">
       <span hidden data-glass-mount="template-library-dialog-glass" />
-      <h2 className="e2-title">Prompt Templates</h2>
-      <div className="e2-toolbar">
-        <ButtonGlass type="button" onClick={() => setPage({ kind: "new" })}>
-          Add a template
-        </ButtonGlass>
-      </div>
+      {pages.bridge}
+      {pages.inStack ? null : (
+        <>
+          <h2 className="e2-title">Prompt Templates</h2>
+          <div className="e2-toolbar">
+            <ButtonGlass type="button" onClick={() => openEditor(null)}>
+              Add a template
+            </ButtonGlass>
+          </div>
+        </>
+      )}
       {error || listError ? (
         <p role="alert" className="e2-error">
           {error ?? listError}
@@ -374,7 +373,7 @@ export function TemplateLibraryBodyGlass({
                   type="button"
                   className="g-row"
                   data-testid="template-edit-button"
-                  onClick={() => openEdit(template)}
+                  onClick={() => openEditor(template)}
                 >
                   <span className="e2-row-main">
                     {template.title}

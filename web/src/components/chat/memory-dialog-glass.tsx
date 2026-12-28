@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -8,9 +9,14 @@ import {
   type ComponentProps,
   type JSX,
 } from "react";
-import { Brain, ChevronRight } from "lucide-react";
+import { Brain, ChevronRight, Plus } from "lucide-react";
 
 import type { MemoryBody } from "@/components/chat/memory-dialog";
+import {
+  EditorGlass,
+  useEditorPages,
+  type EditorHost,
+} from "@/components/chat/settings-editor-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import {
   ConfirmGlass,
@@ -32,62 +38,28 @@ import "./dialogs-e2-glass.css";
 
 const FACT_MAX = 2000;
 
-type MemoryPage =
-  | { kind: "list" }
-  | { kind: "new" }
-  | { kind: "edit"; fact: MemoryFact };
-
-export function MemoryBodyGlass({
-  active,
-  memoryEnabled,
-  onMemoryEnabledChange,
+function FactEditor({
+  fact,
+  host,
+  onSaved,
+  onDeleted,
+  onFailedElsewhere,
   onDirtyChange,
-}: ComponentProps<typeof MemoryBody>): JSX.Element {
-  const [facts, setFacts] = useState<MemoryFact[]>([]);
-  const [loaded, setLoaded] = useState(false);
+}: {
+  fact: MemoryFact | null;
+  host: EditorHost;
+  onSaved: (fact: MemoryFact) => void;
+  onDeleted: (id: string) => void;
+  onFailedElsewhere: (message: string) => void;
+  onDirtyChange: (dirty: boolean) => void;
+}): JSX.Element {
+  const [draft, setDraft] = useState(fact?.content ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<MemoryPage>({ kind: "list" });
-  const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
   const busyRef = useRef(false);
-  // Read by a request that settles after the reader has moved on.
-  const pageRef = useRef(page);
-  useLayoutEffect(() => {
-    pageRef.current = page;
-  });
-
-  useEffect(() => {
-    const dirty =
-      page.kind !== "list" &&
-      draft.trim() !== (page.kind === "edit" ? page.fact.content : "");
-    onDirtyChange?.(dirty);
-  }, [draft, onDirtyChange, page]);
-
-  useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    let cancelled = false;
-    void (async () => {
-      try {
-        const rows = await fetchMemoryFacts(controller.signal);
-        if (cancelled) return;
-        setFacts(rows);
-        setLoaded(true);
-      } catch {
-        if (cancelled) return;
-        setError("Couldn't load your memory. Please try again.");
-        setLoaded(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [active]);
 
   useEffect(() => {
     if (!deleteOpen) return;
@@ -112,28 +84,19 @@ export function MemoryBodyGlass({
     return () => window.cancelAnimationFrame(raf);
   }, [deleteOpen]);
 
-  const loading = active && !loaded && error === null;
-  const showEmpty = !loading && !error && facts.length === 0;
+  const dirty = draft.trim() !== (fact?.content ?? "");
+  const canSave = draft.trim().length > 0 && dirty && !saving;
 
-  const openNew = () => {
-    setPage({ kind: "new" });
-    setDraft("");
-    setError(null);
+  const done = () => {
+    if (!host.isCurrent()) return;
+    host.release();
+    onDirtyChange(false);
+    host.close();
   };
 
-  const openEdit = (fact: MemoryFact) => {
-    setPage({ kind: "edit", fact });
-    setDraft(fact.content);
-    setError(null);
-    setDeleteOpen(false);
-    setDeleteError(null);
-  };
-
-  const goList = () => {
-    setPage({ kind: "list" });
-    setDraft("");
-    setDeleteOpen(false);
-    setDeleteError(null);
+  const fail = (message: string, show: (message: string) => void) => {
+    if (host.isCurrent()) show(message);
+    else onFailedElsewhere(message);
   };
 
   const handleSave = async () => {
@@ -142,25 +105,20 @@ export function MemoryBodyGlass({
     busyRef.current = true;
     setSaving(true);
     setError(null);
-    setListError(null);
     try {
-      if (page.kind === "new") {
-        const created = await createMemoryFact(content);
-        setFacts((prev) => [created, ...prev]);
-      } else if (page.kind === "edit") {
-        const updated = await updateMemoryFact(page.fact.id, content);
-        setFacts((prev) =>
-          prev.map((fact) => (fact.id === updated.id ? updated : fact)),
-        );
-      }
-      if (pageRef.current === page) goList();
+      onSaved(
+        fact
+          ? await updateMemoryFact(fact.id, content)
+          : await createMemoryFact(content),
+      );
+      done();
     } catch {
-      const message =
-        page.kind === "new"
-          ? "Couldn't save that fact. Please try again."
-          : "Couldn't update that fact. Please try again.";
-      if (pageRef.current === page) setError(message);
-      else setListError(message);
+      fail(
+        fact
+          ? "Couldn't update that fact. Please try again."
+          : "Couldn't save that fact. Please try again.",
+        setError,
+      );
     } finally {
       busyRef.current = false;
       setSaving(false);
@@ -168,125 +126,195 @@ export function MemoryBodyGlass({
   };
 
   const handleDelete = async () => {
-    if (page.kind !== "edit" || busyRef.current) return;
+    if (!fact || busyRef.current) return;
     busyRef.current = true;
     setDeleting(true);
     setError(null);
     setDeleteError(null);
-    setListError(null);
-    const id = page.fact.id;
-    const stillThere = () =>
-      pageRef.current.kind === "edit" && pageRef.current.fact.id === id;
     try {
-      await deleteMemoryFact(id);
-      setFacts((prev) => prev.filter((fact) => fact.id !== id));
-      if (stillThere()) goList();
+      await deleteMemoryFact(fact.id);
+      onDeleted(fact.id);
+      done();
     } catch {
-      const message = "Couldn't delete that fact. Please try again.";
-      if (stillThere()) {
+      fail("Couldn't delete that fact. Please try again.", (message) => {
         setDeleteError(message);
         setDeleteOpen(true);
-      } else {
-        setListError(message);
-      }
+      });
     } finally {
       busyRef.current = false;
       setDeleting(false);
     }
   };
 
-  if (page.kind !== "list") {
-    const canSave =
-      draft.trim().length > 0 &&
-      (page.kind === "new" || draft.trim() !== page.fact.content) &&
-      !saving;
-    return (
-      <div data-testid="memory-dialog" className="e2-body">
-        <span hidden data-glass-mount="memory-dialog-glass" />
-        <div className="e2-toolbar e2-back">
-          <ButtonGlass type="button" onClick={goList} data-testid="memory-edit-cancel">
-            Back
-          </ButtonGlass>
-          <ButtonGlass
-            type="button"
-            variant="primary"
-            disabled={!canSave}
-            onClick={() => void handleSave()}
-            data-testid={page.kind === "new" ? "memory-add-button" : "memory-edit-save"}
-          >
-            Save
-          </ButtonGlass>
+  return (
+    <EditorGlass
+      host={host}
+      testId="memory-dialog"
+      mount="memory-dialog-glass"
+      dirty={dirty}
+      busy={saving || deleting}
+      canSave={canSave}
+      onSave={() => void handleSave()}
+      saveTestId={fact ? "memory-edit-save" : "memory-add-button"}
+      backTestId="memory-edit-cancel"
+      onDirtyChange={onDirtyChange}
+    >
+      <section className="g-card e2-group">
+        <div className="g-row e2-field-cell">
+          <FieldAreaGlass
+            value={draft}
+            maxLength={FACT_MAX}
+            rows={5}
+            aria-label="Fact"
+            placeholder="Something Glassbell should remember"
+            data-testid={fact ? "memory-edit-input" : "memory-add-input"}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+          />
         </div>
+      </section>
+      <p className="e2-foot">Up to 2,000 characters.</p>
+      {fact ? (
         <section className="g-card e2-group">
-          <div className="g-row e2-field-cell">
-            <FieldAreaGlass
-              value={draft}
-              maxLength={FACT_MAX}
-              rows={5}
-              aria-label="Fact"
-              placeholder="Something Glassbell should remember"
-              data-testid={
-                page.kind === "new" ? "memory-add-input" : "memory-edit-input"
-              }
-              onChange={(event) => setDraft(event.currentTarget.value)}
-            />
-          </div>
-        </section>
-        <p className="e2-foot">Up to 2,000 characters.</p>
-        {page.kind === "edit" ? (
-          <section className="g-card e2-group">
-            <ConfirmGlass
-              open={deleteOpen}
-              onOpenChange={(next) => {
-                setDeleteOpen(next);
-                if (!next) setDeleteError(null);
-              }}
+          <ConfirmGlass
+            open={deleteOpen}
+            onOpenChange={(next) => {
+              setDeleteOpen(next);
+              if (!next) setDeleteError(null);
+            }}
+          >
+            <ConfirmGlassTrigger
+              className="g-row e2-act e2-red"
+              data-testid="memory-delete-button"
+              disabled={deleting}
             >
-              <ConfirmGlassTrigger
-                className="g-row e2-act e2-red"
-                data-testid="memory-delete-button"
-                disabled={deleting}
-              >
-                Delete Fact
-              </ConfirmGlassTrigger>
-              <ConfirmGlassContent
-                title="Delete this fact?"
-                body="Glassbell will stop using it in new chats."
-                action="Delete Fact"
-                cancel="Cancel"
-                onConfirm={() => void handleDelete()}
-              >
-                {deleteError ? (
-                  <p role="alert" className="e2-error e2-conf-error">
-                    {deleteError}
-                  </p>
-                ) : null}
-              </ConfirmGlassContent>
-            </ConfirmGlass>
-          </section>
-        ) : null}
-        {error ? (
-          <p role="alert" className="e2-error">
-            {error}
-          </p>
-        ) : null}
-      </div>
-    );
-  }
+              Delete Fact
+            </ConfirmGlassTrigger>
+            <ConfirmGlassContent
+              title="Delete this fact?"
+              body="Glassbell will stop using it in new chats."
+              action="Delete Fact"
+              cancel="Cancel"
+              onConfirm={() => void handleDelete()}
+            >
+              {deleteError ? (
+                <p role="alert" className="e2-error e2-conf-error">
+                  {deleteError}
+                </p>
+              ) : null}
+            </ConfirmGlassContent>
+          </ConfirmGlass>
+        </section>
+      ) : null}
+      {error ? (
+        <p role="alert" className="e2-error">
+          {error}
+        </p>
+      ) : null}
+    </EditorGlass>
+  );
+}
+
+export function MemoryBodyGlass({
+  active,
+  memoryEnabled,
+  onMemoryEnabledChange,
+  onDirtyChange,
+}: ComponentProps<typeof MemoryBody>): JSX.Element {
+  const [facts, setFacts] = useState<MemoryFact[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+
+  // An edit page keeps the callbacks it was opened with.
+  const dirtyRef = useRef(onDirtyChange);
+  useLayoutEffect(() => {
+    dirtyRef.current = onDirtyChange;
+  });
+  const reportDirty = useCallback((dirty: boolean) => {
+    dirtyRef.current?.(dirty);
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await fetchMemoryFacts(controller.signal);
+        if (cancelled) return;
+        setFacts(rows);
+        setLoaded(true);
+      } catch {
+        if (cancelled) return;
+        setError("Couldn't load your memory. Please try again.");
+        setLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [active]);
+
+  const loading = active && !loaded && error === null;
+  const showEmpty = !loading && !error && facts.length === 0;
+
+  const editor = (
+    fact: MemoryFact | null,
+  ): [string, (host: EditorHost) => JSX.Element] => [
+    fact ? "Edit Fact" : "New Fact",
+    (host) => (
+      <FactEditor
+        fact={fact}
+        host={host}
+        onSaved={(saved) =>
+          setFacts((prev) =>
+            fact
+              ? prev.map((row) => (row.id === saved.id ? saved : row))
+              : [saved, ...prev],
+          )
+        }
+        onDeleted={(id) =>
+          setFacts((prev) => prev.filter((row) => row.id !== id))
+        }
+        onFailedElsewhere={setListError}
+        onDirtyChange={reportDirty}
+      />
+    ),
+  ];
+
+  const pages = useEditorPages({
+    label: "Add a fact",
+    icon: <Plus aria-hidden="true" size={20} />,
+    testId: "memory-add-button",
+    item: () => editor(null),
+  });
+  const openEditor = (fact: MemoryFact | null) => {
+    setError(null);
+    setListError(null);
+    pages.open(...editor(fact));
+  };
+
+  if (pages.inline) return <>{pages.inline}</>;
 
   return (
     <div data-testid="memory-dialog" className="e2-body">
       <span hidden data-glass-mount="memory-dialog-glass" />
-      <h2 className="e2-title">Memory</h2>
-      <div className="e2-toolbar">
-        <ButtonGlass
-          type="button"
-          onClick={openNew}
-          data-testid="memory-add-button"
-        >
-          Add a fact
-        </ButtonGlass>
-      </div>
+      {pages.bridge}
+      {pages.inStack ? null : (
+        <>
+          <h2 className="e2-title">Memory</h2>
+          <div className="e2-toolbar">
+            <ButtonGlass
+              type="button"
+              onClick={() => openEditor(null)}
+              data-testid="memory-add-button"
+            >
+              Add a fact
+            </ButtonGlass>
+          </div>
+        </>
+      )}
       <section className="g-card e2-group">
         <div className="g-row">
           <span className="e2-row-main">
@@ -334,7 +362,7 @@ export function MemoryBodyGlass({
                   type="button"
                   className="g-row"
                   data-testid="memory-edit-button"
-                  onClick={() => openEdit(fact)}
+                  onClick={() => openEditor(fact)}
                 >
                   <span className="e2-row-main">{fact.content}</span>
                   <ChevronRight aria-hidden="true" size={16} className="e2-chev rtl-flip" />

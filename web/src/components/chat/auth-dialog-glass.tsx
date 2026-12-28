@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   type ComponentProps,
   type ComponentType,
@@ -12,12 +13,8 @@ import {
 import { Eye, EyeOff } from "lucide-react";
 
 import type { AuthDialog } from "@/components/chat/auth-dialog";
+import { useDiscardConfirm } from "@/components/chat/discard-confirm-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
-import {
-  ConfirmGlass,
-  ConfirmGlassContent,
-  ConfirmGlassTrigger,
-} from "@/components/ui/confirm-glass";
 import {
   DialogGlass,
   DialogGlassContent,
@@ -100,8 +97,7 @@ export function AuthDialogGlass({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [guestHasChats, setGuestHasChats] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
-  const [dialogEpoch, setDialogEpoch] = useState(0);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const dirty = email.trim().length > 0 || password.length > 0;
 
@@ -130,7 +126,6 @@ export function AuthDialogGlass({
     setShowPassword(false);
     setError(null);
     setPending(false);
-    setDiscardOpen(false);
   };
 
   const closeNow = () => {
@@ -138,48 +133,27 @@ export function AuthDialogGlass({
     onOpenChange(false);
   };
 
-  const refuseDirtyClose = () => {
-    setDiscardOpen(true);
-    setDialogEpoch((epoch) => epoch + 1);
-  };
+  const discard = useDiscardConfirm(closeNow);
 
-  const handleOpenChange = (next: boolean) => {
+  // Escape, the scrim, the Close button, a swipe down and the browser's Back
+  // all arrive here.
+  const handleOpenChange: NonNullable<
+    ComponentProps<typeof DialogGlass>["onOpenChange"]
+  > = (next, details) => {
     if (!next) {
       if (dirty && !pending) {
-        refuseDirtyClose();
+        details.cancel();
+        discard.ask(
+          formRef.current
+            ?.closest('[data-slot="dialog-content"]')
+            ?.querySelector<HTMLElement>('.g-shh [aria-label="Close"]') ?? null,
+        );
         return;
       }
       resetForm();
     }
     onOpenChange(next);
   };
-
-  useEffect(() => {
-    if (!open) return;
-    const blockDirtyClose = (event: Event) => {
-      if (!dirty || pending || discardOpen) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setDiscardOpen(true);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      blockDirtyClose(event);
-    };
-    const onCloseClick = (event: MouseEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const close = target.closest('.e2-auth [aria-label="Close"]');
-      if (!close) return;
-      blockDirtyClose(event);
-    };
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("click", onCloseClick, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("click", onCloseClick, true);
-    };
-  }, [dirty, discardOpen, open, pending]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -226,7 +200,7 @@ export function AuthDialogGlass({
   return (
     <>
       <span hidden data-glass-mount="auth-dialog-glass" />
-      <DialogGlass key={dialogEpoch} open={open} onOpenChange={handleOpenChange}>
+      <DialogGlass open={open} onOpenChange={handleOpenChange}>
         <DialogGlassContent className="e2-auth" size="l">
           <DialogGlassTitle>Account</DialogGlassTitle>
           {guestSignInCopy ? (
@@ -250,7 +224,12 @@ export function AuthDialogGlass({
               }}
             />
           </section>
-          <form onSubmit={handleSubmit} noValidate>
+          <form
+            ref={formRef}
+            onFocus={discard.remember}
+            onSubmit={handleSubmit}
+            noValidate
+          >
             <section className="g-card e2-group">
               <label className="g-row e2-field-cell" htmlFor={emailId}>
                 <FieldGlass
@@ -327,22 +306,7 @@ export function AuthDialogGlass({
               </ButtonGlass>
             </div>
           </form>
-          <ConfirmGlass open={discardOpen} onOpenChange={setDiscardOpen}>
-            <ConfirmGlassTrigger
-              className="e2-discard-anchor"
-              tabIndex={-1}
-              aria-hidden
-            >
-              Discard Changes
-            </ConfirmGlassTrigger>
-            <ConfirmGlassContent
-              title="Discard Changes?"
-              body="What you typed here hasn't been saved."
-              action="Discard Changes"
-              cancel="Keep Editing"
-              onConfirm={closeNow}
-            />
-          </ConfirmGlass>
+          {discard.confirm}
         </DialogGlassContent>
       </DialogGlass>
     </>

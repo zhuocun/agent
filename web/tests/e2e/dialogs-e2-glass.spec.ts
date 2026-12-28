@@ -366,7 +366,8 @@ test.describe("E2 glass dialogs", () => {
       "aria-checked",
       "false",
     );
-    await expect(body.getByTestId("memory-add-button")).toBeVisible();
+    // In a page stack the add button is in the sheet header, outside the body.
+    await expect(page.getByTestId("memory-add-button")).toBeEnabled();
     await expect(body.getByTestId("memory-fact")).toContainText(
       "I prefer metric units.",
     );
@@ -501,6 +502,107 @@ test.describe("E2 glass dialogs", () => {
         .getByRole("alert"),
     ).toHaveText("Couldn't delete that template. Please try again.");
   });
+
+  for (const [leave, motion] of [
+    ["scrim", "no-preference"],
+    ["scrim", "reduce"],
+    ["browser Back", "no-preference"],
+  ] as const) {
+    test(`Keep Editing after ${leave} returns focus to the field (${motion})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await openSignIn(page);
+      const email = page.getByLabel("Email");
+      await email.fill("keep@example.com");
+      const entries = await page.evaluate(() => window.history.length);
+      const discard = page.getByRole("alertdialog", { name: "Discard Changes?" });
+      for (let round = 0; round < 3; round += 1) {
+        if (leave === "scrim") await page.mouse.click(20, 400);
+        else await page.evaluate(() => window.history.back());
+        await expect(discard).toBeVisible();
+        await page.getByRole("button", { name: "Keep Editing" }).click();
+        await expect(discard).toHaveCount(0);
+        await expect(email).toBeFocused();
+      }
+      await expect(page.locator('[data-slot="dialog-content"].e2-auth')).toHaveCSS(
+        "opacity",
+        "1",
+      );
+      expect(await page.evaluate(() => window.history.length)).toBe(entries);
+    });
+  }
+
+  for (const motion of ["no-preference", "reduce"] as const) {
+    test(`a swipe down on a filled Account springs back (${motion})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+      await openSignIn(page);
+      const email = page.getByLabel("Email");
+      await email.fill("keep@example.com");
+      const title = page.getByRole("heading", { name: "Account" });
+      // Wait for the sheet to arrive before taking hold of it.
+      await expect.poll(async () => (await box(title)).y).toBeLessThan(80);
+      const start = await box(title);
+      await page.mouse.move(195, start.y + start.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(195, 800, { steps: 8 });
+      await page.mouse.up();
+      const discard = page.getByRole("alertdialog", { name: "Discard Changes?" });
+      await expect(discard).toBeVisible();
+      await expect.poll(async () => (await box(title)).y).toBeLessThan(80);
+      await page.getByRole("button", { name: "Keep Editing" }).click();
+      await expectOnScreen(page, email);
+      await expect(email).toHaveValue("keep@example.com");
+      await expect(email).toBeFocused();
+      await expect.poll(async () => (await box(title)).y).toBeLessThan(80);
+    });
+  }
+
+  for (const page_ of [
+    {
+      name: "memory",
+      tab: "open-memory-button",
+      add: "Add a fact",
+      input: "memory-add-input",
+      back: "memory-edit-cancel",
+    },
+    {
+      name: "template",
+      tab: "open-templates-button",
+      add: "Add a template",
+      input: "template-add-body",
+      back: "template-edit-cancel",
+    },
+  ]) {
+    test(`Back asks before dropping an unsaved ${page_.name}`, async ({
+      page,
+    }) => {
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await openSettingsTab(page, page_.tab);
+      await page.getByRole("button", { name: page_.add }).click();
+      const input = page.getByTestId(page_.input);
+      await input.fill("Not saved yet.");
+      await page.getByTestId(page_.back).click();
+      const discard = page.getByRole("alertdialog", { name: "Discard Changes?" });
+      await expect(discard).toBeVisible();
+      await page.getByRole("button", { name: "Keep Editing" }).click();
+      await expect(input).toHaveValue("Not saved yet.");
+      await expect(input).toBeFocused();
+      await page.getByTestId(page_.back).click();
+      await page.getByRole("button", { name: "Discard Changes" }).click();
+      await expect(page.getByRole("button", { name: page_.add })).toBeVisible();
+      await expect(input).toHaveCount(0);
+    });
+  }
 
   test("a long memory list scrolls and keeps Use Memory", async ({ page }) => {
     await gotoWithGlass(page, "/");

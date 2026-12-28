@@ -19,17 +19,27 @@ async function openFact(page: Page, width: number): Promise<void> {
   await settled(page);
 }
 
-// A page cannot be typed in or swiped until it has finished sliding in.
+// A page cannot be typed in or swiped until it has finished sliding in. As a
+// slide starts, the page being left is still current and has barely moved, so
+// ask for the top page at rest, two frames apart.
 async function settled(page: Page): Promise<void> {
   await expect
     .poll(() =>
-      page
-        .locator('.g-pane[data-current="true"]')
-        .evaluate((pane) => {
-          const box = pane.getBoundingClientRect();
-          const host = pane.parentElement!.getBoundingClientRect();
-          return !(pane as HTMLElement).inert && Math.abs(box.x - host.x) < 0.5;
-        }),
+      page.locator(".g-panes").evaluate(async (host) => {
+        const atRest = () => {
+          const top = host.lastElementChild as HTMLElement | null;
+          return (
+            top?.dataset.current === "true" &&
+            !top.inert &&
+            top.style.transform === "translateX(0%)"
+          );
+        };
+        if (!atRest()) return false;
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        );
+        return atRest();
+      }),
     )
     .toBe(true);
 }

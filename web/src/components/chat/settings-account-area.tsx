@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 
 import { AuthDialog } from "@/components/chat/auth-dialog";
 import { ShareDialog } from "@/components/chat/share-dialog";
@@ -34,8 +34,15 @@ export function SettingsAccountAuth(props: SettingsAccountAuthProps) {
   const Glass = (useGlassArea("auth-dialog") as ComponentType<
         SettingsAccountAuthProps & { current: typeof AuthDialog }
       > | null);
+  const [holdCurrent, setHoldCurrent] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
 
-  if (Glass && props.open) {
+  if (props.open !== wasOpen) {
+    setWasOpen(props.open);
+    setHoldCurrent(props.open && Glass === null);
+  }
+
+  if (Glass && props.open && !holdCurrent) {
     const View = Glass;
     return <View current={AuthDialog} {...props} />;
   }

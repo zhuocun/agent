@@ -37,11 +37,17 @@ async function addStandupTemplate(page: Page) {
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await page.getByTestId("open-templates-button").click();
   const dialog = page.getByTestId("template-dialog");
-  await dialog.getByTestId("template-add-title").fill("Standup update");
-  await dialog
+  // The glass list keeps the fields on their own page. In a page stack that
+  // page is inert until it has slid in, so a press waits for it.
+  if ((await page.locator("html").getAttribute("data-glass")) !== null) {
+    await page.getByRole("button", { name: "Add a template" }).click();
+    await page.getByTestId("template-add-title").click();
+  }
+  await page.getByTestId("template-add-title").fill("Standup update");
+  await page
     .getByTestId("template-add-body")
     .fill("Write a standup update about {{project}}.");
-  await dialog.getByTestId("template-add-button").click();
+  await page.getByTestId("template-add-button").click();
   await expect(dialog.getByText("Standup update", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   const discard = page.getByRole("button", { name: "Discard Changes" });

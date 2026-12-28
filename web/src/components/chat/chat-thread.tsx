@@ -1250,7 +1250,11 @@ export function ChatThread() {
   const searchControl = composerSearchState({
     guest: guestSearchBlocked,
     wantsSearch: searchEnabled,
-    selectedSupportsSearch: selectedTierSupportsSearch,
+    // In Compare either side searching is enough.
+    selectedSupportsSearch: compareMode
+      ? compareTierA?.supportsWebSearch === true ||
+        compareTierB?.supportsWebSearch === true
+      : selectedTierSupportsSearch,
     anyProviderCanSearch: anyProviderCanSearch(baseModelTiers),
     providerName:
       providerOptions.find((option) => option.providerId === effectiveProviderId)
@@ -5731,6 +5735,7 @@ export function ChatThread() {
               requireSearchRanForUngrounded={glass}
               layout={glass ? "single" : "columns"}
               searchWanted={searchEnabled && !guestSearchBlocked}
+              offeredTiers={compareModelTiers}
               onExit={() => setCompareMode(false)}
               onSelectTier={(index, tierId) =>
                 handleSelectCompareTier(index, tierId)
@@ -5920,6 +5925,7 @@ export function ChatThread() {
                 }
                 supportsVision={selectedTierSupportsVision}
                 estimateTier={compareMode ? undefined : selectedModelTier}
+                compare={compareMode}
                 heroGlow={showWelcome && !welcomeExiting}
                 tiers={modelTiers}
                 selectedTierId={selectedTierId}

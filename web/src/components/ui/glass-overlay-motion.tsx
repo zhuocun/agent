@@ -689,7 +689,9 @@ export function useGlassMotionController(
 
   const bindScrim = useCallback((node: HTMLElement | null) => {
     scrimRef.current = node;
-    if (node) node.style.opacity = "0";
+    // The same node is bound again after a render. Keep what was painted:
+    // without motion nothing paints it a second time.
+    if (node && !node.style.opacity) node.style.opacity = "0";
   }, []);
 
   const remeasure = useCallback(() => {

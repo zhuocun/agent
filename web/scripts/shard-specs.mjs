@@ -1,25 +1,30 @@
 #!/usr/bin/env node
-// Print the e2e spec files for one CI shard: `shard-specs.mjs <shard> <total>`.
+// Print the e2e spec files for one CI shard:
+// `shard-specs.mjs <e2e|coverage> <shard> <total>`.
 //
 // `playwright --shard` splits by test count, which left one shard running more
 // than twice as long as another. This splits whole files by measured seconds
-// (tests/shard-weights.json). Every spec on disk lands in exactly one shard; a
-// file with no weight counts as an average one, so stale weights only cost
-// balance, never coverage.
+// (tests/shard-weights.json, one table per kind because instrumentation slows
+// some files far more than others). Every spec on disk lands in exactly one
+// shard; a file with no weight counts as an average one, so stale weights only
+// cost balance, never coverage.
 
 import fs from "node:fs";
 import path from "node:path";
 
-const [shard, total] = process.argv.slice(2).map(Number);
-if (!Number.isInteger(total) || !(shard >= 1 && shard <= total)) {
-  console.error("usage: shard-specs.mjs <shard> <total>");
+const root = path.resolve(import.meta.dirname, "..");
+const tables = JSON.parse(
+  fs.readFileSync(path.join(root, "tests", "shard-weights.json"), "utf8"),
+);
+
+const [kind, ...numbers] = process.argv.slice(2);
+const [shard, total] = numbers.map(Number);
+const weights = tables[kind];
+if (!weights || !Number.isInteger(total) || !(shard >= 1 && shard <= total)) {
+  console.error("usage: shard-specs.mjs <e2e|coverage> <shard> <total>");
   process.exit(1);
 }
 
-const root = path.resolve(import.meta.dirname, "..");
-const weights = JSON.parse(
-  fs.readFileSync(path.join(root, "tests", "shard-weights.json"), "utf8"),
-);
 const known = Object.values(weights);
 const average = known.reduce((sum, value) => sum + value, 0) / known.length;
 

@@ -189,7 +189,7 @@ jobs:
       - name: Run Playwright shard
         working-directory: web
         run: |
-          specs=$(node scripts/shard-specs.mjs ${{ matrix.shard }} 3)
+          specs=$(node scripts/shard-specs.mjs e2e ${{ matrix.shard }} 3)
           pnpm exec playwright test $specs
         timeout-minutes: 20
 
@@ -319,7 +319,7 @@ jobs:
         # then runs the floor check, so a partial shard cannot pass coverage.
         run: |
           rm -rf coverage
-          specs=$(node scripts/shard-specs.mjs ${{ matrix.shard }} 5)
+          specs=$(node scripts/shard-specs.mjs coverage ${{ matrix.shard }} 5)
           COVERAGE=1 pnpm exec playwright test --retries=1 $specs
         timeout-minutes: 35
 

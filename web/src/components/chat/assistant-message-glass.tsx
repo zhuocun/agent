@@ -535,6 +535,7 @@ export function AssistantMessageGlass({
           }
           onOpenSettings={onOpenSettings}
           onDismissError={onDismissError}
+          retryTestId={compare?.retryTestId}
         />
       ) : null}
 
@@ -828,11 +829,13 @@ function ErrorFooter({
   onRetry,
   onOpenSettings,
   onDismissError,
+  retryTestId = "assistant-error-retry",
 }: {
   error?: ApiError;
   onRetry?: () => void;
   onOpenSettings?: () => void;
   onDismissError?: () => void;
+  retryTestId?: string;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const isSafetyBlocked = error?.code === "SAFETY_BLOCKED";
@@ -966,7 +969,7 @@ function ErrorFooter({
               }}
               disabled={retryDisabled}
               aria-disabled={retryDisabled}
-              data-testid="assistant-error-retry"
+              data-testid={retryTestId}
             >
               {retryDisabled ? (
                 <span data-testid="assistant-retry-countdown">{retryLabel}</span>

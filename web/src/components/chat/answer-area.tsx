@@ -11,6 +11,8 @@ export interface CompareAnswerExtras {
   modelName: string;
   // Sits between the answer and its model line.
   notes: ReactNode;
+  // The id of the error box's Try Again, which reruns this column only.
+  retryTestId: string;
 }
 
 export type AnswerAreaProps = ComponentProps<typeof AssistantMessage> & {

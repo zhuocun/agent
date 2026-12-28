@@ -336,12 +336,14 @@ export function CompareColumnGlass({
               defaultReasoningOpen={defaultReasoningOpen}
               requireSearchRanForUngrounded={requireSearchRanForUngrounded}
               error={columnStatus === "error" ? terminal?.error : undefined}
-              onErrorRetry={null}
+              onErrorRetry={columnStatus === "error" ? retrySide : null}
               compare={{
                 modelName: tier.modelLabel ?? tier.label,
+                retryTestId: "compare-column-retry",
                 notes: (
                   <>
-                    {canRetry ? (
+                    {/* A failed answer's error box draws its own. */}
+                    {canRetry && columnStatus === "stopped" ? (
                       <ButtonGlass
                         type="button"
                         size="sm"

@@ -794,4 +794,40 @@ test.describe("glass compare follows the design", () => {
       ).toHaveAccessibleName(`Source 1, ${side}`);
     }
   });
+
+  test("a failed side has one Try Again, in the error box, for itself", async ({
+    page,
+  }) => {
+    await openCompare(page, 1280);
+    const tiers: (string | undefined)[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "POST") return;
+      if (!/\/api\/conversations\/[^/]+\/messages$/.test(request.url())) return;
+      tiers.push((request.postDataJSON() as { tierId?: string }).tierId);
+    });
+    await sendCompare(page, "FORCE_ERROR: both sides fail");
+
+    const columns = page.getByTestId("compare-column");
+    for (const column of await columns.all()) {
+      const error = column.getByTestId("assistant-error");
+      await expect(error).toBeVisible({ timeout: 15_000 });
+      await expect(
+        column.getByRole("button", { name: "Try Again" }),
+      ).toHaveCount(1);
+      const retry = await box(error.getByTestId("compare-column-retry"));
+      const status = await box(error.getByTestId("assistant-error-status"));
+      expect(Math.round(retry.y)).toBe(Math.round(status.y));
+      expect(Math.round(retry.height)).toBe(Math.round(status.height));
+    }
+
+    expect(tiers).toHaveLength(2);
+    await columns.nth(1).getByTestId("compare-column-retry").click();
+    await expect.poll(() => tiers.length).toBe(3);
+    expect(tiers[2]).toBe("smart");
+    // The rerun fails the same way. The other side was never resent.
+    await expect(columns.nth(1).getByTestId("assistant-error")).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(tiers).toHaveLength(3);
+  });
 });

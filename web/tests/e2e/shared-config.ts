@@ -38,6 +38,11 @@ export const DATABASE_URL = `sqlite+aiosqlite:///${DB_PATH}`;
 export const BE_ENV = {
   ENV: "test",
   PROVIDER_BACKEND: "fake",
+  // Blank any real keys from the parent env: a request that names a provider
+  // uses its real adapter whenever a key is set, even with the fake backend.
+  DEEPSEEK_API_KEY: "",
+  OPENAI_API_KEY: "",
+  ANTHROPIC_API_KEY: "",
   // Enable web search against the deterministic FakeSearchProvider so the
   // capability lights up (supportsWebSearch=true) and the fake provider emits
   // the status/sources frames the web-search e2e asserts. Mirrors the

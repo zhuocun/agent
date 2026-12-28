@@ -118,6 +118,14 @@
   padding-bottom: 24px;
 }
 
+/* A wide dialog's current page grows with its content so the dialog can size
+   to it. This window has a fixed height, so the page scrolls inside it.
+   WebKit needs this; Chromium scrolls without it. */
+:root[data-glass] .g-dlg.g-set .g-panes .g-pane[data-current="true"] {
+  position: absolute;
+  inset: 0;
+}
+
 /* The window pads nothing itself: each group carries its own margin. */
 :root[data-glass] .g-dlg.g-set .g-pane,
 :root[data-glass] .g-sheet.g-set .g-pane {

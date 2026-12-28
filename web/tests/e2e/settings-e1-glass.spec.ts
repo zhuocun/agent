@@ -716,6 +716,14 @@ test.describe("glass settings, usage and keys", () => {
     await expect(newTag).not.toBeInViewport();
     await wheelToEnd();
     await expect(newTag).toBeInViewport({ ratio: 1 });
+    // WebKit animates a wheel scroll, so wait for the end before noting it.
+    await expect
+      .poll(() =>
+        pane.evaluate(
+          (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+        ),
+      )
+      .toBe(0);
     const scrolled = await pane.evaluate((node) => node.scrollTop);
     await newTag.click();
     await page.getByTestId("settings-back-button").first().click();

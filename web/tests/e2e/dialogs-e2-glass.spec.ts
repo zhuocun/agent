@@ -505,12 +505,19 @@ test.describe("E2 glass dialogs", () => {
   test("a long memory list scrolls and keeps Use Memory", async ({ page }) => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
-    for (let n = 1; n <= 20; n += 1) {
-      const made = await page.request.post(`${BE_URL}/api/account/memory`, {
-        data: { content: `Fact number ${n}.` },
+    // Answered here: writing twenty facts would spend the memory rate limit,
+    // which every test shares.
+    await page.route("**/api/account/memory", async (route) => {
+      await route.fulfill({
+        json: Array.from({ length: 20 }, (_, n) => ({
+          id: `fact-${n}`,
+          content: `Fact number ${n + 1}.`,
+          source: "manual",
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+        })),
       });
-      expect(made.ok()).toBe(true);
-    }
+    });
     await openSettingsTab(page, "open-memory-button");
     const body = page.getByTestId("memory-dialog");
     await expect(body.getByTestId("memory-fact")).toHaveCount(20);

@@ -989,6 +989,7 @@ test.describe("glass compare follows the design", () => {
           providerOptions?: Array<{
             providerId: string;
             label: string;
+            status?: string;
             supportsWebSearch: boolean;
           }>;
         }>;
@@ -1000,6 +1001,9 @@ test.describe("glass compare follows the design", () => {
             ...options[0],
             providerId: "alt",
             label: "Alt",
+            // Without a platform key the copied route says "unavailable",
+            // and a chat never starts on such a provider.
+            status: "available",
             supportsWebSearch: tier.id !== "smart",
           });
         }
@@ -1008,6 +1012,9 @@ test.describe("glass compare follows the design", () => {
       await route.fulfill({ response, json: body });
     });
     await openCompare(page, 1280, { signedIn: true });
+    await expect(
+      page.getByRole("button", { name: /^Model .* on Alt,/ }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "First model" }).click();
     await expect(
       page.getByRole("menuitemradio", { name: /^Smart/ }),

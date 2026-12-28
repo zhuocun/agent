@@ -44,6 +44,9 @@ const nextConfig: NextConfig = {
 
   ...(COVERAGE
     ? {
+        // Keep compiled routes for the whole e2e run. A disposed route is
+        // recompiled on its next visit, which can reload an open page.
+        onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 20 },
         // Loosely typed: NextConfig types the webpack config as `any`, and the
         // `webpack` package ships no types here. We only touch module.rules.
         webpack(config: { module?: { rules?: unknown[] } }) {

@@ -1122,4 +1122,99 @@ test.describe("glass composer", () => {
     await expect(page.getByTestId("composer-dictate")).toBeVisible();
     await expect(page.getByText("Listening on this device")).toHaveCount(0);
   });
+
+  test("search is not available when only an unusable provider offers it", async ({
+    page,
+  }) => {
+    await stubBootstrap(page, (body) => {
+      for (const tier of body.modelTiers) {
+        const current = {
+          providerId: tier.providerId,
+          label: tier.providerLabel,
+          modelLabel: tier.modelLabel,
+          supportsAttachments: true,
+          defaultRouteEligible: true,
+          dataPolicy: null,
+          listPriceInPerM: 0,
+          listPriceOutPerM: 0,
+        };
+        tier.supportsWebSearch = false;
+        tier.providerOptions = [
+          { ...current, status: "available", supportsWebSearch: false },
+          {
+            ...current,
+            providerId: "down",
+            label: "Down",
+            status: "unavailable",
+            supportsWebSearch: true,
+          },
+        ];
+      }
+    });
+    await openSignedIn(page, 390, 844);
+    await page.getByTestId("composer-more-actions").click();
+    await expect(page.getByTestId("web-search-toggle")).toContainText(
+      "Not available right now",
+    );
+    await expect(
+      page.getByRole("menuitem", { name: "Change Provider" }),
+    ).toHaveCount(0);
+  });
+
+  // The message list pins a new question while the composer shrinks back to
+  // one line, so a tall draft is the case that moves the most.
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ]) {
+    for (const draft of ["multi-line draft", "attachment"]) {
+      test(`a second question sent with a ${draft} pins in place at ${width}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        await gotoWithGlass(page, "/");
+        await waitForBootstrap(page);
+        await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+        const offset = () =>
+          page.getByRole("region", { name: "Messages" }).evaluate((node) => {
+            const rows = node.querySelectorAll('[data-message-role="user"]');
+            return (
+              rows[rows.length - 1]!.getBoundingClientRect().top -
+              node.getBoundingClientRect().top
+            );
+          });
+        const field = page.getByTestId("composer-textarea");
+        let restingAt = 0;
+        for (const turn of [0, 1]) {
+          const lines = draft === "multi-line draft" && turn === 1 ? 6 : 0;
+          await field.fill(
+            "SLOW: write a long answer" + "\nanother line".repeat(lines),
+          );
+          if (draft === "attachment" && turn === 1) {
+            await page.getByTestId("composer-file-input").setInputFiles({
+              name: "notes.txt",
+              mimeType: "text/plain",
+              buffer: Buffer.from("notes"),
+            });
+            await expect(page.getByText("Request only")).toHaveCount(1);
+          }
+          await page.getByTestId("composer-send").click();
+          const answer = page.getByTestId("assistant-message").nth(turn);
+          await expect(answer).toHaveAttribute("data-status", "streaming", {
+            timeout: 15_000,
+          });
+          // Past the entrance animation, as in message-list-glass.spec.ts.
+          await page.waitForTimeout(500);
+          if (turn === 0) restingAt = await offset();
+          else {
+            // A question with more lines is taller, but starts at the same top.
+            expect(Math.abs((await offset()) - restingAt)).toBeLessThan(2);
+          }
+          await expect(answer).toHaveAttribute("data-status", "done", {
+            timeout: 20_000,
+          });
+        }
+      });
+    }
+  }
 });

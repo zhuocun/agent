@@ -147,6 +147,14 @@ test.describe("glass shared UI", () => {
     await expect(page.getByRole("menu")).toBeVisible();
     const moveTo = page.getByRole("menuitem", { name: "Move to" });
     await expect(moveTo).toBeVisible();
+    // Click a settled menu. While it grows in, Playwright retries an unstable
+    // item and scrolls this long page to do it. The menu then flips away from
+    // the pointer before the submenu's hover delay has passed.
+    await expect
+      .poll(() =>
+        page.getByRole("menu").evaluate((el) => getComputedStyle(el).transform),
+      )
+      .toBe("matrix(1, 0, 0, 1, 0, 0)");
     await moveTo.click();
     await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
   });

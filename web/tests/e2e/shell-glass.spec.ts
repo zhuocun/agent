@@ -1373,7 +1373,11 @@ test.describe("glass shell and notices", () => {
         }
         await page.getByRole("button", { name: "Account menu" }).click();
         await page.getByRole("menuitem", { name: "Settings" }).click();
-        const dialog = page.getByRole("dialog", { name: "Settings" });
+        // The wide glass dialog takes its section's name; a guest opens on
+        // General. The phone sheet stays Settings.
+        const dialog = page.getByRole("dialog", {
+          name: viewport.width < 768 ? "Settings" : /^(Settings|General)$/,
+        });
         await expect(dialog).toBeVisible();
         const tab = dialog.getByRole("tab").first();
         if ((await tab.count()) > 0) {

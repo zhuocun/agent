@@ -415,7 +415,7 @@ test.describe("glass settings, usage and keys", () => {
     });
   });
 
-  test("phone header Save writes Custom Instructions, Custom Amount, and Project Instructions", async ({
+  test("phone header Save writes Custom Instructions and Custom Amount", async ({
     page,
   }) => {
     await page.setViewportSize(PHONE);
@@ -449,7 +449,13 @@ test.describe("glass settings, usage and keys", () => {
     await expect(page.getByRole("button", { name: "Monthly Budget" })).toContainText(
       "$12.50",
     );
-    await page.getByLabel("Back to Settings").click();
+  });
+
+  test("phone header Save writes a new project and its instructions", async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await openMemberSettings(page);
     await page.getByTestId("project-defaults-toggle").click();
     await page.getByRole("button", { name: "New Project" }).click();
     await expect(page.getByRole("heading", { name: "New Project" })).toBeVisible();

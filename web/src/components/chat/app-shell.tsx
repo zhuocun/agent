@@ -24,7 +24,6 @@ export interface AppShellProps {
   detailsOpen?: boolean; // area D: details pane open
   compareOpen?: boolean; // area F: compare pane open
   details?: React.ReactNode; // area D fills the shell details pane
-  compare?: React.ReactNode; // area F fills the phone Compare screen
   onDetailsOpenChange?: (open: boolean) => void;
   onCompareOpenChange?: (open: boolean) => void;
   children: React.ReactNode; // the chat column
@@ -55,7 +54,6 @@ export interface GlassShellChromeProps {
   detailsOpen?: boolean;
   compareOpen?: boolean;
   details?: React.ReactNode;
-  compare?: React.ReactNode;
   onDetailsOpenChange?: (open: boolean) => void;
   onCompareOpenChange?: (open: boolean) => void;
   listRef: RefObject<HTMLElement | null>;

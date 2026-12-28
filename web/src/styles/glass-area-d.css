@@ -64,6 +64,10 @@ html[data-glass] .g-d-clar label {
   display: block;
   margin-top: 14px;
 }
+html[data-glass] .g-d-clar label > span {
+  font-size: var(--co);
+  line-height: var(--co-l);
+}
 html[data-glass] .g-d-clar textarea.g-field {
   display: block;
   margin-top: 6px;
@@ -77,6 +81,7 @@ html[data-glass] .g-d-stp {
   align-items: center;
   gap: 7px;
   min-height: 44px;
+  margin: -6px 0;
   width: 100%;
   color: var(--label);
   background: transparent;
@@ -334,6 +339,20 @@ html[data-glass] .g-d-line b { color: var(--label); font-weight: 600; }
 html[data-glass] .g-d-fail { color: var(--orange); }
 
 html[data-glass] .g-d-share-src { margin-top: 4px; }
+
+/* A message that was only an answered plan or question takes no room, actions
+   included, once the next answer is there. */
+html[data-glass]
+  [data-testid="message-list-row"]:has([data-testid="plan-gate-note"]):has(
+    + li [data-testid="assistant-message"]
+  ),
+html[data-glass]
+  .fp-thread
+  > li:has([data-testid="plan-gate-note"]):has(
+    + li [data-testid="public-assistant-message"]
+  ) {
+  display: none;
+}
 
 /* Mouse layout: the same query the shared glass controls use. */
 @media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {

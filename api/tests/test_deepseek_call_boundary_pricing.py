@@ -25,7 +25,7 @@ from app.providers import pricing as pricing_mod
 from app.providers.fake import FakeProvider
 from app.providers.pricing import compute_cost_breakdown, set_pricing_clock
 from app.providers.protocol import Complete, ProviderEvent, UsageUpdate
-from app.providers.tiers import get_binding
+from app.providers.tiers import flash_binding, get_binding
 from app.streaming import turn_money as turn_money_mod
 from tests.conftest import sign_in
 
@@ -78,9 +78,11 @@ def agentic_env() -> Iterator[None]:
         get_settings.cache_clear()
 
 
-def _price(usage: UsageUpdate, when: datetime) -> float:
+def _price(usage: UsageUpdate, when: datetime, *, flash: bool = False) -> float:
     binding = get_binding("smart")
     assert binding is not None
+    if flash:
+        binding = flash_binding(binding)
     assert binding.provider_id == "deepseek"
     return compute_cost_breakdown(usage=usage, binding=binding, now=when).subtotal_usd
 
@@ -296,11 +298,11 @@ async def test_concurrent_calls_on_each_side_of_a_boundary_keep_their_own_start(
         and str(part.get("subagentId", "")).startswith("worker-")
     }
     assert worker_costs["worker-0"] == pytest.approx(
-        _price(seen["0"], worker_starts["0"])
+        _price(seen["0"], worker_starts["0"], flash=True)
     )
     assert worker_costs["worker-1"] == pytest.approx(
-        _price(seen["1"], worker_starts["1"])
+        _price(seen["1"], worker_starts["1"], flash=True)
     )
     assert worker_costs["worker-0"] != pytest.approx(
-        _price(seen["0"], worker_starts["1"])
+        _price(seen["0"], worker_starts["1"], flash=True)
     )

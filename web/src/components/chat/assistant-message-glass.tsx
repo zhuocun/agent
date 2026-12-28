@@ -18,6 +18,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 
+import type { CompareAnswerExtras } from "@/components/chat/answer-area";
 import type { AssistantMessage } from "@/components/chat/assistant-message";
 import {
   assistantAnswerCurrents,
@@ -148,7 +149,9 @@ export function AssistantMessageGlass({
   liveRunCost = null,
   agenticCoercion = null,
   requireSearchRanForUngrounded = true,
+  compare,
 }: AssistantMessageProps & {
+  compare?: CompareAnswerExtras;
   current: ComponentType<ComponentProps<typeof AssistantMessage>>;
   currents?: typeof assistantAnswerCurrents;
 }) {
@@ -248,6 +251,13 @@ export function AssistantMessageGlass({
     () => hasToolOrSubagentActivity(message.parts),
     [message.parts],
   );
+  // A Compare column names its search on the work line while it runs.
+  const activity = compare
+    ? message.parts.find(
+        (p): p is Extract<MessagePart, { type: "status" }> =>
+          p.type === "status" && p.state === "active",
+      )?.label
+    : undefined;
   const showTyping = status === "submitted" || (status === "streaming" && !hasContent);
   const isDone = status === "done";
   const isStopped = status === "stopped";
@@ -328,6 +338,7 @@ export function AssistantMessageGlass({
           current={currents.reasoningPanel}
           text={work.reasoningText}
           durationSec={work.durationSec}
+          activity={activity}
           isStreaming={!!reasoningStreaming}
           defaultOpen={defaultReasoningOpen}
           searchCount={work.searchCount}
@@ -366,6 +377,12 @@ export function AssistantMessageGlass({
           isStreaming={false}
         />
       )}
+
+      <ResearchAnswerParts.PlanGateNote
+        parts={message.parts}
+        status={status}
+        blocked={!!error || !!agenticCoercion}
+      />
 
       {answerThenSources(renderedParts, renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
@@ -524,10 +541,36 @@ export function AssistantMessageGlass({
           }
           onOpenSettings={onOpenSettings}
           onDismissError={onDismissError}
+          retryTestId={compare?.retryTestId}
         />
       ) : null}
 
-      {isFinal && (!isErrored || effectiveAnswerText.trim()) ? (
+      {compare ? (
+        <>
+          {isStopped && !showError ? <StoppedChip /> : null}
+          {compare.notes}
+          {isFinal && effectiveAnswerText.trim() ? (
+            <div className="g-foot g-compare-foot">
+              <div className="g-foot-model">
+                {message.attribution ? (
+                  <AttributionView
+                    current={currents.attributionRow}
+                    attribution={message.attribution}
+                  />
+                ) : (
+                  <span className="g-attr">{compare.modelName}</span>
+                )}
+              </div>
+              <ActionsView
+                current={currents.messageActions}
+                text={effectiveAnswerText}
+                feedback={null}
+                copyOnly
+              />
+            </div>
+          ) : null}
+        </>
+      ) : isFinal && (!isErrored || effectiveAnswerText.trim()) ? (
         <div className="space-y-2 pt-1">
           {/* Single-row footer: the always-visible metadata byline
               (served-model attribution, MemoryUsed / Stopped indicators —
@@ -792,11 +835,13 @@ function ErrorFooter({
   onRetry,
   onOpenSettings,
   onDismissError,
+  retryTestId = "assistant-error-retry",
 }: {
   error?: ApiError;
   onRetry?: () => void;
   onOpenSettings?: () => void;
   onDismissError?: () => void;
+  retryTestId?: string;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const isSafetyBlocked = error?.code === "SAFETY_BLOCKED";
@@ -930,7 +975,7 @@ function ErrorFooter({
               }}
               disabled={retryDisabled}
               aria-disabled={retryDisabled}
-              data-testid="assistant-error-retry"
+              data-testid={retryTestId}
             >
               {retryDisabled ? (
                 <span data-testid="assistant-retry-countdown">{retryLabel}</span>

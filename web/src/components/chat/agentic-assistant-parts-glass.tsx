@@ -31,10 +31,13 @@ import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 
 import "@/styles/glass-area-d.css";
 
-function partialCopy(summary: {
-  budgetHalted: boolean;
-  failedWorkers: number;
-}): string {
+function partialCopy(
+  summary: {
+    budgetHalted: boolean;
+    failedWorkers: number;
+  },
+  status?: string | null,
+): string {
   if (summary.budgetHalted) {
     return "Partial answer. Stopped early to stay within the run budget.";
   }
@@ -42,6 +45,9 @@ function partialCopy(summary: {
     return `Partial answer. ${summary.failedWorkers} worker${
       summary.failedWorkers === 1 ? "" : "s"
     } failed.`;
+  }
+  if (status === "stopped") {
+    return "Partial answer. You stopped the run.";
   }
   return "Partial answer. Some research steps did not finish.";
 }
@@ -81,14 +87,19 @@ export function AgenticAssistantPartsGlass(
   return (
     <>
       <span hidden data-glass-mount="agentic-assistant-parts-glass" />
-      {partialSummary ? (
+      {partialSummary ||
+      (status === "stopped" && subagentSections.length > 0) ? (
         <p
           role="status"
           data-testid="partial-synthesis-warning"
           className="g-d-note"
         >
           <AlertTriangle aria-hidden className="size-5" />
-          <span>{partialCopy(partialSummary)}</span>
+          <span>
+            {partialSummary
+              ? partialCopy(partialSummary, status)
+              : "Partial answer. You stopped the run."}
+          </span>
         </p>
       ) : null}
       {renderedParts.map((part, idx) => {

@@ -4,12 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 import type { ResearchAreaProps } from "@/components/chat/research-area";
-import {
-  ResearchWorkerList,
-  RunCostMeterGlass,
-} from "@/components/chat/subagent-panel-glass";
+import { ResearchPaneBody } from "@/components/chat/subagent-panel-glass";
 import type { SubagentSection } from "@/components/chat/subagent-panel";
 import {
+  clearResearchPane,
+  readOpenChatKey,
+  rememberAnswerSources,
   restorePaneOpener,
   SourceRows,
   useResearchPane,
@@ -64,15 +64,20 @@ function ResearchDetailsPane({
   const shell = useGlassShell();
   const layout = useLayout({ detailsOpen: detailsOpen || shell?.detailsOpen });
   const liveSections = sectionsFromLive(liveSubagents);
+  const chatKey = readOpenChatKey();
+  const paneOwned = pane.kind === "empty" || pane.ownerKey === chatKey;
   const researchSections =
-    pane.kind === "research" && pane.sections.length > 0
+    paneOwned && pane.kind === "research" && pane.sections.length > 0
       ? pane.sections
       : liveSections;
-  const runCost = pane.runCost ?? liveRunCost;
-  const sourceItems =
-    pane.sources.length > 0 ? pane.sources : sources;
+  const runCost = (paneOwned ? pane.runCost : null) ?? liveRunCost;
+  const sourceItems = paneOwned
+    ? pane.sources.length > 0
+      ? pane.sources
+      : sources
+    : sources;
   const showResearch =
-    pane.kind === "research" ||
+    (paneOwned && pane.kind === "research") ||
     (pane.kind === "empty" && researchSections.length > 0);
   const showSources = sourceItems.length > 0;
   const title = showResearch
@@ -91,7 +96,16 @@ function ResearchDetailsPane({
   };
 
   useLayoutEffect(() => {
-    if (pane.highlightId === null) return;
+    if (pane.kind === "empty") return;
+    if (pane.ownerKey === readOpenChatKey()) return;
+    clearResearchPane();
+    rememberAnswerSources([]);
+    onDetailsOpenChange?.(false);
+    shell?.setDetailsOpen(false);
+  }, [pane.kind, pane.ownerKey, sources, liveSubagents, shell, onDetailsOpenChange]);
+
+  useLayoutEffect(() => {
+    if (!paneOwned || pane.highlightId === null) return;
     const card = document.querySelector(
       `[data-testid="source-card"][data-source-id="${pane.highlightId}"]`,
     );
@@ -99,7 +113,7 @@ function ResearchDetailsPane({
       card.scrollIntoView({ block: "nearest" });
       card.focus({ preventScroll: true });
     }
-  }, [pane.highlightId, sourceItems.length]);
+  }, [pane.highlightId, paneOwned, sourceItems.length]);
 
   useEffect(() => {
     return () => {
@@ -137,8 +151,17 @@ function ResearchDetailsPane({
       <div className="g-d-pane-b">
         {showResearch ? (
           <section>
-            {runCost ? <RunCostMeterGlass runCost={runCost} /> : null}
-            <ResearchWorkerList sections={researchSections} />
+            {paneOwned && pane.kind === "research" ? (
+              <ResearchPaneBody pane={pane} />
+            ) : (
+              <ResearchPaneBody
+                pane={{
+                  ...pane,
+                  sections: researchSections,
+                  runCost,
+                }}
+              />
+            )}
             {running && onStopResearch ? (
               <button
                 type="button"
@@ -161,7 +184,7 @@ function ResearchDetailsPane({
             ) : null}
             <SourceRows
               items={sourceItems}
-              highlightId={pane.highlightId}
+              highlightId={paneOwned ? pane.highlightId : null}
               layout={sourceLayout}
             />
           </section>

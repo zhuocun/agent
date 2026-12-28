@@ -5,7 +5,9 @@ import { expect, test, type Page } from "./coverage-fixture";
 
 import { gotoWithGlass } from "./glass-helpers";
 import {
+  BE_URL,
   modelModeTrigger,
+  reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
@@ -284,5 +286,205 @@ test.describe("area D glass research, tools and sources", () => {
       .click();
     const details = page.getByRole("complementary", { name: "Details" });
     await expect(details.getByTestId("subagent-outcome-failed")).toHaveCount(1);
+  });
+
+  test("new chat clears the previous chat sources from details", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableWebSearch(page);
+    await send(page, "What is the latest on Playwright?");
+    await waitDone(page);
+
+    await page.getByTestId("sources-panel").getByRole("button").click();
+    const details = page.getByRole("complementary", { name: "Details" });
+    await expect(details.getByTestId("source-card").first()).toBeVisible();
+    const previousTitle = await details
+      .getByTestId("source-card")
+      .first()
+      .innerText();
+
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Details" })).toBeHidden();
+    await expect(page.getByText(previousTitle)).toHaveCount(0);
+    await expect(page.getByTestId("source-card")).toHaveCount(0);
+  });
+
+  test("new chat clears finished Research Details", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableDeepResearch(page);
+    await pauseOnPlan(page);
+    await page.getByTestId("tool-approve").click();
+    await waitDone(page);
+    await page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("subagent-panel-trigger")
+      .click();
+    const details = page.getByRole("complementary", { name: "Details" });
+    await expect(details.getByRole("heading", { name: "Research Details" })).toBeVisible();
+
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByRole("complementary", { name: "Details" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Research Details" })).toHaveCount(
+      0,
+    );
+  });
+
+  test("wide Research Details keeps worker search, served model, and sources", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableWebSearch(page);
+    await enableDeepResearch(page);
+    await pauseOnPlan(page);
+    await page.getByTestId("tool-approve").click();
+    await waitDone(page);
+
+    await page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("subagent-panel-trigger")
+      .click();
+    const details = page.getByRole("complementary", { name: "Details" });
+    await expect(details.getByRole("heading", { name: "Research Details" })).toBeVisible();
+    await expect(details.getByTestId("subagent-served-model").first()).toBeVisible();
+    await expect(details.getByTestId("subagent-row-web-search").first()).toBeVisible();
+    await expect(details.getByTestId("source-card").first()).toBeVisible();
+  });
+
+  test("share citation focuses the matching source and returns", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableWebSearch(page);
+    await send(page, "What is the latest on Playwright?");
+    await waitDone(page);
+
+    const conversationId = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(conversationId).toBeTruthy();
+    const shareResp = await page.request.post(
+      `${BE_URL}/api/conversations/${conversationId}/share`,
+    );
+    expect(shareResp.ok()).toBe(true);
+    const share = (await shareResp.json()) as { sharePath: string };
+    await page.goto(`${share.sharePath}?glass=1`);
+
+    const citation = page.getByTestId("citation-marker").first();
+    await expect(citation).toBeVisible();
+    const sourceId = await citation.getAttribute("data-citation-id");
+    expect(sourceId).toBeTruthy();
+    await citation.click();
+    const card = page.locator(
+      `[data-testid="source-card"][data-source-id="${sourceId}"]`,
+    );
+    await expect(card).toBeVisible();
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(citation).toBeFocused();
+  });
+
+  test("glass partial notes use the design sentences", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableDeepResearch(page);
+    await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
+    await page.getByTestId("tool-approve").click();
+    await waitDone(page);
+
+    const finished = page.getByTestId("assistant-message").last();
+    const note = finished.locator(
+      'p.g-d-note[data-testid="partial-synthesis-warning"]',
+    );
+    await expect(note).toBeVisible();
+    await expect(note).toHaveText("Partial answer. 1 worker failed.");
+    await expect(
+      finished.locator(
+        'p[data-testid="partial-synthesis-warning"]:not(.g-d-note)',
+      ),
+    ).toBeHidden();
+
+    const conversationId = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    expect(conversationId).toBeTruthy();
+
+    let summaryOverride: Record<string, unknown> = {};
+    await page.route(`**/api/conversations/${conversationId}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        messages: Array<{ parts: Array<Record<string, unknown>> }>;
+      };
+      const last = body.messages[body.messages.length - 1]!;
+      for (const part of last.parts) {
+        if (part.type === "agentic_run_summary") {
+          Object.assign(part, summaryOverride);
+        }
+      }
+      await route.fulfill({ response, json: body });
+    });
+
+    summaryOverride = { budgetHalted: true, failedWorkers: 2 };
+    await reloadIntoConversation(page, conversationId!);
+    await expect(
+      page
+        .getByTestId("assistant-message")
+        .last()
+        .locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
+    ).toHaveText("Partial answer. Stopped early to stay within the run budget.");
+
+    summaryOverride = { budgetHalted: false, failedWorkers: 0, outcome: "partial" };
+    await reloadIntoConversation(page, conversationId!);
+    await expect(
+      page
+        .getByTestId("assistant-message")
+        .last()
+        .locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
+    ).toHaveText("Partial answer. Some research steps did not finish.");
+  });
+
+  test("stopped research shows the stopped partial sentence", async ({
+    page,
+  }) => {
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableDeepResearch(page);
+    await pauseOnPlan(
+      page,
+      "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
+    );
+    await page.getByTestId("tool-approve").click();
+    const live = page.getByTestId("assistant-message").last();
+    await expect(live.getByTestId("subagent-panel")).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole("button", { name: "Stop generating" }).click();
+    await expect(live).toHaveAttribute("data-status", "stopped", {
+      timeout: 20_000,
+    });
+    await expect(
+      live.locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
+    ).toHaveText("Partial answer. You stopped the run.");
   });
 });

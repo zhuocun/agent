@@ -2,6 +2,7 @@
 
 import { useState, type ComponentProps, type ComponentType } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronRight,
   CircleMinus,
@@ -11,7 +12,11 @@ import {
 
 import {
   openResearchPane,
+  readAnswerSources,
   rememberPaneOpener,
+  type ResearchLiveToolPart,
+  type ResearchPaneState,
+  type ResearchToolDecision,
 } from "@/components/chat/sources-panel-glass";
 import type { SubagentPanel, SubagentSection } from "@/components/chat/subagent-panel";
 import { ToolGroupPanelGlass } from "@/components/chat/tool-group-panel-glass";
@@ -22,6 +27,7 @@ import { formatUsdMeter } from "@/lib/money";
 import { panelAnswerForSection } from "@/lib/agentic-layout";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import type { RunCostState } from "@/lib/stream-client";
+import type { ToolGroup, WebSearchGroup } from "@/lib/tool-groups";
 import type { SubagentOutcome } from "@/lib/types";
 import { useLayout } from "@/lib/use-layout";
 
@@ -71,37 +77,174 @@ function outcomeWord(
   }
 }
 
+export function glassPartialCopy(
+  runCost: RunCostState | null,
+  sections: SubagentSection[],
+): string | null {
+  if (runCost?.budgetHalted) {
+    return "Partial answer. Stopped early to stay within the run budget.";
+  }
+  const failedWorkers =
+    runCost?.failedWorkerCount ??
+    sections.filter((s) => s.role === "worker" && s.outcome === "failed").length;
+  if (failedWorkers > 0) {
+    return `Partial answer. ${failedWorkers} worker${
+      failedWorkers === 1 ? "" : "s"
+    } failed.`;
+  }
+  const stopped = sections.some((s) => {
+    const outcome = s.outcome;
+    return (
+      outcome === "stopped" ||
+      outcome === "cancelled" ||
+      outcome === "budget_cancelled"
+    );
+  });
+  if (stopped) return "Partial answer. You stopped the run.";
+  if (runCost?.partial) {
+    return "Partial answer. Some research steps did not finish.";
+  }
+  return null;
+}
+
 export function ResearchWorkerList({
   sections,
+  webSearchBySubagentId,
+  toolGroupsBySubagentId,
+  liveToolPartsBySubagentId,
+  onToolDecision,
+  showDetail = false,
 }: {
   sections: SubagentSection[];
+  webSearchBySubagentId?: ReadonlyMap<string, WebSearchGroup[]>;
+  toolGroupsBySubagentId?: ReadonlyMap<string, ToolGroup[]>;
+  liveToolPartsBySubagentId?: ReadonlyMap<string, ResearchLiveToolPart[]>;
+  onToolDecision?: ResearchToolDecision;
+  showDetail?: boolean;
 }) {
   return (
     <div className="g-d-run">
-      {sections.map((section) => (
-        <div
-          key={section.subagentId}
-          className="g-d-w"
-          data-testid="subagent-row"
-          data-subagent-id={section.subagentId}
-        >
-          <span className={`g-d-g ${toneClass(section)}`}>
-            <OutcomeIcon status={section.status} outcome={section.outcome} />
-          </span>
-          <span style={{ minWidth: 0 }}>
-            <span className="g-d-w-title" data-testid="subagent-label">
-              {section.label}
+      {sections.map((section) => {
+        const searches = webSearchBySubagentId?.get(section.subagentId) ?? [];
+        const tools = toolGroupsBySubagentId?.get(section.subagentId) ?? [];
+        const live = liveToolPartsBySubagentId?.get(section.subagentId) ?? [];
+        const answer = panelAnswerForSection(section);
+        const served = section.attribution?.servedModelLabel;
+        return (
+          <div
+            key={section.subagentId}
+            className="g-d-w"
+            data-testid="subagent-row"
+            data-subagent-id={section.subagentId}
+          >
+            <span className={`g-d-g ${toneClass(section)}`}>
+              <OutcomeIcon status={section.status} outcome={section.outcome} />
             </span>
-            <span className="g-d-w-sub">
-              {roleLabel(section.role)} · {outcomeWord(section.status, section.outcome)}
+            <span style={{ minWidth: 0 }}>
+              <span className="g-d-w-title" data-testid="subagent-label">
+                {section.label}
+              </span>
+              <span className="g-d-w-sub">
+                {roleLabel(section.role)} · {outcomeWord(section.status, section.outcome)}
+              </span>
+              <span hidden data-testid="subagent-role-badge">
+                {roleLabel(section.role)}
+              </span>
+              {section.status === "done" && served ? (
+                <span
+                  className="g-d-w-model"
+                  data-testid="subagent-served-model"
+                  title={
+                    section.attribution?.providerLabel
+                      ? `${served} · ${section.attribution.providerLabel}`
+                      : served
+                  }
+                >
+                  {served}
+                </span>
+              ) : null}
+              {showDetail ? (
+                <>
+                  {section.reasoning ? (
+                    <p className="g-d-lead">{section.reasoning}</p>
+                  ) : null}
+                  {answer ? <p className="g-d-lead">{answer}</p> : null}
+                  {searches.length > 0 ? (
+                    <div data-testid="subagent-row-web-search">
+                      {searches.map((group, idx) => (
+                        <WebSearchPanelGlass
+                          key={`${section.subagentId}-web-search-${idx}`}
+                          group={group}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                  {tools.map((group, idx) => (
+                    <ToolGroupPanelGlass
+                      key={`${section.subagentId}-tools-${idx}`}
+                      group={group}
+                      onDecision={onToolDecision}
+                      embedded
+                    />
+                  ))}
+                  {live.map((part, idx) => (
+                    <ToolPartViewGlass
+                      key={
+                        part.type === "tool_call"
+                          ? `call-${part.id}`
+                          : `result-${part.toolCallId}-${idx}`
+                      }
+                      part={part}
+                      onDecision={onToolDecision}
+                      embedded
+                    />
+                  ))}
+                </>
+              ) : null}
             </span>
-            <span hidden data-testid="subagent-role-badge">
-              {roleLabel(section.role)}
-            </span>
-          </span>
-        </div>
-      ))}
+          </div>
+        );
+      })}
     </div>
+  );
+}
+
+export function ResearchPaneBody({ pane }: { pane: ResearchPaneState }) {
+  return (
+    <>
+      {pane.runCost ? <RunCostMeterGlass runCost={pane.runCost} /> : null}
+      {pane.panelWebSearchGroups.map((group, idx) => (
+        <WebSearchPanelGlass key={`panel-web-search-${idx}`} group={group} />
+      ))}
+      {pane.panelToolGroups.map((group, idx) => (
+        <ToolGroupPanelGlass
+          key={`panel-tools-${idx}`}
+          group={group}
+          onDecision={pane.onToolDecision}
+          embedded
+        />
+      ))}
+      {pane.panelLiveToolParts.map((part, idx) => (
+        <ToolPartViewGlass
+          key={
+            part.type === "tool_call"
+              ? `call-${part.id}`
+              : `result-${part.toolCallId}-${idx}`
+          }
+          part={part}
+          onDecision={pane.onToolDecision}
+          embedded
+        />
+      ))}
+      <ResearchWorkerList
+        sections={pane.sections}
+        webSearchBySubagentId={pane.webSearchBySubagentId}
+        toolGroupsBySubagentId={pane.toolGroupsBySubagentId}
+        liveToolPartsBySubagentId={pane.liveToolPartsBySubagentId}
+        onToolDecision={pane.onToolDecision}
+        showDetail
+      />
+    </>
   );
 }
 
@@ -241,78 +384,30 @@ export function SubagentPanelGlass({
     : `${workers} worker${workers === 1 ? "" : "s"}`;
   const expanded = wideFinished ? Boolean(shell?.detailsOpen) : phoneOpen || running;
 
-  const nested = (
-    <>
-      {panelWebSearchGroups.map((group, idx) => (
-        <WebSearchPanelGlass
-          key={`panel-web-search-${idx}`}
-          group={group}
-        />
-      ))}
-      {panelToolGroups.map((group, idx) => (
-        <ToolGroupPanelGlass
-          key={`panel-tools-${idx}`}
-          group={group}
-          onDecision={onToolDecision}
-          embedded
-        />
-      ))}
-      {panelLiveToolParts.map((part, idx) => (
-        <ToolPartViewGlass
-          key={
-            part.type === "tool_call"
-              ? `call-${part.id}`
-              : `result-${part.toolCallId}-${idx}`
-          }
-          part={part}
-          onDecision={onToolDecision}
-          embedded
-        />
-      ))}
-      {sections.map((section) => {
-        const searches = webSearchBySubagentId?.get(section.subagentId) ?? [];
-        const tools = toolGroupsBySubagentId?.get(section.subagentId) ?? [];
-        const live = liveToolPartsBySubagentId?.get(section.subagentId) ?? [];
-        const answer = panelAnswerForSection(section);
-        return (
-          <div key={`${section.subagentId}-detail`}>
-            {section.reasoning ? <p className="g-d-lead">{section.reasoning}</p> : null}
-            {answer ? <p className="g-d-lead">{answer}</p> : null}
-            {searches.map((group, idx) => (
-              <WebSearchPanelGlass
-                key={`${section.subagentId}-web-search-${idx}`}
-                group={group}
-              />
-            ))}
-            {tools.map((group, idx) => (
-              <ToolGroupPanelGlass
-                key={`${section.subagentId}-tools-${idx}`}
-                group={group}
-                onDecision={onToolDecision}
-                embedded
-              />
-            ))}
-            {live.map((part, idx) => (
-              <ToolPartViewGlass
-                key={
-                  part.type === "tool_call"
-                    ? `call-${part.id}`
-                    : `result-${part.toolCallId}-${idx}`
-                }
-                part={part}
-                onDecision={onToolDecision}
-                embedded
-              />
-            ))}
-          </div>
-        );
-      })}
-    </>
-  );
+  const paneDetail = {
+    panelWebSearchGroups,
+    webSearchBySubagentId,
+    panelToolGroups,
+    toolGroupsBySubagentId,
+    panelLiveToolParts,
+    liveToolPartsBySubagentId,
+    onToolDecision,
+  };
+  const partialNote = shell ? glassPartialCopy(runCost, sections) : null;
 
   return (
     <div data-testid="subagent-panel" className="g-d-block">
       <span hidden data-glass-mount="subagent-panel-glass" />
+      {partialNote ? (
+        <p
+          role="status"
+          data-testid="partial-synthesis-warning"
+          className="g-d-note"
+        >
+          <AlertTriangle aria-hidden className="size-5" />
+          <span>{partialNote}</span>
+        </p>
+      ) : null}
       <button
         type="button"
         className="g-d-stp"
@@ -325,7 +420,7 @@ export function SubagentPanelGlass({
               return;
             }
             rememberPaneOpener();
-            openResearchPane(sections, runCost);
+            openResearchPane(sections, runCost, readAnswerSources(), paneDetail);
             shell.setDetailsOpen(true);
             return;
           }
@@ -340,10 +435,20 @@ export function SubagentPanelGlass({
       </button>
       {runCost ? <RunCostMeterGlass runCost={runCost} /> : null}
       {expanded && !wideFinished ? (
-        <>
-          <ResearchWorkerList sections={sections} />
-          {nested}
-        </>
+        <ResearchPaneBody
+          pane={{
+            kind: "research",
+            ownerKey: "",
+            sources: [],
+            highlightId: null,
+            sections,
+            runCost: null,
+            ...paneDetail,
+            webSearchBySubagentId: webSearchBySubagentId ?? new Map(),
+            toolGroupsBySubagentId: toolGroupsBySubagentId ?? new Map(),
+            liveToolPartsBySubagentId: liveToolPartsBySubagentId ?? new Map(),
+          }}
+        />
       ) : null}
     </div>
   );

@@ -126,6 +126,16 @@ html[data-glass] .g-d-w-sub {
   line-height: var(--fn-l, 16px);
   color: var(--label2);
 }
+html[data-glass] .g-d-w-model {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fn);
+  line-height: var(--fn-l, 16px);
+  color: var(--label2);
+}
+html[data-glass] [data-testid="assistant-message"] > p[data-testid="partial-synthesis-warning"] {
+  display: none;
+}
 
 html[data-glass] .g-d-srcs {
   display: flex;

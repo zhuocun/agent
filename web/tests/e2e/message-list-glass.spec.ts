@@ -222,7 +222,7 @@ test.describe("glass message list", () => {
     page,
   }) => {
     // Short enough that the streaming answer runs past the screen.
-    await page.setViewportSize({ width: 390, height: 420 });
+    await page.setViewportSize({ width: 390, height: 330 });
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
@@ -258,7 +258,7 @@ test.describe("glass message list", () => {
   }) => {
     test.setTimeout(90_000);
     // Short enough that one answer overflows, so there is a scroll position to keep.
-    await page.setViewportSize({ width: 1280, height: 380 });
+    await page.setViewportSize({ width: 1280, height: 290 });
     let releaseList: (() => void) | undefined;
     const listHeld = new Promise<void>((resolve) => {
       releaseList = resolve;

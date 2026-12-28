@@ -68,6 +68,7 @@ export function ReasoningPanelGlass({
   failedSearchCount = 0,
   approvedCount = 0,
   deniedCount = 0,
+  activity,
   children,
 }: ComponentProps<typeof ReasoningPanel> & {
   current: ComponentType<ComponentProps<typeof ReasoningPanel>>;
@@ -75,6 +76,8 @@ export function ReasoningPanelGlass({
   failedSearchCount?: number;
   approvedCount?: number;
   deniedCount?: number;
+  // Replaces the line while something is under way, such as a search.
+  activity?: string;
   children?: ReactNode;
 }) {
   void _Current;
@@ -101,7 +104,7 @@ export function ReasoningPanelGlass({
     return <span hidden data-glass-mount="reasoning-panel-glass" />;
   }
 
-  const label = workLineLabel({
+  const label = activity ?? workLineLabel({
     text,
     durationSec,
     isStreaming,

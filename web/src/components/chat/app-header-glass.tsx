@@ -78,7 +78,7 @@ export function AppHeaderGlass({
     () => "",
   );
   const phoneCompare = phone && compareOpen;
-  const liveTitle = phoneCompare ? "Compare" : (title ?? observedTitle);
+  const liveTitle = compareOpen ? "Compare" : (title ?? observedTitle);
 
   // Wide and docked: the list already holds search and new chat, so the
   // prototype leaves the left plate empty.
@@ -104,7 +104,10 @@ export function AppHeaderGlass({
     : leftCount
       ? 16 + plate(leftCount) + 14
       : 22;
-  const titleRight = phone
+  // Phone Compare centres its title, so both sides leave the same room.
+  const titleRight = phoneCompare
+    ? titleLeft
+    : phone
     ? rightCount
       ? 16 + plate(rightCount) + 14
       : 20
@@ -157,9 +160,24 @@ export function AppHeaderGlass({
         </Glass>
       ) : null}
       {compareOpen && !phone && compareSlot ? (
-        <div className="g-compare-slot">{compareSlot}</div>
+        // Spans the bar, so each model button can sit over its own column.
+        // --g-compare-pl is where the left buttons end.
+        <div
+          className="g-compare-slot"
+          style={{
+            ["--ct" as string]: `${layout.controlSize}px`,
+            ["--g-compare-pl" as string]: `${
+              leftCount ? 16 + plate(leftCount) + 8 : 0
+            }px`,
+          }}
+        >
+          {compareSlot}
+        </div>
       ) : null}
-      {liveTitle ? (
+      {compareOpen && !phone ? (
+        // The model buttons name the page on screen.
+        <h1 className="g-page-title">{liveTitle}</h1>
+      ) : liveTitle ? (
         <h1
           className="g-toolbar-title"
           style={{ left: titleLeft, right: titleRight }}

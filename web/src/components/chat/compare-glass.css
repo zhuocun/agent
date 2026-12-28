@@ -1,5 +1,16 @@
 /* Compare area styles. Imported only by the glass compare files. */
 
+/* The scroller. Its height is its own, so the newest turn can size to it. */
+html[data-glass] .g-compare-scroll {
+  container-type: size;
+  padding-bottom: calc(var(--dockb, 68px) + 16px);
+  scroll-padding-bottom: calc(var(--dockb, 68px) + 68px) !important;
+}
+
+html[data-glass] .g-compare-turn-newest {
+  min-height: 100cqh;
+}
+
 html[data-glass] .g-compare {
   display: flex;
   flex-direction: column;
@@ -52,7 +63,12 @@ html[data-glass] .g-compare-empty svg {
 html[data-glass] .g-compare-q {
   display: flex;
   justify-content: flex-end;
-  padding: 18px 18px 4px 34px;
+  padding: 0 18px;
+}
+
+/* The bubble's own padding spaces the question. */
+html[data-glass] .g-compare-q > * {
+  width: 100%;
 }
 
 html[data-glass] .g-compare-cols {
@@ -80,6 +96,10 @@ html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-empty {
 
 html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-q {
   padding: 18px 0 12px;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-q .g-u {
+  padding: 0;
 }
 
 html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-empty {
@@ -114,8 +134,21 @@ html[data-glass] .g-compare-col-body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 8px;
+}
+
+html[data-glass] .g-compare-retry {
+  align-self: flex-start;
+}
+
+html[data-glass] .g-compare-foot .g-foot-model {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-foot {
+  margin-right: 0;
 }
 
 html[data-glass] .g-compare-wait,
@@ -136,31 +169,42 @@ html[data-glass] .g-compare:not(.g-compare-phone) .g-compare-stale {
   padding: 8px 0 0;
 }
 
-html[data-glass] .g-compare-col[data-empty="true"] [aria-label="Copy"],
-html[data-glass] .g-compare-col[data-empty="true"] [data-testid="message-attribution"] {
-  display: none;
-}
-
-html[data-glass]:has([data-testid="compare-view"]) [aria-label="Helpful"],
-html[data-glass]:has([data-testid="compare-view"]) [aria-label="Not helpful"],
-html[data-glass]:has([data-testid="compare-view"]) [aria-label="Regenerate"] {
-  display: none;
-}
-
 html[data-glass] .g-compare-slot > :not([data-compare-glass-bar]),
 html[data-glass] [data-compare-current-bar] {
   display: none !important;
 }
 
+/* Each button sits over its column: --cx and --half follow .g-compare-cols. */
 html[data-glass] .g-compare-tier-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  --cw: min(100% - 48px, 1160px);
+  --cx: calc((100% - var(--cw)) / 2);
+  --half: calc((var(--cw) - 36px) / 2);
+  position: absolute;
+  inset: 0;
 }
 
 html[data-glass] .g-compare-pill {
+  position: absolute;
+  top: 0;
+  height: var(--ct, 44px);
   min-width: 120px;
-  max-width: 280px;
+  pointer-events: auto;
+}
+
+/* The first button keeps clear of the toolbar's left buttons. */
+html[data-glass] .g-compare-pill:first-child {
+  left: max(var(--cx) - 10px, var(--g-compare-pl, 0px));
+  max-width: min(
+    280px,
+    var(--half) - (max(var(--cx) - 10px, var(--g-compare-pl, 0px)) - var(--cx)) -
+      8px
+  );
+}
+
+/* The second stops before Close Compare. */
+html[data-glass] .g-compare-pill:last-child {
+  left: calc(var(--cx) + var(--half) + 26px);
+  max-width: min(280px, var(--half) - var(--ct, 44px) - 16px);
 }
 
 html[data-glass] .g-compare-pill .lg-body {
@@ -169,8 +213,14 @@ html[data-glass] .g-compare-pill .lg-body {
   height: 100%;
 }
 
+html[data-glass] .g-compare-pill [data-testid^="compare-slot-"] {
+  flex: 1;
+  min-width: 0;
+}
+
 html[data-glass] .g-compare-pill-btn {
   width: 100%;
+  border-radius: 999px;
   min-height: 44px;
   height: 44px;
   display: flex;
@@ -213,15 +263,16 @@ html[data-glass] .g-compare-phone-tools .g-seg[data-active="1"] > i {
   left: calc(3px + (100% - 6px) / 2);
 }
 
+/* The sheet's pane already insets by 16 px. */
 html[data-glass] .g-compare-models-note {
-  padding: 0 32px 16px;
+  padding: 0 16px 16px;
   color: var(--label2);
 }
 
 html[data-glass] .g-compare-models {
   display: grid;
-  gap: 16px;
-  padding: 0 16px 16px;
+  gap: 28px;
+  padding-bottom: 16px;
 }
 
 html[data-glass] .g-compare-model-name {
@@ -232,14 +283,11 @@ html[data-glass] .g-compare-model-note {
   color: var(--label2);
 }
 
-html[data-glass] .g-compare-models-done {
-  padding: 0 16px 16px;
-}
-
 html[data-glass] .g-compare-models h3 {
   padding: 0 16px 8px;
-  font-weight: 500;
-  color: var(--label2);
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
 }
 
 html[data-glass] .g-compare-models .g-row {

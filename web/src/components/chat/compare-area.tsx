@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType, Ref } from "react";
+import { useSyncExternalStore, type ComponentType, type Ref } from "react";
 
 import { CompareView } from "@/components/chat/lazy-chat-surfaces";
 import type {
@@ -34,6 +34,7 @@ export interface CompareAreaProps {
   requireSearchRanForUngrounded?: boolean;
   onExit?: () => void;
   onSelectTier?: (index: 0 | 1, tierId: ModelTierId) => void;
+  searchWanted?: boolean;
 }
 
 type CompareGlassProps = {
@@ -47,7 +48,18 @@ type CompareGlassProps = {
   layout?: "columns" | "single";
   onExit?: () => void;
   onSelectTier?: (index: 0 | 1, tierId: ModelTierId) => void;
+  searchWanted?: boolean;
 };
+
+function subscribeResize(onChange: () => void): () => void {
+  window.addEventListener("resize", onChange);
+  return () => window.removeEventListener("resize", onChange);
+}
+
+// The shell's phone rule.
+function isPhoneViewport(): boolean {
+  return window.innerWidth < 768 || window.innerHeight < 480;
+}
 
 export function CompareArea({
   tiers,
@@ -64,11 +76,17 @@ export function CompareArea({
   requireSearchRanForUngrounded = false,
   onExit,
   onSelectTier,
+  searchWanted,
 }: CompareAreaProps) {
   const Glass = (useGlassArea("area-compare") as ComponentType<
         CompareGlassProps & { current: typeof CompareView }
       > | null);
   const View = Glass;
+  const phone = useSyncExternalStore(
+    subscribeResize,
+    isPhoneViewport,
+    () => false,
+  );
 
   const viewProps: CompareGlassProps = {
     tiers,
@@ -81,14 +99,21 @@ export function CompareArea({
     layout,
     onExit,
     onSelectTier,
+    searchWanted,
   };
 
+  const phonePage = View != null && phone;
   return (
     <div
       className={cn(
         "relative min-h-0 flex-1 overflow-y-auto overscroll-contain pr-[env(safe-area-inset-right)] pb-[calc(var(--bottom-inset)+12rem)] pl-[env(safe-area-inset-left)]",
         CHAT_CHROME_PAD_CLASS,
+        View != null && "g-compare-scroll",
+        // The phone's Compare page, under the toolbar, composer and scrim.
+        phonePage && "g-shell-compare-screen",
       )}
+      role={phonePage ? "region" : undefined}
+      aria-label={phonePage ? "Compare" : undefined}
       style={topChromePaddingStyle("compare", {
         isTemporary,
         statusBannerActive,

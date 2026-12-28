@@ -25,6 +25,7 @@ type PopoverLazyContextValue = {
   mountImpl: boolean;
   holdForPointer: () => void;
   releasePointer: () => void;
+  triggerId: string;
 };
 
 const PopoverLazyContext = React.createContext<PopoverLazyContextValue | null>(
@@ -80,6 +81,7 @@ function Popover(props: React.ComponentProps<typeof PopoverImplRoot>) {
     mountImpl: deferred.mountImpl,
     holdForPointer: deferred.holdForPointer,
     releasePointer: deferred.releasePointer,
+    triggerId: deferred.triggerId,
   };
 
   if (!impl || !deferred.mountImpl) {
@@ -111,7 +113,9 @@ function PopoverTrigger(
   if (!impl) {
     return (
       <PassthroughTrigger
-        props={props as never}
+        props={
+          { ...props, "data-lazy-trigger": lazy?.triggerId } as never
+        }
         openOnArrow
         onIntent={() => {
           lazy?.requestOpen();
@@ -127,7 +131,9 @@ function PopoverTrigger(
       />
     );
   }
-  return <impl.PopoverTrigger {...props} />;
+  return (
+    <impl.PopoverTrigger data-lazy-trigger={lazy?.triggerId} {...props} />
+  );
 }
 
 function PopoverContent(

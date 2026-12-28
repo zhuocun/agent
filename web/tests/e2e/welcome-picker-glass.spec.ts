@@ -178,6 +178,20 @@ test.describe("glass new chat and model picker", () => {
     await expectRadioGroupKeyboard(group);
   });
 
+  test("settings Default model chooses a tier with a click on a wide screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await chooseSettingsTierWithClick(page);
+  });
+
+  test("settings Default model chooses a tier with a click on a phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await chooseSettingsTierWithClick(page);
+  });
+
   test("the wide picker shows the full word Extended", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enableGlass(page);
@@ -196,6 +210,52 @@ test.describe("glass new chat and model picker", () => {
     expect(clipped).toBe(false);
   });
 });
+
+async function chooseSettingsTierWithClick(page: Page): Promise<void> {
+  await enableGlass(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await waitForWelcomeGlass(page);
+
+  const account = page.getByRole("button", { name: "Account menu" });
+  if (!(await account.isVisible())) {
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+  }
+  await account.click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings).toBeVisible();
+  const general = settings.getByRole("button", { name: "General" });
+  if (await general.isVisible()) {
+    await general.click();
+  }
+  await expect(
+    page.locator('[data-glass-mount="tier-picker-glass"]'),
+  ).toBeAttached({ timeout: 15_000 });
+
+  const trigger = settings.getByRole("button", { name: /Change model tier/ });
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const group = page.getByRole("radiogroup", { name: "Model" });
+  await expect(group).toBeVisible();
+  const fast = group.getByRole("radio", { name: /^Fast/ });
+  await expect(fast).toBeVisible();
+  await fast.scrollIntoViewIfNeeded();
+  const reachable = await fast.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const top = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    );
+    return top === node || node.contains(top);
+  });
+  expect(reachable).toBe(true);
+  await fast.click();
+  await expect(
+    settings.getByRole("button", { name: "Model: Fast. Change model tier." }),
+  ).toBeVisible();
+  await expect(settings).toBeVisible();
+}
 
 async function expectRadioGroupKeyboard(
   group: ReturnType<Page["getByRole"]>,

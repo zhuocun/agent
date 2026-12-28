@@ -66,7 +66,7 @@ export function TierPickerGlass({
           }
         />
         <PopoverGlassContent title="Model">
-          <div className="g-model-pane">
+          <div className="g-model-pane" data-tier-picker-pane="">
             <section className="g-grp">
               <div role="radiogroup" aria-label="Model">
                 <CardGlass>

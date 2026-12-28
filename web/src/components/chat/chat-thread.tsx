@@ -205,6 +205,10 @@ import {
 import { reportTelemetry } from "@/lib/telemetry";
 import { isAnonymousAccount } from "@/lib/types";
 import {
+  finishedAnswerCosts,
+  medianCostUsd,
+} from "@/lib/usual-cost";
+import {
   anyProviderCanSearch,
   composerSearchState,
 } from "@/lib/composer-search-state";
@@ -684,6 +688,7 @@ export function ChatThread() {
   }, []);
   const [bootstrapError, setBootstrapError] = useState<ApiError | null>(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
+  const loadedChatCostsRef = useRef(new Map<string, number[]>());
 
   // Chat state. The in-memory message shape carries an optional `error` field
   // on assistant turns — the canonical ApiErrorEnvelope from the terminal
@@ -918,6 +923,19 @@ export function ChatThread() {
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
+  if (!glass) {
+    loadedChatCostsRef.current.clear();
+  } else if (!conversationLoading) {
+    loadedChatCostsRef.current.set(
+      activeConversationId ?? "",
+      finishedAnswerCosts(messages),
+    );
+  }
+  const usualCostUsd = glass
+    ? medianCostUsd(
+        [...loadedChatCostsRef.current.values()].flat(),
+      )
+    : null;
   // Set only when a send creates the conversation for the unsent new-chat
   // draft, so the composer can move that draft onto the new id.
   const [carryDraftToKey, setCarryDraftToKey] = useState(false);
@@ -1370,6 +1388,7 @@ export function ChatThread() {
   }, [conversationSearch]);
 
   const firstName = useMemo(() => {
+    if (bootstrapError) return undefined;
     if (!account?.name) return prebootName ?? undefined;
     // Anonymous accounts carry a server-minted placeholder name ("Guest").
     // A bare greeting ("Got an idea?") is warmer than naming a stranger, so
@@ -1378,7 +1397,7 @@ export function ChatThread() {
     const trimmed = account.name.trim();
     if (!trimmed) return undefined;
     return trimmed.split(/\s+/)[0];
-  }, [account, prebootName]);
+  }, [account, bootstrapError, prebootName]);
 
   // Commit the finished assistant turn when the stream terminates. We
   // reconcile both the user and assistant ids HERE (terminal-time) rather than
@@ -4373,9 +4392,13 @@ export function ChatThread() {
   // switch, an early send that leaves welcome, and unmount.
   useLayoutEffect(() => {
     if (!(bootstrapError || !showWelcome)) return;
+    // Flag-on list failure keeps the shell. Leave the signed-in hold in
+    // place so the previous name and draft stay hidden until the session
+    // is confirmed. Flag-off still replaces the page, so the hold can lift.
+    if (glass && bootstrapError) return;
     releaseAccountDraftHold();
     queueMicrotask(() => setAccountDraftReleased(true));
-  }, [bootstrapError, showWelcome]);
+  }, [bootstrapError, glass, showWelcome]);
   useEffect(() => {
     return () => {
       // Strict Mode remounts in the same turn. Release only if the chat
@@ -5214,8 +5237,20 @@ export function ChatThread() {
   }
   useLayoutEffect(() => {
     if (bootstrapError) {
-      releaseAccountDraftHold();
-      queueMicrotask(() => setAccountDraftReleased(true));
+      if (!(glass && bootstrapError)) {
+        releaseAccountDraftHold();
+        queueMicrotask(() => setAccountDraftReleased(true));
+      } else {
+        // Keep the signed-in hold. Clear any painted guest name or draft
+        // until the session is confirmed, then mark the document ready so
+        // the boot script stops rewriting those fields.
+        document.documentElement.removeAttribute("data-preboot-name");
+        document.documentElement.removeAttribute("data-preboot-account");
+        document.documentElement.removeAttribute("data-preboot-draft");
+        const field = document.getElementById("composer-input");
+        if (field instanceof HTMLTextAreaElement) field.value = "";
+        markAppReady();
+      }
       dropPrebootActions();
       return;
     }
@@ -5252,7 +5287,7 @@ export function ChatThread() {
     pendingPrebootDomActionsRef.current = [];
     clearPrebootActions();
     applyPrebootWaitingAria();
-  }, [holdAccountDraft, bootstrapError, shellReady]);
+  }, [holdAccountDraft, bootstrapError, glass, shellReady]);
 
   useEffect(() => {
     if (!shellReady || bootstrapError) return;
@@ -5330,7 +5365,17 @@ export function ChatThread() {
   // — there's no FE auth surface, so the user can't recover from a failure
   // other than retrying.
 
-  if (bootstrapError) {
+  const retryBootstrap = () => {
+    // Abort any genuinely in-flight bootstrap and clear the latch so
+    // the re-run actually fetches instead of short-circuiting on a
+    // stale `inFlight === true`. (P1-5)
+    bootstrapControllerRef.current = null;
+    bootstrapInFlightRef.current = false;
+    setBootstrapError(null);
+    setBootstrapAttempt((n) => n + 1);
+  };
+
+  if (bootstrapError && !glass) {
     const { title, body } = friendlyBootstrapCopy(bootstrapError);
     return (
       <div className="flex h-full min-h-svh flex-col items-center justify-center bg-background px-6 pt-[env(safe-area-inset-top)] pb-[var(--bottom-inset)] text-foreground">
@@ -5354,15 +5399,7 @@ export function ChatThread() {
           </div>
           <Button
             type="button"
-            onClick={() => {
-              // Abort any genuinely in-flight bootstrap and clear the latch so
-              // the re-run actually fetches instead of short-circuiting on a
-              // stale `inFlight === true`. (P1-5)
-              bootstrapControllerRef.current = null;
-              bootstrapInFlightRef.current = false;
-              setBootstrapError(null);
-              setBootstrapAttempt((n) => n + 1);
-            }}
+            onClick={retryBootstrap}
             className="h-11 rounded-full bg-brand-fill px-5 text-brand-foreground hover:bg-brand-fill/90"
           >
             Try again
@@ -5439,7 +5476,9 @@ export function ChatThread() {
               setAuthOpen(true);
             }}
             onSignOut={handleSignOut}
-            listLoading={bootstrap == null}
+            listLoading={bootstrap == null && bootstrapError == null}
+            listFailed={glass && bootstrapError != null}
+            onRetryList={glass ? retryBootstrap : undefined}
             onCollapse={() => {
               setSidebarOpen(false);
               setMobileNavOpen(false);
@@ -5607,7 +5646,7 @@ export function ChatThread() {
                   <TemporaryChatBanner onTurnOff={() => {}} />
                 </div>
               ) : null}
-              {appReady && isTemporary ? (
+              {appReady && isTemporary && !(glass && showWelcome) ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner
@@ -5862,7 +5901,17 @@ export function ChatThread() {
                 deepResearchEnabled={deepResearchEnabled}
                 onToggleDeepResearch={handleToggleDeepResearch}
                 resetToolsAfterSend={glass}
-                usualCostUsd={null}
+                usualCostUsd={glass ? usualCostUsd : null}
+                webSearchDefault={
+                  glass && preferences
+                    ? composerSearchSeed({
+                        guest: guestSearchBlocked,
+                        glass,
+                        preferences,
+                      })
+                    : undefined
+                }
+                history={glass ? messages : undefined}
               />
             </div>
           </div>
@@ -6070,6 +6119,17 @@ export function ChatThread() {
       {glass ? (
         <div hidden>
           <ResearchArea
+            messageIds={
+              compareMode
+                ? []
+                : [
+                    ...messages.map((message) => message.id),
+                    ...(pendingMessage &&
+                    !messages.some((m) => m.id === pendingMessage.id)
+                      ? [pendingMessage.id]
+                      : []),
+                  ]
+            }
             liveSubagents={state.subagents}
             liveRunCost={state.runCost}
             agenticCoercion={state.agenticCoercion}

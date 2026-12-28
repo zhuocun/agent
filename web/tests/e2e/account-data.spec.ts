@@ -167,11 +167,15 @@ test.describe("account data + suggestions", () => {
         r.url() === `${BE_URL}/api/account` &&
         r.request().method() === "DELETE",
     );
+    // Wait for the new document too: until it loads, the old shell still shows
+    // a composer and the cookie jar may be between sessions.
+    const reloaded = page.waitForEvent("load");
     await confirm.click();
     const deleteResponse = await deletePromise;
     expect(deleteResponse.status()).toBe(204);
 
     // The reload bootstraps a fresh anonymous user. Wait for the shell again.
+    await reloaded;
     await waitForBootstrap(page);
 
     // (1) The previously-created conversation is gone from the sidebar.

@@ -5,10 +5,10 @@ import {
   enableGlass,
   expectGlassOff,
   gotoWithGlass,
+  setGlassToolToggle,
 } from "./glass-helpers";
 import {
   BE_URL,
-  modelModeTrigger,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
@@ -131,26 +131,11 @@ async function openShare(page: Page): Promise<void> {
 }
 
 async function enableWebSearch(page: Page): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  if ((await toggle.getAttribute("aria-checked")) !== "true") {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "web-search-toggle", true);
 }
 
 async function enableDeepResearch(page: Page): Promise<void> {
-  await modelModeTrigger(page).click();
-  const toggle = page.getByTestId("deep-research-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  if ((await toggle.getAttribute("aria-checked")) !== "true") {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "deep-research-toggle", true);
 }
 
 async function collectMounted(page: Page): Promise<Set<string>> {
@@ -256,7 +241,10 @@ async function exerciseFlaggedSurfaces(page: Page): Promise<Set<string>> {
   await remember();
 
   await openSettings(page);
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  // The wide glass dialog takes its section's name; signed in opens on Account.
+  await expect(
+    page.getByRole("dialog", { name: /^(Settings|Account)$/ }),
+  ).toBeVisible();
   await expectMount(page, "settings-dialog-glass");
   await expectMount(page, "usage-meter-glass");
   await expectMount(page, "spend-analytics-panel-glass");
@@ -379,7 +367,10 @@ test.describe("glass area mounts", () => {
       releaseComposer = resolve;
     });
     await page.route("**/*", async (route) => {
-      if (route.request().url().includes("composer-glass")) {
+      const url = route.request().url();
+      // Hold the script only. Holding the CSS chunk can stall data-app-ready
+      // on the coverage webpack server, and the app never becomes ready.
+      if (url.includes("composer-glass") && url.endsWith(".js")) {
         await held;
       }
       await route.continue();
@@ -421,7 +412,10 @@ test.describe("glass area mounts", () => {
       releaseComposer = resolve;
     });
     await page.route("**/*", async (route) => {
-      if (route.request().url().includes("composer-glass")) {
+      const url = route.request().url();
+      // Hold the script only. Holding the CSS chunk can stall data-app-ready
+      // on the coverage webpack server, and the app never becomes ready.
+      if (url.includes("composer-glass") && url.endsWith(".js")) {
         await held;
       }
       await route.continue();
@@ -470,11 +464,11 @@ test.describe("glass area mounts", () => {
       )
       .toEqual({
         sameNode: true,
-        minHeight: "72px",
-        paddingLeft: "16px",
-        paddingTop: "16px",
-        radius: "20px",
-        order: "send,picker,more",
+        minHeight: "auto",
+        paddingLeft: "18px",
+        paddingTop: "14px",
+        radius: "26px",
+        order: "more,picker,send",
       });
     await field.evaluate((node) => {
       node.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));

@@ -92,6 +92,8 @@ export interface UseSpeechRecognitionResult {
  */
 export function useSpeechRecognition(
   onTranscript: (text: string) => void,
+  // Called when a session ends or fails, also one that never started.
+  onSessionEnd?: () => void,
 ): UseSpeechRecognitionResult {
   // Lazy initializer feature-detects once at first render (SSR-safe: the ctor
   // getter returns null when there is no `window`), so we avoid a bare setState
@@ -105,6 +107,11 @@ export function useSpeechRecognition(
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
   }, [onTranscript]);
+
+  const onSessionEndRef = useRef(onSessionEnd);
+  useEffect(() => {
+    onSessionEndRef.current = onSessionEnd;
+  }, [onSessionEnd]);
 
   // Tear the session down on unmount so a dangling recognition can't fire a
   // transcript into an unmounted tree.
@@ -170,10 +177,12 @@ export function useSpeechRecognition(
       // so the control returns to an idle, re-armable state rather than wedging.
       setListening(false);
       recognitionRef.current = null;
+      onSessionEndRef.current?.();
     };
     recognition.onend = () => {
       setListening(false);
       recognitionRef.current = null;
+      onSessionEndRef.current?.();
     };
     recognitionRef.current = recognition;
     try {
@@ -183,6 +192,7 @@ export function useSpeechRecognition(
       // can retry.
       setListening(false);
       recognitionRef.current = null;
+      onSessionEndRef.current?.();
     }
   }, []);
 

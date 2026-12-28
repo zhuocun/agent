@@ -147,6 +147,14 @@ test.describe("glass shared UI", () => {
     await expect(page.getByRole("menu")).toBeVisible();
     const moveTo = page.getByRole("menuitem", { name: "Move to" });
     await expect(moveTo).toBeVisible();
+    // Click a settled menu. While it grows in, Playwright retries an unstable
+    // item and scrolls this long page to do it. The menu then flips away from
+    // the pointer before the submenu's hover delay has passed.
+    await expect
+      .poll(() =>
+        page.getByRole("menu").evaluate((el) => getComputedStyle(el).transform),
+      )
+      .toBe("matrix(1, 0, 0, 1, 0, 0)");
     await moveTo.click();
     await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
   });
@@ -704,6 +712,45 @@ test.describe("glass shared UI", () => {
     expect(Math.max(...frames.map((frame) => frame.w))).toBeGreaterThan(258);
     expect(frames.at(-1)?.w).toBeGreaterThan(257);
     expect(frames.at(-1)?.w).toBeLessThan(259);
+  });
+
+  test("phone menu that is slow to mount still starts as the button", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    await expect(page.getByText("Flag on.")).toBeVisible();
+    const widths = await page.evaluate(async () => {
+      const btn = [...document.querySelectorAll("button")].find(
+        (node) => node.textContent === "Open menu",
+      );
+      if (!(btn instanceof HTMLButtonElement)) return [];
+      btn.scrollIntoView({ block: "center" });
+      // Chrome may date the frame after a long task from before it. Pass the
+      // current time so the stall always reaches the spring.
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) =>
+        frame(() => callback(performance.now()));
+      // Stall 200 ms as the menu enters the page, as a slow phone does while
+      // it mounts. The spring must not count time spent before that.
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector(".g-menu-popup")) return;
+        observer.disconnect();
+        const end = performance.now() + 200;
+        while (performance.now() < end);
+      }).observe(document.body, { childList: true, subtree: true });
+      btn.click();
+      const out: number[] = [];
+      for (let i = 0; i < 36; i += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const el = document.querySelector(".g-menu-popup");
+        if (el) out.push(el.getBoundingClientRect().width);
+      }
+      return out;
+    });
+    // The first step away from the 44px circle, whichever frame it lands on.
+    expect(widths.find((width) => width > 45)).toBeLessThan(80);
   });
 
   test("phone submenu fills the same menu and Back restores it", async ({

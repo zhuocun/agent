@@ -113,6 +113,10 @@ export interface ComposerAreaProps {
   // the glass flag is on. Web Search stays as the reader left it.
   resetToolsAfterSend?: boolean;
   usualCostUsd?: number | null;
+  // Glass only: what Settings says about Web Search, and the size of the
+  // conversation that goes out with the next message.
+  webSearchDefault?: boolean;
+  history?: ComposerGlassProps["history"];
   appReady?: boolean;
 }
 
@@ -140,6 +144,8 @@ export function ComposerArea({
   onToggleDeepResearch,
   resetToolsAfterSend = false,
   usualCostUsd = null,
+  webSearchDefault,
+  history,
   appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
@@ -224,25 +230,35 @@ export function ComposerArea({
         ? (() => {
             const View = ComposerGlass;
             return (
-              <View
-                {...composerProps}
-                appReady={appReady}
-                modelPicker={picker}
-                resetToolsAfterSend={resetToolsAfterSend}
-                usualCostUsd={usualCostUsd}
-                tiers={tiers}
-                composerSearch={composerSearch}
-                searchEnabled={searchEnabled}
-                onToggleSearch={onToggleSearch}
-                searchUnavailableReason={searchUnavailableReason}
-                onRequestSignIn={onRequestSignIn}
-                deepResearchUnavailableReason={deepResearchUnavailableReason}
-                jsonModeEnabled={jsonModeEnabled}
-                onToggleJsonMode={onToggleJsonMode}
-                showDeepResearch={showDeepResearch}
-                deepResearchEnabled={deepResearchEnabled}
-                onToggleDeepResearch={onToggleDeepResearch}
-              />
+              <>
+                <span
+                  hidden
+                  data-usual-cost-usd={
+                    usualCostUsd == null ? "" : String(usualCostUsd)
+                  }
+                />
+                <View
+                  {...composerProps}
+                  appReady={appReady}
+                  modelPicker={picker}
+                  resetToolsAfterSend={resetToolsAfterSend}
+                  usualCostUsd={usualCostUsd}
+                  webSearchDefault={webSearchDefault}
+                  history={history}
+                  tiers={tiers}
+                  composerSearch={composerSearch}
+                  searchEnabled={searchEnabled}
+                  onToggleSearch={onToggleSearch}
+                  searchUnavailableReason={searchUnavailableReason}
+                  onRequestSignIn={onRequestSignIn}
+                  deepResearchUnavailableReason={deepResearchUnavailableReason}
+                  jsonModeEnabled={jsonModeEnabled}
+                  onToggleJsonMode={onToggleJsonMode}
+                  showDeepResearch={showDeepResearch}
+                  deepResearchEnabled={deepResearchEnabled}
+                  onToggleDeepResearch={onToggleDeepResearch}
+                />
+              </>
             );
           })()
         : null}

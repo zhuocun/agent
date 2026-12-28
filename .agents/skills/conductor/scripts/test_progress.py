@@ -119,6 +119,14 @@ class ProgressTest(unittest.TestCase):
         outside = lambda html: re.sub(r'(id="data">\n).*?(\n</script>)', r'\1\2', html, count=1, flags=re.S)
         self.assertEqual(outside(self.page.read_text(encoding='utf-8')), outside(template))
 
+    def test_a_page_with_an_older_design_gets_the_current_one(self):
+        self.record(PLAN)
+        current = self.page.read_text(encoding='utf-8')
+        self.page.write_text(re.sub(r'(<style[^>]*>).*?</style>', r'\1</style>', current, flags=re.S), encoding='utf-8')
+        self.assertNotEqual(self.page.read_text(encoding='utf-8'), current)
+        self.call({'notes': {}})
+        self.assertEqual(self.page.read_text(encoding='utf-8'), current)
+
     def test_refuses_the_whole_call_and_says_why(self):
         self.refuse('{"goal": ', 'not valid JSON')
         self.record(PLAN)

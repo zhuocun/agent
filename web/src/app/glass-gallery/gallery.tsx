@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
@@ -57,7 +57,9 @@ import {
   SheetGlassPage,
   SheetGlassPages,
   SheetGlassTrigger,
+  useSheetGlassPageHeader,
   useSheetGlassPages,
+  glassLeaveAnchor,
 } from "@/components/ui/sheet-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { SwitchGlass } from "@/components/ui/switch-glass";
@@ -74,10 +76,250 @@ import { useLayout } from "@/lib/use-layout";
 import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
 import { SPRING, useSpring } from "@/lib/use-spring";
 
-function PagedSheetRoot() {
+// A form page that asks before it loses text, and the list page that opens it.
+function FactProbe() {
+  const pages = useSheetGlassPages();
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const leaveRef = useRef<() => void>(() => {});
+  useSheetGlassPageHeader({
+    doneDisabled: !text,
+    onDone: pages.pop,
+    onLeaveRequest: text
+      ? (leave, from) => {
+          leaveRef.current = leave;
+          setAnchor(from);
+          setAsking(true);
+        }
+      : undefined,
+  });
+  return (
+    <>
+      <input
+        aria-label="Fact"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <ConfirmGlass open={asking} onOpenChange={setAsking}>
+        <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
+        <ConfirmGlassContent
+          anchor={anchor}
+          title="Discard Changes?"
+          action="Discard Changes"
+          cancel="Keep Editing"
+          onConfirm={() => leaveRef.current()}
+        />
+      </ConfirmGlass>
+    </>
+  );
+}
+
+function MemoryProbe() {
+  const pages = useSheetGlassPages();
+  const [on, setOn] = useState(true);
+  useSheetGlassPageHeader({
+    action: on
+      ? {
+          label: "Add a fact",
+          icon: <Plus aria-hidden="true" size={20} />,
+          testId: "memory-add-button",
+          onClick: () =>
+            pages.push(
+              <SheetGlassPage
+                title="New Fact"
+                done="Save"
+                doneTestId="memory-edit-save"
+                backTestId="memory-edit-cancel"
+              >
+                <FactProbe />
+              </SheetGlassPage>,
+            ),
+        }
+      : undefined,
+  });
+  return (
+    <CardGlass>
+      <CardRowGlass>
+        Use Memory
+        <SwitchGlass checked={on} onCheckedChange={setOn} aria-label="Use Memory" />
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
+// A dialog that refuses to close while its field holds text.
+function GuardedDialog() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const actionsRef = useRef<{ close: () => void; unmount: () => void } | null>(
+    null,
+  );
+  const discardRef = useRef(false);
+  return (
+    <>
+      <DialogGlass
+        open={open}
+        actionsRef={actionsRef}
+        onOpenChange={(next, details) => {
+          if (!next && text && !discardRef.current) {
+            details.cancel();
+            setAnchor(glassLeaveAnchor(details.event));
+            setAsking(true);
+            return;
+          }
+          discardRef.current = false;
+          if (!next) setText("");
+          setOpen(next);
+        }}
+      >
+        <DialogGlassTrigger className="g-btn sm">
+          Open guarded dialog
+        </DialogGlassTrigger>
+        <DialogGlassContent size="l">
+          <SheetGlassPages>
+            <SheetGlassPage title="Guarded">
+              <GuardedRoot text={text} onText={setText} />
+            </SheetGlassPage>
+          </SheetGlassPages>
+          <ConfirmGlass open={asking} onOpenChange={setAsking}>
+            <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
+            <ConfirmGlassContent
+              anchor={anchor}
+              title="Discard Changes?"
+              action="Discard Changes"
+              cancel="Keep Editing"
+              onConfirm={() => {
+                discardRef.current = true;
+                actionsRef.current?.close();
+              }}
+            />
+          </ConfirmGlass>
+        </DialogGlassContent>
+      </DialogGlass>
+    </>
+  );
+}
+
+function GuardedRoot({
+  text,
+  onText,
+}: {
+  text: string;
+  onText: (text: string) => void;
+}) {
   const pages = useSheetGlassPages();
   return (
     <CardGlass>
+      <input
+        aria-label="Guarded note"
+        value={text}
+        onChange={(event) => onText(event.target.value)}
+      />
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Deeper">
+              <p className="t-bd">A pushed page</p>
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Go deeper
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
+// A page long enough to scroll under the title, which can push another with the
+// same title, or one with a long title.
+function LongProbe() {
+  const pages = useSheetGlassPages();
+  const push = (title: string) =>
+    pages.push(
+      <SheetGlassPage title={title}>
+        <LongProbe />
+      </SheetGlassPage>,
+    );
+  return (
+    <CardGlass>
+      {Array.from({ length: 30 }, (_, index) => (
+        <CardRowGlass key={index}>Row {index + 1}</CardRowGlass>
+      ))}
+      <CardRowGlass as="button" onClick={() => push("Long list")}>
+        Another long list
+      </CardRowGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          push("A title much too long to fit beside the header buttons at all")
+        }
+      >
+        Long title
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
+// Switching sections replaces the whole page stack, as Settings does.
+function KeyedSheet() {
+  const [section, setSection] = useState(1);
+  return (
+    <DialogGlass>
+      <DialogGlassTrigger className="g-btn sm">
+        Open keyed sheet
+      </DialogGlassTrigger>
+      <DialogGlassContent>
+        <SheetGlassPages key={section}>
+          <SheetGlassPage title={`Section ${section}`}>
+            <CardGlass>
+              <CardRowGlass as="button" onClick={() => setSection((n) => n + 1)}>
+                Next section
+              </CardRowGlass>
+            </CardGlass>
+            <LongProbe />
+          </SheetGlassPage>
+        </SheetGlassPages>
+      </DialogGlassContent>
+    </DialogGlass>
+  );
+}
+
+function PagedSheetRoot({ onRename }: { onRename: () => void }) {
+  const pages = useSheetGlassPages();
+  return (
+    <CardGlass>
+      <input aria-label="Sheet note" />
+      <CardRowGlass as="button" onClick={onRename}>
+        Rename sheet
+      </CardRowGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Long list">
+              <LongProbe />
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Long list
+      </CardRowGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Memory">
+              <MemoryProbe />
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Memory
+      </CardRowGlass>
       <CardRowGlass
         as="button"
         onClick={() =>
@@ -106,6 +348,7 @@ export function GlassGallery() {
   const [sheetNotify, setSheetNotify] = useState(false);
   const [sheetNote, setSheetNote] = useState("");
   const [sheetPicked, setSheetPicked] = useState(false);
+  const [pagedTitle, setPagedTitle] = useState("Settings");
   const dialogActions = useRef<{ unmount: () => void; close: () => void } | null>(
     null,
   );
@@ -577,14 +820,16 @@ export function GlassGallery() {
             <p className="t-bd">Add a fact.</p>
           </DialogGlassContent>
         </DialogGlass>
+        <GuardedDialog />
+        <KeyedSheet />
         <SheetGlass>
           <SheetGlassTrigger className="g-btn sm">
             Open paged sheet
           </SheetGlassTrigger>
           <SheetGlassContent>
             <SheetGlassPages>
-              <SheetGlassPage title="Settings">
-                <PagedSheetRoot />
+              <SheetGlassPage title={pagedTitle}>
+                <PagedSheetRoot onRename={() => setPagedTitle("Account")} />
               </SheetGlassPage>
             </SheetGlassPages>
           </SheetGlassContent>
@@ -704,6 +949,7 @@ function GalleryShellPanes() {
         details={
           <div style={{ minHeight: 560 }}>
             Sources stay in the details sheet on the phone.
+            <GalleryDetailsTitleButton />
           </div>
         }
       >
@@ -724,5 +970,17 @@ function GalleryShellPaneButtons() {
         Open compare
       </ButtonGlass>
     </div>
+  );
+}
+
+function GalleryDetailsTitleButton() {
+  const shell = useGlassShell();
+  return (
+    <ButtonGlass
+      size="sm"
+      onClick={() => shell?.setDetailsTitle("3 Sources")}
+    >
+      Name details 3 Sources
+    </ButtonGlass>
   );
 }

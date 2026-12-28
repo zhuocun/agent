@@ -3,6 +3,73 @@ import { expect, test, type Locator, type Page } from "./coverage-fixture";
 import { disableGlass, enableGlass, expectGlassOff } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
 
+async function callLiveShell(
+  page: Page,
+  action: "openDetails" | "setTitle",
+  title?: string,
+): Promise<void> {
+  await page.evaluate(
+    ({ action, title }) => {
+      const start = document.querySelector("[data-shell-frame]");
+      if (!start) throw new Error("missing shell frame");
+      const fiberKey = Object.keys(start).find((name) =>
+        name.startsWith("__reactFiber$"),
+      );
+      type Fiber = {
+        memoizedProps?: {
+          value?: {
+            setDetailsOpen?: (open: boolean) => void;
+            setDetailsTitle?: (next: string) => void;
+          };
+        };
+        return?: Fiber;
+      };
+      let fiber = fiberKey
+        ? (start as unknown as Record<string, Fiber>)[fiberKey]
+        : undefined;
+      while (fiber) {
+        const api = fiber.memoizedProps?.value;
+        if (api?.setDetailsOpen) {
+          if (action === "openDetails") api.setDetailsOpen(true);
+          if (action === "setTitle" && title) api.setDetailsTitle?.(title);
+          return;
+        }
+        fiber = fiber.return;
+      }
+      throw new Error("shell details API not found");
+    },
+    { action, title },
+  );
+}
+
+// Records the phone list screen's x on every frame. Call it before the action
+// that moves the screen: it runs until the screen rests open or is gone, however
+// long the action takes. The 10 s cap lets a stuck travel fail the assertions.
+async function recordListTravel(page: Page, until: "open" | "closed") {
+  const recording = await page.evaluateHandle((until) => {
+    const xs: number[] = [];
+    const start = performance.now();
+    let still = 0;
+    const done = new Promise<number[]>((resolve) => {
+      const frame = () => {
+        const node = document.querySelector(".g-shell-list-screen");
+        let over = until === "closed" && !node && xs.length > 0;
+        if (node) {
+          const x = new DOMMatrix(getComputedStyle(node).transform).m41;
+          still = x > -2 && x === xs.at(-1) ? still + 1 : 0;
+          xs.push(x);
+          over = until === "open" && still >= 10;
+        }
+        if (over || performance.now() - start > 10_000) resolve(xs);
+        else requestAnimationFrame(frame);
+      };
+      frame();
+    });
+    return { done };
+  }, until);
+  return () => recording.evaluate(({ done }) => done);
+}
+
 test.describe("glass shell and notices", () => {
   test("flag off keeps the current shell", async ({ page }) => {
     await disableGlass(page);
@@ -392,36 +459,14 @@ test.describe("glass shell and notices", () => {
     await enableGlass(page);
     await page.goto("/?glass=1");
     await waitForBootstrap(page);
+    const opening = await recordListTravel(page, "open");
     await page.getByRole("button", { name: "Open sidebar" }).click();
-    const inbound = await page.evaluate(async () => {
-      const xs: number[] = [];
-      const start = performance.now();
-      while (performance.now() - start < 500) {
-        const node = document.querySelector(".g-shell-list-screen");
-        if (node) {
-          const matrix = new DOMMatrix(getComputedStyle(node).transform);
-          xs.push(matrix.m41);
-        }
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      return xs;
-    });
+    const inbound = await opening();
     expect(inbound.some((x) => x < -20)).toBe(true);
     expect(inbound.at(-1) ?? 0).toBeGreaterThan(-2);
+    const closing = await recordListTravel(page, "closed");
     await page.keyboard.press("Escape");
-    const outbound = await page.evaluate(async () => {
-      const xs: number[] = [];
-      const start = performance.now();
-      while (performance.now() - start < 500) {
-        const node = document.querySelector(".g-shell-list-screen");
-        if (node) {
-          const matrix = new DOMMatrix(getComputedStyle(node).transform);
-          xs.push(matrix.m41);
-        }
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      return xs;
-    });
+    const outbound = await closing();
     expect(outbound.some((x) => x < -20)).toBe(true);
     await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
   });
@@ -778,6 +823,71 @@ test.describe("glass shell and notices", () => {
     await page.getByRole("button", { name: "Back to chat" }).click();
     await expect(page.locator(".g-shell-compare-screen")).toHaveCount(0);
     await expect(menu).toBeFocused();
+  });
+
+  test("docked details sit after the list and conversation at 1280", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    const composer = page.getByTestId("composer-textarea");
+    await composer.fill("kept while details open");
+    await callLiveShell(page, "openDetails");
+    const list = page.locator(".g-shell-list");
+    const main = page.locator("main.g-shell-main");
+    const details = page.locator(".g-shell-details");
+    await expect(details).toBeVisible();
+    const listBox = await list.boundingBox();
+    const mainBox = await main.boundingBox();
+    const detailsBox = await details.boundingBox();
+    expect(listBox && mainBox && detailsBox).toBeTruthy();
+    expect(listBox!.x).toBeLessThan(mainBox!.x);
+    expect(mainBox!.x).toBeLessThan(detailsBox!.x);
+    const order = await page.locator("[data-shell-frame]").evaluate((frame) => {
+      const nodes = [
+        frame.querySelector(".g-shell-list"),
+        frame.querySelector("main.g-shell-main"),
+        frame.querySelector(".g-shell-details"),
+      ];
+      return nodes.map((node) =>
+        node ? [...frame.querySelectorAll("*")].indexOf(node) : -1,
+      );
+    });
+    expect(order[0]).toBeGreaterThanOrEqual(0);
+    expect(order[0]).toBeLessThan(order[1]!);
+    expect(order[1]).toBeLessThan(order[2]!);
+    await expect(composer).toHaveValue("kept while details open");
+  });
+
+  test("phone details sheet title follows the details content", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    await probe.getByRole("button", { name: "Open details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Details" });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Name details 3 Sources" }).click();
+    await expect(page.getByRole("dialog", { name: "3 Sources" })).toBeVisible();
+  });
+
+  test("live phone details sheet title follows setDetailsTitle", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await callLiveShell(page, "openDetails");
+    await expect(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+    await callLiveShell(page, "setTitle", "3 Sources");
+    await expect(page.getByRole("dialog", { name: "3 Sources" })).toBeVisible();
   });
 
   test("details open makes the list step aside", async ({ page }) => {
@@ -1269,7 +1379,11 @@ test.describe("glass shell and notices", () => {
         }
         await page.getByRole("button", { name: "Account menu" }).click();
         await page.getByRole("menuitem", { name: "Settings" }).click();
-        const dialog = page.getByRole("dialog", { name: "Settings" });
+        // The wide glass dialog takes its section's name; a guest opens on
+        // General. The phone sheet stays Settings.
+        const dialog = page.getByRole("dialog", {
+          name: viewport.width < 768 ? "Settings" : /^(Settings|General)$/,
+        });
         await expect(dialog).toBeVisible();
         const tab = dialog.getByRole("tab").first();
         if ((await tab.count()) > 0) {
@@ -1518,6 +1632,60 @@ test.describe("glass shell and notices", () => {
       });
     }
   });
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 820, height: 1000 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`scrolled content passes under the toolbar at ${viewport.width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await page.goto("/?glass=1");
+      await waitForBootstrap(page);
+      await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+      await sendLongAnswer(page);
+      const scroller = page.getByRole("region", { name: "Messages" });
+      await scroller.evaluate((node) => {
+        node.scrollTop = 120;
+      });
+      await expect(page.locator(".g-shell")).toHaveClass(/under-t/);
+
+      // The blur layer and the title ignore the pointer, so hit testing skips
+      // them. Let both take hits to read the paint order.
+      await page.addStyleTag({
+        content:
+          ".g-edge-top, .g-toolbar-title { pointer-events: auto !important; }",
+      });
+      const topmost = await page.evaluate(() => {
+        const at = (x: number, y: number) => document.elementFromPoint(x, y);
+        const covered = [
+          ...document.querySelectorAll(".g-toolbar button, .g-toolbar-title"),
+        ].flatMap((node) => {
+          const box = node.getBoundingClientRect();
+          if (box.width === 0) return [];
+          const hit = at(box.x + box.width / 2, box.y + box.height / 2);
+          return [{ name: node.ariaLabel ?? "title", onTop: node.contains(hit) }];
+        });
+        // Scrolled content, even a child with its own z-index, stays below.
+        const column = document.querySelector(".g-msg-col")!;
+        const probe = document.createElement("div");
+        probe.style.cssText =
+          "position:sticky;top:0;z-index:10;height:100px;margin-bottom:-100px";
+        column.prepend(probe);
+        const edge = document.querySelector(".g-edge-top")!;
+        const box = edge.getBoundingClientRect();
+        const bottom = at(box.x + box.width / 2, box.bottom - 4);
+        probe.remove();
+        return { covered, edgeOverContent: edge.contains(bottom) };
+      });
+      expect(topmost.covered.length).toBeGreaterThan(1);
+      expect(topmost.covered.filter((item) => !item.onTop)).toEqual([]);
+      expect(topmost.edgeOverContent).toBe(true);
+    });
+  }
 
   test("flag off does not load area CSS", async ({ page }) => {
     await disableGlass(page);

@@ -595,6 +595,51 @@ test.describe("thread behaviour with the glass flag on", () => {
     expect(Math.abs(laterGap)).toBeLessThan(8);
   });
 
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the pinned question stays put when the answer finishes at ${viewport.width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+
+      // Do not read layout between "done" and the measurement: forcing layout
+      // renders the new rows early and hides the shift.
+      const questionOffset = () =>
+        page.getByRole("region", { name: "Messages" }).evaluate((node) => {
+          const rows = node.querySelectorAll('[data-message-role="user"]');
+          return (
+            rows[rows.length - 1]!.getBoundingClientRect().top -
+            node.getBoundingClientRect().top
+          );
+        });
+      let pinnedAt: number | undefined;
+
+      // The second turn has history above it, so the list is already scrolled.
+      for (const turn of [0, 1]) {
+        await send(page, "SLOW: write a long answer");
+        const answer = page.getByTestId("assistant-message").nth(turn);
+        await expect(answer).toHaveAttribute("data-status", "streaming", {
+          timeout: 15_000,
+        });
+        if (pinnedAt === undefined) {
+          await page.waitForTimeout(500);
+          pinnedAt = await questionOffset();
+        }
+        await expect(answer).toHaveAttribute("data-status", "done", {
+          timeout: 20_000,
+        });
+        await page.waitForTimeout(500);
+        expect(Math.abs((await questionOffset()) - pinnedAt)).toBeLessThan(2);
+      }
+    });
+  }
+
   test("Continue keeps the stopped answer's web search after the composer turns it off", async ({
     page,
   }) => {

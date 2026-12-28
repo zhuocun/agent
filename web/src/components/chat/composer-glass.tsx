@@ -29,8 +29,9 @@ import {
   X,
 } from "lucide-react";
 
-import type {
-  Composer,
+import {
+  fitTextareaHeight,
+  type Composer,
   ComposerHandle,
   ComposerSkin,
   ComposerSkinDraft,
@@ -176,7 +177,8 @@ function toolsAreOn(live: ComposerGlassLive): boolean {
 function composerHasAttachments(): boolean {
   const host = liveHost();
   if (!host) return false;
-  return host.querySelector('[aria-label^="Remove "]') !== null;
+  // Chips include files still being read, so the card grows only once.
+  return host.querySelector(".g-composer-chip") !== null;
 }
 
 let lastHost: HTMLElement | null = null;
@@ -356,7 +358,10 @@ function syncComposerChrome(): void {
     composerHasAttachments() ||
     card.dataset.slash === "true" ||
     toolsAreOn(liveState);
+  const wasRest = card.dataset.expanded === "false";
   card.dataset.expanded = expanded ? "true" : "false";
+  // The rest layout leaves a one-line height behind. Fit before it paints.
+  if (expanded && wasRest) fitTextareaHeight(field);
   const globe = searchView(liveState, expanded, phoneLayout);
   card.dataset.globeRest = !expanded && globe ? "true" : "false";
   if (liveState.expanded !== expanded) {
@@ -521,15 +526,25 @@ function textTokens(text: string): number {
   return cjk * 0.7 + ([...text].length - cjk) / 4;
 }
 
+// Streaming re-renders every frame, so each message is counted once. An
+// updated message is a new object.
+const messageTokens = new WeakMap<object, number>();
+
 // Visible questions and answers. Research workers' own text is not sent again.
 function conversationTokens(history: ComposerGlassProps["history"]): number {
   let total = 0;
   for (const message of history ?? []) {
-    for (const part of message.parts) {
-      if (part.type === "text" && !part.subagentId) {
-        total += textTokens(part.text ?? "");
+    let tokens = messageTokens.get(message);
+    if (tokens === undefined) {
+      tokens = 0;
+      for (const part of message.parts) {
+        if (part.type === "text" && !part.subagentId) {
+          tokens += textTokens(part.text ?? "");
+        }
       }
+      messageTokens.set(message, tokens);
     }
+    total += tokens;
   }
   return total;
 }
@@ -722,7 +737,9 @@ function ComposerGlassDictation({
         <X size={22} aria-hidden="true" />
       </button>
       <span className="g-composer-heard" role="status">
-        <bdi>{heard || "Listening on this device"}</bdi>
+        <bdi className={heard ? undefined : "waiting"}>
+          {heard || "Listening on this device"}
+        </bdi>
       </span>
       <span className="g-composer-wave" aria-hidden="true">
         {Array.from({ length: 7 }, (_, index) => (
@@ -948,9 +965,11 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
         ? tiers.find((tier) => tier.id === "fast")
         : estimateTier;
 
+    // Without a median there is no warning, so nothing to count.
+    const counted = usualCostUsd === null ? undefined : history;
     const historyTokens = useMemo(
-      () => conversationTokens(history),
-      [history],
+      () => conversationTokens(counted),
+      [counted],
     );
 
     useLayoutEffect(() => {

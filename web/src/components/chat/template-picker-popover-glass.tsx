@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/popover-glass";
 import { filterTemplates } from "@/components/chat/template-picker-popover";
 import type { TemplatePickerPopover } from "@/components/chat/template-picker-popover";
+import { useLayout } from "@/lib/use-layout";
 import { cn } from "@/lib/utils";
 
 export { filterTemplates };
@@ -62,6 +63,10 @@ export function TemplatePickerPopoverGlass({
     );
   }, [open, anchorRef]);
 
+  // The phone sheet takes its height once, as it opens, so it waits for the
+  // templates.
+  const waiting = useLayout().mode === "phone" && loading;
+
   const clamped =
     filtered.length === 0
       ? -1
@@ -71,7 +76,7 @@ export function TemplatePickerPopoverGlass({
     <>
       <span hidden data-glass-mount="template-picker-popover-glass" />
       <PopoverGlass
-        open={open && plus !== null}
+        open={open && plus !== null && !waiting}
         sheet
         modal={false}
         onOpenChange={(nextOpen, details) => {
@@ -145,11 +150,16 @@ export function TemplatePickerPopoverGlass({
           </ul>
           {filtered.length === 0 ? (
             <div className="g-composer-template-empty">
-              {loading
-                ? "Loading your templates…"
-                : items.length === 0
-                  ? "No Templates. Add one in Settings."
-                  : "No templates match."}
+              {loading ? (
+                <p>Loading your templates…</p>
+              ) : items.length === 0 ? (
+                <>
+                  <h3>No Templates</h3>
+                  <p>Add one in Settings.</p>
+                </>
+              ) : (
+                <p>No templates match.</p>
+              )}
             </div>
           ) : null}
         </PopoverGlassContent>

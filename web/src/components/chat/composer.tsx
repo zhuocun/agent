@@ -102,6 +102,7 @@ import type {
   SlashCommand,
 } from "@/lib/types";
 import { useGlassAttr } from "@/lib/use-glass-attr";
+import { useOnlineStatus } from "@/lib/use-online-status";
 import { cn } from "@/lib/utils";
 
 const SLASH_PATTERN = /^\/(\w*)$/;
@@ -516,7 +517,7 @@ export interface ComposerHandle {
 const MAX_HEIGHT = 200;
 
 // Size a textarea to its content, capped at its computed `max-height`.
-function fitTextareaHeight(ta: HTMLTextAreaElement): void {
+export function fitTextareaHeight(ta: HTMLTextAreaElement): void {
   const cap = Number.parseFloat(getComputedStyle(ta).maxHeight) || MAX_HEIGHT;
   ta.style.height = "auto";
   ta.style.height = `${Math.min(ta.scrollHeight, cap)}px`;
@@ -1148,20 +1149,34 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // The skin holds what it hears until the person keeps it, so cancelling
     // leaves the draft as it was. Without a skin, words join as they arrive.
     const dictationModeRef = useRef<"append" | "hold" | "drop">("append");
+    const heardRef = useRef("");
     const [heard, setHeard] = useState<string | null>(null);
     const onTranscript = useCallback(
       (chunk: string) => {
         if (dictationModeRef.current === "append") {
           appendDictation(chunk);
         } else if (dictationModeRef.current === "hold") {
-          setHeard((current) => (current ? `${current} ${chunk}` : chunk));
+          heardRef.current = heardRef.current
+            ? `${heardRef.current} ${chunk}`
+            : chunk;
+          setHeard(heardRef.current);
         }
       },
       [appendDictation],
     );
-    const dictation = useSpeechRecognition(onTranscript);
+    // The engine stopped by itself (silence, a refused microphone, a failure):
+    // close the panel. Words already heard join the draft, so none are lost.
+    const onDictationEnd = useCallback(() => {
+      if (dictationModeRef.current !== "hold") return;
+      dictationModeRef.current = "append";
+      if (heardRef.current) appendDictation(heardRef.current);
+      setHeard(null);
+      ref.current?.focus();
+    }, [appendDictation]);
+    const dictation = useSpeechRecognition(onTranscript, onDictationEnd);
     const startDictation = () => {
       dictationModeRef.current = "hold";
+      heardRef.current = "";
       setHeard("");
       dictation.start();
     };
@@ -1169,21 +1184,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       // A last result can still arrive after stop().
       dictationModeRef.current = keep ? "append" : "drop";
       dictation.stop();
-      if (keep && heard) appendDictation(heard);
+      if (keep && heardRef.current) appendDictation(heardRef.current);
       setHeard(null);
       ref.current?.focus();
     };
-    // The engine can end by itself (silence, permission refused). With nothing
-    // heard there is nothing to keep.
-    const wasListeningRef = useRef(false);
-    useEffect(() => {
-      if (dictation.listening) {
-        wasListeningRef.current = true;
-      } else if (wasListeningRef.current) {
-        wasListeningRef.current = false;
-        setHeard((current) => current || null);
-      }
-    }, [dictation.listening]);
     // Words heard in one chat never land in another.
     const stopDictation = dictation.stop;
     useEffect(
@@ -1677,8 +1681,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       focus: () => {
         ref.current?.focus();
       },
+      // With a panel to hold the words, the shortcut opens it and keeps them.
       toggleDictation: () => {
-        dictation.toggle();
+        if (!skin?.InCard) {
+          dictationModeRef.current = "append";
+          dictation.toggle();
+        } else if (heard !== null) {
+          endDictation(true);
+        } else if (dictation.supported) {
+          startDictation();
+        }
       },
     }));
 
@@ -1835,6 +1847,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
 
     const attachedSendBlocked = attachments.length > 0 && !supportsAttachments;
     const attachmentReadPending = pendingAttachmentReads > 0;
+    // Glass greys Send while offline; a send could only fail.
+    const online = useOnlineStatus();
     const combinePending =
       composerMounted && savedDraftAwaitingCombine(value);
     const canSubmit =
@@ -1843,6 +1857,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       !attachedSendBlocked &&
       !attachmentReadPending &&
       !sendBlockedReason &&
+      !(glass && !online) &&
       !combinePending;
 
     useEffect(() => {

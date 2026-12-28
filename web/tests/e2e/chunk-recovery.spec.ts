@@ -4,12 +4,12 @@
 
 import { expect, test, type Page, type Route } from "./coverage-fixture";
 
-import { waitForBootstrap } from "./helpers";
+import { BE_URL, waitForBootstrap } from "./helpers";
 
 const FE_ORIGIN = "http://localhost:3000";
 
 const DEV_DEFERRED =
-  /settings-dialog|command-palette|compare-view|dropdown-menu-impl|dialog-impl|drawer-impl|popover-impl|markdown-renderer|streamdown/;
+  /settings-dialog|command-palette|compare-view|dropdown-menu-impl|dialog-impl|drawer-impl|popover-impl|markdown-renderer|streamdown|auth-dialog-impl|share-dialog-impl|checkbox-impl/;
 
 const PROD_MARKERS = [
   "settings-back-button",
@@ -20,6 +20,9 @@ const PROD_MARKERS = [
   "drawer-content",
   "popover-content",
   "streamdown",
+  "Show entered text",
+  "share-create-link",
+  "checkbox-indicator",
 ];
 
 type FailMode = "404" | "abort";
@@ -135,6 +138,36 @@ async function holdDeferredScripts(page: Page): Promise<() => void> {
   };
 }
 
+// Holds or drops only the dev chunk of one module, so the menu that leads to
+// it still loads.
+async function gateScript(
+  page: Page,
+  name: RegExp,
+  mode: "hold" | "abort",
+): Promise<() => void> {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => name.test(url.pathname),
+    async (route) => {
+      if (mode === "abort") {
+        await route.abort("failed");
+        return;
+      }
+      await held;
+      await route.continue();
+    },
+  );
+  return release;
+}
+
+async function chooseSignIn(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign in" }).click();
+}
+
 test.describe("on-demand script recovery", () => {
   test.describe.configure({ timeout: 60_000 });
 
@@ -226,5 +259,66 @@ test.describe("on-demand script recovery", () => {
     expect(page.url()).toBe(urlBefore);
     await expect(page.getByTestId("composer-textarea")).toHaveValue(draft);
     expect(state.failed.length).toBeGreaterThan(0);
+  });
+
+  test("sign-in chosen before its script arrives opens when it lands", async ({
+    page,
+  }) => {
+    const release = await gateScript(page, /auth-dialog-impl/, "hold");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await chooseSignIn(page);
+    const heading = page.getByRole("heading", { name: "Sign in" });
+    await expect(heading).toHaveCount(0);
+    release();
+    await expect(heading).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press("Escape");
+    await expect(heading).toHaveCount(0);
+  });
+
+  test("Retry after a dropped sign-in script opens the form", async ({
+    page,
+  }) => {
+    let lastAttempt = Date.now();
+    page.on("requestfailed", (request) => {
+      if (/auth-dialog-impl/.test(request.url())) lastAttempt = Date.now();
+    });
+    await gateScript(page, /auth-dialog-impl/, "abort");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await chooseSignIn(page);
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    // An automatic attempt still in flight would succeed once the route is
+    // gone and open the form without Retry. Wait for the attempts to stop.
+    await expect.poll(() => Date.now() - lastAttempt).toBeGreaterThan(1_000);
+    await page.unrouteAll({ behavior: "wait" });
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test("rows can be selected while the checkbox script is still loading", async ({
+    page,
+  }) => {
+    await page.request.get(`${BE_URL}/api/bootstrap`);
+    const created = await page.request.post(`${BE_URL}/api/conversations`, {
+      data: { selectedTierId: "smart", isTemporary: false },
+    });
+    expect(created.status()).toBe(201);
+    const { id } = await created.json();
+
+    const release = await gateScript(page, /checkbox-impl/, "hold");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("sidebar-select-toggle").click();
+    const row = page.locator(`[data-conversation-id="${id}"]`);
+    const pending = row.locator('[data-slot="checkbox-pending"]');
+    await expect(pending).toBeVisible();
+    await row.getByTestId("sidebar-conversation-link").click();
+    await expect(pending).toHaveAttribute("data-checked", "");
+    release();
+    await expect(row.getByRole("checkbox")).toBeChecked({ timeout: 15_000 });
+    await expect(pending).toHaveCount(0);
   });
 });

@@ -857,6 +857,7 @@ html[data-glass] .g-shell-list.away {
   position: absolute; left: 0; top: 0; bottom: 0; z-index: var(--z-panel);
 }
 html[data-glass] .g-shell-list-in { height: 100%; }
+html[data-glass] [data-shell-details-pane] { display: contents; }
 html[data-glass] .g-shell-details,
 html[data-glass] .g-shell-details-float {
   flex: none; overflow: hidden; margin: 8px 8px 8px 0;

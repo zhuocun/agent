@@ -148,6 +148,7 @@ export interface SidebarProps {
   onSignOut: () => void;
   onCollapse?: () => void; // desktop: hide the sidebar rail; omit the button if undefined
   className?: string;
+  hideEmptyChats?: boolean;
 }
 
 // Recency buckets shown in the history list, in display order. "Pinned" is
@@ -1346,6 +1347,7 @@ export function Sidebar({
   onSignOut,
   onCollapse,
   className,
+  hideEmptyChats = false,
 }: SidebarProps): React.JSX.Element {
   const t = useT();
   const anonymous = isAnonymousAccount(account);
@@ -2066,7 +2068,7 @@ export function Sidebar({
                 />
               ) : null}
               <SidebarEmptyChats
-                hidden={displayConversations.length > 0}
+                hidden={hideEmptyChats || displayConversations.length > 0}
                 considerDraft={showNewChatDraft}
               />
               {hasCollections ? (

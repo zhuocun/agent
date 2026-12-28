@@ -8,8 +8,10 @@ export interface GlassShellApi {
   closeFloat: () => void;
   detailsOpen: boolean;
   compareOpen: boolean;
+  detailsTitle: string;
   setDetailsOpen: (open: boolean) => void;
   setCompareOpen: (open: boolean) => void;
+  setDetailsTitle: (title: string) => void;
 }
 
 const GlassShellContext = createContext<GlassShellApi | null>(null);

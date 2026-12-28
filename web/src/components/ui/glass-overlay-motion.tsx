@@ -58,6 +58,7 @@ export interface GlassSheetHandle {
   setSize: (size: GlassSheetSize) => void;
   size: () => GlassSheetSize;
   onlyLarge: () => boolean;
+  closing: () => boolean;
   setDragging: (dragging: boolean) => void;
 }
 
@@ -166,7 +167,13 @@ function smoothstep(value: number, from: number, to: number): number {
   return t * t * (3 - 2 * t);
 }
 
+const sheetSprings = new WeakMap<HTMLElement, Spring>();
+
 function findTrigger(node: HTMLElement): HTMLElement | null {
+  if (node.dataset.confirm === "1") {
+    const anchor = document.querySelector("[data-confirm-anchor]");
+    if (anchor instanceof HTMLElement) return anchor;
+  }
   const id = node.id;
   if (id) {
     const byControls = document.querySelector(`[aria-controls="${CSS.escape(id)}"]`);
@@ -263,9 +270,22 @@ function measurePhoneMenuFromTrigger(node: HTMLElement): PhoneMenuGeom {
     trigger?.getBoundingClientRect() ??
     host?.getBoundingClientRect() ??
     node.getBoundingClientRect();
+  // A sheet that refused a drag down is still springing back when its question
+  // opens, so measure the button where it will rest.
+  const sheet =
+    node.dataset.confirm === "1"
+      ? trigger?.closest<HTMLElement>(".g-sheet")
+      : null;
+  const spring = sheet ? sheetSprings.get(sheet) : undefined;
+  // Read from the layout: Reduce Motion's near-zero transition leaves the sheet
+  // at its old place until the next frame.
+  const travel =
+    sheet && spring
+      ? sheet.getBoundingClientRect().top - viewOffsetTop() - spring.t
+      : 0;
   const a = {
     x: Number.isFinite(box.left) ? box.left : 12,
-    y: Number.isFinite(box.top) ? box.top : 12,
+    y: Number.isFinite(box.top) ? box.top - travel : 12,
     w: box.width > 0 ? box.width : 44,
     h: box.height > 0 ? box.height : 44,
     r: 0,
@@ -743,6 +763,7 @@ export function useGlassMotionController(
         phoneMenuGeom.set(node, measurePhoneMenu(node));
       }
       const spring = ensureSpring();
+      if (sheet) sheetSprings.set(node, spring);
       const open = openSpringFor(
         sheet ? "sheet" : kindRef.current,
         phoneRef.current,
@@ -900,6 +921,7 @@ export function useGlassMotionController(
       setDragging: (dragging) => {
         sheetDrag.current = dragging;
       },
+      closing: () => sheetClosing.current,
     }),
     [ensureSpring],
   );

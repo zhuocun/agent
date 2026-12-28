@@ -6,7 +6,7 @@ One design for phone, tablet and desktop, released together. The interface is En
 - **Phone baseline:** `docs/ios-redesign/index.html`, with its name and mark changed and the example prompts removed. Below 768 px the look is that file. This text and the prototype were checked against each other. **Section 15 settles every question the builders raised, area by area; read your area there first.** Where the two differ, the prototype wins for look, layout and visible wording. This text wins for accessible names, test ids, the chat list's Tab stop on touch (section 5), the ring on text fields under Increase Contrast (section 2) and anything settled in section 15. If you find another difference, report it so both can be corrected.
 - **Primitives:** Base UI with the prototype's springs, as decided in `internal/ui-library-choice.md`.
 - **Source checked:** `main` at `4b4df51`. File and line references are for that commit.
-- **Text and data:** model names, prices and effort descriptions in the prototype are samples. Keep the app's current ones.
+- **Text and data:** the models, prices, effort names and descriptions in the prototype are the ones to build (section 15, Model and effort). The names and prices of Claude and OpenAI models come from the API. The figures in sample chats and usage are samples.
 - **Dividing the work:** section 13 covers the flag, what to build first, and who owns each file and behaviour.
 
 ## 1. Layouts
@@ -33,7 +33,7 @@ It returns when that closes. While it is aside, the button at the top left float
 | --- | --- | --- |
 | New chat | Greeting in the middle, notice and composer at the bottom | Greeting and composer just above the middle, notice at the bottom. On the first send the composer glides down |
 | Menus | Grow from the button | Smaller menu at the pointer or button. Submenus open to the side |
-| Model picker | Sheet | Popover by its button, 340 px wide |
+| Model picker | Sheet | Popover by its button, 360 px wide, 8 px above or below it. See "Model and effort" in section 15 |
 | Settings | Sheet with pages | Dialog, 880 × 660 at most, with a 236 px section list |
 | Forms, sign-in | Sheet | Dialog, 400 to 460 px. Save and Cancel at the bottom right |
 | Share | Sheet | Popover by its button, 380 px wide |
@@ -328,7 +328,7 @@ Under `@media (forced-colors: active)`, the system removes shadows, tints and th
 
 - **Continue** extends the same answer. It does not start a new bubble.
 - **Follow-ups** appear only when the answer ends by asking the reader something. Pressing one sends it.
-- **Cost:** no running estimate. One line appears above the text, "About $0.24 to send, well above your usual", only when a message costs at least $0.05 and at least 10 times the reader's median. For Auto it assumes the Fast price. Web Search does not change it (section 15, Web Search).
+- **Cost:** no running estimate. One line appears above the text, "About $0.24 to send, well above your usual", only when a message costs at least $0.05 and at least 10 times the reader's median. It uses the chosen model's price at that moment, so it doubles at DeepSeek's peak hours. Web Search does not change it (section 15, Web Search).
 - **Web Search** needs an account. Signed in, it is on by default and stays on after every send. Turning it off in the composer lasts for that chat. Only Settings changes the default.
 - **Deep Research and JSON Output** apply to one message, then turn off. Defaults saved in Settings switch them on for the first message of a new chat only.
 - **A new question** goes to the top of the view, and the page does not chase the answer.
@@ -343,7 +343,9 @@ Under `@media (forced-colors: active)`, the system removes shadows, tints and th
 | Install | Row above the account; dismissible. Settings, General keeps it |
 | Questions before research | In the conversation, before the plan |
 | Read-aloud speed and voice | Settings, Chat Defaults |
-| Web Search default | Settings, Chat Defaults, its own switch under Default Model |
+| Default model and effort | Settings, Chat Defaults, the first group. A project can set its own default model |
+| Models on the reader's own key | The model picker, Other Models |
+| Web Search default | Settings, Chat Defaults, its own switch under Default Model and Effort |
 | Saved defaults for Deep Research and JSON Output | Settings, Chat Defaults, "Already On in a New Chat" |
 | What a chat cost | Chat options, View Spend, which opens Usage and Spend |
 | Markdown, Word, PDF | Chat options, Export |
@@ -494,7 +496,15 @@ If it is wanted later, use it where nothing is being read, such as the launch sc
 | Deep Research and JSON Output turn off after each message | Client. See the owners in section 13 |
 | Web Search stays as set in each chat | Client: the choice is kept on the device. See section 15, Web Search |
 | Web Search only for people who are signed in | API: refuse it for guests and report `webSearchUnavailableReason: "guest"`, apart from `supportsWebSearch`. Merged in [#502](https://github.com/zhuocun/agent/pull/502) |
-| Deep Research only for people who are signed in | API: refuse it for guests on every path and report `deepResearchUnavailableReason: "guest"`; `agenticEnabled` stays the feature flag. In [#506](https://github.com/zhuocun/agent/pull/506). Any signed-in account can use it, also a free one, on the platform's key. Neither Pro nor the reader's own key is needed |
+| Deep Research only for people who are signed in | API: refuse it for guests on every path and report `deepResearchUnavailableReason: "guest"`; `agenticEnabled` stays the feature flag. In [#506](https://github.com/zhuocun/agent/pull/506). Any signed-in account can use it, also a free one, on the platform's key. Neither the Pro plan nor the reader's own key is needed |
+| Choosing a model | API: requests, chats, preferences and projects take a model id in place of a tier id. Bootstrap lists each model with its provider, short and full name, price now, whether it needs an account, whether it is available, and what it can read |
+| Effort | API: `off`, `low`, `high` or `max`, saved for the person; unset until they choose. Each model reports the efforts it takes, and the request leaves effort out for a model that reports none. Check this for every configured OpenAI model: some refuse the parameter, and today's default never sends it |
+| Old choices | API: read a stored tier as in "Old choices" in section 15. Keep reading them until no chat, default or project holds one |
+| V4 Pro needs an account | API: refuse it for guests on every path, Compare, edit and regenerate included. It does not need the Pro plan, so `tier_requires_pro` must not apply to it |
+| The model is never swapped | API: no fallback to another provider or model. When the chosen one fails, return the error in "Errors" in section 15 |
+| Effort on the attribution line | API: store the model name and the effort with each answer. `served_model_label` exists today; effort does not |
+| Deep Research on V4.1 Flash | API: use it for planner, workers and answer, whatever the chat's model is |
+| Peak prices | API: report the price now and when it changes. The client must not work out Chinese public holidays |
 | The draft on screen survives signing in to an existing account | Client: today only a new chat's draft is carried over, and it is dropped if the account has one |
 | Web Search on for people who never chose | Approved: the saved default is unset, on or off, and unset means on in the new design only. The migration turns today's saved off into unset. See `internal/web-search-default.md` |
 | "Answered without live sources" only after a search that found nothing | API: today `requested` is true whenever search was allowed, even if none ran |
@@ -526,6 +536,10 @@ Sample data, billing, camera, file picking and sign-in are simulated in the prot
 | UI-CRAFT-12: no pure black | Dark page is `#000` |
 | UI-STREAM-5: follow the bottom until the reader scrolls | The question is pinned to the top and the page never follows |
 | UI-LAYOUT-4: no resting shadow in messages | Met; questions stay flat |
+| UI-TRUST-1, -8: the attribution line shows model and tier | Model and effort. An old answer shows only the model recorded with it |
+| UI-TRUST-2: a substitution names the requested tier | Only old answers have one. It says another model answered, without the old tier name |
+| UI-TRUST-11: the composer shows the tier, and "Auto" | It shows the model and its effort; there is no Auto. On a phone at rest the effort is only in the accessible name |
+| Usage notices at 95%: "a cheaper tier"; the thumb-zone rule: "tier picker" | A cheaper model; model picker |
 
 C29 (arrows in right-to-left) and C65 (small text on attachments) were fixed in #481. Keep both working: directional arrows mirror under `dir="rtl"`, and no text on touch is below 12 px at the default text size.
 
@@ -584,10 +598,10 @@ Every merge to `main` goes live, so the new design stays behind one flag, off by
 | --- | --- | --- |
 | A. Chat list and search | `sidebar.tsx`, `command-palette.tsx`, `use-swipe-actions.ts` | Chats group; Command palette; Starting up |
 | B. Conversation | `message-list.tsx`, `assistant-message.tsx`, `user-message.tsx`, `message-actions.tsx`, `markdown-renderer.tsx`, `attribution-row.tsx`, `reasoning-panel.tsx`, `follow-up-chips.tsx`, `markdown-link.tsx`, `typing-indicator.tsx`, `ungrounded-marker.tsx`, `use-virtual-message-window.ts`, `citation-rehype.ts` | Long answer to Chinese content; Opening a chat; Trouble group |
-| C. Composer | `composer.tsx`, `model-mode-picker.tsx`, `tier-picker.tsx`, `slash-commands-popover.tsx`, `template-picker-popover.tsx`, `welcome-screen.tsx`, `ai-disclosure.tsx` | New chat, Keyboard and draft, Commands, Attachments, Model and reasoning |
+| C. Composer | `composer.tsx`, `model-mode-picker.tsx`, `tier-picker.tsx`, `slash-commands-popover.tsx`, `template-picker-popover.tsx`, `welcome-screen.tsx`, `ai-disclosure.tsx` | New chat, Keyboard and draft, Commands, Attachments, the Model and effort group |
 | D. Research, tools and sources | `agentic-assistant-parts.tsx`, `subagent-panel.tsx`, `tool-part.tsx`, `tool-group-panel.tsx`, `web-search-panel.tsx`, `sources-panel.tsx` | Sources; approval, questions, plan, running and finished research |
 | E. Settings and accounts | `settings-dialog.tsx`, `auth-dialog.tsx`, `share-dialog.tsx`, `memory-dialog.tsx`, `spend-analytics-panel.tsx`, `usage-meter.tsx`, `usage-presentation.ts`, `byok-form.tsx`, `shortcuts-dialog.tsx`, `key-caps.tsx`, `activity-dialog.tsx`, `template-library-dialog.tsx`, `model-directory-dialog.tsx`, `theme-toggle.tsx` | Settings and dialogs groups; Usage loading |
-| F. Compare | `compare-view.tsx`, `compare-column.tsx` | Compare models; Compare, one search failed; Compare, one model can't search; Compare, stopped early |
+| F. Compare | `compare-view.tsx`, `compare-column.tsx` | Compare models; Compare, choosing one side; Compare, one model at two efforts; Compare, both sides the same; Compare, one search failed; Compare, one model can't search; Compare, stopped early |
 | G. Full pages | `public-conversation-view.tsx`, `public-attribution-row.tsx`, `platform-status-view.tsx`, `not-found.tsx`, the `share` and `status` pages | Shared chat, link removed, status, not found |
 
 **`chat-thread.tsx` has its own owner,** who is splitting it now. That person owns the file and every hook taken out of it. State and requests stay there; each area receives what it needs as props and callbacks.
@@ -664,6 +678,9 @@ These settle the builders' questions. They add no feature and remove none.
 | Save an edited question | Send Again | Save, named "Save and resubmit" |
 | Message field (placeholder and name) | Message Glassbell, from the brand constant | Message with the current product name |
 | Model picker title | Model | Model and reasoning |
+| Effort control | Effort | Reasoning effort |
+| Other providers' models | Other Models | Provider |
+| Plus menu, when the model can't do something | Change Model | Change Provider |
 | Group in chat dates | Previous 7 Days | Previous 7 days |
 | Research card's button | Deep Research, with the number of workers. Keeps `subagent-panel-trigger` | The card's title and "toggle details" |
 | Speed for reading aloud | Speed | Slower and Faster |
@@ -692,7 +709,7 @@ These settle the builders' questions. They add no feature and remove none.
 | Icon names | `Copy` and `More actions`, on questions and answers. The prototype's "Copy answer" and "Answer options" are not used |
 | Question menu | Copy, Edit, Branch in New Chat |
 | Answer menu | Regenerate, Regenerate With, ratings, Read Aloud, Branch in New Chat, Edit Question. Copy is beside the menu. With a mouse, ratings and Regenerate are also beside it |
-| Regenerate With | The model choices, then a "Provider" group. Same choices, availability and ids as today (`regenerate-with-tier-<id>`) |
+| Regenerate With | One press for each model and effort. See "Model and effort" |
 | Continue | A visible button under "You stopped this response.", on the last answer only, id `continue-turn`. It is not repeated in the menu, and never appears in a temporary chat |
 | Speed and voice | Not in the menu. Settings, Chat Defaults |
 | View Spend | In chat options, id `view-spend`. It opens Usage and Spend |
@@ -729,10 +746,155 @@ These settle the builders' questions. They add no feature and remove none.
 | Question | Decision |
 | --- | --- |
 | Tools | All three are in the plus menu. Deep Research and JSON Output also show in the composer's row while on. Web Search has its own rules, below. The picker has none. `web-search-toggle`, `json-mode-toggle` and `deep-research-toggle` move to the menu rows |
-| Picker title | "Model" |
+| Picker title | "Model". Its content is in "Model and effort" below |
 | Temporary new chat | Its own text replaces the greeting. There is no banner; `temporary-chat-banner` goes on that text. The phone has "Turn Off" under it. At 768 and up the ghost button in the toolbar turns it on and off |
 | Temporary chat with messages | The title reads "Temporary Chat", with "Not saved" under it |
 | AI notice | On every new chat, temporary ones included |
+
+### Model and effort (B1, B2, C1, C2, E1, E2, F, G and the thread's owner)
+
+zhuocun decided on 28 December 2026 that people choose a model and an effort. The four tiers (Auto, Fast, Smart, Pro) are gone, and nothing chooses a model for the reader. Scenes: the "Model and effort" group.
+
+**Models**
+
+| Model | Short name, for buttons | Id sent | Who | In / out / cached, per million tokens |
+| --- | --- | --- | --- | --- |
+| DeepSeek V4.1 Flash. The default | V4.1 Flash | `deepseek-flash` | Everyone | $0.15 / $0.60 / $0.003 |
+| DeepSeek V4 Pro | V4 Pro | `deepseek-v4-pro` | Any account | $0.66 / $1.98 / $0.022 |
+| Claude Haiku 4.5, Sonnet 4.6, Opus 4.7 | Haiku 4.5, Sonnet 4.6, Opus 4.7 | As today | With the reader's own Anthropic key | As today |
+| The OpenAI models the operator configured | Their ids | As today | With the reader's own OpenAI key | As today |
+
+- DeepSeek prices are exactly double from 01:00 to 04:00 and 06:00 to 10:00 UTC, Monday to Friday, except Chinese public holidays. Every price on screen is the price now.
+- **The model is always "V4 Pro", never "Pro". The plan is always "Pro plan",** or "Pro" beside the word Plan. Nothing may suggest that V4 Pro needs the plan.
+- The monthly limit of $5 for each account does not change.
+
+**Effort**
+
+| Label | Sends | Text under the control | On the attribution line |
+| --- | --- | --- | --- |
+| Instant | `off` | Answers without thinking first. | Instant |
+| Low | `low` | Thinks briefly first. | Low effort |
+| High. The default | `high` | Thinks it through. | High effort |
+| Max | `max` | Thinks longest, costs most. | Max effort |
+
+- Never offer `medium` or `xhigh`: DeepSeek treats both as `high`.
+- **Claude models have no effort setting.** The control gives way to "Claude Sonnet 4.6 has no effort setting. High is kept for your other chats."
+- **OpenAI models show Instant, Low and High.** Low sends `medium`, and the text adds "OpenAI calls this medium." With Max saved they use High, and the text says "OpenAI models stop at High. Max is kept for DeepSeek models."
+
+**What is remembered**
+
+| Question | Decision |
+| --- | --- |
+| Model | Belongs to the chat, from its first message. A new chat takes its project's default, else the default in Settings. Choosing a model in a chat never changes a default |
+| Effort | One for the person, on every device and in every chat. Choosing it beside the message box or in Settings is the same act. Compare is the exception |
+| Guests | V4.1 Flash, with all four efforts |
+| Branch | Copies the chat's model |
+
+**Old choices.** A chat, default or project that still holds a tier is read like this, and its answers stay as they are:
+
+| Held | Model | Effort |
+| --- | --- | --- |
+| Auto | V4.1 Flash | High |
+| Fast | V4.1 Flash | Instant |
+| Smart | V4 Pro | High |
+| Pro | V4.1 Flash | Max |
+
+- **The effort in this table applies only until the person has chosen one.** From then on their choice is used everywhere, old chats included. Someone who set today's reasoning effort has already chosen: Minimal becomes Low, Standard becomes High, Extended becomes Max, and Auto counts as not chosen.
+- An old chat with Instant or Max says so under the control: "This chat keeps Max from before. A choice here applies to all your chats."
+- **A guest whose choice was Smart gets V4.1 Flash,** and the line above the text says why. After a guest sends a message, that chat stays on V4.1 Flash; a stored default of Smart becomes V4.1 Flash too, so later chats do not repeat the line.
+
+**Composer button.** It keeps `model-mode-trigger`.
+
+| Where | Shows | Name |
+| --- | --- | --- |
+| 768 and up; phone while writing | V4.1 Flash · High, the effort in a lighter weight | `DeepSeek V4.1 Flash · High. Model and effort. Change.` |
+| Phone at rest, or with a tool chip or a globe with a word | V4.1 Flash | The same |
+| Model without effort | Sonnet 4.6 | `Claude Sonnet 4.6. Model. Change.` |
+| Compare, two models | V4.1 Flash + V4 Pro | `V4.1 Flash + V4 Pro. Models being compared. Change.` |
+| Compare, one model | V4.1 Flash · High + Max. On a phone at rest, High + Max | `V4.1 Flash · High + Max. Models being compared. Change.` |
+
+On the phone a tool chip uses a short word, Research or JSON, only if the whole word fits. Otherwise it shows its icon and the X. Its name does not change. With two long model names in Compare, the phone's placeholder at rest shows only "Message"; the field keeps its full name.
+
+**Picker**
+
+| Part | Decision |
+| --- | --- |
+| Models | Radio rows, `model-option-<id>`: the full name, then what it is for and its price now, as in "For most questions · $0.15 in, $0.60 out". If the chat uses another provider's model, it is the third row |
+| Under them | "Per million tokens. Double at peak hours." During peak: "Per million tokens. Peak until 18:00, double price.", in the reader's own time |
+| Effort | A segmented control named `Effort`, `effort-option-<value>`, with one line under it: what it does, then "Applies to all your chats." |
+| Other Models | A row, `picker-other-models`, with "Claude and OpenAI, with your own key". It opens a page of the same popover or sheet. A provider with a key lists its models and "Billed to your Anthropic key." One without a key has one row, "Add an OpenAI Key", which opens the key page. Hidden for guests |
+| Provider | **There is no Provider control.** Choosing a model chooses its provider. The last line of the picker gives that provider's data policy and whether it reads files and images. `olune.preferredProviderId` is no longer written |
+| Choosing | Applies at once and leaves the picker open, so the effort can follow. Files the new model can't read are removed, with Undo, as today |
+| Signed out | V4 Pro has its own card, not dimmed and not a radio: "Sign in to use V4 Pro. Any account works.", with Sign In. Id `model-sign-in`. It opens the Account sheet with the same sentence. After signing in, this chat uses V4 Pro and the toast says "Signed in. This chat uses V4 Pro." |
+| Not available | The row is disabled and says "Not available right now". If it is the chat's model, it stays checked |
+| Can't read the chat | The row says "Can't read the image in this chat" and can still be chosen |
+| Keyboard | One Tab stop for the models and one for effort. Arrows move and choose. Esc goes back a page, then closes; focus returns to the button |
+
+**Popover, 768 and up**
+
+- It opens 8 px above or below its button, on the side with more room, with its right edge on the button's. The menu over Compare's first column lines up on the left when there is no room.
+- It stays with its button. When choosing a model adds or removes the line above the text, the composer changes height and the popover moves with it.
+- It is never taller than the room on that side, down to 240 px, so it covers as little of the message box as it can. Covering part of it is acceptable.
+- **When the content is taller, only the content scrolls.** The glass, the title and the thick shadow stay still.
+- Rows use the popover cell colour from section 2, never the page colour: white 55%, dark `rgba(200,204,225,.13)`.
+
+**The line above the text.** One line in the composer, in the place and style of the cost warning, says when the chosen model can't do what the chat asks. **It never changes the model.** Id `model-note`. It is announced once. Only the first that applies shows:
+
+| When | Text | Button |
+| --- | --- | --- |
+| Deep Research is on and the model isn't V4.1 Flash | Deep Research runs on V4.1 Flash, not V4 Pro. With an image in the chat: "It can't read the image in this chat." | None |
+| The model is unavailable | V4 Pro isn't available right now. | Change |
+| The key was removed | Sonnet 4.6 needs your Anthropic key. Send is disabled | Change |
+| A guest's chat held V4 Pro or Smart | V4 Pro needs an account, so this chat uses V4.1 Flash. | Sign In |
+| The chat has an image or file the model can't read | V4 Pro can't read the image in this chat. It answers from the text only. | Change |
+| Compare, both sides equal | Both sides are V4.1 Flash · High. Change one to compare. Send is disabled | Change |
+
+Sending accepts the guest and image lines; they do not come back in that chat until the model changes. Change is named `Change model`, or `Change models` in Compare.
+
+**Errors**
+
+| Case | Title and text | Buttons |
+| --- | --- | --- |
+| The chosen model is unavailable | V4 Pro isn't available right now. "Your message is saved. Try again, or let V4.1 Flash answer this one." | Try Again; Answer with V4.1 Flash |
+| The server refuses V4 Pro for a guest, for example after the session ended | Sign in to use V4 Pro. "Guests can use V4.1 Flash. Any account can use V4 Pro, and your message is saved here." | Sign Up or Sign In; Answer with V4.1 Flash |
+| Regenerate or Try Again on a question whose image or file the model can't read | A toast: "V4 Pro can't read this image", with Change Model. The answer on screen stays | |
+
+"Answer with V4.1 Flash" is for that answer only. The chat keeps its model. **File content is not stored,** so no model, Claude included, sees an earlier image again: a new message, Regenerate and Continue have only the text and the file's name.
+
+**Regenerate With.** A heading for each DeepSeek model, then one item for each effort, with a check on what wrote this answer. Providers with a key follow, one item for each model, at the person's effort. It applies to this answer only. Items are named `Max, V4 Pro`; ids are `regenerate-with-<model>-<effort>`. A model that can't be used is one disabled row with the reason, and for a guest V4 Pro is one row that signs in. Under a researched answer the first item is "Research Again", with "Runs on V4.1 Flash"; the headings read "V4 Pro, without research".
+
+**Deep Research always runs on V4.1 Flash.** With V4 Pro a run is estimated at $2.38 to $4.75, above the $2 limit for one run, so every run would be refused. With another model chosen, three places say so: the plus menu, "Next message only. Runs on V4.1 Flash, not V4 Pro. You approve a plan first"; the line above the text; and the plan, "Runs on V4.1 Flash, not V4 Pro. Estimated …". It can't read files, so its row is disabled while files are attached, and attaching is disabled while it is on.
+
+**Attribution line**
+
+| Answer | Shows |
+| --- | --- |
+| New | DeepSeek V4 Pro · High effort |
+| Claude | Claude Sonnet 4.6 · Your Anthropic key |
+| Researched | Deep Research on DeepSeek V4.1 Flash. If the chat's model was another: "Deep Research on DeepSeek V4.1 Flash, not V4 Pro" |
+| Old, model recorded | The recorded name, unchanged, and nothing else: DeepSeek V4 Flash |
+| Old, nothing recorded | Model not recorded |
+| Old, answered by another model | The note reads "DeepSeek V4 Flash answered instead of the model you chose.", then the stored reason |
+
+Never work out an old answer's model from its tier: old Smart answers came from either DeepSeek model. Shared pages say "Answered with DeepSeek V4 Pro · High effort", or "Answered by Deep Research on DeepSeek V4.1 Flash". Copy, Markdown, Word and PDF use the attribution line's words.
+
+**Settings.** The first group of Chat Defaults is Default Model (`default-model`) and Effort (`default-effort`), two menus. Under it: "New chats start with this model. Effort applies to all your chats. You can also change both beside the message box." A project has Default Model (`project-default-model`), with Inherit and what it inherits, and says "Effort isn't set for a project. It is the same in all your chats." These menus list V4.1 Flash, V4 Pro and the models the reader has a key for. A guest who picks V4 Pro signs in.
+
+**Compare**
+
+| Question | Decision |
+| --- | --- |
+| Model and effort | Each side has both. They are for the comparison only and never change the chat's model or the person's effort |
+| First pair | V4.1 Flash · High and V4 Pro · High. A guest: V4.1 Flash · High and V4.1 Flash · Instant |
+| Phone | Change Models opens one sheet: First and Second, each with a Model menu and an effort control, named `First model`, `First effort` and so on |
+| 768 and up | The button over each column opens the picker for that side. It is titled First Model or Second Model, and its effort line ends "For this comparison only." |
+| Both sides equal | Allowed while choosing, so any pair can be reached in any order. The line above the text says it, and Send waits |
+
+**Search and usage.** The model filter lists the names recorded on answers, old names included. Effort is not a filter, and answers with no recorded model match no name. Usage groups spend the same way, at any effort, and puts what has no name under "Model not recorded".
+
+**Cost warning.** The chosen model's price now, for the text, the files and the chat so far, plus 400 tokens of answer. Thinking can't be known beforehand and is left out. There is no warning with Deep Research on, because the plan has its own estimate.
+
+**First load.** First-load JavaScript is within 2 KB of its 380 KB limit. Load the picker, Other Models and Compare's sheet on demand, as today's picker area does; the button needs only names. Everything here uses components that exist: radio rows, the segmented control, menus, the popover and the cost line. Remove the Provider menu, the tier descriptions and the "Cheapest" badge.
 
 ### Web Search (C1, C2, E1, F and the thread's owner)
 
@@ -775,7 +937,7 @@ zhuocun decided on 27 December 2026 that Web Search is only for people who are s
 | --- | --- | --- |
 | Globe, no word | `Web Search on. Turn off for this chat.` or `Web Search off. Turn on for this chat.` | `composer-search-toggle` |
 | Globe with a word | `Search Off for this chat. Turn on.` or `Search On for this chat. Turn off.` | the same |
-| Globe, provider can't search | `Can't Search with DeepSeek. Change provider.`, with the provider's name | the same |
+| Globe, provider can't search | `Can't Search with DeepSeek. Change model.`, with the provider's name | the same |
 | Plus menu row | `Web Search`, a checked or unchecked menu item | `web-search-toggle`, as today |
 | Switch in Settings | `Web Search` | `web-search-default` |
 
@@ -783,11 +945,11 @@ The names say the state, so the globe has no `aria-pressed`. After a press the l
 
 **Plus menu.** Web Search has a check mark while on, and "Stays as you set it in this chat" under it. Deep Research reads "Next message only. You approve a plan first". JSON Output reads "Next message only. Replies with a JSON object".
 
-**Settings, Chat Defaults.** Web Search is a switch in its own group under Default Model: "Used when a question needs it." Under it: "On in every chat. To turn it off in one chat, press the globe in the message box." When off: "Off in every chat. To use it in one chat, press the globe in the message box."
+**Settings, Chat Defaults.** Web Search is a switch in its own group under Default Model and Effort: "Used when a question needs it." Under it: "On in every chat. To turn it off in one chat, press the globe in the message box." When off: "Off in every chat. To use it in one chat, press the globe in the message box."
 
 **Guests**
 
-Web Search and Deep Research need an account. Any account will do: Deep Research needs neither Pro nor the reader's own key, and nothing may say it does. The composer never mentions either tool to a guest, in any chat or on any screen size. Only the plus menu and Settings do, in **one shared row with one way to sign in**.
+Web Search and Deep Research need an account. Any account will do: Deep Research needs neither the Pro plan nor the reader's own key, and nothing may say it does. The composer never mentions either tool to a guest, in any chat or on any screen size. Only the plus menu and Settings do, in **one shared row with one way to sign in**.
 
 The hint for Deep Research on its own is always "Sign in to use Deep Research.", word for word, wherever it is named alone. The shared row covers two tools, so there it reads "Sign in to use them.".
 
@@ -812,7 +974,7 @@ The server refuses both tools for a guest too, and still answers. Hiding the con
 
 **When search is not possible**
 
-- **This provider can't:** "Can't Search" shows only if the chat wants search. Pressing it opens the model picker. In the plus menu the row is disabled, with "DeepSeek can't search right now", and Change Provider is offered. The chat's choice is kept, so search returns with a provider that has it. Sending still works.
+- **This provider can't:** "Can't Search" shows only if the chat wants search. Pressing it opens the model picker. In the plus menu the row is disabled, with "DeepSeek can't search right now", and Change Model is offered. The chat's choice is kept, so search returns with a model that has it. Sending still works.
 - **No provider can:** there is no globe. The plus menu row and the switch in Settings are disabled, with "Not available right now". The saved default does not change.
 - The client tells the two apart with `supportsWebSearch`: the second is when no provider offers it. A guest is recognised by `webSearchUnavailableReason: "guest"` and `deepResearchUnavailableReason: "guest"`, never by `supportsWebSearch` or `agenticEnabled`.
 
@@ -827,16 +989,16 @@ zhuocun decided on 27 December 2026 that Compare searches the web, and that each
 | The globe leaves while focused (phone, at rest) | Focus goes to the model button, because Compare has no plus |
 | Progress | Each side has its own work line: "Searching" and what it looks up, then "Thought for 4 s · 3 searches". It opens that side's steps |
 | Sources | Each side has its own citation numbers, starting at 1, and its own sources button under the answer |
-| Opening them | The title names the side: "3 Sources · Fast". Phone: the usual sheet. 768 and up: the details panel. It stands beside the columns when they keep 700 px, and floats under 1048. It closes on leaving Compare, on Try Again for that side, and when a fresh comparison starts |
+| Opening them | The title names the side: "3 Sources · V4 Pro · High". Phone: the usual sheet. 768 and up: the details panel. It stands beside the columns when they keep 700 px, and floats under 1048. It closes on leaving Compare, on Try Again for that side, and when a fresh comparison starts |
 | One side's searches all fail | That side still answers, without citations, and says "Answered without live sources." Its work line counts the failures. The other side is not touched |
-| One side's model can't search | The globe stays on and the other side searches. Under this side's answer: "Pro can't search the web.", with its own name. Only when the other side did search; if neither did, there is no difference to explain. The model menus add "Can't search" to that model's second line |
+| One side's model can't search | The globe stays on and the other side searches. Under this side's answer: "V4.1 Flash can't search the web.", with its own name. Only when the other side did search; if neither did, there is no difference to explain. The picker adds "Can't search" to that model's row |
 | Neither side can search | Struck globe and "Can't Search", named `Can't Search with either model. Change models.` It opens the choice of models. If nothing at all can search there is no globe |
 | Guest | No globe, no search, no hint and no sign-in. Both sides answer without the web and neither says so |
 | Stop | Stops both, also during a search. A side with no text yet shows only the message and Try Again |
 | Try Again on one side | Searches if its question was sent with search on, whatever the globe says now, so both answers to one question had the same chance. This differs from Try Again in a chat |
 | Phone | One side at a time. The switch shows that side's work line, sources and notes. The hidden side goes on searching |
 | 768 and up | Both work lines show at once, each in its own column. A line that comes or goes in one column never moves the other |
-| Screen readers | "Fast is searching the web" once for each side, then "Fast finished". Buttons name the side: `3 sources, Fast` and `Source 1, Fast` |
+| Screen readers | "V4 Pro · High is searching the web" once for each side, then "V4 Pro · High finished". Buttons name the side: `3 sources, V4 Pro · High` and `Source 1, V4 Pro · High` |
 | Ids | Existing ids, inside each side's `compare-column` |
 
 Each request sends `webSearch` on its own: the question's setting, and that side's `supportsWebSearch`. The server checks both again. A side that is still searching redraws only itself, so focus and selection in the other stay.
@@ -873,7 +1035,8 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | Delete Account for guests | Stays, by typing `DELETE`. Someone signed in types their email |
 | Platform Status in Settings | A page inside Settings, with the same data and sentences as `/status`. `/status` stays for people with the link |
 | Projects and Tags | Listed and edited here, as drawn. The chat list keeps its editing too |
-| Saved tool defaults | Web Search is its own switch under Default Model (see "Web Search" above). A guest has the shared sign-in row in place of Web Search and Deep Research. Two switches under "Already On in a New Chat": Deep Research and JSON Output, with "For the first message only. Each tool turns off after you send." |
+| Default model and effort | The first group of Chat Defaults. See "Model and effort" |
+| Saved tool defaults | Web Search is its own switch under Default Model and Effort (see "Web Search" above). A guest has the shared sign-in row in place of Web Search and Deep Research. Two switches under "Already On in a New Chat": Deep Research and JSON Output, with "For the first message only. Each tool turns off after you send." |
 | Focus after a switch | Stays on the switch. The page never moves it by redrawing |
 | Read-aloud speed and voice | Chat Defaults only. Speed offers 0.5× to 2× in steps of 0.25. Voice keeps `read-aloud-voice` |
 | First page at 768 and up | Account when signed in, General for a guest. `initialTab` and `initialFocus="spend"` win over both |
@@ -891,19 +1054,20 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | Preview Shared Page | Phone: a page inside the sheet. Wide: the full page |
 | Memory and Prompt Templates | A list, and a page to add or edit one item. Delete is on that page and asks first. All current `memory-*` and `template-*` ids move with their function |
 | Keyboard Shortcuts | A row in Settings on both layouts. Press a shortcut to change it. Each changed row has Reset, and the page has Reset All. Keep the default keys, the refusals and their messages, and `shortcut-rebind-`, `shortcut-reset-`, `shortcut-error-<id>` and `shortcut-reset-all` |
-| Activity | As drawn, and keep what the drawing leaves out: counts by provider and key, re-routed answers, and Load More (`activity-load-more`). Change Model or Provider keeps `activity-switch-route` |
-| Models and Data | As drawn, and keep the policy label, the text when a policy is unavailable, peak prices and which models a default can use |
+| Activity | As drawn, and keep what the drawing leaves out: counts by provider and key, re-routed answers, and Load More (`activity-load-more`). Change Model keeps `activity-switch-route` |
+| Models and Data | As drawn, and keep the policy label and the text when a policy is unavailable. One row for each model: price in, out and cached, context, what it can read, who can use it, and for DeepSeek the version served. Peak hours are under the DeepSeek card |
 
 ### F. Compare
 
 | Question | Decision |
 | --- | --- |
-| Choosing the other side's model | Swaps the two, as today. The option says "Swaps the two". It is never disabled: a guest has only two models and would have no choice |
+| Choosing the other side's model | Allowed: one model can be compared with itself at two efforts. The two are never swapped. See "Model and effort" for two equal sides |
 | Changing models with answers on screen | The answers stay until the next send, which starts a fresh comparison with the new pair |
 | Several questions | Earlier ones stay on screen while Compare is open. **Each question is still sent on its own, without the earlier ones:** two requests, one temporary conversation, nothing saved. Each may also search the web. The empty screen says so |
+| Model and effort | Each side has its own of both. See "Model and effort" |
 | Web search | Yes, each side on its own. See "Web Search", Compare, above |
 | What an answer keeps | Reasoning, tools, citations, sources, the model line and Copy. No ratings and no Regenerate, because the answers are not saved. Try Again reruns one side |
-| Phone switch | A radio group named `Model to show`; each option is named by its model choice (Fast, Smart, Pro). Each keeps `compare-tab` and its current element id |
+| Phone switch | A radio group named `Model to show`; each option is named by its model and effort, as in `V4.1 Flash · High`. Each keeps `compare-tab` and its current element id |
 | Unsent text | Kept in memory while the app is open, separate from the chat's draft. Not written to the device |
 | Testing one side failing | Intercept one of the two requests in the spec. The fake provider does not change |
 | Model buttons over the columns | F's component, in a slot the header provides. They keep `compare-slot-0` and `compare-slot-1`, inside `compare-tier-bar` |
@@ -914,7 +1078,7 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | --- | --- |
 | Appearance | A menu with Light, Dark and System, as today |
 | Its button | Icon only, named `Change theme`. It shows a moon in light and a sun in dark |
-| Shared answers | Keep the steps, attachments, citations, sources, "Answered with…", the reason when another model answered, the own-key note, "Failed", and "This conversation has no messages yet." |
+| Shared answers | Keep the steps, attachments, citations, sources, "Answered with…" with model and effort (see "Model and effort"), the reason when another model answered an old question, the own-key note, "Failed", and "This conversation has no messages yet." |
 | Citations | Buttons, as today. Pressing one opens the source list under that answer and moves focus to the source |
 | Status | Keep the sentence under the heading, the note under the card, and the date as well as the time |
 | Loading and errors | Drawn; see "Waiting for data". Error text: "Something went wrong reaching the server. Check your connection and try again." |

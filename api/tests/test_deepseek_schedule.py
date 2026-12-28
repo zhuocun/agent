@@ -53,7 +53,7 @@ def test_holiday_calendar_covers_notice_ranges() -> None:
 
 
 def test_peak_doubles_flash_rates_including_cache() -> None:
-    binding = get_binding("smart")
+    binding = get_binding("pro")
     assert binding is not None
     usage = UsageUpdate(
         input_tokens=1_000_000,

@@ -112,6 +112,7 @@ from app.providers.tiers import (
     TierBinding,
     available_provider_backend_ids,
     deep_research_allowed_for_caller,
+    flash_binding,
     get_binding,
     get_provider_route,
     is_known_tier,
@@ -2710,6 +2711,28 @@ async def send_message(
         if routed_is_downgrade and routed_tier_id == pre_gate_tier_id:
             router_substitution = "auto_downgrade"
 
+    # Auto and orchestrated (Deep Research) turns, fresh or resumed, stay on
+    # V4.1 Flash when the DeepSeek tier is Smart.
+    keep_flash = body.tier_id == "auto" or (
+        settings.agentic_enabled
+        and settings.tools_enabled
+        and deep_research_allowed_for_caller(is_anonymous=user.is_anonymous)
+        and (
+            body.agentic_mode is not None
+            or (
+                resume_seed is not None
+                and (
+                    resume_seed.agentic_continuation is not None
+                    or resume_seed.orchestration_mode is not None
+                    or resume_seed.is_plan
+                    or resume_seed.is_clarify
+                )
+            )
+        )
+    )
+    if keep_flash:
+        binding = flash_binding(binding)
+
     # The `binding` is now FINALIZED (provider override + auto-route rebind both
     # applied). Compute the per-turn reasoning-effort overrides and the
     # provider-fallback route off the final binding/provider.
@@ -2740,6 +2763,8 @@ async def send_message(
     fallback_api_key: str | None = None
     if fallback_route is not None:
         fallback_binding, fallback_provider_id, fallback_api_key = fallback_route
+        if keep_flash:
+            fallback_binding = flash_binding(fallback_binding)
 
     # History (user insert, regenerate delete, edit truncation, continue touch,
     # and the attempt row) is still uncommitted. Reserve a non-resume platform

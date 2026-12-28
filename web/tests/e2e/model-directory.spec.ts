@@ -61,8 +61,14 @@ test.describe("model directory & platform status", () => {
     // At least one tier row with a model label and the off-peak / peak card.
     await expect(deepseek.getByTestId("directory-tier").first()).toBeVisible();
     await expect(deepseek.getByTestId("directory-tier-price").first()).toBeVisible();
-    await expect(deepseek.getByText(/Off-peak \$0\.150 in \/ \$0\.60 out/)).toHaveCount(4);
-    await expect(deepseek.getByText(/Peak \$0\.300 \/ \$1\.20 per 1M/)).toHaveCount(4);
+    await expect(deepseek.getByText(/Off-peak \$0\.150 in \/ \$0\.60 out/)).toHaveCount(3);
+    await expect(deepseek.getByText(/Peak \$0\.300 \/ \$1\.20 per 1M/)).toHaveCount(3);
+    // Smart serves V4 Pro, which has its own card.
+    await expect(
+      deepseek.getByText(
+        /Off-peak \$0\.660 in \/ \$1\.98 out · Peak \$1\.320 \/ \$3\.96 per 1M/,
+      ),
+    ).toHaveCount(1);
 
     // The pending Gemini route has no published policy — it renders honestly
     // as "unavailable", never a fabricated guess.

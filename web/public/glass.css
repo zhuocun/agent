@@ -897,20 +897,13 @@ html[data-glass] .g-shell-details-float {
   position: absolute; z-index: var(--z-panel); top: 8px; right: 8px; bottom: 8px;
   margin: 0;
 }
-html[data-glass] .g-shell-compare-screen {
-  position: fixed; left: 0; right: 0;
-  top: calc(var(--g-top) + 44px);
-  bottom: var(--dockb, 68px);
-  z-index: var(--z-sheet);
-  display: flex; flex-direction: column; background: var(--bg);
-}
 html[data-glass] .g-chats-title {
   margin: 0; padding: 8px 20px 6px;
   font-size: var(--lt); line-height: var(--lt-l); font-weight: 700; letter-spacing: .004em;
 }
 html[data-glass] .g-compare-slot {
-  position: absolute; left: 50%; top: var(--g-top); z-index: var(--z-chrome);
-  transform: translateX(-50%);
+  position: absolute; left: 0; right: 0; top: var(--g-top); z-index: var(--z-chrome);
+  height: var(--ct, 44px); pointer-events: none;
 }
 html[data-glass] .g-shell-list .lg,
 html[data-glass] .g-shell-list-float .lg,

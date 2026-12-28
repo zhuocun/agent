@@ -56,8 +56,11 @@ function ResearchDetailsPane({
   // The phone keeps research in the answer itself, so its sheet lists sources.
   const research = phoneSheet ? null : pane.research;
   const sources = pane.sources;
-  const sourcesTitle =
+  const sourceCount =
     sources.length === 1 ? "1 Source" : `${sources.length} Sources`;
+  const sourcesTitle = pane.side
+    ? `${sourceCount} · ${pane.side}`
+    : sourceCount;
   const title =
     pane.owner === null
       ? "Details"

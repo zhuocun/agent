@@ -231,7 +231,11 @@ test.describe("E2 glass dialogs", () => {
       releaseChunk = resolve;
     });
     await page.route("**/*", async (route) => {
-      if (route.request().url().includes("auth-dialog-glass")) {
+      // Only the script: the dev server waits on the chunk's stylesheet.
+      if (
+        route.request().resourceType() === "script" &&
+        route.request().url().includes("auth-dialog-glass")
+      ) {
         await held;
       }
       await route.continue();
@@ -331,11 +335,15 @@ test.describe("E2 glass dialogs", () => {
     await page.getByTestId("share-create-link").click();
     await expect(page.getByLabel("Public share link")).toBeVisible();
     await page.getByRole("button", { name: "Preview Shared Page" }).click();
-    await expect(page.getByTitle("Shared Page")).toBeVisible();
+    const preview = page.getByTestId("share-preview");
+    await expect(preview.getByTestId("public-conversation-title")).toBeInViewport();
+    await expect(
+      preview.getByRole("button", { name: "Start Your Own Chat" }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Share Chat" })).toBeVisible();
     await expect(page.getByLabel("Public share link")).toBeVisible();
-    await expect(page.getByTitle("Shared Page")).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
   });
 
   test("Use Memory off still shows Add a fact and saved facts", async ({
@@ -424,5 +432,94 @@ test.describe("E2 glass dialogs", () => {
       "Couldn't delete that fact. Please try again.",
     );
     await expect(body.getByTestId("memory-edit-input")).toBeVisible();
+  });
+
+  test("a delete that fails after Back asks nothing about another fact", async ({
+    page,
+  }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await openSettingsTab(page, "open-memory-button");
+    const body = page.getByTestId("memory-dialog");
+    for (const fact of ["Keep me.", "Delete me."]) {
+      await body.getByTestId("memory-add-button").click();
+      await body.getByTestId("memory-add-input").fill(fact);
+      await body.getByTestId("memory-add-button").click();
+      await expect(body.getByTestId("memory-list")).toContainText(fact);
+    }
+    let fail: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      fail = resolve;
+    });
+    await page.route("**/api/account/memory/*", async (route) => {
+      if (route.request().method() !== "DELETE") {
+        await route.continue();
+        return;
+      }
+      await held;
+      await route.fulfill({ status: 500, body: "{}" });
+    });
+    await body.getByRole("button", { name: "Delete me." }).click();
+    await body.getByTestId("memory-delete-button").click();
+    await page.getByTestId("memory-delete-confirm").click();
+    await body.getByTestId("memory-edit-cancel").click();
+    const answered = page.waitForResponse(
+      (response) => response.request().method() === "DELETE",
+    );
+    fail();
+    await answered;
+    await expect(body.getByRole("alert")).toHaveText(
+      "Couldn't delete that fact. Please try again.",
+    );
+    await body.getByRole("button", { name: "Keep me." }).click();
+    await expect(body.getByTestId("memory-edit-input")).toHaveValue("Keep me.");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  });
+
+  test("a failed Delete Template keeps the confirm open", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await openSettingsTab(page, "open-templates-button");
+    const body = page.getByTestId("template-dialog");
+    await page.getByRole("button", { name: "Add a template" }).click();
+    await body.getByTestId("template-add-title").fill("Standup");
+    await body.getByTestId("template-add-body").fill("Summarise {{topic}}.");
+    await body.getByTestId("template-add-button").click();
+    await body.getByTestId("template-edit-button").click();
+    await page.route("**/api/account/prompt-templates/*", async (route) => {
+      if (route.request().method() === "DELETE") {
+        await route.fulfill({ status: 500, body: "{}" });
+        return;
+      }
+      await route.continue();
+    });
+    await body.getByTestId("template-delete-button").click();
+    await page.getByTestId("template-delete-confirm").click();
+    await expect(
+      page
+        .getByRole("alertdialog", { name: 'Delete "Standup"?' })
+        .getByRole("alert"),
+    ).toHaveText("Couldn't delete that template. Please try again.");
+  });
+
+  test("a long memory list scrolls and keeps Use Memory", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    for (let n = 1; n <= 20; n += 1) {
+      const made = await page.request.post(`${BE_URL}/api/account/memory`, {
+        data: { content: `Fact number ${n}.` },
+      });
+      expect(made.ok()).toBe(true);
+    }
+    await openSettingsTab(page, "open-memory-button");
+    const body = page.getByTestId("memory-dialog");
+    await expect(body.getByTestId("memory-fact")).toHaveCount(20);
+    const toggle = body.getByTestId("memory-enabled-switch");
+    expect((await box(toggle.locator(".."))).height).toBeGreaterThanOrEqual(42);
+    const last = body.getByTestId("memory-fact").last();
+    await expect(last).not.toBeInViewport();
+    await body.hover();
+    await page.mouse.wheel(0, 4000);
+    await expect(last).toBeInViewport({ ratio: 1 });
   });
 });

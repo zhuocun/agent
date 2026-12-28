@@ -12,7 +12,14 @@
   flex: 1;
   flex-direction: column;
   gap: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--label);
+}
+
+/* The body scrolls, so nothing in it gives up height. */
+:root[data-glass] .e2-body > * {
+  flex-shrink: 0;
 }
 
 :root[data-glass] .e2-title {
@@ -117,6 +124,10 @@
   width: 100%;
 }
 
+:root[data-glass] .e2-measure {
+  display: flow-root;
+}
+
 :root[data-glass] .e2-submit {
   padding: 0 0 8px;
 }
@@ -129,7 +140,7 @@
   position: relative;
 }
 
-:root[data-glass] .e2-pass .g-field {
+:root[data-glass] .e2-pass.e2-field-cell .g-field {
   padding-right: 44px;
 }
 
@@ -152,6 +163,22 @@
   line-height: var(--fn-l);
 }
 
+/* Each row sits in its own list item, which hides it from .g-row + .g-row. */
+:root[data-glass] .e2-body li + li > .g-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 0.5px;
+  background: var(--sep);
+}
+
+:root[data-glass] .e2-chev {
+  flex: none;
+  color: var(--label3);
+}
+
 :root[data-glass] .e2-row-value {
   max-width: 55%;
   min-width: 0;
@@ -172,11 +199,26 @@
   display: block;
 }
 
-:root[data-glass] .e2-field-cell .g-field {
+/* Inside a card the cell is the field, so the input draws no box. */
+:root[data-glass] .e2-field-cell .g-field,
+:root[data-glass] .e2-row-main .g-field.e2-link {
   width: 100%;
   min-height: 32px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   font-size: max(16px, var(--bd));
   line-height: var(--bd-l);
+}
+
+:root[data-glass] .e2-row-main .g-field.e2-link {
+  min-height: 0;
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .e2-field-cell .g-field {
+    min-height: 26px;
+  }
 }
 
 :root[data-glass] .e2-toolbar {
@@ -185,17 +227,37 @@
   margin: 0 0 12px;
 }
 
-:root[data-glass] .e2-kc {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 2px 8px;
-  border-radius: 8px;
+:root[data-glass] .e2-cap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-height: 32px;
+  min-width: 56px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
   background: var(--fill);
   color: var(--label);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fn);
+  line-height: 1.2;
+}
+
+:root[data-glass] .e2-cap[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--tint);
+}
+
+:root[data-glass] .e2-kc {
+  font: 500 var(--fn) / 1.2 var(--font);
+  color: var(--label);
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+:root[data-glass] .e2-cap-error {
+  display: block;
+  color: var(--orange);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
 }
 
 :root[data-glass] .e2-kc-row {
@@ -204,12 +266,23 @@
   gap: 4px;
 }
 
-:root[data-glass] .e2-preview {
+/* The shared page brings its own screen-high frame and header. */
+:root[data-glass] .e2-shared > div {
+  min-height: 0;
+  background: transparent;
+}
+
+:root[data-glass] .e2-shared > div > header {
+  display: none;
+}
+
+:root[data-glass] .e2-shared > div > main {
+  padding: 0 2px 16px;
+}
+
+:root[data-glass] .e2-own {
+  display: flex;
   width: 100%;
-  min-height: 360px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--cell);
 }
 
 :root[data-glass] .e2-skel {
@@ -224,8 +297,7 @@
 }
 
 @media (forced-colors: active) {
-  :root[data-glass] .e2-kc,
-  :root[data-glass] .e2-preview,
+  :root[data-glass] .e2-cap,
   :root[data-glass] .e2-skel {
     border: 1px solid CanvasText;
     background: Canvas;

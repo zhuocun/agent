@@ -2,12 +2,13 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
   type JSX,
 } from "react";
-import { Brain } from "lucide-react";
+import { Brain, ChevronRight } from "lucide-react";
 
 import type { MemoryBody } from "@/components/chat/memory-dialog";
 import { ButtonGlass } from "@/components/ui/button-glass";
@@ -51,7 +52,13 @@ export function MemoryBodyGlass({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  // Read by a request that settles after the reader has moved on.
+  const pageRef = useRef(page);
+  useLayoutEffect(() => {
+    pageRef.current = page;
+  });
 
   useEffect(() => {
     const dirty =
@@ -118,6 +125,7 @@ export function MemoryBodyGlass({
     setPage({ kind: "edit", fact });
     setDraft(fact.content);
     setError(null);
+    setDeleteOpen(false);
     setDeleteError(null);
   };
 
@@ -134,6 +142,7 @@ export function MemoryBodyGlass({
     busyRef.current = true;
     setSaving(true);
     setError(null);
+    setListError(null);
     try {
       if (page.kind === "new") {
         const created = await createMemoryFact(content);
@@ -144,13 +153,14 @@ export function MemoryBodyGlass({
           prev.map((fact) => (fact.id === updated.id ? updated : fact)),
         );
       }
-      goList();
+      if (pageRef.current === page) goList();
     } catch {
-      setError(
+      const message =
         page.kind === "new"
           ? "Couldn't save that fact. Please try again."
-          : "Couldn't update that fact. Please try again.",
-      );
+          : "Couldn't update that fact. Please try again.";
+      if (pageRef.current === page) setError(message);
+      else setListError(message);
     } finally {
       busyRef.current = false;
       setSaving(false);
@@ -163,13 +173,22 @@ export function MemoryBodyGlass({
     setDeleting(true);
     setError(null);
     setDeleteError(null);
+    setListError(null);
+    const id = page.fact.id;
+    const stillThere = () =>
+      pageRef.current.kind === "edit" && pageRef.current.fact.id === id;
     try {
-      await deleteMemoryFact(page.fact.id);
-      setFacts((prev) => prev.filter((fact) => fact.id !== page.fact.id));
-      goList();
+      await deleteMemoryFact(id);
+      setFacts((prev) => prev.filter((fact) => fact.id !== id));
+      if (stillThere()) goList();
     } catch {
-      setDeleteError("Couldn't delete that fact. Please try again.");
-      setDeleteOpen(true);
+      const message = "Couldn't delete that fact. Please try again.";
+      if (stillThere()) {
+        setDeleteError(message);
+        setDeleteOpen(true);
+      } else {
+        setListError(message);
+      }
     } finally {
       busyRef.current = false;
       setDeleting(false);
@@ -286,9 +305,9 @@ export function MemoryBodyGlass({
         Glassbell adds these facts to new chats so you don&apos;t have to repeat
         them.
       </p>
-      {error ? (
+      {error || listError ? (
         <p role="alert" className="e2-error">
-          {error}
+          {error ?? listError}
         </p>
       ) : null}
       {loading ? (
@@ -318,6 +337,7 @@ export function MemoryBodyGlass({
                   onClick={() => openEdit(fact)}
                 >
                   <span className="e2-row-main">{fact.content}</span>
+                  <ChevronRight aria-hidden="true" size={16} className="e2-chev rtl-flip" />
                 </button>
               </li>
             ))}

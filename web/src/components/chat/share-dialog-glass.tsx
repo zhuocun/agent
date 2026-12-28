@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import type { ShareDialog } from "@/components/chat/share-dialog";
+import { PublicConversationViewGlass } from "@/components/share/public-conversation-view-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import {
   ConfirmGlass,
@@ -23,6 +24,10 @@ import {
   DialogGlass,
   DialogGlassContent,
 } from "@/components/ui/dialog-glass";
+import {
+  sheetTop,
+  useGlassMotion,
+} from "@/components/ui/glass-overlay-motion";
 import {
   PopoverGlass,
   PopoverGlassContent,
@@ -171,10 +176,35 @@ function trapShareTab(event: KeyboardEvent, root: HTMLElement): void {
   }
 }
 
+// The shared page as it reads to anyone with the link, inside the sheet.
+function SharedPreview({ token }: { token: string }): JSX.Element {
+  // The page names the tab after the chat. The app keeps its own title.
+  useEffect(() => {
+    const title = document.title;
+    return () => {
+      document.title = title;
+    };
+  }, []);
+  return (
+    <div className="e2-shared" data-testid="share-preview">
+      <PublicConversationViewGlass token={token} />
+      <button
+        type="button"
+        className="g-btn e2-own"
+        onClick={() => window.location.assign("/")}
+      >
+        Start Your Own Chat
+      </button>
+    </div>
+  );
+}
+
 interface SharePhoneLive {
   body: JSX.Element;
   preview: boolean;
   token: string | null;
+  // Changes when the sheet's content changes height.
+  layoutKey: string;
   onPreviewClose: () => void;
 }
 
@@ -188,17 +218,24 @@ function SharePhonePages(): JSX.Element {
   const preview = live?.preview ?? false;
   const token = live?.token ?? null;
   const onPreviewClose = live?.onPreviewClose;
+  const layoutKey = live?.layoutKey;
+  const motion = useGlassMotion();
+
+  // The Share page is as tall as what it holds. The shared page fills the
+  // screen.
+  useEffect(() => {
+    const node = motion?.nodeRef.current;
+    if (!motion || !node) return;
+    motion.sheet.setSize(pages.depth > 1 ? "l" : "m");
+    motion.springRef.current?.to(sheetTop(node));
+  }, [layoutKey, motion, pages.depth]);
 
   useEffect(() => {
     if (preview && token && pages.depth === 1 && !pushedRef.current) {
       pushedRef.current = true;
       pages.push(
         <SheetGlassPage title="Shared Page">
-          <iframe
-            className="e2-preview"
-            title="Shared Page"
-            src={`/share/${token}`}
-          />
+          <SharedPreview token={token} />
         </SheetGlassPage>,
       );
     }
@@ -218,7 +255,8 @@ function SharePhonePages(): JSX.Element {
     }
   }, [onPreviewClose, pages.depth]);
 
-  return <>{live?.body ?? null}</>;
+  // The sheet measures its pane's children, so their margins go inside one.
+  return <div className="e2-measure">{live?.body ?? null}</div>;
 }
 
 interface ShareSession {
@@ -469,7 +507,7 @@ export function ShareDialogGlass({
             <span className="e2-row-main">
               <input
                 id={urlFieldId}
-                className="g-field"
+                className="g-field e2-link"
                 type="text"
                 value={shareUrl}
                 readOnly
@@ -547,11 +585,12 @@ export function ShareDialogGlass({
             body,
             preview,
             token,
+            layoutKey: `${shareUrl ?? ""}|${session.error ?? ""}`,
             onPreviewClose: () => setPreview(false),
           }}
         >
           <DialogGlass open={open} onOpenChange={handleOpenChange}>
-            <DialogGlassContent size="l">
+            <DialogGlassContent>
               <SheetGlassPages>
                 <SheetGlassPage title="Share Chat">
                   <SharePhonePages />

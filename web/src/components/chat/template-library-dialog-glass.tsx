@@ -2,12 +2,13 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
   type JSX,
 } from "react";
-import { FileText } from "lucide-react";
+import { ChevronRight, FileText } from "lucide-react";
 
 import type { TemplateLibraryBody } from "@/components/chat/template-library-dialog";
 import { ButtonGlass } from "@/components/ui/button-glass";
@@ -51,7 +52,14 @@ export function TemplateLibraryBodyGlass({
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  // Read by a request that settles after the reader has moved on.
+  const pageRef = useRef(page);
+  useLayoutEffect(() => {
+    pageRef.current = page;
+  });
 
   useEffect(() => {
     if (page.kind === "list") {
@@ -123,6 +131,17 @@ export function TemplateLibraryBodyGlass({
     setBody("");
     setDescription("");
     setDeleteOpen(false);
+    setDeleteError(null);
+  };
+
+  const openEdit = (template: PromptTemplate) => {
+    setPage({ kind: "edit", template });
+    setTitle(template.title);
+    setBody(template.body);
+    setDescription(template.description ?? "");
+    setError(null);
+    setDeleteOpen(false);
+    setDeleteError(null);
   };
 
   const handleSave = async () => {
@@ -132,6 +151,7 @@ export function TemplateLibraryBodyGlass({
     busyRef.current = true;
     setSaving(true);
     setError(null);
+    setListError(null);
     try {
       if (page.kind === "new") {
         const created = await createPromptTemplate({
@@ -152,13 +172,14 @@ export function TemplateLibraryBodyGlass({
           ),
         );
       }
-      goList();
+      if (pageRef.current === page) goList();
     } catch {
-      setError(
+      const message =
         page.kind === "new"
           ? "Couldn't save that template. Please try again."
-          : "Couldn't update that template. Please try again.",
-      );
+          : "Couldn't update that template. Please try again.";
+      if (pageRef.current === page) setError(message);
+      else setListError(message);
     } finally {
       busyRef.current = false;
       setSaving(false);
@@ -170,14 +191,23 @@ export function TemplateLibraryBodyGlass({
     busyRef.current = true;
     setDeleting(true);
     setError(null);
+    setDeleteError(null);
+    setListError(null);
+    const id = page.template.id;
+    const stillThere = () =>
+      pageRef.current.kind === "edit" && pageRef.current.template.id === id;
     try {
-      await deletePromptTemplate(page.template.id);
-      setTemplates((prev) =>
-        prev.filter((template) => template.id !== page.template.id),
-      );
-      goList();
+      await deletePromptTemplate(id);
+      setTemplates((prev) => prev.filter((template) => template.id !== id));
+      if (stillThere()) goList();
     } catch {
-      setError("Couldn't delete that template. Please try again.");
+      const message = "Couldn't delete that template. Please try again.";
+      if (stillThere()) {
+        setDeleteError(message);
+        setDeleteOpen(true);
+      } else {
+        setListError(message);
+      }
     } finally {
       busyRef.current = false;
       setDeleting(false);
@@ -268,7 +298,13 @@ export function TemplateLibraryBodyGlass({
         </p>
         {page.kind === "edit" ? (
           <section className="g-card e2-group">
-            <ConfirmGlass open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <ConfirmGlass
+              open={deleteOpen}
+              onOpenChange={(next) => {
+                setDeleteOpen(next);
+                if (!next) setDeleteError(null);
+              }}
+            >
               <ConfirmGlassTrigger
                 className="g-row e2-act e2-red"
                 data-testid="template-delete-button"
@@ -282,7 +318,13 @@ export function TemplateLibraryBodyGlass({
                 action="Delete Template"
                 cancel="Cancel"
                 onConfirm={() => void handleDelete()}
-              />
+              >
+                {deleteError ? (
+                  <p role="alert" className="e2-error e2-conf-error">
+                    {deleteError}
+                  </p>
+                ) : null}
+              </ConfirmGlassContent>
             </ConfirmGlass>
           </section>
         ) : null}
@@ -304,9 +346,9 @@ export function TemplateLibraryBodyGlass({
           Add a template
         </ButtonGlass>
       </div>
-      {error ? (
+      {error || listError ? (
         <p role="alert" className="e2-error">
-          {error}
+          {error ?? listError}
         </p>
       ) : null}
       {loading ? (
@@ -332,13 +374,7 @@ export function TemplateLibraryBodyGlass({
                   type="button"
                   className="g-row"
                   data-testid="template-edit-button"
-                  onClick={() => {
-                    setPage({ kind: "edit", template });
-                    setTitle(template.title);
-                    setBody(template.body);
-                    setDescription(template.description ?? "");
-                    setError(null);
-                  }}
+                  onClick={() => openEdit(template)}
                 >
                   <span className="e2-row-main">
                     {template.title}
@@ -346,6 +382,7 @@ export function TemplateLibraryBodyGlass({
                       <span className="e2-sub">{template.description}</span>
                     ) : null}
                   </span>
+                  <ChevronRight aria-hidden="true" size={16} className="e2-chev rtl-flip" />
                 </button>
               </li>
             ))}

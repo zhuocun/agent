@@ -121,7 +121,9 @@ export function ShortcutsBodyGlass({
                       aria-label={`${row.label}: ${spoken}`}
                     >
                       <span className="e2-row-main">{row.label}</span>
-                      <KeyCapsGlass shortcut={row.shortcut} variant="row" />
+                      <span className="e2-cap">
+                        <KeyCapsGlass shortcut={row.shortcut} variant="row" />
+                      </span>
                     </div>
                   );
                 }
@@ -131,7 +133,7 @@ export function ShortcutsBodyGlass({
                       {row.label}
                       {capturing && error ? (
                         <span
-                          className="e2-sub"
+                          className="e2-cap-error"
                           role="alert"
                           data-testid={`shortcut-error-${id}`}
                         >
@@ -155,7 +157,7 @@ export function ShortcutsBodyGlass({
                     ) : null}
                     <button
                       type="button"
-                      className="e2-kc"
+                      className="e2-cap"
                       data-testid={`shortcut-rebind-${id}`}
                       aria-label={
                         capturing

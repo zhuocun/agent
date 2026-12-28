@@ -177,7 +177,10 @@ export function ModelDirectoryBodyGlass({
                           data-testid="directory-tier"
                         >
                           <span className="e2-row-main">
-                            {tier.modelLabel || tier.tierId}
+                            <span className="capitalize">{tier.tierId}</span>
+                            {tier.modelLabel ? (
+                              <span className="e2-sub">{tier.modelLabel}</span>
+                            ) : null}
                             {pricePhrase(tier, entry.providerId) ? (
                               <span
                                 className="e2-sub"

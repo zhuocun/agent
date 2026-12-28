@@ -1,0 +1,229 @@
+import { expect, test, type Page } from "./coverage-fixture";
+
+import { gotoWithGlass } from "./glass-helpers";
+import { waitForBootstrap } from "./helpers";
+
+async function seedChat(page: Page, prompt: string): Promise<void> {
+  await page.getByTestId("composer-textarea").fill(prompt);
+  await page.getByTestId("composer-send").click();
+  await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+    "data-status",
+    "done",
+    { timeout: 20_000 },
+  );
+  await expect(
+    page.locator('[data-testid="sidebar-conversation-link"]').first(),
+  ).toBeVisible({ timeout: 15_000 });
+}
+
+test.describe("glass chat list and search", () => {
+  test("list loading bars appear while bootstrap is held", async ({ page }) => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/bootstrap", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await gotoWithGlass(page);
+    await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+      timeout: 15_000,
+    });
+    const loading = page
+      .locator('[role="status"]')
+      .filter({ hasText: "Loading chats" });
+    await expect(loading).toBeAttached({ timeout: 5_000 });
+    await expect(page.locator(".g-skr .sk").first()).toBeVisible({
+      timeout: 5_000,
+    });
+    const box = await page.locator(".g-skr").first().boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThan(20);
+    release?.();
+    await waitForBootstrap(page);
+    await expect(loading).toHaveCount(0);
+  });
+
+  for (const width of [768, 1280] as const) {
+    test(`palette opens at ${width} and up`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+        timeout: 15_000,
+      });
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      await expect(
+        page.locator('[data-glass-mount="command-palette-glass"]'),
+      ).toBeAttached({ timeout: 15_000 });
+      const palette = page.locator(".g-palp");
+      await expect(palette).toBeVisible();
+      const box = await palette.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeGreaterThan(width === 768 ? 400 : 500);
+      expect(box!.width).toBeLessThanOrEqual(640);
+      expect(box!.y).toBeGreaterThan(0);
+      await expect(
+        page.getByRole("combobox", { name: "Search chats and commands" }),
+      ).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(palette).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Search", exact: true }),
+      ).toBeFocused();
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      await expect(palette).toBeVisible();
+      const row = page.locator(".g-pi").first();
+      const rowBox = await row.boundingBox();
+      expect(rowBox).not.toBeNull();
+      const hit = await page.evaluate(
+        ({ x, y }) => {
+          const node = document.elementFromPoint(x, y);
+          return node instanceof Element
+            ? node.closest(".g-palp") != null
+            : false;
+        },
+        { x: rowBox!.x + rowBox!.width / 2, y: rowBox!.y + rowBox!.height / 2 },
+      );
+      expect(hit).toBe(true);
+      await row.click();
+      await expect(palette).toHaveCount(0);
+    });
+  }
+
+  test("phone Chats search is focused by the palette shortcut", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const search = page.getByRole("searchbox", { name: "Search conversations" });
+    await expect(search).toBeVisible();
+    const box = await search.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await search.fill("hello");
+    await expect(search).toHaveValue("hello");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press(
+      process.platform === "darwin" ? "Meta+K" : "Control+K",
+    );
+    await expect(search).toBeFocused({ timeout: 5_000 });
+    await expect(page.locator(".g-palp")).toHaveCount(0);
+  });
+
+  test("wide list is one tab stop and keeps conversation history", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    const nav = page.getByRole("navigation", { name: "Conversation history" });
+    await expect(nav).toBeVisible();
+    const rows = nav.locator('[data-testid="sidebar-conversation-link"]');
+    const count = await rows.count();
+    if (count > 0) {
+      const tabbable = await rows.evaluateAll(
+        (nodes) => nodes.filter((node) => (node as HTMLElement).tabIndex === 0).length,
+      );
+      expect(tabbable).toBe(1);
+    }
+    await expect(page.getByTestId("sidebar-new-chat")).toBeVisible();
+  });
+
+  test("phone Filters and Advanced search open a working search view", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const search = page.getByRole("searchbox", { name: "Search conversations" });
+    await expect(search).toBeVisible();
+    await search.fill("hello");
+    await page.getByRole("button", { name: "Filters" }).click();
+    await expect(page.getByTestId("search-dialog")).toBeVisible();
+    await expect(page.getByTestId("search-filter-model")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("search-dialog")).toHaveCount(0);
+    const more = page.getByRole("button", { name: "More", exact: true });
+    if (!(await more.isVisible())) {
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+    }
+    await more.click();
+    await page.getByTestId("sidebar-advanced-search-mobile").click();
+    await expect(page.getByTestId("search-dialog")).toBeVisible();
+    await expect(page.getByTestId("search-filter-model")).toBeVisible();
+  });
+
+  test("Organize opens the conversation dialog", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await seedChat(page, "Organize this glass chat");
+    const row = page.locator("[data-conversation-id]").first();
+    await row.hover();
+    await row.getByRole("button", { name: "Conversation actions" }).click();
+    await page.getByTestId("sidebar-conversation-organize").click();
+    await expect(
+      page.getByRole("heading", { name: "Organize conversation" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("sidebar-conversation-retention")).toBeVisible();
+    await expect(
+      page.getByTestId("sidebar-conversation-assign-project"),
+    ).toBeVisible();
+  });
+
+  test("Rename hides the row title beside the field", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await seedChat(page, "Rename this glass chat");
+    const row = page.locator("[data-conversation-id]").first();
+    await row.hover();
+    await row.getByRole("button", { name: "Conversation actions" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    const field = page.getByTestId("sidebar-conversation-rename-input");
+    await expect(field).toBeVisible();
+    await expect(row).toHaveClass(/g-rn/);
+    const title = row.getByTestId("sidebar-conversation-title");
+    await expect(title).toBeHidden();
+  });
+
+  test("Filters empty prompt and one hit stay fully visible", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    const prompt = "Glass filter prompt chat";
+    await seedChat(page, prompt);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.locator(".g-palp")).toBeVisible();
+    await page.getByTestId("palette-filter-toggle").click();
+    const empty = page.getByText("Type to search your conversation history.");
+    await expect(empty).toBeVisible();
+    const emptyBox = await empty.boundingBox();
+    const list = page.locator(".g-plist");
+    const listBox = await list.boundingBox();
+    expect(emptyBox).not.toBeNull();
+    expect(listBox).not.toBeNull();
+    expect(listBox!.height).toBeGreaterThan(emptyBox!.height);
+    expect(emptyBox!.y + emptyBox!.height).toBeLessThanOrEqual(
+      listBox!.y + listBox!.height + 1,
+    );
+    await page.getByTestId("search-query-input").fill("Glass filter");
+    const hit = page.getByTestId("search-result").first();
+    await expect(hit).toBeVisible({ timeout: 10_000 });
+    const hitBox = await hit.boundingBox();
+    const filledList = await list.boundingBox();
+    expect(hitBox).not.toBeNull();
+    expect(filledList).not.toBeNull();
+    expect(hitBox!.y + hitBox!.height).toBeLessThanOrEqual(
+      filledList!.y + filledList!.height + 1,
+    );
+    await expect(hit).toContainText("Glass filter");
+  });
+});

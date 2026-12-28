@@ -72,6 +72,35 @@ async function scrollThread(page: Page, to: "top" | "bottom"): Promise<void> {
   }
 }
 
+// Scrolls to one end in steps, and returns the furthest a row on screen moved
+// beyond what the scroll position accounts for.
+async function worstShift(page: Page, to: "top" | "bottom"): Promise<number> {
+  const list = page.getByRole("region", { name: "Messages" });
+  return list.evaluate(async (el, edge) => {
+    let worst = 0;
+    for (let step = 0; step < 300; step += 1) {
+      const start = el.scrollTop;
+      const end = el.scrollHeight - el.clientHeight;
+      if (edge === "top" ? start <= 0 : start >= end - 1) return worst;
+      const box = el.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const distance = (row: Element) =>
+        Math.abs(row.getBoundingClientRect().top - middle);
+      const [row] = [
+        ...el.querySelectorAll('[data-testid="message-list-row"]'),
+      ]
+        .filter((each) => each.getBoundingClientRect().height > 0)
+        .sort((a, b) => distance(a) - distance(b));
+      const top = row.getBoundingClientRect().top;
+      el.scrollTop = start + (edge === "top" ? -300 : 300);
+      await new Promise((done) => setTimeout(done, 90));
+      const moved = row.getBoundingClientRect().top - top;
+      worst = Math.max(worst, Math.abs(moved - (start - el.scrollTop)));
+    }
+    throw new Error(`never reached the ${edge}`);
+  }, to);
+}
+
 async function openChat(page: Page, index: number): Promise<void> {
   await page.getByTestId("sidebar-conversation-link").nth(index).click();
   await expect(page.getByTestId("assistant-message").last()).toBeVisible();
@@ -1019,6 +1048,35 @@ test.describe("area D glass research, tools and sources", () => {
     await scrollThread(page, "top");
     await scrollThread(page, "bottom");
     await expect(open).toHaveCount(1);
+  });
+
+  test("a long chat of approved plans scrolls without jumping", async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    await research(page, 2);
+    await makeLong(page);
+    await scrollThread(page, "bottom");
+    // A row off screen is measured too, so it must not stand at a placeholder
+    // height. WebKit can loop on the difference.
+    const placeholders = await page
+      .getByTestId("message-list-row")
+      .evaluateAll(
+        (rows) =>
+          rows.filter((row) => {
+            const height = row.getBoundingClientRect().height;
+            const content = row.firstElementChild!.getBoundingClientRect().height;
+            return height > 0 && Math.abs(height - content) > 1;
+          }).length,
+      );
+    expect(placeholders).toBe(0);
+    // Once up to measure the rows, then back down.
+    await worstShift(page, "top");
+    // Rows are spaced 16 or 32 px and summed as 24, so 8 px is expected.
+    expect(await worstShift(page, "bottom")).toBeLessThanOrEqual(16);
+    expect(errors.filter((each) => each.includes("update depth"))).toEqual([]);
   });
 
   test("a long chat drops the sources of a replaced answer", async ({ page }) => {

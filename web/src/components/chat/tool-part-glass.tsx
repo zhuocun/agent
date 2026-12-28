@@ -6,13 +6,17 @@ import type { ToolPartView } from "@/components/chat/tool-part";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { FieldAreaGlass } from "@/components/ui/field-glass";
 import { handOffFocus } from "@/components/chat/answer-focus-glass";
+import {
+  answeredPlanPart,
+  isAnswered,
+  isPlanTool,
+  PLAN_APPROVAL_TOOL_NAME,
+  PLAN_CLARIFY_TOOL_NAME,
+} from "@/components/chat/answered-plan-glass";
 import { formatUsdMeter } from "@/lib/money";
 import type { JsonValue, MessagePart, ToolRunStatus } from "@/lib/types";
 
 import "@/styles/glass-area-d.css";
-
-const PLAN_APPROVAL_TOOL_NAME = "agentic_plan_approval";
-const PLAN_CLARIFY_TOOL_NAME = "agentic_plan_clarify";
 
 interface PlanApprovalInput {
   plan: string[];
@@ -38,14 +42,6 @@ interface PlanClarifyInput {
   questions: string[];
 }
 
-function isPlanTool(name: string): boolean {
-  return name === PLAN_APPROVAL_TOOL_NAME || name === PLAN_CLARIFY_TOOL_NAME;
-}
-
-function isAnswered(approvalState: string | undefined): boolean {
-  return approvalState === "approved" || approvalState === "rejected";
-}
-
 // Stands in for an answered plan or question card when its message holds
 // nothing else. The next answer hides the whole row (glass-area-d.css), so the
 // line shows only when nothing followed, such as after an early Stop.
@@ -59,38 +55,7 @@ export function PlanGateNote({
   // Something outside the parts needs the row: an error or a notice.
   blocked?: boolean;
 }) {
-  if (status !== "awaiting_approval" || blocked) return null;
-  let answered: Extract<MessagePart, { type: "tool_call" }> | null = null;
-  for (const part of parts) {
-    switch (part.type) {
-      case "tool_call":
-        if (!isPlanTool(part.name) || !isAnswered(part.approvalState)) {
-          return null;
-        }
-        answered = part;
-        break;
-      case "tool_result":
-        if (!isPlanTool(part.name)) return null;
-        break;
-      case "subagent":
-        if (part.role !== "orchestrator" || part.outcome === "failed") {
-          return null;
-        }
-        break;
-      case "text":
-        if (part.text.trim()) return null;
-        break;
-      case "reasoning":
-      case "status":
-        if (!part.subagentId) return null;
-        break;
-      case "agentic_run_summary":
-        if (part.budgetHalted) return null;
-        break;
-      default:
-        return null;
-    }
-  }
+  const answered = answeredPlanPart(parts, status, blocked);
   if (!answered) return null;
   const approved = answered.approvalState === "approved";
   const line =

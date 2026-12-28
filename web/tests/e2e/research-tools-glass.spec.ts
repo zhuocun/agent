@@ -1283,4 +1283,67 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue("half a thought more");
   });
+
+  for (const [name, width, height, size] of [
+    ["wide", 1280, 800, "14px"],
+    ["phone", 390, 844, "16px"],
+  ] as const) {
+    test(`questions use the callout size on ${name}`, async ({ page }) => {
+      await start(page, width, height);
+      await setTool(page, "deep-research-toggle", true);
+      await send(page, "CLARIFY: Who will use this? DEEP_RESEARCH: alpha topic | beta topic");
+      await expect(page.getByText("Who will use this?", { exact: true })).toHaveCSS(
+        "font-size",
+        size,
+        { timeout: 20_000 },
+      );
+    });
+  }
+
+  test("a running cost is an estimate, in a card of the design's height", async ({
+    page,
+  }) => {
+    // The held worker reports after about 30 s.
+    test.setTimeout(90_000);
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    await pauseOnPlan(page, "DEEP_RESEARCH: HOLD_WORKER alpha topic | beta topic");
+    await page.getByTestId("tool-approve").click();
+    const card = page.getByTestId("subagent-panel").last();
+    await expect(card).toContainText("running", { timeout: 20_000 });
+    // WebKit can sit on the newest events until the next 15 s ping.
+    await expect(card).toContainText(/Est\. \$[\d.]+ of/, { timeout: 25_000 });
+    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 60_000 },
+    );
+    await expect(card).not.toContainText("Est.");
+    const trigger = card.getByTestId("subagent-panel-trigger");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    // 16 + 34 − 12 + 8 + 6 + 6 + 16 (one cost line) + 16, as in the design.
+    await expect.poll(async () => (await card.boundingBox())!.height).toBe(90);
+  });
+
+  test("a shared page keeps one chosen source", async ({ page }) => {
+    await start(page);
+    await setTool(page, "web-search-toggle", true);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await send(page, "What is the latest on Kubernetes?");
+    await answerDone(page, 2);
+    await sharePage(page);
+    const answers = page.getByTestId("public-assistant-message");
+    const chosen = page.locator('[data-testid="source-card"][aria-current="true"]');
+    for (const [index, topic] of [
+      [0, "Playwright"],
+      [1, "Kubernetes"],
+      [0, "Playwright"],
+    ] as const) {
+      await answers.nth(index).getByTestId("citation-marker").first().focus();
+      await page.keyboard.press("Enter");
+      await expect(chosen).toHaveCount(1);
+      await expect(chosen).toContainText(topic);
+    }
+  });
 });

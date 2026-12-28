@@ -64,6 +64,10 @@ html[data-glass] .g-d-clar label {
   display: block;
   margin-top: 14px;
 }
+html[data-glass] .g-d-clar label > span {
+  font-size: var(--co);
+  line-height: var(--co-l);
+}
 html[data-glass] .g-d-clar textarea.g-field {
   display: block;
   margin-top: 6px;
@@ -77,6 +81,7 @@ html[data-glass] .g-d-stp {
   align-items: center;
   gap: 7px;
   min-height: 44px;
+  margin: -6px 0;
   width: 100%;
   color: var(--label);
   background: transparent;

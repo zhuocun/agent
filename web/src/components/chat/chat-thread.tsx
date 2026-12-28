@@ -3639,10 +3639,11 @@ export function ChatThread() {
   };
 
   // Shared optimistic project-settings update (rename + the settings panel).
-  // Per project field: what the server last accepted and how many writes are
-  // still out. Responses can arrive late and in any mix of success and failure.
+  // Per project field: the newest value the server has accepted and how many
+  // writes are still out. Responses can arrive late, out of order and in any
+  // mix of success and failure.
   const projectWritesRef = useRef(
-    new Map<string, { accepted: unknown; pending: number }>(),
+    new Map<string, { accepted: unknown; acceptedAt: string; pending: number }>(),
   );
   const handleUpdateProject = (
     id: string,
@@ -3655,6 +3656,7 @@ export function ChatThread() {
     for (const key of keys) {
       const write = writes.get(`${id}:${key}`) ?? {
         accepted: target[key],
+        acceptedAt: "",
         pending: 0,
       };
       write.pending += 1;
@@ -3668,7 +3670,12 @@ export function ChatThread() {
       for (const key of keys) {
         const write = writes.get(`${id}:${key}`);
         if (!write) continue;
-        if (saved) write.accepted = saved[key];
+        // A late response to an earlier write holds an older row. The
+        // server's timestamps share one ISO format, so they order as text.
+        if (saved && saved.updatedAt >= write.acceptedAt) {
+          write.accepted = saved[key];
+          write.acceptedAt = saved.updatedAt;
+        }
         write.pending -= 1;
         if (write.pending > 0) continue;
         writes.delete(`${id}:${key}`);

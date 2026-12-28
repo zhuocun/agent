@@ -1132,6 +1132,51 @@ test.describe("glass settings, usage and keys", () => {
     await expect(model).toContainText("Fast");
   });
 
+  test("project setting responses that arrive in reverse keep the newer value", async ({
+    page,
+  }) => {
+    await openMemberSettings(page);
+    const created = await page.request.post(`${BE_URL}/api/projects`, {
+      data: { name: "Stock" },
+    });
+    expect(created.ok()).toBe(true);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Projects and Tags");
+    // The server answers in order; only the delivery to the page is held.
+    const answers: Array<() => Promise<void>> = [];
+    await page.route(`${BE_URL}/api/projects/*`, async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      const response = await route.fetch();
+      answers.push(() => route.fulfill({ response }));
+    });
+    await page.getByRole("button", { name: "Stock" }).click();
+    const keep = page
+      .getByTestId("project-settings-panel")
+      .getByRole("button", { name: /^Keep Chats/ });
+    for (const [index, name] of [/^30 Days/, /^90 Days/].entries()) {
+      await keep.click();
+      await page.getByRole("menuitemradio", { name }).click();
+      await expect.poll(() => answers.length).toBe(index + 1);
+    }
+
+    const newer = page.waitForResponse(
+      (response) => response.request().method() === "PATCH",
+    );
+    await answers[1]!();
+    await (await newer).finished();
+    const older = page.waitForResponse(
+      (response) => response.request().method() === "PATCH",
+    );
+    await answers[0]!();
+    await (await older).finished();
+
+    const stored = await page.request.get(`${BE_URL}/api/projects`);
+    expect(JSON.stringify(await stored.json())).toContain('"retentionDays":90');
+    await expect(keep).toContainText("90 Days");
+  });
+
   test("Settings keeps projects and tags when their lists cannot be fetched", async ({
     page,
   }) => {

@@ -50,6 +50,7 @@ export function MemoryBodyGlass({
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const busyRef = useRef(false);
 
   useEffect(() => {
@@ -117,12 +118,14 @@ export function MemoryBodyGlass({
     setPage({ kind: "edit", fact });
     setDraft(fact.content);
     setError(null);
+    setDeleteError(null);
   };
 
   const goList = () => {
     setPage({ kind: "list" });
     setDraft("");
     setDeleteOpen(false);
+    setDeleteError(null);
   };
 
   const handleSave = async () => {
@@ -159,12 +162,14 @@ export function MemoryBodyGlass({
     busyRef.current = true;
     setDeleting(true);
     setError(null);
+    setDeleteError(null);
     try {
       await deleteMemoryFact(page.fact.id);
       setFacts((prev) => prev.filter((fact) => fact.id !== page.fact.id));
       goList();
     } catch {
-      setError("Couldn't delete that fact. Please try again.");
+      setDeleteError("Couldn't delete that fact. Please try again.");
+      setDeleteOpen(true);
     } finally {
       busyRef.current = false;
       setDeleting(false);
@@ -211,7 +216,13 @@ export function MemoryBodyGlass({
         <p className="e2-foot">Up to 2,000 characters.</p>
         {page.kind === "edit" ? (
           <section className="g-card e2-group">
-            <ConfirmGlass open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <ConfirmGlass
+              open={deleteOpen}
+              onOpenChange={(next) => {
+                setDeleteOpen(next);
+                if (!next) setDeleteError(null);
+              }}
+            >
               <ConfirmGlassTrigger
                 className="g-row e2-act e2-red"
                 data-testid="memory-delete-button"
@@ -225,7 +236,13 @@ export function MemoryBodyGlass({
                 action="Delete Fact"
                 cancel="Cancel"
                 onConfirm={() => void handleDelete()}
-              />
+              >
+                {deleteError ? (
+                  <p role="alert" className="e2-error e2-conf-error">
+                    {deleteError}
+                  </p>
+                ) : null}
+              </ConfirmGlassContent>
             </ConfirmGlass>
           </section>
         ) : null}
@@ -242,17 +259,15 @@ export function MemoryBodyGlass({
     <div data-testid="memory-dialog" className="e2-body">
       <span hidden data-glass-mount="memory-dialog-glass" />
       <h2 className="e2-title">Memory</h2>
-      {memoryEnabled ? (
-        <div className="e2-toolbar">
-          <ButtonGlass
-            type="button"
-            onClick={openNew}
-            data-testid="memory-add-button"
-          >
-            Add a fact
-          </ButtonGlass>
-        </div>
-      ) : null}
+      <div className="e2-toolbar">
+        <ButtonGlass
+          type="button"
+          onClick={openNew}
+          data-testid="memory-add-button"
+        >
+          Add a fact
+        </ButtonGlass>
+      </div>
       <section className="g-card e2-group">
         <div className="g-row">
           <span className="e2-row-main">
@@ -283,14 +298,14 @@ export function MemoryBodyGlass({
           </div>
         </section>
       ) : null}
-      {memoryEnabled && showEmpty ? (
+      {showEmpty ? (
         <div className="e2-empty">
           <Brain aria-hidden="true" size={24} />
           <h2>Nothing Saved</h2>
           <p>Add a fact with the plus button.</p>
         </div>
       ) : null}
-      {memoryEnabled && !loading && facts.length > 0 ? (
+      {!loading && facts.length > 0 ? (
         <section className="e2-group">
           <h3>What Glassbell Remembers</h3>
           <ul className="g-card" data-testid="memory-list">

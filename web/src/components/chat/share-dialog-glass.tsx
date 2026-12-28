@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -20,12 +22,16 @@ import {
 import {
   DialogGlass,
   DialogGlassContent,
-  DialogGlassTitle,
 } from "@/components/ui/dialog-glass";
 import {
   PopoverGlass,
   PopoverGlassContent,
 } from "@/components/ui/popover-glass";
+import {
+  SheetGlassPage,
+  SheetGlassPages,
+  useSheetGlassPages,
+} from "@/components/ui/sheet-pages-glass";
 import {
   ApiError,
   ApiNetworkError,
@@ -125,6 +131,96 @@ function placeWideSharePopover(): void {
   positioner.style.transform = "none";
 }
 
+const SHARE_FOCUSABLE =
+  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+function focusableIn(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(SHARE_FOCUSABLE)].filter(
+    (node) => {
+      if (node.getAttribute("aria-hidden") === "true") return false;
+      if (node.tabIndex < 0) return false;
+      return node.getClientRects().length > 0;
+    },
+  );
+}
+
+function trapShareTab(event: KeyboardEvent, root: HTMLElement): void {
+  if (event.key !== "Tab") return;
+  const nodes = focusableIn(root);
+  if (nodes.length === 0) {
+    event.preventDefault();
+    root.focus();
+    return;
+  }
+  const first = nodes[0];
+  const last = nodes[nodes.length - 1];
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !root.contains(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+    return;
+  }
+  if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+    return;
+  }
+  if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+interface SharePhoneLive {
+  body: JSX.Element;
+  preview: boolean;
+  token: string | null;
+  onPreviewClose: () => void;
+}
+
+const SharePhoneLiveContext = createContext<SharePhoneLive | null>(null);
+
+function SharePhonePages(): JSX.Element {
+  const live = useContext(SharePhoneLiveContext);
+  const pages = useSheetGlassPages();
+  const pushedRef = useRef(false);
+  const sawPreviewPageRef = useRef(false);
+  const preview = live?.preview ?? false;
+  const token = live?.token ?? null;
+  const onPreviewClose = live?.onPreviewClose;
+
+  useEffect(() => {
+    if (preview && token && pages.depth === 1 && !pushedRef.current) {
+      pushedRef.current = true;
+      pages.push(
+        <SheetGlassPage title="Shared Page">
+          <iframe
+            className="e2-preview"
+            title="Shared Page"
+            src={`/share/${token}`}
+          />
+        </SheetGlassPage>,
+      );
+    }
+    if (!preview) {
+      pushedRef.current = false;
+      sawPreviewPageRef.current = false;
+    }
+  }, [pages, preview, token]);
+
+  useEffect(() => {
+    if (!onPreviewClose) return;
+    if (pages.depth > 1) sawPreviewPageRef.current = true;
+    if (sawPreviewPageRef.current && pages.depth === 1) {
+      sawPreviewPageRef.current = false;
+      pushedRef.current = false;
+      onPreviewClose();
+    }
+  }, [onPreviewClose, pages.depth]);
+
+  return <>{live?.body ?? null}</>;
+}
+
 interface ShareSession {
   open: boolean;
   conversationId: string | null;
@@ -195,6 +291,19 @@ export function ShareDialogGlass({
       window.removeEventListener("resize", placeWideSharePopover);
     };
   }, [open, phone, shareUrl, preview]);
+
+  useEffect(() => {
+    if (!open || phone) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      if (document.querySelector('[data-slot="confirm-content"]')) return;
+      const popup = sharePopover();
+      if (!popup) return;
+      trapShareTab(event, popup);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [open, phone]);
 
   useEffect(() => {
     if (!revokeOpen) return;
@@ -298,6 +407,7 @@ export function ShareDialogGlass({
       );
     } catch (cause) {
       setRevokeError(messageForError(cause));
+      setRevokeOpen(true);
     } finally {
       setRevoking(false);
       setPending(false);
@@ -348,13 +458,7 @@ export function ShareDialogGlass({
   };
 
   const token = shareUrl ? shareTokenFromUrl(shareUrl) : null;
-  const body = preview && token ? (
-    <iframe
-      className="e2-preview"
-      title="Shared Page"
-      src={`/share/${token}`}
-    />
-  ) : (
+  const body = (
     <>
       <p className="e2-share-copy">
         Anyone with the link can read this chat. Costs and usage are hidden.
@@ -381,7 +485,13 @@ export function ShareDialogGlass({
           <button type="button" className="g-row e2-act" onClick={handlePreview}>
             Preview Shared Page
           </button>
-          <ConfirmGlass open={revokeOpen} onOpenChange={setRevokeOpen}>
+          <ConfirmGlass
+            open={revokeOpen}
+            onOpenChange={(next) => {
+              setRevokeOpen(next);
+              if (!next) setRevokeError(null);
+            }}
+          >
             <ConfirmGlassTrigger
               className="g-row e2-act e2-red"
               data-testid="share-remove-link"
@@ -395,7 +505,13 @@ export function ShareDialogGlass({
               action="Remove Link"
               cancel="Cancel"
               onConfirm={() => void handleRevoke()}
-            />
+            >
+              {revokeError ? (
+                <p role="alert" className="e2-error e2-conf-error">
+                  {revokeError}
+                </p>
+              ) : null}
+            </ConfirmGlassContent>
           </ConfirmGlass>
         </section>
       ) : (
@@ -416,11 +532,6 @@ export function ShareDialogGlass({
           {session.error}
         </p>
       ) : null}
-      {revokeError ? (
-        <p role="alert" className="e2-error">
-          {revokeError}
-        </p>
-      ) : null}
       <p role="status" className="sr-only">
         {session.status}
       </p>
@@ -431,18 +542,24 @@ export function ShareDialogGlass({
     <>
       <span hidden data-glass-mount="share-dialog-glass" />
       {phone ? (
-        <DialogGlass open={open} onOpenChange={handleOpenChange}>
-          <DialogGlassContent
-            size="l"
-            back={preview ? "Share Chat" : undefined}
-            onBack={preview ? () => setPreview(false) : undefined}
-          >
-            <DialogGlassTitle>
-              {preview ? "Shared Page" : "Share Chat"}
-            </DialogGlassTitle>
-            {body}
-          </DialogGlassContent>
-        </DialogGlass>
+        <SharePhoneLiveContext.Provider
+          value={{
+            body,
+            preview,
+            token,
+            onPreviewClose: () => setPreview(false),
+          }}
+        >
+          <DialogGlass open={open} onOpenChange={handleOpenChange}>
+            <DialogGlassContent size="l">
+              <SheetGlassPages>
+                <SheetGlassPage title="Share Chat">
+                  <SharePhonePages />
+                </SheetGlassPage>
+              </SheetGlassPages>
+            </DialogGlassContent>
+          </DialogGlass>
+        </SharePhoneLiveContext.Provider>
       ) : (
         <PopoverGlass open={open} onOpenChange={handleOpenChange}>
           <PopoverGlassContent title="Share Chat" width={380}>

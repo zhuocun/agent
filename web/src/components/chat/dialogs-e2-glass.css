@@ -59,6 +59,10 @@
   line-height: var(--sh-l);
 }
 
+:root[data-glass] .e2-conf-error {
+  margin: 12px 0 0;
+}
+
 :root[data-glass] .e2-empty {
   display: flex;
   flex-direction: column;
@@ -85,6 +89,18 @@
 
 :root[data-glass] .e2-auth {
   width: min(400px, calc(100% - 32px));
+}
+
+:root[data-glass] .e2-discard-anchor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 :root[data-glass] .e2-share-copy {

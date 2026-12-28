@@ -224,4 +224,168 @@ test.describe("E2 glass dialogs", () => {
     await expect(page.getByRole("dialog", { name: "Share Chat" })).toBeVisible();
     await expect(page.getByTestId("share-create-link")).toBeVisible();
   });
+
+  test("dirty Account Escape keeps the dialog and Keep Editing restores it", async ({
+    page,
+  }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await openSignIn(page);
+    await page.getByLabel("Email").fill("keep@example.com");
+    await page.keyboard.press("Escape");
+
+    const account = page.locator('[data-slot="dialog-content"].e2-auth');
+    await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+    await expect(account).toBeVisible();
+    await expect(account).toHaveCSS("opacity", "1");
+    const discard = page.getByRole("alertdialog", { name: "Discard Changes?" });
+    await expect(discard).toBeVisible();
+    const discardBox = await box(discard);
+    expect(discardBox.x).toBeGreaterThan(40);
+    expect(discardBox.y).toBeGreaterThan(40);
+
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(discard).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+    await expect(account).toHaveCSS("opacity", "1");
+    await expect(page.getByLabel("Email")).toHaveValue("keep@example.com");
+
+    await page.keyboard.press("Escape");
+    await expect(discard).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(discard).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+    await expect(page.getByLabel("Email")).toHaveValue("keep@example.com");
+  });
+
+  test("wide Share keeps Tab inside the popover", async ({ page }) => {
+    const convoId = await mintConversation(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.locator(`[data-conversation-id="${convoId}"]`).getByTestId("sidebar-conversation-link").click();
+    await openShare(page);
+    const popover = page.locator('[data-slot="popover-content"]').filter({
+      has: page.getByRole("heading", { name: "Share Chat" }),
+    });
+    await expect(popover).toBeVisible();
+    for (let step = 0; step < 8; step += 1) {
+      await page.keyboard.press("Tab");
+      const inside = await popover.evaluate(
+        (node) => node.contains(document.activeElement),
+      );
+      expect(inside).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Share chat" })).toBeFocused();
+  });
+
+  test("phone Shared Page Escape returns to Share Chat", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const convoId = await mintConversation(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await page.locator(`[data-conversation-id="${convoId}"]`).getByTestId("sidebar-conversation-link").click();
+    await openShare(page);
+    await expect(page.locator('[data-glass-mount="share-dialog-glass"]')).toBeAttached({
+      timeout: 15_000,
+    });
+    await page.getByTestId("share-create-link").click();
+    await expect(page.getByLabel("Public share link")).toBeVisible();
+    await page.getByRole("button", { name: "Preview Shared Page" }).click();
+    await expect(page.getByTitle("Shared Page")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Share Chat" })).toBeVisible();
+    await expect(page.getByLabel("Public share link")).toBeVisible();
+    await expect(page.getByTitle("Shared Page")).toHaveCount(0);
+  });
+
+  test("Use Memory off still shows Add a fact and saved facts", async ({
+    page,
+  }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await openSettingsTab(page, "open-memory-button");
+    const body = page.getByTestId("memory-dialog");
+    await expect(body.getByTestId("memory-add-button")).toBeVisible();
+    await body.getByTestId("memory-enabled-switch").click();
+    await body.getByTestId("memory-add-button").click();
+    await body.getByTestId("memory-add-input").fill("I prefer metric units.");
+    await body.getByTestId("memory-add-button").click();
+    await expect(body.getByTestId("memory-list")).toContainText(
+      "I prefer metric units.",
+    );
+    await body.getByTestId("memory-enabled-switch").click();
+    await expect(body.getByTestId("memory-enabled-switch")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await expect(body.getByTestId("memory-add-button")).toBeVisible();
+    await expect(body.getByTestId("memory-fact")).toContainText(
+      "I prefer metric units.",
+    );
+  });
+
+  test("a failed Remove Link keeps the confirm open", async ({ page }) => {
+    const convoId = await mintConversation(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.locator(`[data-conversation-id="${convoId}"]`).getByTestId("sidebar-conversation-link").click();
+    await openShare(page);
+    await page.getByTestId("share-create-link").click();
+    await expect(page.getByLabel("Public share link")).toBeVisible();
+    await page.route("**/api/conversations/*/share", async (route) => {
+      if (route.request().method() === "DELETE") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ title: "Server error" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.getByTestId("share-remove-link").click();
+    await page.getByTestId("share-revoke-confirm").click();
+    const revokeConfirm = page.getByRole("alertdialog", {
+      name: "Remove share link?",
+    });
+    await expect(revokeConfirm).toBeVisible();
+    await expect(revokeConfirm.getByRole("alert")).toBeVisible();
+    await expect(page.getByLabel("Public share link")).toBeVisible();
+  });
+
+  test("a failed Delete Fact keeps the confirm open", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await openSettingsTab(page, "open-memory-button");
+    const body = page.getByTestId("memory-dialog");
+    await body.getByTestId("memory-enabled-switch").click();
+    await body.getByTestId("memory-add-button").click();
+    await body.getByTestId("memory-add-input").fill("I prefer metric units.");
+    await body.getByTestId("memory-add-button").click();
+    await body.getByTestId("memory-edit-button").click();
+    await page.route("**/api/account/memory/*", async (route) => {
+      if (route.request().method() === "DELETE") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ title: "Server error" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await body.getByTestId("memory-delete-button").click();
+    await page.getByTestId("memory-delete-confirm").click();
+    const deleteConfirm = page.getByRole("alertdialog", {
+      name: "Delete this fact?",
+    });
+    await expect(deleteConfirm).toBeVisible();
+    await expect(deleteConfirm.getByRole("alert")).toHaveText(
+      "Couldn't delete that fact. Please try again.",
+    );
+    await expect(body.getByTestId("memory-edit-input")).toBeVisible();
+  });
 });

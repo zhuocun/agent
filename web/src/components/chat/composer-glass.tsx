@@ -171,7 +171,9 @@ function visiblePicker(card: HTMLElement): HTMLElement | null {
   return null;
 }
 
+// Compare sends neither tool, so it neither shows them nor makes room.
 function toolsAreOn(live: ComposerGlassLive): boolean {
+  if (live.compare) return false;
   return (
     (live.showDeepResearch && live.deepResearchEnabled) || live.jsonModeEnabled
   );
@@ -442,7 +444,7 @@ function ComposerGlassTools() {
     Icon: typeof Telescope;
     onRemove: (() => void) | undefined;
   }> = [];
-  if (live.showDeepResearch && live.deepResearchEnabled) {
+  if (!live.compare && live.showDeepResearch && live.deepResearchEnabled) {
     chips.push({
       key: "deep",
       label: "Deep Research",
@@ -452,7 +454,7 @@ function ComposerGlassTools() {
         : undefined,
     });
   }
-  if (live.jsonModeEnabled) {
+  if (!live.compare && live.jsonModeEnabled) {
     chips.push({
       key: "json",
       label: "JSON Output",

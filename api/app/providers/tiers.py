@@ -414,6 +414,8 @@ class TierBinding:
     image_token_formula: ImageTokenFormula | None = None
     # Set when the request named a model instead of a tier.
     picked: PickedTurn | None = None
+    # False when the model cannot be offered the registry's function tools.
+    supports_tools: bool = True
 
 
 def _tier(

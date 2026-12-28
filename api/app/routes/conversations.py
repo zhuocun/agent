@@ -408,8 +408,12 @@ async def _bind_model(
         flash = find_model(FLASH_MODEL_ID, settings)
         assert flash is not None
         model = flash
+    # A temporary chat has no row. It reads the default the way its create
+    # response did, so it runs at the effort it was told.
     stored = (
-        row.selected_tier_id if row is not None else preferences_repo.stored_default(prefs)
+        row.selected_tier_id
+        if row is not None
+        else store_model(chosen.id, preferences_repo.stored_default(prefs))
     )
     binding = model_binding(
         model,
@@ -467,7 +471,7 @@ def _ensure_provider_usable(
     def _unavailable() -> AppError:
         if binding is not None and binding.picked is not None:
             return AppError(
-                unavailable_envelope(binding.model_id, settings),
+                unavailable_envelope(binding.model_id, settings, saved=False),
                 status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         return _provider_unavailable(provider_id)

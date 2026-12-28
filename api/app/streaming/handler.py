@@ -1471,7 +1471,7 @@ async def stream_and_persist(
     def _tool_definitions_for(
         allowed_tools: Collection[str] | None = None,
     ) -> list[ToolDefinition] | None:
-        if not tools_active:
+        if not tools_active or not binding.supports_tools:
             return None
         specs = advertised_tool_specs(allowed_names=allowed_tools)
         if not specs:
@@ -3955,6 +3955,7 @@ async def stream_and_persist(
             envelope = unavailable_envelope(
                 binding.model_id,
                 handler_settings,
+                saved=True,
                 retry_after_ms=exc.envelope.retry_after_ms,
             )
         elif isinstance(exc, AppError):

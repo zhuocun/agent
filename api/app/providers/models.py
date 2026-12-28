@@ -239,6 +239,23 @@ def applied_effort(model: PickableModel, effort: EffortId) -> EffortId | None:
     return "low" if effort == "off" else "high"
 
 
+# From GPT-5.4 on, Chat Completions refuses function tools unless
+# `reasoning_effort` is `none`: "Starting with GPT-5.4, Chat Completions does not
+# support tool calling with `reasoning_effort` values other than `none`."
+# (developers.openai.com/api/docs/guides/migrate-to-responses). A picked model
+# keeps its effort and is offered no tools, web search included.
+_OPENAI_GPT_VERSION = re.compile(r"gpt-(\d+)(?:\.(\d+))?(?:-|$)")
+
+
+def _openai_refuses_tools(model: PickableModel) -> bool:
+    if model.provider_id != "openai":
+        return False
+    version = _OPENAI_GPT_VERSION.match(model.id)
+    if version is None:
+        return False
+    return (int(version[1]), int(version[2] or 0)) >= (5, 4)
+
+
 def route_provider_id(model: PickableModel, settings: Settings) -> str:
     """The backend that serves the model: the fake one in dev and tests."""
     return "fake" if settings.provider_backend == "fake" else model.provider_id
@@ -277,8 +294,11 @@ def model_binding(
     elif applied is not None:
         reasoning_effort = {"off": "none", "low": "medium"}.get(applied, "high")
 
+    tools = not _openai_refuses_tools(model)
     return replace(
         base,
+        supports_tools=tools,
+        supports_web_search=base.supports_web_search and tools,
         tier=next(b.tier for b in TIER_BINDINGS if b.tier.id == tier_id),
         model_id=model.id,
         model_label=model.name,
@@ -414,17 +434,23 @@ def key_required(model: PickableModel) -> AppError:
 
 
 def unavailable_envelope(
-    model_id: str, settings: Settings, *, retry_after_ms: int | None = None
+    model_id: str,
+    settings: Settings,
+    *,
+    saved: bool,
+    retry_after_ms: int | None = None,
 ) -> ErrorEnvelope:
+    """`saved` says the person's message was stored before the model failed."""
+    advice = (
+        "Try again."
+        if model_id == FLASH_MODEL_ID
+        else "Try again, or let V4.1 Flash answer this one."
+    )
     return ErrorEnvelope(
         code="MODEL_UNAVAILABLE",
         severity="error",
         title=f"{_short_name(model_id, settings)} isn't available right now",
-        body=(
-            "Your message is saved. Try again."
-            if model_id == FLASH_MODEL_ID
-            else "Your message is saved. Try again, or let V4.1 Flash answer this one."
-        ),
+        body=f"Your message is saved. {advice}" if saved else advice,
         actions=[ErrorAction(label="Try Again", kind="retry")],
         retry_after_ms=retry_after_ms,
         meta=_meta(model_id),

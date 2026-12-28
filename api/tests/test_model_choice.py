@@ -5,16 +5,18 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from openai.resources.chat.completions import AsyncCompletions
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.db.models import Conversation, Preferences, Project
+from app.db.models import Conversation, Message, Preferences, Project
 from app.providers.deepseek_schedule import next_price_change
 from app.providers.fake import FakeProvider
 from app.providers.openai import OpenAIProvider
@@ -151,6 +153,33 @@ async def _add_key(client: AsyncClient, provider: str) -> None:
         json={"provider": provider, "apiKey": f"sk-{provider}-fake-12345678"},
     )
     assert response.status_code == 200, response.text
+
+
+async def test_a_tier_requests_stored_fingerprint_is_the_previous_releases(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """A retry sent across a deploy or rollback must still match its first send.
+
+    The digest was computed by the release before model ids, for this request.
+    """
+    chat = await _create(client, selectedTierId="smart")
+
+    await _send(
+        client,
+        chat["id"],
+        tierId="smart",
+        effort="max",
+        clientMessageId="11111111-1111-4111-8111-111111111111",
+    )
+
+    async with session_factory() as session:
+        row = (
+            await session.execute(select(Message).where(Message.role == "user"))
+        ).scalar_one()
+        assert row.request_fingerprint == {
+            "v": 2,
+            "sha256": "347acf62e6cd56ba6ff08bb3ccd73ea478da60d6d68b03b524cd55ca6fcaa1bd",
+        }
 
 
 @pytest.mark.parametrize(
@@ -434,6 +463,7 @@ async def test_a_failing_model_is_reported_and_not_swapped(
 
     assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
     assert frames["error"]["title"] == "V4 Pro isn't available right now"
+    assert frames["error"]["body"].startswith("Your message is saved. Try again")
     assert frames["error"]["meta"] == {"modelId": PRO, "fallbackModelId": FLASH}
     assert [call["model"] for call in calls] == [PRO]
     saved = (await client.get(f"/api/conversations/{chat['id']}")).json()["messages"]
@@ -619,6 +649,238 @@ async def test_a_finished_send_replays_after_its_key_is_removed(
 
     assert replay.status_code == 200
     assert fresh.json()["error"]["code"] == "MODEL_KEY_REQUIRED"
+
+
+async def test_a_model_down_before_the_send_does_not_claim_the_message_was_saved(
+    client: AsyncClient, env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    env(PROVIDER_BACKEND="deepseek")
+
+    response = await _post(client, chat["id"], modelId=PRO)
+
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert error["code"] == "MODEL_UNAVAILABLE"
+    assert error["body"] == "Try again, or let V4.1 Flash answer this one."
+    kept = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert kept["messages"] == []
+
+
+@pytest.mark.parametrize(
+    ("default", "model"),
+    [("fast", PRO), ("pro", PRO), ("fast", FLASH), ("pro", FLASH), ("smart", FLASH)],
+)
+async def test_a_temporary_chat_runs_at_the_effort_it_was_told(
+    client: AsyncClient, default: str, model: str
+) -> None:
+    await sign_in(client)
+    await _save_preferences(client, defaultTierId=default)
+    chat = await _create(client, selectedModelId=model, isTemporary=True)
+
+    frames = await _send(client, chat["id"], modelId=model, isTemporary=True)
+
+    assert frames["terminal"]["attribution"]["effort"] == chat["heldEffort"]
+
+
+@pytest.mark.parametrize("surface", ["chat", "preferences", "project"])
+async def test_a_guest_cannot_save_v4_pro_again_over_a_smart_choice(
+    client: AsyncClient, surface: str
+) -> None:
+    """Today's app lets a guest hold Smart; that is not leave to choose V4 Pro."""
+    await _save_preferences(client, defaultTierId="smart")
+    chat = await _create(client, selectedTierId="smart")
+    project = (
+        await client.post("/api/projects", json={"name": "p", "defaultTierId": "smart"})
+    ).json()
+
+    if surface == "chat":
+        response = await client.patch(
+            f"/api/conversations/{chat['id']}", json={"selectedModelId": PRO}
+        )
+    elif surface == "preferences":
+        response = await _save_preferences(client, defaultModelId=PRO)
+    else:
+        response = await client.patch(
+            f"/api/projects/{project['id']}", json={"defaultModelId": PRO}
+        )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "SIGN_IN_REQUIRED"
+
+
+@pytest.mark.parametrize("chosen", [PRO, SONNET])
+async def test_a_paused_research_worker_resumes_as_research(
+    client: AsyncClient, calls: list[dict[str, Any]], env: Any, chosen: str
+) -> None:
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=chosen)
+    paused = await _send(
+        client,
+        chat["id"],
+        modelId=chosen,
+        agenticMode="deep_research",
+        text="DEEP_RESEARCH: TOOL_APPROVE schedule kickoff | sibling housing effects",
+    )
+    assert paused["terminal"]["status"] == "awaiting_approval"
+    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    pending = next(
+        p
+        for p in saved["messages"][-1]["parts"]
+        if p["type"] == "tool_call" and p.get("approvalState") == "pending"
+    )
+    assert pending["name"] != "agentic_plan_approval"  # a worker's own pause
+    # A research resume needs no key for the chat's model.
+    await client.delete("/api/account/byok/anthropic")
+    calls.clear()
+
+    attribution = await _attribution(
+        client,
+        chat["id"],
+        modelId=chosen,
+        toolApproval={"toolCallId": pending["id"], "decision": "approve"},
+    )
+
+    assert calls and {call["model"] for call in calls} == {FLASH}
+    assert attribution["requestedModelId"] == chosen
+
+
+@pytest.fixture
+def openai_requests(
+    monkeypatch: pytest.MonkeyPatch, env: Any
+) -> list[dict[str, Any]]:
+    """The DeepSeek backend with the SDK call stubbed: every outgoing request.
+
+    A request that offers `web_search` is answered with one call to it first.
+    """
+    sent: list[dict[str, Any]] = []
+
+    async def _create_completion(_self: AsyncCompletions, **kwargs: Any) -> Any:
+        sent.append({**kwargs, "messages": list(kwargs["messages"])})
+        offered = [t["function"]["name"] for t in kwargs.get("tools") or []]
+        searched = any(m["role"] == "tool" for m in kwargs["messages"])
+        delta = SimpleNamespace(content="An answer.", tool_calls=None)
+        if "web_search" in offered and not searched:
+            function = SimpleNamespace(name="web_search", arguments='{"query": "q"}')
+            call = SimpleNamespace(index=0, id="call_1", function=function)
+            delta = SimpleNamespace(content=None, tool_calls=[call])
+
+        async def _chunks() -> Any:
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=None)
+
+        return _chunks()
+
+    async def _complete(self: OpenAIProvider, **_kwargs: Any) -> CompleteResult:
+        return CompleteResult(text="A title")
+
+    monkeypatch.setattr(AsyncCompletions, "create", _create_completion)
+    monkeypatch.setattr(OpenAIProvider, "complete", _complete)
+    env(
+        PROVIDER_BACKEND="deepseek",
+        DEEPSEEK_API_KEY="test-key",
+        TOOLS_ENABLED="true",
+    )
+    return sent
+
+
+@pytest.mark.parametrize(
+    ("configured", "tools"),
+    [
+        ("gpt-5.4", False),
+        ("gpt-5.4-mini", False),
+        ("gpt-5.6-sol", False),
+        ("gpt-6-astra", False),
+        ("gpt-5.2", True),
+        ("o1", True),
+        ("gpt-4o", True),
+    ],
+)
+async def test_gpt_5_4_and_later_keep_their_effort_and_get_no_tools(
+    client: AsyncClient,
+    openai_requests: list[dict[str, Any]],
+    env: Any,
+    configured: str,
+    tools: bool,
+) -> None:
+    env(OPENAI_MODEL_PRO=configured)
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=configured)
+
+    await _send(client, chat["id"], modelId=configured, effort="low", webSearch=True)
+
+    first = openai_requests[0]
+    offered = [t["function"]["name"] for t in first.get("tools", [])]
+    assert first["model"] == configured
+    assert first.get("reasoning_effort") == (None if configured == "gpt-4o" else "medium")
+    assert ("web_search" in offered) is tools
+    assert ("get_current_time" in offered) is tools
+    if not tools:
+        assert all("tools" not in request for request in openai_requests)
+    models = (await client.get("/api/bootstrap")).json()["models"]
+    listed = next(m for m in models if m["id"] == configured)
+    assert listed["supportsWebSearch"] is tools
+
+
+async def test_a_chat_with_tool_calls_moves_to_a_model_without_tools(
+    client: AsyncClient, openai_requests: list[dict[str, Any]], env: Any
+) -> None:
+    env(OPENAI_MODEL_PRO="gpt-5.4")
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH, webSearch=True)
+    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert "tool_call" in [p["type"] for p in saved["messages"][-1]["parts"]]
+    openai_requests.clear()
+
+    frames = await _send(client, chat["id"], modelId="gpt-5.4", webSearch=True)
+
+    assert frames["terminal"]["status"] == "done"
+    (request,) = openai_requests
+    assert "tools" not in request
+    assert all(
+        m["role"] != "tool" and "tool_calls" not in m for m in request["messages"]
+    )
+
+
+async def test_approving_a_paused_tool_on_a_model_without_tools(
+    client: AsyncClient,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> None:
+    env(TOOLS_ENABLED="true", OPENAI_MODEL_PRO="gpt-5.4")
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH, text="TOOL_APPROVE: a meeting")
+    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    pending = next(
+        p for p in saved["messages"][-1]["parts"] if p["type"] == "tool_call"
+    )
+    sent: list[dict[str, Any]] = request.getfixturevalue("openai_requests")
+
+    frames = await _send(
+        client,
+        chat["id"],
+        modelId="gpt-5.4",
+        toolApproval={"toolCallId": pending["id"], "decision": "approve"},
+    )
+
+    assert frames["terminal"]["status"] == "done"
+    (outgoing,) = sent
+    assert "tools" not in outgoing
+    assert all(
+        m["role"] != "tool" and "tool_calls" not in m for m in outgoing["messages"]
+    )
+    # The tool's result still reaches the model, as text.
+    assert any("[tool-results]" in str(m["content"]) for m in outgoing["messages"])
 
 
 @pytest.mark.parametrize("body", [{}, {"tierId": "fast", "modelId": FLASH}])

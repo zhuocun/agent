@@ -93,6 +93,111 @@ async function sendAnswerCosting(page: Page, costUsd: number) {
   );
 }
 
+// Playwright's toBeVisible ignores opacity, so multiply it down the tree.
+async function opacityOnScreen(page: Page, testId: string): Promise<number> {
+  return page.getByTestId(testId).evaluate((node) => {
+    let opacity = 1;
+    for (let el: Element | null = node; el; el = el.parentElement) {
+      opacity *= Number(getComputedStyle(el).opacity);
+    }
+    return opacity;
+  });
+}
+
+function composerCard(page: Page) {
+  return page.getByTestId("composer-textarea").locator("xpath=..");
+}
+
+// Buttons drawn outside the card, or stretched past the 44px hit area.
+async function misdrawnButtons(page: Page): Promise<string[]> {
+  return composerCard(page).evaluate((card) => {
+    const frame = card.getBoundingClientRect();
+    return [...card.querySelectorAll("button")]
+      .filter((button) => button.getClientRects().length > 0)
+      .filter((button) => {
+        const box = button.getBoundingClientRect();
+        return (
+          box.top < frame.top - 0.5 ||
+          box.bottom > frame.bottom + 0.5 ||
+          box.left < frame.left - 0.5 ||
+          box.right > frame.right + 0.5 ||
+          box.height > 44.5
+        );
+      })
+      .map((button) => button.outerHTML.slice(0, 120));
+  });
+}
+
+async function stubBootstrap(
+  page: Page,
+  change: (body: {
+    preferences: Record<string, unknown>;
+    modelTiers: Array<Record<string, unknown>>;
+  }) => void,
+) {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    change(body);
+    await route.fulfill({ response, json: body });
+  });
+}
+
+async function openSignedIn(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await gotoWithGlass(page, "/");
+  await waitForBootstrap(page);
+  await signInAsNewAccount(page);
+  await gotoWithGlass(page, "/");
+  await waitForBootstrap(page);
+  await expect(page.locator('[data-glass-mount="composer-glass"]')).toHaveCount(
+    1,
+  );
+}
+
+async function toggleFromPlus(page: Page, ...testIds: string[]) {
+  await page.getByTestId("composer-more-actions").click();
+  for (const testId of testIds) await page.getByTestId(testId).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("json-mode-toggle")).toHaveCount(0);
+}
+
+// A recogniser the test speaks into.
+async function stubSpeech(page: Page) {
+  await page.addInitScript(() => {
+    class Recognition {
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onresult: ((event: unknown) => void) | null = null;
+      start() {
+        (window as unknown as { heard: (text: string) => void }).heard = (
+          text,
+        ) => {
+          const result = Object.assign([{ transcript: text }], {
+            isFinal: true,
+          });
+          this.onresult?.({ resultIndex: 0, results: [result] });
+        };
+        setTimeout(() => this.onstart?.(), 0);
+      }
+      stop() {
+        setTimeout(() => this.onend?.(), 0);
+      }
+      abort() {}
+    }
+    Object.assign(window, {
+      SpeechRecognition: Recognition,
+      webkitSpeechRecognition: Recognition,
+    });
+  });
+}
+
+async function speak(page: Page, text: string) {
+  await page.evaluate((said) => {
+    (window as unknown as { heard: (text: string) => void }).heard(said);
+  }, text);
+}
+
 test.describe("composer with the flag off", () => {
   test("a hyphenated slash word sends as typed", async ({ page }) => {
     await page.goto("/");
@@ -131,6 +236,17 @@ test.describe("composer with the flag off", () => {
 });
 
 test.describe("glass composer", () => {
+  // `next dev` parks its indicator over the phone's + button.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = "nextjs-portal { display: none !important; }";
+        document.head.append(style);
+      });
+    });
+  });
+
   test("phone row puts Send on the right and keeps one textarea", async ({
     page,
   }) => {
@@ -296,6 +412,8 @@ test.describe("glass composer", () => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await sendAnswerCosting(page, 0.02);
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("user-message-text")).toHaveCount(0);
 
     const field = page.getByTestId("composer-textarea");
     const line = page.getByTestId("cost-estimate");
@@ -322,6 +440,8 @@ test.describe("glass composer", () => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await sendAnswerCosting(page, 0.001);
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("user-message-text")).toHaveCount(0);
 
     const field = page.getByTestId("composer-textarea");
     const line = page.getByTestId("cost-estimate");
@@ -497,5 +617,274 @@ test.describe("glass composer", () => {
     await expect(page.getByTestId("composer-textarea")).toHaveCount(1);
     await waitForBootstrap(page);
     await expect(page.locator("html")).toHaveAttribute("data-app-ready", "");
+  });
+
+  test("cost line counts the conversation that goes out with it", async ({
+    page,
+  }) => {
+    await priceOnlyFast(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await sendAnswerCosting(page, 0.001);
+
+    // 499 tokens of draft: under five cents alone, over with the history.
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("a".repeat(1_996));
+    await expect(page.getByTestId("cost-estimate")).toBeVisible();
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("user-message-text")).toHaveCount(0);
+    await field.fill("a".repeat(1_996));
+    await expect(page.getByTestId("composer-send")).toBeEnabled();
+    await expect(page.getByTestId("cost-estimate")).toHaveCount(0);
+  });
+
+  test("template picker is drawn on screen", async ({ page }) => {
+    for (const [width, height] of [
+      [390, 844],
+      [1280, 800],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await page.getByTestId("composer-more-actions").click();
+      await page.getByTestId("composer-templates").click();
+      await expect
+        .poll(() => opacityOnScreen(page, "template-picker"))
+        .toBe(1);
+      const picker = await page.getByTestId("template-picker").boundingBox();
+      // Over the composer's end of the window, not parked in a corner.
+      expect(picker!.y + picker!.height).toBeGreaterThan(height / 2);
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("template-picker")).toHaveCount(0);
+    }
+  });
+
+  test("phone tools stay on one row with icons and no search word", async ({
+    page,
+  }) => {
+    await openSignedIn(page, 390, 844);
+    await toggleFromPlus(page, "web-search-toggle", "deep-research-toggle");
+    await page.getByTestId("composer-textarea").fill("tools");
+    const globe = page.getByTestId("composer-search-toggle");
+    await expect(globe).toHaveText("");
+
+    for (const extra of [[], ["json-mode-toggle"]]) {
+      if (extra.length) await toggleFromPlus(page, ...extra);
+      await page.getByTestId("composer-textarea").focus();
+      const chips = page.getByRole("button", { name: /on for this message/ });
+      await expect(chips).toHaveCount(1 + extra.length);
+      for (const chip of await chips.all()) {
+        await expect(chip.locator("svg")).toHaveCount(2);
+      }
+      const more = await page.getByTestId("composer-more-actions").boundingBox();
+      const send = await page.getByTestId("composer-send").boundingBox();
+      expect(send!.y).toBe(more!.y);
+      expect((await composerCard(page).boundingBox())!.height).toBeLessThan(95);
+    }
+  });
+
+  test("Stop is a tint disc, and the discs shrink with a mouse", async ({
+    page,
+  }) => {
+    for (const [width, height, ring] of [
+      [390, 844, "4px"],
+      [1280, 800, "2px"],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await page.getByTestId("composer-textarea").fill("SLOW: keep going");
+      await page.getByTestId("composer-send").click();
+      const stop = page.getByRole("button", { name: "Stop generating" });
+      await expect(stop).toBeVisible();
+      const drawn = await stop.evaluate((node) => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = "var(--tint)";
+        document.body.append(probe);
+        const tint = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const style = getComputedStyle(node);
+        return {
+          tinted: style.backgroundColor === tint,
+          ring: style.borderTopWidth,
+          box: node.getBoundingClientRect().width,
+        };
+      });
+      expect(drawn).toEqual({
+        tinted: true,
+        ring,
+        box: width < 768 ? 44 : 36,
+      });
+      await stop.click();
+    }
+  });
+
+  test("the composer is one shared Glass surface, 720 px wide in a chat", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const card = composerCard(page);
+    await expect(card.locator("[data-glass-surface]")).toHaveCount(1);
+    await expect(card).not.toHaveClass(/glass-(strong|capsule)/);
+    await page.getByTestId("composer-textarea").fill("width");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("user-message-text").first()).toBeVisible();
+    await expect
+      .poll(async () => (await card.boundingBox())!.width)
+      .toBe(720);
+  });
+
+  test("attachments ride inside the card", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-file-input").setInputFiles(
+      ["one.txt", "two.txt"].map((name) => ({
+        name,
+        mimeType: "text/plain",
+        buffer: Buffer.from("notes"),
+      })),
+    );
+    const card = composerCard(page);
+    await expect(card.getByText("Request only")).toHaveCount(2);
+    const first = await card
+      .getByRole("button", { name: "Remove one.txt" })
+      .boundingBox();
+    const second = await card
+      .getByRole("button", { name: "Remove two.txt" })
+      .boundingBox();
+    expect(second!.y).toBe(first!.y);
+    expect(second!.x).toBeGreaterThan(first!.x);
+  });
+
+  test("plus menu offers Change Provider when this one cannot search", async ({
+    page,
+  }) => {
+    await stubBootstrap(page, (body) => {
+      const auto = body.modelTiers.find((tier) => tier.id === "auto")!;
+      auto.supportsWebSearch = false;
+      for (const option of (auto.providerOptions ?? []) as Array<
+        Record<string, unknown>
+      >) {
+        option.supportsWebSearch = false;
+      }
+    });
+    await openSignedIn(page, 390, 844);
+    await page.getByTestId("composer-more-actions").click();
+    const search = page.getByTestId("web-search-toggle");
+    await expect(search).toHaveAttribute("aria-checked", "false");
+    await expect(search).toHaveAttribute("aria-disabled", "true");
+    for (const name of ["Attach File", "Take Photo", "Use a Template"]) {
+      await expect(
+        page.getByRole("menuitem", { name: new RegExp(`^${name}`) }),
+      ).toBeVisible();
+    }
+    await page.getByRole("menuitem", { name: "Change Provider" }).click();
+    await expect(page.getByTestId("composer-textarea")).toHaveCount(1);
+    await expect(modelModeTrigger(page)).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  test("globe follows the Search default from Settings", async ({ page }) => {
+    await stubBootstrap(page, (body) => {
+      body.preferences.webSearchDefault = false;
+      body.preferences.webSearchChoice = "off";
+    });
+    await openSignedIn(page, 390, 844);
+    const field = page.getByTestId("composer-textarea");
+    const globe = page.getByTestId("composer-search-toggle");
+
+    // Off in Settings and here: nothing at rest, a bare globe while writing.
+    await expect(page.getByTestId("composer-dictate")).toBeVisible();
+    await expect(globe).toHaveCount(0);
+    await field.fill("off as set");
+    await expect(globe).toHaveText("");
+    await expect(globe).toHaveAccessibleName(
+      "Web Search off. Turn on for this chat.",
+    );
+
+    // Off in Settings, on here: it shows, and says so.
+    await globe.click();
+    await expect(globe).toHaveText("Search On");
+    await expect(globe).toHaveAccessibleName(
+      "Search On for this chat. Turn off.",
+    );
+    await field.fill("");
+    await field.blur();
+    await expect(composerCard(page)).toHaveAttribute("data-expanded", "false");
+    await expect(globe).toHaveAccessibleName(
+      "Web Search on. Turn off for this chat.",
+    );
+  });
+
+  test("dictation keeps or drops only what it heard", async ({ page }) => {
+    await stubSpeech(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    const mic = page.getByTestId("composer-dictate");
+
+    await mic.click();
+    await expect(page.getByText("Listening on this device")).toBeVisible();
+    await speak(page, "drop this");
+    await expect(page.getByText("drop this")).toBeVisible();
+    await expect(field).toHaveValue("");
+    await page.getByRole("button", { name: "Cancel dictation" }).click();
+    await expect(field).toHaveValue("");
+
+    await mic.click();
+    await speak(page, "keep this");
+    await page.getByRole("button", { name: "Keep dictated text" }).click();
+    await expect(field).toHaveValue("keep this");
+    await expect(mic).toHaveCount(0);
+    await expect(page.getByTestId("composer-send")).toBeEnabled();
+  });
+
+  test("large text clips nothing and contrast modes outline the field", async ({
+    page,
+  }) => {
+    await openSignedIn(page, 390, 844);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "32px";
+    });
+    const field = page.getByTestId("composer-textarea");
+    await expect.poll(() => misdrawnButtons(page)).toEqual([]);
+    await field.fill("large text");
+    await expect(page.getByTestId("composer-send")).toBeVisible();
+    await expect.poll(() => misdrawnButtons(page)).toEqual([]);
+
+    for (const media of [
+      { contrast: "more" as const },
+      { forcedColors: "active" as const },
+    ]) {
+      await page.emulateMedia({ contrast: null, forcedColors: null });
+      await page.emulateMedia(media);
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await expect(
+        page.locator('[data-glass-mount="composer-glass"]'),
+      ).toHaveCount(1);
+      await field.focus();
+      await expect(field).toHaveCSS("outline-width", "3px");
+      await expect(field).toHaveCSS("outline-style", "solid");
+    }
+
+    await field.fill("system colours");
+    const highlight = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.cssText = "forced-color-adjust:none;background:Highlight";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
+    await expect(page.getByTestId("composer-send")).toHaveCSS(
+      "background-color",
+      highlight,
+    );
   });
 });

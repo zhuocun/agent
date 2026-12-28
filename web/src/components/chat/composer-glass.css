@@ -2,6 +2,8 @@
 
 html[data-glass] .group\/composer.g-composer-host {
   width: min(100% - 32px, 720px);
+  /* Lift the current 80ch column cap, so the width never changes on send. */
+  max-width: 720px;
   margin-inline: auto;
   padding-left: 0;
   padding-right: 0;
@@ -14,11 +16,19 @@ html[data-glass] .group\/composer.g-composer-host[data-home="leaving"] {
 
 html[data-glass] .g-composer-card {
   position: relative;
-  overflow: clip;
+  isolation: isolate;
+  --label2: var(--lg-label2);
+  --red: var(--lg-red);
   color: var(--label);
   border-radius: 26px !important;
   padding: 0;
-  box-shadow: var(--lg-shadow), 0 0 0 0.5px var(--lg-edge);
+}
+
+html[data-glass] .g-composer-card > .g-composer-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 
 html[data-glass] .g-composer-card[data-expanded="true"] {
@@ -32,12 +42,21 @@ html[data-glass] .g-composer-field {
   resize: none;
   background: transparent;
   color: var(--label);
-  font-size: max(16px, var(--cbd));
+  font-size: var(--cbd);
   line-height: var(--cbd-l);
+  min-height: calc(14px + var(--cbd-l));
+  margin-bottom: 2px;
   padding: 14px 16px 0 18px;
   max-height: 40dvh;
   overflow-y: auto;
   scrollbar-width: none;
+}
+
+/* Safari zooms into a touch field under 16px. */
+@media (pointer: coarse) {
+  html[data-glass] .g-composer-field {
+    font-size: max(16px, var(--cbd));
+  }
 }
 
 html[data-glass] .g-composer-field::placeholder {
@@ -52,7 +71,8 @@ html[data-glass] .g-composer-card[data-expanded="false"] {
 html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-field {
   position: absolute;
   left: 48px;
-  right: calc(var(--g-composer-pill, 96px) + 48px);
+  width: calc(100% - var(--g-composer-pill, 96px) - 96px);
+  margin: 0;
   top: 50%;
   transform: translateY(-50%);
   height: var(--cbd-l) !important;
@@ -63,12 +83,14 @@ html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-field {
 
 html[data-glass] .g-composer-card[data-expanded="false"][data-globe-rest="true"] .g-composer-field {
   left: 86px;
+  width: calc(100% - var(--g-composer-pill, 96px) - 134px);
 }
 
 html[data-glass] .g-composer-row {
   display: flex;
   align-items: center;
   min-width: 0;
+  flex-wrap: nowrap;
   min-height: var(--ct);
   padding: 0 4px 4px;
   gap: 0;
@@ -89,6 +111,7 @@ html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-row [data-t
 
 html[data-glass] .g-composer-tools {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   min-width: 0;
   height: var(--ct);
@@ -103,7 +126,7 @@ html[data-glass] .g-composer-tool {
   justify-content: center;
   gap: 6px;
   padding: 0 11px;
-  font-size: min(15px, 23px);
+  font-size: min(0.9375rem, 23px);
   font-weight: 500;
   color: var(--tint);
   position: relative;
@@ -146,7 +169,12 @@ html[data-glass] .g-composer-tool.gl.on::before {
   background: var(--tint-soft);
 }
 
+html[data-glass] .g-composer-tool svg {
+  flex: none;
+}
+
 html[data-glass] .g-composer-tool span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -158,7 +186,7 @@ html[data-glass] .g-composer-card [data-composer-part="more"] {
 
 html[data-glass] .g-composer-card [data-composer-part="picker"] {
   order: 2 !important;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   margin-left: auto;
 }
@@ -168,20 +196,79 @@ html[data-glass] .g-composer-card [data-composer-part="send"] {
   margin-left: 0;
 }
 
+/* Every control keeps its size at large text; the hit area stays --ct. */
 html[data-glass] .g-composer-card [data-testid="composer-more-actions"],
-html[data-glass] .g-composer-card [data-testid="composer-send"] {
+html[data-glass] .g-composer-card [data-composer-part="send"] button {
   width: var(--ct);
+  height: var(--ct);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+html[data-glass] .g-composer-card [data-composer-part="send"] > div {
   height: var(--ct);
 }
 
-html[data-glass] .g-composer-card [data-testid="composer-send"]:not(:disabled) {
-  background: var(--tint);
-  color: var(--on-tint);
+html[data-glass] .g-composer-card [data-testid="composer-more-actions"] {
+  color: var(--label);
+  background: transparent;
 }
 
-html[data-glass] .g-composer-card [data-testid="composer-send"]:not(:disabled):hover {
-  background: var(--tint);
+html[data-glass] .g-composer-card [data-testid="composer-more-actions"] svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Send and Stop: a 36px disc (32px with a mouse) inside the hit area. */
+html[data-glass] .g-composer-card [data-composer-part="send"] button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background: var(--tint) padding-box;
   color: var(--on-tint);
+  opacity: 1;
+}
+
+html[data-glass] .g-composer-card [data-composer-part="send"] button:disabled {
+  background: var(--lg-fill) padding-box;
+  color: var(--label3);
+}
+
+html[data-glass] .g-composer-card [data-composer-part="send"] button.g-composer-mic {
+  background: transparent;
+  color: var(--label);
+}
+
+html[data-glass] .g-composer-card [data-composer-part="send"] button > span[aria-hidden] {
+  width: 20px;
+  height: 20px;
+}
+
+html[data-glass] .g-composer-card [data-composer-part="send"] button > span > span > svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* The stop square is 13px with a 3.5px corner. */
+html[data-glass] .g-composer-card [data-composer-part="send"] button > span > span > svg.lucide-square {
+  width: 17px;
+  height: 17px;
+  stroke: none;
+}
+
+html[data-glass] .g-composer-card [data-composer-part="send"] .lucide-square rect {
+  rx: 5px;
+}
+
+html[data-glass] .g-composer-card button:focus-visible {
+  outline: 3px solid var(--tint);
+  outline-offset: 0;
+  box-shadow: none;
 }
 
 html[data-glass] .g-composer-card [data-testid="model-mode-trigger"] {
@@ -191,7 +278,7 @@ html[data-glass] .g-composer-card [data-testid="model-mode-trigger"] {
   border: 0;
   background: transparent;
   box-shadow: none;
-  font-size: min(15px, 23px);
+  font-size: min(0.9375rem, 23px);
   font-weight: 500;
   color: var(--label);
 }
@@ -300,54 +387,187 @@ html[data-glass] .g-composer-template-desc {
   white-space: nowrap;
 }
 
+html[data-glass] .g-composer-anchor {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-glass] [data-composer-part="more"] {
+  position: relative;
+}
+
+html[data-glass] .g-composer-notice {
+  margin: 0;
+  padding: 10px 18px 0;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-tray {
+  display: flex;
+  gap: 8px;
+  padding: 12px 12px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 16px;
+}
+
+html[data-glass] .g-composer-card[data-slash="true"] .g-composer-tray {
+  display: none;
+}
+
+html[data-glass] .g-composer-chip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  max-width: 240px;
+  padding: 0 2px 0 12px;
+  border-radius: 16px;
+  background: var(--lg-fill);
+}
+
+html[data-glass] .g-composer-chip > svg {
+  flex: none;
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-chip-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+html[data-glass] .g-composer-chip-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+html[data-glass] .g-composer-chip-copy span + span {
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-chip-copy span.blocked {
+  color: var(--orange);
+}
+
+html[data-glass] .g-composer-chip button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--ct);
+  height: var(--ct);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label);
+}
+
+html[data-glass] .g-composer-chip button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* While dictating the card is the dictation row alone. The field stays. */
+html[data-glass] .g-composer-card:has(.g-composer-dict) {
+  height: calc(var(--ct) + 8px);
+  min-height: 0;
+}
+
+html[data-glass] .g-composer-card:has(.g-composer-dict) > :is(.g-composer-field, .g-composer-row, .g-composer-tray, .g-composer-notice, .g-composer-cost) {
+  position: absolute;
+  visibility: hidden;
+}
+
+html[data-glass] .g-composer-dict {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+html[data-glass] .g-composer-dict button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--ct);
+  height: var(--ct);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label);
+}
+
+html[data-glass] .g-composer-dict button.g-composer-keep {
+  border: 4px solid transparent;
+  background: var(--tint) padding-box;
+  color: var(--on-tint);
+}
+
+html[data-glass] .g-composer-heard {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-heard bdi {
+  margin-right: auto;
+}
+
+html[data-glass] .g-composer-wave {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+}
+
+html[data-glass] .g-composer-wave i {
+  width: 3px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--label);
+  animation: g-composer-wave 0.9s ease-in-out infinite alternate;
+}
+
+html[data-glass] .g-composer-wave i:nth-child(2n) {
+  animation-delay: -0.3s;
+}
+
+html[data-glass] .g-composer-wave i:nth-child(3n) {
+  animation-delay: -0.6s;
+}
+
+@keyframes g-composer-wave {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
 html[data-glass] .g-composer-live {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
-}
-
-html[data-glass] .g-composer-plus-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 240px;
-  padding-bottom: 4px;
-  margin-bottom: 4px;
-  border-bottom: 0.5px solid var(--lg-edge);
-}
-
-html[data-glass] .g-composer-plus-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--label);
-  text-align: left;
-}
-
-html[data-glass] .g-composer-plus-row:disabled {
-  color: var(--label3);
-}
-
-html[data-glass] .g-composer-plus-copy {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-}
-
-html[data-glass] .g-composer-plus-copy span:last-child {
-  font-size: var(--fn);
-  line-height: var(--fn-l);
-  color: var(--label2);
 }
 
 @media (min-width: 768px) and (min-height: 480px) {
@@ -374,8 +594,24 @@ html[data-glass] .g-composer-plus-copy span:last-child {
 }
 
 @media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
-  html[data-glass] .g-composer-field {
-    font-size: var(--cbd);
+  html[data-glass] .g-composer-card [data-testid="composer-more-actions"] svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  html[data-glass] .g-composer-card [data-composer-part="send"] button,
+  html[data-glass] .g-composer-dict button.g-composer-keep {
+    border-width: 2px;
+  }
+
+  html[data-glass] .g-composer-chip {
+    height: 44px;
+  }
+
+  html[data-glass] .g-composer-menu .g-mi {
+    min-height: 32px;
+    padding: 5px 11px;
+    font-size: var(--co);
   }
 
   html[data-glass] .g-composer-slash-row {
@@ -385,7 +621,7 @@ html[data-glass] .g-composer-plus-copy span:last-child {
   }
 
   html[data-glass] .g-composer-tool {
-    font-size: min(14px, 23px);
+    font-size: min(0.875rem, 23px);
   }
 
   html[data-glass] .g-composer-tool::before {
@@ -393,18 +629,53 @@ html[data-glass] .g-composer-plus-copy span:last-child {
   }
 
   html[data-glass] .g-composer-card [data-testid="model-mode-trigger"] {
-    font-size: min(14px, 23px);
+    font-size: min(0.875rem, 23px);
     padding: 0 10px;
   }
 }
 
+/* Increase Contrast and forced colours outline the text field too. */
+html[data-glass].ic .g-composer-field:focus-visible {
+  outline: 3px solid var(--label);
+  outline-offset: -3px;
+  border-radius: 20px;
+}
+
 @media (forced-colors: active) {
   html[data-glass] .g-composer-card,
+  html[data-glass] .g-composer-chip {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
   html[data-glass] .g-composer-slash-row.hot,
   html[data-glass] .g-composer-tool::before {
     border: 1px solid CanvasText;
     background: Canvas;
     color: CanvasText;
+  }
+
+  html[data-glass] .g-composer-field:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+    border-radius: 20px;
+  }
+
+  html[data-glass] .g-composer-card button:focus-visible {
+    outline-color: Highlight;
+  }
+
+  html[data-glass] .g-composer-card [data-composer-part="send"] button:not(.g-composer-mic):not(:disabled),
+  html[data-glass] .g-composer-dict button.g-composer-keep {
+    forced-color-adjust: none;
+    border-color: Canvas;
+    background: Highlight padding-box;
+    color: HighlightText;
+  }
+
+  html[data-glass] .g-composer-wave i {
+    background: CanvasText;
   }
 }
 
@@ -412,5 +683,9 @@ html[data-glass] .g-composer-plus-copy span:last-child {
   html[data-glass] .g-composer-card,
   html[data-glass] .g-composer-field {
     transition: none;
+  }
+
+  html[data-glass] .g-composer-wave i {
+    animation: none;
   }
 }

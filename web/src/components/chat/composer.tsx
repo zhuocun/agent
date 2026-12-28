@@ -11,7 +11,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentType,
   type CSSProperties,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import {
@@ -443,7 +445,27 @@ export type ComposerToolbarPart = "more" | "picker" | "send";
 export interface ComposerSkinDraft {
   text: string;
   attachments: AttachmentPart[];
+  attachmentNotice: string | null;
+  pendingReads: number;
+  attachmentsBlocked: boolean;
+  onRemoveAttachment: (id: string) => void;
+  onCancelReads: () => void;
   commandsListed: boolean;
+  // Words held while dictating; null when not dictating.
+  heard: string | null;
+  onEndDictation: (keep: boolean) => void;
+}
+
+export interface ComposerSkinPlus {
+  trigger: ReactElement;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  supportsAttachments: boolean;
+  supportsVision: boolean;
+  attachmentsFull: boolean;
+  onAttach: () => void;
+  onCamera: () => void;
+  onTemplates: () => void;
 }
 
 export interface ComposerSkin {
@@ -452,7 +474,11 @@ export interface ComposerSkin {
   fieldClassName?: string;
   fieldStyle?: CSSProperties;
   toolbarClassName?: string;
-  beforeField?: (draft: ComposerSkinDraft) => ReactNode;
+  // Drawn inside the card, above the field.
+  InCard?: ComponentType<ComposerSkinDraft>;
+  PlusMenu?: ComponentType<ComposerSkinPlus>;
+  // Takes Send's place while there is nothing to send.
+  MicButton?: ComponentType<{ onStart: () => void }>;
   inToolbar?: ReactNode;
   afterField?: ReactNode;
   toolbarOrder?: readonly ComposerToolbarPart[];
@@ -1119,7 +1145,56 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         ta.setSelectionRange(end, end);
       });
     }, []);
-    const dictation = useSpeechRecognition(appendDictation);
+    // The skin holds what it hears until the person keeps it, so cancelling
+    // leaves the draft as it was. Without a skin, words join as they arrive.
+    const dictationModeRef = useRef<"append" | "hold" | "drop">("append");
+    const [heard, setHeard] = useState<string | null>(null);
+    const onTranscript = useCallback(
+      (chunk: string) => {
+        if (dictationModeRef.current === "append") {
+          appendDictation(chunk);
+        } else if (dictationModeRef.current === "hold") {
+          setHeard((current) => (current ? `${current} ${chunk}` : chunk));
+        }
+      },
+      [appendDictation],
+    );
+    const dictation = useSpeechRecognition(onTranscript);
+    const startDictation = () => {
+      dictationModeRef.current = "hold";
+      setHeard("");
+      dictation.start();
+    };
+    const endDictation = (keep: boolean) => {
+      // A last result can still arrive after stop().
+      dictationModeRef.current = keep ? "append" : "drop";
+      dictation.stop();
+      if (keep && heard) appendDictation(heard);
+      setHeard(null);
+      ref.current?.focus();
+    };
+    // The engine can end by itself (silence, permission refused). With nothing
+    // heard there is nothing to keep.
+    const wasListeningRef = useRef(false);
+    useEffect(() => {
+      if (dictation.listening) {
+        wasListeningRef.current = true;
+      } else if (wasListeningRef.current) {
+        wasListeningRef.current = false;
+        setHeard((current) => current || null);
+      }
+    }, [dictation.listening]);
+    // Words heard in one chat never land in another.
+    const stopDictation = dictation.stop;
+    useEffect(
+      () => () => {
+        if (dictationModeRef.current !== "hold") return;
+        dictationModeRef.current = "drop";
+        stopDictation();
+        setHeard(null);
+      },
+      [draftKey, stopDictation],
+    );
 
     // Keep the latest value in a ref for the key-change persistence effect.
     useEffect(() => {
@@ -2082,7 +2157,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           optionIdPrefix={templateOptionPrefix}
           anchorRef={composerContainerRef}
         />
-        {attachments.length > 0 || attachmentReadPending || attachmentNotice ? (
+        {!skin?.InCard &&
+        (attachments.length > 0 || attachmentReadPending || attachmentNotice) ? (
           <div className="mb-2 flex min-w-0 flex-wrap items-center justify-end gap-2">
             {attachmentNotice ? (
               <span
@@ -2178,9 +2254,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // clearance from the glass edge. The focus glow rides the chrome
             // ease-out and collapses to
             // an instant state change under reduced motion (Decision 13).
-            "group relative flex min-w-0 flex-col px-2 pt-2 pb-2 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
-            heroGlow ? "glass-strong" : "glass-capsule",
-            skin?.cardClassName,
+            "group relative flex min-w-0 flex-col",
+            skin
+              ? skin.cardClassName
+              : [
+                  "px-2 pt-2 pb-2 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
+                  heroGlow ? "glass-strong" : "glass-capsule",
+                ],
           )}
         >
           {/* Welcome-hero resting glow — a soft brand halo behind the card on
@@ -2190,15 +2270,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               focus-within so the activated focus glow remains the single
               moment of full accent illumination (Decision 07). The tokens
               zero under prefers-contrast. */}
-          <div
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute inset-0 rounded-[inherit] shadow-[var(--hero-glow-edge),var(--hero-glow-halo)] transition-opacity duration-700 ease-out motion-reduce:transition-none",
-              heroGlow
-                ? "opacity-100 group-focus-within:opacity-0"
-                : "opacity-0",
-            )}
-          />
+          {skin ? null : (
+            <div
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute inset-0 rounded-[inherit] shadow-[var(--hero-glow-edge),var(--hero-glow-halo)] transition-opacity duration-700 ease-out motion-reduce:transition-none",
+                heroGlow
+                  ? "opacity-100 group-focus-within:opacity-0"
+                  : "opacity-0",
+              )}
+            />
+          )}
           {/* Hidden file input: MUST stay mounted whenever the tier supports
             attachments, independent of collapse state — Playwright drives it
             directly via setInputFiles, and the disclosure popover unmounts on
@@ -2241,11 +2323,20 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           <label htmlFor="composer-input" className="sr-only">
             {t("composer.inputLabel")}
           </label>
-          {skin?.beforeField?.({
-            text: value,
-            attachments,
-            commandsListed: filteredCommands.length > 0,
-          })}
+          {skin?.InCard ? (
+            <skin.InCard
+              text={value}
+              attachments={attachments}
+              attachmentNotice={attachmentNotice}
+              pendingReads={pendingAttachmentReads}
+              attachmentsBlocked={attachedSendBlocked}
+              onRemoveAttachment={removeAttachment}
+              onCancelReads={() => clearAttachments("manual")}
+              commandsListed={filteredCommands.length > 0}
+              heard={heard}
+              onEndDictation={endDictation}
+            />
+          ) : null}
           <textarea
             key="composer-field"
             id="composer-input"
@@ -2337,6 +2428,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                     {dictateButton}
                   </>
                 );
+                if (skin?.PlusMenu) {
+                  return (
+                    <skin.PlusMenu
+                      trigger={moreActionsTrigger}
+                      open={moreActionsOpen}
+                      onOpenChange={(open) => {
+                        if (open) setTemplatePickerOpen(false);
+                        setMoreActionsOpen(open);
+                      }}
+                      supportsAttachments={supportsAttachments}
+                      supportsVision={supportsVision}
+                      attachmentsFull={attachments.length >= MAX_ATTACHMENTS}
+                      onAttach={() => fileInputRef.current?.click()}
+                      onCamera={() => cameraInputRef.current?.click()}
+                      onTemplates={openTemplatePicker}
+                    />
+                  );
+                }
                 return (
                   <Popover
                     open={moreActionsOpen}
@@ -2436,6 +2545,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                     />
                     <TooltipContent>Stop</TooltipContent>
                   </Tooltip>
+                ) : skin?.MicButton &&
+                  appReady &&
+                  dictation.supported &&
+                  value.trim().length === 0 &&
+                  attachments.length === 0 &&
+                  !attachmentReadPending &&
+                  !combinePending ? (
+                  <skin.MicButton onStart={startDictation} />
                 ) : (
                   <Button
                     type="button"

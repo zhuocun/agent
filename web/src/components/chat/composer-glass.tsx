@@ -5,22 +5,49 @@ import "./composer-glass.css";
 import {
   forwardRef,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
-import { Check, Globe, GlobeOff, Info, X } from "lucide-react";
+import {
+  Braces,
+  Camera,
+  Check,
+  FileText,
+  Globe,
+  GlobeOff,
+  Image as ImageIcon,
+  Info,
+  LoaderCircle,
+  Mic,
+  Paperclip,
+  Route,
+  Telescope,
+  X,
+} from "lucide-react";
 
 import type {
   Composer,
   ComposerHandle,
   ComposerSkin,
   ComposerSkinDraft,
+  ComposerSkinPlus,
 } from "@/components/chat/composer";
+import { estimateTextTokens } from "@/components/chat/composer-area";
+import { Glass } from "@/components/glass/glass";
+import {
+  MenuGlass,
+  MenuGlassCheckboxItem,
+  MenuGlassContent,
+  MenuGlassItem,
+  MenuGlassSeparator,
+  MenuGlassTrigger,
+} from "@/components/ui/menu-glass";
 import type { ComposerSearchState } from "@/lib/composer-search-state";
 import { estimateTurnCost } from "@/lib/cost-estimate";
+import { formatAttachmentSize } from "@/lib/format-attachment-size";
 import { useLayout } from "@/lib/use-layout";
 import type { ModelTier } from "@/lib/types";
 
@@ -29,6 +56,8 @@ const FIELD_NAME = "Message Glassbell";
 export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & {
   resetToolsAfterSend?: boolean;
   usualCostUsd?: number | null;
+  webSearchDefault?: boolean;
+  historyTokens?: number;
   composerSearch?: ComposerSearchState;
   searchEnabled?: boolean;
   onToggleSearch?: (next: boolean) => void;
@@ -55,6 +84,9 @@ interface ComposerGlassLive {
   onToggleDeepResearch: ((next: boolean) => void) | undefined;
   usualCostUsd: number | null;
   priceTier: ModelTier | undefined;
+  tier: ModelTier | undefined;
+  webSearchDefault: boolean | undefined;
+  historyTokens: number;
   expanded: boolean;
   searchUnavailableReason: "guest" | null;
   deepResearchUnavailableReason: "guest" | null;
@@ -73,6 +105,9 @@ const DEFAULT_LIVE: ComposerGlassLive = {
   onToggleDeepResearch: undefined,
   usualCostUsd: null,
   priceTier: undefined,
+  tier: undefined,
+  webSearchDefault: undefined,
+  historyTokens: 0,
   expanded: true,
   searchUnavailableReason: null,
   deepResearchUnavailableReason: null,
@@ -259,12 +294,6 @@ function placeWelcomeHome(): void {
   clearHomePlacement(host);
 }
 
-function plusMenuHost(): HTMLElement | null {
-  const templates = document.querySelector('[data-testid="composer-templates"]');
-  const host = templates?.parentElement;
-  return host instanceof HTMLElement ? host : null;
-}
-
 function guestToolsCopy(live: ComposerGlassLive): {
   title: string;
   hint: string;
@@ -325,8 +354,8 @@ function syncComposerChrome(): void {
     card.dataset.slash === "true" ||
     toolsAreOn(liveState);
   card.dataset.expanded = expanded ? "true" : "false";
-  const globe = searchView(liveState.composerSearch, expanded, phoneLayout);
-  card.dataset.globeRest = !expanded && globe?.show ? "true" : "false";
+  const globe = searchView(liveState, expanded, phoneLayout);
+  card.dataset.globeRest = !expanded && globe ? "true" : "false";
   if (liveState.expanded !== expanded) {
     publishLive({ ...liveState, expanded });
   }
@@ -342,59 +371,47 @@ function syncComposerChrome(): void {
   }
 }
 
+// The globe says what is true now. It gets a word, and stays in sight on the
+// phone at rest, only when that differs from what Settings says.
 function searchView(
-  search: ComposerSearchState | undefined,
+  live: ComposerGlassLive,
   expanded: boolean,
   phone: boolean,
 ): {
-  show: boolean;
   on: boolean;
   word: string;
   name: string;
   kind: "toggle" | "provider";
 } | null {
+  const search = live.composerSearch;
   if (!search) return null;
+  const roomForWord = !phone || (expanded && !toolsAreOn(live));
   switch (search.kind) {
     case "guest":
     case "none":
       return null;
     case "provider":
-      if (phone && !expanded) {
-        return {
-          show: true,
-          on: false,
-          word: "",
-          name: `Can't Search with ${search.providerName}. Change provider.`,
-          kind: "provider",
-        };
-      }
       return {
-        show: true,
         on: false,
-        word: expanded || !phone ? "Can't Search" : "",
+        word: roomForWord ? "Can't Search" : "",
         name: `Can't Search with ${search.providerName}. Change provider.`,
         kind: "provider",
       };
     case "on":
-      if (phone && !expanded) return null;
+    case "off": {
+      const on = search.kind === "on";
+      const odd = on !== (live.webSearchDefault ?? true);
+      if (phone && !expanded && !odd) return null;
+      const word = odd && roomForWord ? (on ? "Search On" : "Search Off") : "";
       return {
-        show: true,
-        on: true,
-        word: "",
-        name: "Web Search on. Turn off for this chat.",
+        on,
+        word,
+        name: word
+          ? `${word} for this chat. Turn ${on ? "off" : "on"}.`
+          : `Web Search ${on ? "on. Turn off" : "off. Turn on"} for this chat.`,
         kind: "toggle",
       };
-    case "off":
-      return {
-        show: true,
-        on: false,
-        word: expanded || !phone ? "Search Off" : "",
-        name:
-          expanded || !phone
-            ? "Search Off for this chat. Turn on."
-            : "Web Search off. Turn on for this chat.",
-        kind: "toggle",
-      };
+    }
     default: {
       const exhaustive: never = search;
       return exhaustive;
@@ -406,16 +423,18 @@ function ComposerGlassTools() {
   const live = useComposerGlassLive();
   const layout = useLayout();
   const phone = layout.mode === "phone";
-  const globe = searchView(live.composerSearch, live.expanded, phone);
+  const globe = searchView(live, live.expanded, phone);
   const chips: Array<{
     key: "deep" | "json";
     label: string;
+    Icon: typeof Telescope;
     onRemove: (() => void) | undefined;
   }> = [];
   if (live.showDeepResearch && live.deepResearchEnabled) {
     chips.push({
       key: "deep",
       label: "Deep Research",
+      Icon: Telescope,
       onRemove: live.onToggleDeepResearch
         ? () => live.onToggleDeepResearch?.(false)
         : undefined,
@@ -425,6 +444,7 @@ function ComposerGlassTools() {
     chips.push({
       key: "json",
       label: "JSON Output",
+      Icon: Braces,
       onRemove: live.onToggleJsonMode
         ? () => live.onToggleJsonMode?.(false)
         : undefined,
@@ -434,7 +454,7 @@ function ComposerGlassTools() {
 
   return (
     <div className="g-composer-tools">
-      {globe?.show ? (
+      {globe ? (
         <button
           type="button"
           className={`g-composer-tool gl${globe.on ? " on" : ""}${globe.word ? "" : " bare"}`}
@@ -477,8 +497,9 @@ function ComposerGlassTools() {
           aria-label={`${chip.label} on for this message. Remove.`}
           onClick={() => chip.onRemove?.()}
         >
-          <span>{showChipWord ? chip.label : chip.label.slice(0, 1)}</span>
-          <X size={14} />
+          <chip.Icon size={17} aria-hidden="true" />
+          {showChipWord ? <span>{chip.label}</span> : null}
+          <X size={14} aria-hidden="true" />
         </button>
       ))}
       <span className="g-composer-live" aria-live="polite">
@@ -488,21 +509,13 @@ function ComposerGlassTools() {
   );
 }
 
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
-
-// 0.7 token for each Chinese, Japanese or Korean character and 1 for every 4
-// others. This only decides when the warning shows, never what is charged.
-function textTokens(text: string): number {
-  const cjk = text.match(CJK)?.length ?? 0;
-  return cjk * 0.7 + ([...text].length - cjk) / 4;
-}
-
 // The price of this message when it is at least $0.05 and at least 10 times the
 // reader's median answer. Without a median there is nothing to compare with.
 function costWarning(
   draft: ComposerSkinDraft,
   tier: ModelTier | undefined,
   usualCostUsd: number | null,
+  historyTokens: number,
 ): string | null {
   const text = draft.text.trim();
   if (!tier || usualCostUsd === null || draft.commandsListed) return null;
@@ -510,7 +523,7 @@ function costWarning(
   const { usd } = estimateTurnCost({
     // The helper counts 4 characters a token, so the text goes in pre-counted.
     text: "",
-    historyTokens: textTokens(text),
+    historyTokens: historyTokens + estimateTextTokens(text),
     attachments: draft.attachments,
     tier,
   });
@@ -520,7 +533,12 @@ function costWarning(
 
 function ComposerGlassCost({ draft }: { draft: ComposerSkinDraft }) {
   const live = useComposerGlassLive();
-  const usd = costWarning(draft, live.priceTier, live.usualCostUsd);
+  const usd = costWarning(
+    draft,
+    live.priceTier,
+    live.usualCostUsd,
+    live.historyTokens,
+  );
   // Announced when the warning appears, not again as the amount grows.
   const [announcement, setAnnouncement] = useState("");
   if (usd !== null && !announcement) {
@@ -546,126 +564,322 @@ function ComposerGlassCost({ draft }: { draft: ComposerSkinDraft }) {
   );
 }
 
-function PlusMenuRow({
-  testId,
-  title,
-  hint,
-  checked,
-  disabled,
-  onPress,
-}: {
-  testId: string;
-  title: string;
-  hint: string;
-  checked?: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="g-composer-plus-row"
-      data-testid={testId}
-      role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!disabled) onPress();
-      }}
-    >
-      <span className="g-composer-plus-copy">
-        <span>{title}</span>
-        <span>{hint}</span>
-      </span>
-      {checked ? <Check size={16} aria-hidden="true" /> : null}
-    </button>
-  );
-}
-
-function ComposerPlusMenuTools() {
+// The material sits behind the card's content, so the text field stays the
+// same node when this chunk arrives. It thickens once the composer has grown.
+function ComposerGlassMaterial({ attached }: { attached: boolean }) {
   const live = useComposerGlassLive();
-  const [host, setHost] = useState<HTMLElement | null>(null);
+  const phone = useLayout().mode === "phone";
+  const marker = useRef<HTMLSpanElement>(null);
+  const [tall, setTall] = useState(false);
 
   useLayoutEffect(() => {
-    const sync = () => setHost(plusMenuHost());
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(document.body, { childList: true, subtree: true });
+    const card = marker.current?.parentElement;
+    if (!card || typeof ResizeObserver === "undefined") return;
+    // Taller than this is more than one line of text.
+    const observer = new ResizeObserver(() => setTall(card.offsetHeight > 100));
+    observer.observe(card);
     return () => observer.disconnect();
   }, []);
 
-  useLayoutEffect(() => {
-    if (!host) return;
-    const wrap = host.querySelector(".g-composer-plus-tools");
-    if (wrap && host.firstChild !== wrap) host.insertBefore(wrap, host.firstChild);
-  });
+  return (
+    <>
+      <span ref={marker} hidden />
+      <Glass
+        level={phone && !tall && !attached ? "control" : "thick"}
+        radius={phone && live.expanded ? 28 : 26}
+        className="g-composer-glass"
+      />
+    </>
+  );
+}
 
-  if (!host) return null;
+function revealFocused(node: HTMLElement) {
+  node.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
 
+function ComposerGlassTray({ draft }: { draft: ComposerSkinDraft }) {
+  const live = useComposerGlassLive();
+  const { attachments, attachmentNotice, pendingReads } = draft;
+  if (!attachments.length && !attachmentNotice && !pendingReads) return null;
+  return (
+    <>
+      {attachmentNotice ? (
+        <p className="g-composer-notice" role="status" aria-atomic="true">
+          {attachmentNotice}
+        </p>
+      ) : null}
+      <div
+        className="g-composer-tray"
+        onFocus={(event) => revealFocused(event.target)}
+      >
+        {attachments.map((attachment) => (
+          <span
+            key={attachment.id}
+            className="g-composer-chip"
+            title="File content is used for this request only and is not stored."
+          >
+            {attachment.mediaType === "image" ? (
+              <ImageIcon size={20} aria-hidden="true" />
+            ) : (
+              <FileText size={20} aria-hidden="true" />
+            )}
+            <span className="g-composer-chip-copy">
+              <span>{attachment.name}</span>
+              {draft.attachmentsBlocked ? (
+                <span className="blocked">
+                  Not accepted by {live.tier?.providerLabel ?? "this provider"}
+                </span>
+              ) : (
+                <span>
+                  {formatAttachmentSize(attachment.sizeBytes)} · Request only
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              aria-label={`Remove ${attachment.name}`}
+              onClick={() => draft.onRemoveAttachment(attachment.id)}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        {pendingReads ? (
+          <span className="g-composer-chip" role="status" aria-atomic="true">
+            <LoaderCircle
+              size={20}
+              aria-hidden="true"
+              className="motion-safe:animate-spin"
+            />
+            <span className="g-composer-chip-copy">
+              <span>
+                {pendingReads === 1
+                  ? "Reading file"
+                  : `Reading ${pendingReads} files`}
+              </span>
+            </span>
+            <button
+              type="button"
+              aria-label="Cancel attachment read"
+              onClick={draft.onCancelReads}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function ComposerGlassDictation({
+  heard,
+  onEnd,
+}: {
+  heard: string;
+  onEnd: (keep: boolean) => void;
+}) {
+  return (
+    <div
+      className="g-composer-dict"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onEnd(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Cancel dictation"
+        onClick={() => onEnd(false)}
+      >
+        <X size={22} aria-hidden="true" />
+      </button>
+      <span className="g-composer-heard" role="status">
+        <bdi>{heard || "Listening on this device"}</bdi>
+      </span>
+      <span className="g-composer-wave" aria-hidden="true">
+        {Array.from({ length: 7 }, (_, index) => (
+          <i key={index} />
+        ))}
+      </span>
+      <button
+        type="button"
+        autoFocus
+        className="g-composer-keep"
+        aria-label="Keep dictated text"
+        onClick={() => onEnd(true)}
+      >
+        <Check size={20} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function ComposerGlassInCard(draft: ComposerSkinDraft) {
+  return (
+    <>
+      <ComposerGlassMaterial attached={draft.attachments.length > 0} />
+      <ComposerGlassTray draft={draft} />
+      <ComposerGlassCost draft={draft} />
+      {draft.heard !== null ? (
+        <ComposerGlassDictation
+          heard={draft.heard}
+          onEnd={draft.onEndDictation}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
+  const live = useComposerGlassLive();
   const guest = guestToolsCopy(live);
   const search = live.composerSearch;
-  const searchOn = search?.kind === "on" || live.searchEnabled;
-  const searchHint =
-    search?.kind === "none"
-      ? "Not available right now"
-      : search?.kind === "provider"
-        ? `${search.providerName} can't search right now`
-        : "Stays as you set it in this chat";
-  const searchDisabled = search?.kind === "none" || search?.kind === "provider";
+  const provider = live.tier?.providerLabel ?? "This provider";
+  // The chosen provider may lack search while another has it.
+  const providerCantSearch =
+    !!search &&
+    search.kind !== "guest" &&
+    search.kind !== "none" &&
+    (search.kind === "provider" || live.tier?.supportsWebSearch === false);
+  const searchDisabled = search?.kind === "none" || providerCantSearch;
+  const attachHint = plus.attachmentsFull
+    ? "4 files is the maximum"
+    : plus.supportsAttachments
+      ? "Up to 4 files, 5 MB each"
+      : `${provider} doesn't accept files`;
 
-  return createPortal(
-    <div className="g-composer-plus-tools">
-      {guest ? (
-        <PlusMenuRow
-          testId={guest.testId}
-          title={guest.title}
-          hint={guest.hint}
-          onPress={() => live.onRequestSignIn?.()}
-        />
-      ) : search && search.kind !== "guest" ? (
-        <PlusMenuRow
-          testId="web-search-toggle"
-          title="Web Search"
-          hint={searchHint}
-          checked={searchOn}
-          disabled={searchDisabled}
-          onPress={() => live.onToggleSearch?.(!live.searchEnabled)}
-        />
-      ) : null}
-      {!guest && live.showDeepResearch ? (
-        <PlusMenuRow
-          testId="deep-research-toggle"
-          title="Deep Research"
-          hint="Next message only. You approve a plan first"
-          checked={live.deepResearchEnabled}
-          onPress={() =>
-            live.onToggleDeepResearch?.(!live.deepResearchEnabled)
+  return (
+    <MenuGlass open={plus.open} onOpenChange={plus.onOpenChange}>
+      <MenuGlassTrigger render={plus.trigger} />
+      <MenuGlassContent width={306} className="g-composer-menu">
+        {guest ? (
+          <MenuGlassItem
+            data-testid={guest.testId}
+            icon={
+              guest.testId === "deep-research-guest" ? (
+                <Telescope size={20} />
+              ) : (
+                <Globe size={20} />
+              )
+            }
+            subtitle={guest.hint}
+            onClick={() => live.onRequestSignIn?.()}
+          >
+            {guest.title}
+          </MenuGlassItem>
+        ) : null}
+        {search && search.kind !== "guest" && (!guest || search.kind === "none") ? (
+          <MenuGlassCheckboxItem
+            data-testid="web-search-toggle"
+            icon={<Globe size={20} />}
+            subtitle={
+              search.kind === "none"
+                ? "Not available right now"
+                : providerCantSearch
+                  ? `${provider} can't search right now`
+                  : "Stays as you set it in this chat"
+            }
+            checked={!searchDisabled && live.searchEnabled}
+            disabled={searchDisabled}
+            closeOnClick={false}
+            onCheckedChange={(next) => live.onToggleSearch?.(next)}
+          >
+            Web Search
+          </MenuGlassCheckboxItem>
+        ) : null}
+        {!guest && live.showDeepResearch ? (
+          <MenuGlassCheckboxItem
+            data-testid="deep-research-toggle"
+            icon={<Telescope size={20} />}
+            subtitle="Next message only. You approve a plan first"
+            checked={live.deepResearchEnabled}
+            closeOnClick={false}
+            onCheckedChange={(next) => live.onToggleDeepResearch?.(next)}
+          >
+            Deep Research
+          </MenuGlassCheckboxItem>
+        ) : null}
+        <MenuGlassCheckboxItem
+          data-testid="json-mode-toggle"
+          icon={<Braces size={20} />}
+          subtitle="Next message only. Replies with a JSON object"
+          checked={live.jsonModeEnabled}
+          closeOnClick={false}
+          onCheckedChange={(next) => live.onToggleJsonMode?.(next)}
+        >
+          JSON Output
+        </MenuGlassCheckboxItem>
+        <MenuGlassSeparator />
+        <MenuGlassItem
+          icon={<Paperclip size={20} />}
+          subtitle={attachHint}
+          disabled={!plus.supportsAttachments || plus.attachmentsFull}
+          onClick={plus.onAttach}
+        >
+          Attach File
+        </MenuGlassItem>
+        <MenuGlassItem
+          data-testid="composer-camera"
+          icon={<Camera size={20} />}
+          subtitle={
+            plus.supportsVision ? undefined : `${provider} can't read images`
           }
-        />
-      ) : null}
-      <PlusMenuRow
-        testId="json-mode-toggle"
-        title="JSON Output"
-        hint="Next message only. Replies with a JSON object"
-        checked={live.jsonModeEnabled}
-        onPress={() => live.onToggleJsonMode?.(!live.jsonModeEnabled)}
-      />
-    </div>,
-    host,
+          disabled={!plus.supportsAttachments || !plus.supportsVision}
+          onClick={plus.onCamera}
+        >
+          Take Photo
+        </MenuGlassItem>
+        <MenuGlassItem
+          data-testid="composer-templates"
+          icon={<FileText size={20} />}
+          onClick={plus.onTemplates}
+        >
+          Use a Template
+        </MenuGlassItem>
+        {!plus.supportsAttachments || providerCantSearch ? (
+          <MenuGlassItem
+            icon={<Route size={20} />}
+            onClick={() => {
+              // Open the model panel once this menu has closed.
+              window.setTimeout(() => {
+                const card = liveCard();
+                if (card) visiblePicker(card)?.click();
+              });
+            }}
+          >
+            Change Provider
+          </MenuGlassItem>
+        ) : null}
+      </MenuGlassContent>
+    </MenuGlass>
+  );
+}
+
+function ComposerGlassMic({ onStart }: { onStart: () => void }) {
+  return (
+    <button
+      type="button"
+      className="g-composer-mic"
+      data-testid="composer-dictate"
+      aria-label="Start dictation"
+      onClick={onStart}
+    >
+      <Mic size={22} aria-hidden="true" />
+    </button>
   );
 }
 
 export const composerGlassSkin: ComposerSkin = {
   cardClassName: "g-composer-card",
   fieldClassName: "g-composer-field",
-  fieldStyle: {
-    fontSize: "max(16px, var(--cbd))",
-  },
   toolbarClassName: "g-composer-row",
   toolbarOrder: ["more", "picker", "send"],
-  beforeField: (draft) => <ComposerGlassCost draft={draft} />,
+  InCard: ComposerGlassInCard,
+  PlusMenu: ComposerGlassPlusMenu,
+  MicButton: ComposerGlassMic,
   inToolbar: <ComposerGlassTools />,
 };
 
@@ -674,6 +888,8 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
     {
       resetToolsAfterSend: _resetToolsAfterSend,
       usualCostUsd = null,
+      webSearchDefault,
+      historyTokens = 0,
       composerSearch,
       searchEnabled = false,
       onToggleSearch,
@@ -719,6 +935,9 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
         onToggleDeepResearch,
         usualCostUsd,
         priceTier,
+        tier: estimateTier,
+        webSearchDefault,
+        historyTokens,
         expanded: liveState.expanded,
         searchUnavailableReason,
         deepResearchUnavailableReason,
@@ -737,6 +956,9 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       onToggleDeepResearch,
       usualCostUsd,
       priceTier,
+      estimateTier,
+      webSearchDefault,
+      historyTokens,
       searchUnavailableReason,
       deepResearchUnavailableReason,
       onRequestSignIn,
@@ -777,7 +999,6 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
     return (
       <>
         <span hidden data-glass-mount="composer-glass" />
-        <ComposerPlusMenuTools />
       </>
     );
   },

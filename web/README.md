@@ -85,7 +85,9 @@ feature-detect fallbacks, reduced-motion, touch gestures, PWA install, offline
 drafts, and defensive catch arms. `chat-thread.tsx` is the largest remaining
 coverage opportunity. Artifacts land in `web/coverage/` (`lcov.info`,
 `coverage-summary.json`, `index.html`). CI splits the suite across five
-`web-coverage-shard` jobs. The `web-coverage` job merges those istanbul files,
+`web-coverage-shard` jobs, on pull requests and on `main`. `main` also runs the
+whole suite uninstrumented; a pull request runs only the specs listed in
+`.github/workflows/ci.yml` that way. The `web-coverage` job merges those istanbul files,
 enforces the floor, and uploads the lcov report.
 
 ### UI audit

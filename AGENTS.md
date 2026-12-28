@@ -37,10 +37,17 @@ suite before `deploy-api`. Do not replace this with a workflow-level `paths:`
 filter: a workflow skipped that way never reports, so a required check stays
 pending and blocks the merge.
 
-**Playwright runs in shards.** `web-e2e-shard` (3) and `web-coverage-shard`
-(5) each split the spec files by measured time with
+**Playwright runs in shards.** `web-coverage-shard` (5) runs every spec file
+on pull requests and on `main`, split by measured time with
 `web/scripts/shard-specs.mjs`; refresh `web/tests/shard-weights.json` when
-shard durations drift apart. The jobs named `web-e2e` and
+shard durations drift apart. On `main`, `web-e2e-shard` (3) also runs every
+spec uninstrumented, and `deploy-api` waits for both. On a pull request,
+`web-e2e-shard` is one job: lint, build, bundle gate, and the specs whose
+result depends on the uninstrumented or production build. Add a spec to that
+list in `ci.yml` when it needs the production server, asserts a time limit
+that coverage runs skip, or fails a script load. Vercel deploys the web app
+from `main` without waiting for CI, so a failure that only the uninstrumented
+run shows can be live on the web when `main` reports it. The jobs named `web-e2e` and
 `web-coverage` wait for every shard and fail if any shard fails, times out, or
 is cancelled. Coverage shards upload istanbul JSON; `web-coverage` fails unless all five
 shard reports are present and non-empty, then merges those files, runs

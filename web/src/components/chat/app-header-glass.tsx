@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   ClipboardCopy,
   Columns2,
@@ -17,7 +17,7 @@ import {
   SquarePen,
 } from "lucide-react";
 
-import type { AppHeaderProps } from "@/components/chat/app-header";
+import type { AppHeaderImplProps } from "@/components/chat/app-header";
 import { Glass } from "@/components/glass/glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import {
@@ -51,8 +51,18 @@ export function AppHeaderGlass({
   sidebarOpen,
   title,
   compareSlot,
-}: AppHeaderProps & { title?: string }) {
+  menuOpenRef,
+}: AppHeaderImplProps & { title?: string }) {
   const shell = useGlassShell();
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  // Reopen through the trigger, so the menu takes its normal open path.
+  useEffect(() => {
+    if (!menuOpenRef?.current) return;
+    menuOpenRef.current = false;
+    // Focus that has moved on, say to the composer, stays where it is.
+    if (document.activeElement !== document.body) return;
+    menuTriggerRef.current?.click();
+  }, [menuOpenRef]);
   const layout = useLayout({
     listOpen: sidebarOpen ?? true,
     listFloated: shell?.listFloated ?? false,
@@ -189,7 +199,11 @@ export function AppHeaderGlass({
         ) : null}
         {compareOpen && !phone ? null : (
           <MenuGlass>
-            <MenuGlassTrigger className="g-ibtn" aria-label="Chat menu">
+            <MenuGlassTrigger
+              ref={menuTriggerRef}
+              className="g-ibtn"
+              aria-label="Chat menu"
+            >
               <MoreHorizontal aria-hidden className="size-5" />
             </MenuGlassTrigger>
             <MenuGlassContent>

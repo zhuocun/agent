@@ -1005,6 +1005,10 @@ html[data-glass] .g-shell-list-screen {
   padding-bottom: env(safe-area-inset-bottom);
   transform: translateX(-30%);
 }
+/* A finished answer remounts its turn under server ids. A row first laid out at
+   its content-visibility placeholder height moves the pinned question when the
+   real height arrives, so the last turn always lays out at full height. */
+html[data-glass] .chat-message-row:nth-last-child(-n + 3) { content-visibility: visible; }
 html[data-glass] [class*="chat-chrome-pad-top"] {
   padding-top: calc(var(--g-top) + 44px + var(--nt)) !important;
   scroll-padding-block: calc(var(--g-top) + 44px + 20px + var(--nt))

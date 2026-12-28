@@ -74,10 +74,14 @@ import { useLayout } from "@/lib/use-layout";
 import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
 import { SPRING, useSpring } from "@/lib/use-spring";
 
-function PagedSheetRoot() {
+function PagedSheetRoot({ onRename }: { onRename: () => void }) {
   const pages = useSheetGlassPages();
   return (
     <CardGlass>
+      <input aria-label="Sheet note" />
+      <CardRowGlass as="button" onClick={onRename}>
+        Rename sheet
+      </CardRowGlass>
       <CardRowGlass
         as="button"
         onClick={() =>
@@ -106,6 +110,7 @@ export function GlassGallery() {
   const [sheetNotify, setSheetNotify] = useState(false);
   const [sheetNote, setSheetNote] = useState("");
   const [sheetPicked, setSheetPicked] = useState(false);
+  const [pagedTitle, setPagedTitle] = useState("Settings");
   const dialogActions = useRef<{ unmount: () => void; close: () => void } | null>(
     null,
   );
@@ -583,8 +588,8 @@ export function GlassGallery() {
           </SheetGlassTrigger>
           <SheetGlassContent>
             <SheetGlassPages>
-              <SheetGlassPage title="Settings">
-                <PagedSheetRoot />
+              <SheetGlassPage title={pagedTitle}>
+                <PagedSheetRoot onRename={() => setPagedTitle("Account")} />
               </SheetGlassPage>
             </SheetGlassPages>
           </SheetGlassContent>

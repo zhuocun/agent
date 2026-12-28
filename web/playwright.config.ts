@@ -24,7 +24,7 @@
 // We keep `workers` at the Playwright default (parallel locally, 1 in CI via
 // `process.env.CI`).
 //
-// Chromium-only by design. CI splits the suite across four Playwright shards
+// Chromium-only by design. CI splits the suite across Playwright shards
 // so each required check finishes inside its step limit.
 
 import { defineConfig, devices } from "@playwright/test";

@@ -92,20 +92,21 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
-  # Four Playwright shards. The unsharded suite grew past the step limits:
+  # Playwright shards, split by measured time (web/scripts/shard-specs.mjs):
+  # three uninstrumented and five coverage shards. The unsharded suite grew past the step limits:
   # web-e2e finished in 18.8m against a 20m cap on 42d69472, and web-coverage
   # hit its 35m cap at test 415 of 444. Each shard boots its own BE+FE pair.
   # The aggregator jobs keep the required check names `web-e2e` and
   # `web-coverage`. A failed, cancelled, or timed-out shard fails that check.
   web-e2e-shard:
-    name: web-e2e-shard (${{ matrix.shard }}/4)
+    name: web-e2e-shard (${{ matrix.shard }}/3)
     needs: changes
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     env:
       ENV: test
       PROVIDER_BACKEND: fake
@@ -187,7 +188,9 @@ jobs:
 
       - name: Run Playwright shard
         working-directory: web
-        run: pnpm exec playwright test --shard=${{ matrix.shard }}/4
+        run: |
+          specs=$(node scripts/shard-specs.mjs e2e ${{ matrix.shard }} 3)
+          pnpm exec playwright test $specs
         timeout-minutes: 20
 
       - name: Upload Playwright report
@@ -235,14 +238,14 @@ jobs:
           echo "All web-e2e shards passed."
 
   web-coverage-shard:
-    name: web-coverage-shard (${{ matrix.shard }}/4)
+    name: web-coverage-shard (${{ matrix.shard }}/5)
     needs: changes
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       ENV: test
       PROVIDER_BACKEND: fake
@@ -316,7 +319,8 @@ jobs:
         # then runs the floor check, so a partial shard cannot pass coverage.
         run: |
           rm -rf coverage
-          COVERAGE=1 pnpm exec playwright test --retries=1 --shard=${{ matrix.shard }}/4
+          specs=$(node scripts/shard-specs.mjs coverage ${{ matrix.shard }} 5)
+          COVERAGE=1 pnpm exec playwright test --retries=1 $specs
         timeout-minutes: 35
 
       - name: Merge shard coverage
@@ -392,12 +396,12 @@ jobs:
           pattern: nyc-output-*
           path: web/coverage/shards
 
-      - name: Require four non-empty shard reports
+      - name: Require five non-empty shard reports
         if: steps.gate.outputs.docs_only != 'true'
         working-directory: web
         # download-artifact succeeds when no artifact matches, and nyc
         # check-coverage exits 0 on empty input. Fail here unless shards
-        # 1-4 each contributed at least one non-empty JSON report.
+        # 1-5 each contributed at least one non-empty JSON report.
         run: node scripts/require-coverage-shards.mjs
 
       - name: Enforce coverage floor

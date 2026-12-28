@@ -56,21 +56,30 @@ export interface ResearchPaneState {
   sources: SourceItem[];
   research: ResearchData | null;
   highlightId: number | null;
+  // Compare only: which column the sources belong to.
+  side: string | null;
   // Bumps on every open, so choosing the same citation focuses it again.
   request: number;
 }
 
-type AnswerPart = { sources?: SourceItem[]; research?: ResearchData };
+type AnswerPart = {
+  sources?: SourceItem[];
+  research?: ResearchData;
+  side?: string | null;
+};
 
 const EMPTY_PANE: ResearchPaneState = {
   owner: null,
   sources: [],
   research: null,
   highlightId: null,
+  side: null,
   request: 0,
 };
 
 export const AnswerScopeContext = createContext<string | null>(null);
+// The model that answered this side of a Compare.
+export const AnswerSideContext = createContext<string | null>(null);
 
 // A shared page lists sources under each answer. One of them is chosen at a
 // time across the page.
@@ -116,14 +125,16 @@ function publishPane(next: ResearchPaneState): void {
 
 function contentOf(
   owner: string,
-): Pick<ResearchPaneState, "sources" | "research"> {
+): Pick<ResearchPaneState, "sources" | "research" | "side"> {
   const sources = new Map<number, SourceItem>();
   let research: ResearchData | null = null;
+  let side: string | null = null;
   for (const part of answers.get(owner)?.values() ?? []) {
     for (const item of part.sources ?? []) sources.set(item.id, item);
     research = part.research ?? research;
+    side = part.side ?? side;
   }
-  return { sources: [...sources.values()], research };
+  return { sources: [...sources.values()], research, side };
 }
 
 // The chat says which messages exist, so the pane never guesses from the page.
@@ -421,6 +432,7 @@ export const SourcesPanelGlass = forwardRef<
   const shell = useGlassShell();
   const owner = useAnswerId();
   const ownsPane = useOwnsPane(owner);
+  const side = useContext(AnswerSideContext);
   const [shareOpen, setShareOpen] = useState(false);
   // A new object per citation press, so the same source can be focused again.
   const shareRequest = useShareChoice(owner);
@@ -428,7 +440,7 @@ export const SourcesPanelGlass = forwardRef<
   const citationRef = useRef<HTMLElement | null>(null);
   const inShell = shell !== null;
 
-  useAnswerPart(owner, inShell ? { sources: items } : null);
+  useAnswerPart(owner, inShell ? { sources: items, side } : null);
 
   useImperativeHandle(
     ref,
@@ -462,6 +474,7 @@ export const SourcesPanelGlass = forwardRef<
   if (items.length === 0) return null;
 
   const label = items.length === 1 ? "1 source" : `${items.length} sources`;
+  const name = side ? `${label}, ${side}` : label;
   const monos = items.slice(0, 4);
 
   if (!inShell) {
@@ -503,7 +516,7 @@ export const SourcesPanelGlass = forwardRef<
         type="button"
         className="g-d-srcs"
         aria-expanded={expanded}
-        aria-label={label}
+        aria-label={name}
         onClick={(event) => {
           if (expanded) {
             shell.setDetailsOpen(false);

@@ -248,11 +248,35 @@ function pinInsetPx(scroller: HTMLElement): number {
   return Number.isFinite(scrollPad) ? scrollPad : 0;
 }
 
-function pinSpacerHeightPx(scroller: HTMLElement): number {
-  // Column padding-bottom grows when the glass dock arrives. Shrink the pin
-  // spacer by the same amount so scrollHeight stays put and a pinned question
-  // does not move.
-  return Math.max(0, scroller.clientHeight - columnPaddingBottomPx(scroller));
+// A new row is still rising into place, so take its translateY off to get where
+// it comes to rest.
+function restingTopPx(row: HTMLElement): number {
+  const rise = new DOMMatrixReadOnly(getComputedStyle(row).transform).m42;
+  return row.getBoundingClientRect().top - rise;
+}
+
+// How far the list has to scroll to rest the question at the top. A column this
+// much taller than the scroller can always get there. Its flexible last child,
+// the pin spacer, fills only what the content after the question leaves.
+function pinLeadPx(scroller: HTMLElement, questionId: string): number | null {
+  const col = scroller.querySelector<HTMLElement>(".g-msg-col");
+  const row = col?.querySelector<HTMLElement>(
+    `[data-message-id="${CSS.escape(questionId)}"]`,
+  );
+  if (!col || !row) return null;
+  const lead =
+    restingTopPx(row) - col.getBoundingClientRect().top - pinInsetPx(scroller);
+  return Math.max(0, Math.ceil(lead));
+}
+
+// Against the scroller's own height, so a resize cannot clamp the scroll before
+// a script runs.
+function pinMinHeight(lead: number): string {
+  return `calc(100% + ${lead}px)`;
+}
+
+function scrollerSize(scroller: HTMLElement): string {
+  return `${scroller.clientWidth}x${scroller.clientHeight}`;
 }
 
 function latestScrollTop(scroller: HTMLElement): number {
@@ -306,6 +330,12 @@ export function MessageListGlass({
   const jumpSlotRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const atAbsoluteBottomRef = useRef(true);
+  // Where the reader was at the last size the list saw, for a resize to keep.
+  const sizeRef = useRef("");
+  const heldPlaceRef = useRef<"question" | "end" | null>(null);
+  // The question already pinned: its place in the thread and the local ids then.
+  // A swap to server ids brings no new local id, so it does not pin again.
+  const pinnedRef = useRef<{ index: number; locals: Set<string> } | null>(null);
   const restoreRef = useRef<HeldScroll | null>(heldScroll);
   const jumpTillRef = useRef(0);
   const jumpTimerRef = useRef<number>(0);
@@ -315,7 +345,7 @@ export function MessageListGlass({
   const syncJumpRef = useRef<(moved: boolean) => void>(() => undefined);
   const pinQuestion =
     scrollPolicy === "pin-question" && pinnedQuestionId != null;
-  const [pinSpacerPx, setPinSpacerPx] = useState(0);
+  const [pinLead, setPinLead] = useState<number | null>(null);
   const [entered, setEntered] = useState<Set<string>>(() => new Set());
   const holdRestoreRef = useRef(heldScroll != null);
   const heldPinIdRef = useRef(pinnedQuestionId);
@@ -440,29 +470,41 @@ export function MessageListGlass({
     [refreshVirtualViewport],
   );
 
+  // Keeps the last lead while the question's row is missing, as when it remounts
+  // under its server id or leaves the virtual window.
+  const syncPinLead = useCallback(() => {
+    const el = scrollRef.current;
+    const content = contentRef.current;
+    if (!el || !content || !pinnedQuestionId) return;
+    const lead = pinLeadPx(el, pinnedQuestionId);
+    if (lead === null) return;
+    // Set now so a scroll in this frame has the room; state keeps it on renders.
+    content.style.minHeight = pinMinHeight(lead);
+    setPinLead(lead);
+  }, [pinnedQuestionId]);
+
   const scrollPinnedQuestion = useCallback(() => {
     const el = scrollRef.current;
-    if (!el || !pinnedQuestionId) return;
+    if (!el || !pinnedQuestionId) return false;
     const row = el.querySelector<HTMLElement>(
       `[data-message-id="${CSS.escape(pinnedQuestionId)}"]`,
     );
-    if (!row) return;
-    // A new row is still rising into place, so take its translateY off and pin
-    // where it comes to rest.
-    const rise = new DOMMatrixReadOnly(getComputedStyle(row).transform).m42;
-    const rowTop = row.getBoundingClientRect().top - rise;
+    if (!row) return false;
+    syncPinLead();
+    const rowTop = restingTopPx(row);
     const scrollerTop = el.getBoundingClientRect().top;
     el.scrollTop += rowTop - scrollerTop - pinInsetPx(el);
     atBottomRef.current = false;
     atAbsoluteBottomRef.current = false;
     refreshVirtualViewport();
-  }, [pinnedQuestionId, refreshVirtualViewport]);
+    return true;
+  }, [pinnedQuestionId, refreshVirtualViewport, syncPinLead]);
 
   const pinScrollForContent = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     if (pinQuestion) {
-      setPinSpacerPx(pinSpacerHeightPx(el));
+      syncPinLead();
     }
     if (restoreRef.current) {
       applyHeldScroll();
@@ -476,10 +518,8 @@ export function MessageListGlass({
       }
       return;
     }
-    if (pinQuestion) {
-      window.requestAnimationFrame(scrollPinnedQuestion);
-      return;
-    }
+    // The pin effect places the question.
+    if (pinQuestion) return;
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToLatest(false);
@@ -492,8 +532,8 @@ export function MessageListGlass({
     applyHeldScroll,
     pinQuestion,
     refreshVirtualViewport,
-    scrollPinnedQuestion,
     scrollToLatest,
+    syncPinLead,
   ]);
 
   const syncJump = useCallback(
@@ -524,8 +564,30 @@ export function MessageListGlass({
       jumpSpring.to(on ? 1 : 0);
       atBottomRef.current = !far;
       atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
+      // Mid-resize geometry says nothing about where the reader chose to be.
+      if (scrollerSize(el) !== sizeRef.current) return;
+      const row = pinnedQuestionId
+        ? el.querySelector<HTMLElement>(
+            `[data-message-id="${CSS.escape(pinnedQuestionId)}"]`,
+          )
+        : null;
+      const offRest = row
+        ? restingTopPx(row) - el.getBoundingClientRect().top - pinInsetPx(el)
+        : Number.POSITIVE_INFINITY;
+      heldPlaceRef.current =
+        Math.abs(offRest) < 2
+          ? "question"
+          : atAbsoluteBottomRef.current
+            ? "end"
+            : null;
     },
-    [items.length, jumpSpring, layout.controlSize, layout.conversationWidth],
+    [
+      items.length,
+      jumpSpring,
+      layout.controlSize,
+      layout.conversationWidth,
+      pinnedQuestionId,
+    ],
   );
   useEffect(() => {
     syncJumpRef.current = syncJump;
@@ -622,13 +684,22 @@ export function MessageListGlass({
       const el = scrollRef.current;
       if (!el) return;
       if (pinQuestion) {
-        setPinSpacerPx(pinSpacerHeightPx(el));
+        syncPinLead();
       }
       if (restoreRef.current) {
         applyHeldScroll();
         return;
       }
+      const size = scrollerSize(el);
+      const resized = sizeRef.current !== "" && sizeRef.current !== size;
+      sizeRef.current = size;
       if (pinQuestion) {
+        // A rotation reflows the rows: keep the reader where they were.
+        if (resized && heldPlaceRef.current === "question") {
+          scrollPinnedQuestion();
+        } else if (resized && heldPlaceRef.current === "end") {
+          el.scrollTop = el.scrollHeight;
+        }
         syncJump(false);
         return;
       }
@@ -655,28 +726,58 @@ export function MessageListGlass({
       syncJump(false);
     });
     observer.observe(content, { box: "border-box" });
+    // While the spacer has height, a change above the question moves only it.
+    const spacer = content.querySelector("[data-testid='pin-question-spacer']");
+    if (spacer) observer.observe(spacer);
     if (scrollerNode) observer.observe(scrollerNode, { box: "border-box" });
     return () => observer.disconnect();
   }, [
     applyHeldScroll,
     pinQuestion,
     refreshVirtualViewport,
+    scrollPinnedQuestion,
     scrollToLatest,
     syncJump,
+    syncPinLead,
     scrollerNode,
   ]);
 
   useEffect(() => {
-    if (!pinQuestion || !pinnedQuestionId) return;
-    const el = scrollRef.current;
-    if (el) setPinSpacerPx(pinSpacerHeightPx(el));
-    if (restoreRef.current || holdRestoreRef.current) return;
-    window.requestAnimationFrame(scrollPinnedQuestion);
-  }, [pinQuestion, pinnedQuestionId, idsKey, scrollPinnedQuestion]);
+    if (!pinQuestion || !pinnedQuestionId) {
+      pinnedRef.current = null;
+      return;
+    }
+    syncPinLead();
+    const current = idsKey.split("\n");
+    const index = current.indexOf(pinnedQuestionId);
+    if (index < 0) return;
+    const locals = current.filter((id) => id.startsWith("local-"));
+    const placed = { index, locals: new Set(locals) };
+    // A restored list already shows the question where the reader left it.
+    if (restoreRef.current || holdRestoreRef.current) {
+      pinnedRef.current = placed;
+      return;
+    }
+    const last = pinnedRef.current;
+    if (last?.index === index && locals.every((id) => last.locals.has(id))) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      if (scrollPinnedQuestion()) pinnedRef.current = placed;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    pinQuestion,
+    pinnedQuestionId,
+    idsKey,
+    scrollerNode,
+    scrollPinnedQuestion,
+    syncPinLead,
+  ]);
 
   useEffect(() => {
     syncJump(false);
-  }, [syncJump, pinSpacerPx, idsKey]);
+  }, [syncJump, pinLead, idsKey]);
 
   useEffect(() => {
     let frame = 0;
@@ -698,12 +799,18 @@ export function MessageListGlass({
           ref={contentRef}
           role="list"
           className={cn("g-msg-col chat-column", CHAT_CHROME_PAD_CLASS)}
-          style={topChromePaddingStyle("thread", {
-            isTemporary,
-            statusBannerActive,
-            offline,
-            usageLimit,
-          })}
+          style={{
+            ...topChromePaddingStyle("thread", {
+              isTemporary,
+              statusBannerActive,
+              offline,
+              usageLimit,
+            }),
+            minHeight:
+              pinQuestion && pinLead !== null
+                ? pinMinHeight(pinLead)
+                : undefined,
+          }}
         >
           {showOpening ? (
             <li className="g-msg-row" aria-hidden={false}>
@@ -738,12 +845,11 @@ export function MessageListGlass({
               style={{ height: virtualWindow.paddingBottom }}
             />
           ) : null}
-          {pinQuestion && pinSpacerPx > 0 ? (
+          {pinQuestion ? (
             <li
               aria-hidden
-              className="g-msg-row"
+              className="g-msg-row g-pin-spacer"
               data-testid="pin-question-spacer"
-              style={{ height: pinSpacerPx }}
             />
           ) : null}
         </ol>

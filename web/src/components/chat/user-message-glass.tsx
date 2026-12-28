@@ -93,8 +93,10 @@ export function UserMessageGlass({
   canEdit,
   canBranch,
   isBranching,
+  readOnly = false,
 }: ComponentProps<typeof UserMessage> & {
   current: ComponentType<ComponentProps<typeof UserMessage>>;
+  readOnly?: boolean;
 }) {
   void _Current;
   const text = message.parts
@@ -349,6 +351,24 @@ export function UserMessageGlass({
             Couldn&apos;t save. Try again.
           </p>
         ) : null}
+      </div>
+    );
+  }
+
+  if (readOnly) {
+    return (
+      <div
+        ref={rootRef}
+        className="g-turn"
+        role="article"
+        aria-label="You"
+        data-glass-mount="user-message-glass"
+      >
+        <div className="g-u">
+          <div className="g-bb" data-testid="user-message-text">
+            {text}
+          </div>
+        </div>
       </div>
     );
   }

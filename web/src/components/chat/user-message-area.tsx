@@ -7,7 +7,10 @@ import {
   useGlassArea,
 } from "@/lib/glass-published-areas";
 
-export type UserMessageAreaProps = ComponentProps<typeof UserMessage>;
+export type UserMessageAreaProps = ComponentProps<typeof UserMessage> & {
+  // A Compare question: the bubble alone, with no options.
+  readOnly?: boolean;
+};
 
 type UserMessageGlassProps = UserMessageAreaProps & {
   current: ComponentType<UserMessageAreaProps>;

@@ -1208,9 +1208,10 @@ export function ChatThread() {
   // hiding it — selecting it would only graceful-402 per column). The two
   // slots' collision-swap logic in `handleSelectCompareTier` still holds on a
   // filtered list (it never assumes Pro is present).
-  const compareModelTiers = canUsePro
-    ? modelTiers
-    : modelTiers.filter((tier) => tier.id !== "pro");
+  // The new UI's Compare offers concrete models only, so it drops Auto too.
+  const compareModelTiers = modelTiers.filter(
+    (tier) => (canUsePro || tier.id !== "pro") && !(glass && tier.id === "auto"),
+  );
   // Resolved ModelTier objects for the two compare slots (provider-effective).
   // Resolve against the entitlement-filtered list so a non-entitled user whose
   // saved slot is Pro falls back to an offered tier (never a Pro column they
@@ -2447,10 +2448,15 @@ export function ChatThread() {
     if (isStreaming) reset();
     // Seed slot 0 with the currently-selected tier and slot 1 with a distinct
     // one so the two columns never start identical.
-    const first = selectedTierId;
-    const second =
-      baseModelTiers.find((t) => t.id !== first)?.id ??
-      (first === "fast" ? "pro" : "fast");
+    // The new UI has no Auto: an Auto chat starts on Fast, and the other side
+    // is the best other model this account can use.
+    const first = glass && selectedTierId === "auto" ? "fast" : selectedTierId;
+    const second = glass
+      ? ((["pro", "smart", "fast"] as const).find(
+          (id) => id !== first && compareModelTiers.some((t) => t.id === id),
+        ) ?? "smart")
+      : (baseModelTiers.find((t) => t.id !== first)?.id ??
+        (first === "fast" ? "pro" : "fast"));
     setCompareTierIds([first, second]);
     setCompareTurn(null);
     setCompareUserMessage(null);
@@ -5565,28 +5571,6 @@ export function ChatThread() {
             />
           ) : null
         }
-        compare={
-          glass && compareMode && compareTierA && compareTierB ? (
-            <CompareArea
-              tiers={[compareTierA, compareTierB]}
-              userMessage={compareUserMessage}
-              turn={compareTurn}
-              defaultReasoningOpen={preferences?.autoExpandReasoning ?? false}
-              handleRef={compareViewRef}
-              onStreamingChange={setCompareStreaming}
-              requireSearchRanForUngrounded={glass}
-              layout="single"
-              onExit={() => setCompareMode(false)}
-              onSelectTier={(index, tierId) =>
-                handleSelectCompareTier(index, tierId)
-              }
-              isTemporary={isTemporary}
-              statusBannerActive={degradedActive}
-              offline={!online}
-              usageLimit={usageLimitActive}
-            />
-          ) : null
-        }
       >
         {/* Three-layer chrome stack: messages scroll *under* gradient strips at
             the top and bottom, with the floating header buttons and composer
@@ -5746,6 +5730,7 @@ export function ChatThread() {
               onStreamingChange={setCompareStreaming}
               requireSearchRanForUngrounded={glass}
               layout={glass ? "single" : "columns"}
+              searchWanted={searchEnabled && !guestSearchBlocked}
               onExit={() => setCompareMode(false)}
               onSelectTier={(index, tierId) =>
                 handleSelectCompareTier(index, tierId)

@@ -176,21 +176,9 @@ test.describe("glass shell and notices", () => {
     await waitForBootstrap(page);
     await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
 
-    const field = page.getByTestId("composer-textarea");
-    await field.fill("SLOW: write a long answer");
-    await page.getByTestId("composer-send").click();
-    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
-      "data-status",
-      "done",
-      { timeout: 20_000 },
-    );
+    await sendLongAnswer(page);
 
     const scroller = page.getByRole("region", { name: "Messages" });
-    await expect
-      .poll(async () =>
-        scroller.evaluate((node) => node.scrollHeight > node.clientHeight + 40),
-      )
-      .toBe(true);
     await scroller.evaluate((node) => {
       node.scrollTop = 240;
     });
@@ -661,6 +649,112 @@ test.describe("glass shell and notices", () => {
     await compareItem.click();
     await expect(page.locator(".g-shell-compare-screen")).toBeVisible();
 
+    // The page rolls under the toolbar and composer, so what must stay clear is
+    // its content at both ends. Fill it past one screen and end on a stopped
+    // answer, which has both Copy and Try Again.
+    await page.addStyleTag({
+      content: "nextjs-portal { display: none !important; }",
+    });
+    const ask = async (text: string) => {
+      await page.getByTestId("composer-textarea").fill(text);
+      await page.getByTestId("composer-send").click();
+    };
+    await ask("A first question");
+    await expect(
+      page.locator('[data-testid="assistant-message"][data-status="done"]'),
+    ).toHaveCount(2, { timeout: 15_000 });
+    await ask(`SLOW: ${"a long second question ".repeat(12)}`);
+    const column = page.getByTestId("compare-column").nth(2);
+    await expect(column.getByTestId("assistant-answer")).toContainText(
+      "part 20",
+      { timeout: 15_000 },
+    );
+    await page.getByRole("button", { name: "Stop generating" }).click();
+    const retry = column.getByTestId("compare-column-retry");
+    const copy = column.getByRole("button", { name: "Copy" });
+    await expect(retry).toBeVisible();
+    await expect(copy).toBeVisible();
+
+    const scrollCompare = (to: "top" | "bottom") =>
+      page.locator(".g-shell-compare-screen").evaluate((node, end) => {
+        node.scrollTo({
+          top: end === "top" ? 0 : node.scrollHeight,
+          behavior: "instant",
+        });
+      }, to);
+    // Is `target` itself what a touch at its centre lands on?
+    const hits = (target: Locator) =>
+      target.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return node.contains(hit);
+      });
+    const composerTop = () =>
+      page.getByTestId("composer-textarea").evaluate((node) =>
+        node.closest(".group\\/composer")!.getBoundingClientRect().top,
+      );
+    const bottomOf = (target: Locator) =>
+      target.evaluate((node) => node.getBoundingClientRect().bottom);
+    const expectEndsClear = async () => {
+      await scrollCompare("bottom");
+      const scroll = await page
+        .locator(".g-shell-compare-screen")
+        .evaluate((node) => ({
+          left: node.scrollHeight - node.clientHeight - node.scrollTop,
+          range: node.scrollHeight - node.clientHeight,
+        }));
+      expect(scroll.range).toBeGreaterThan(0);
+      expect(scroll.left).toBeLessThanOrEqual(1);
+      const top = await composerTop();
+      for (const target of [column, copy, retry]) {
+        expect(await bottomOf(target)).toBeLessThanOrEqual(top);
+      }
+      for (const target of [
+        copy,
+        retry,
+        page.getByRole("button", { name: "Back to chat" }),
+        page.getByTestId("composer-textarea"),
+      ]) {
+        expect(await hits(target)).toBe(true);
+      }
+
+      // Tab brings a control out from under the composer on its own.
+      for (const target of [retry, copy]) {
+        await page
+          .locator(".g-shell-compare-screen")
+          .getByRole("button", { name: "Change Models" })
+          .focus();
+        await scrollCompare("top");
+        for (let presses = 0; presses < 30; presses += 1) {
+          await page.keyboard.press("Tab");
+          if (await target.evaluate((node) => node === document.activeElement)) {
+            break;
+          }
+        }
+        await expect(target).toBeFocused();
+        await expect
+          .poll(async () => (await bottomOf(target)) <= (await composerTop()))
+          .toBe(true);
+        expect(await hits(target)).toBe(true);
+      }
+
+      await scrollCompare("top");
+      const toolbarBottom = await page
+        .locator(".g-toolbar")
+        .evaluate((node) => node.getBoundingClientRect().bottom);
+      const toggle = page.getByRole("radiogroup", { name: "Model to show" });
+      const question = page.getByTestId("user-message-text").first();
+      for (const target of [toggle, question]) {
+        expect(
+          await target.evaluate((node) => node.getBoundingClientRect().top),
+        ).toBeGreaterThanOrEqual(toolbarBottom);
+      }
+      expect(await hits(toggle.getByRole("radio", { checked: true }))).toBe(true);
+    };
+
     await page.evaluate(async () => {
       const view = window.visualViewport;
       if (!view) throw new Error("visualViewport missing");
@@ -689,18 +783,15 @@ test.describe("glass shell and notices", () => {
       .poll(async () =>
         page.evaluate(() => {
           const shell = document.querySelector('[data-testid="app-shell-glass"]');
-          const compare = document.querySelector(".g-shell-compare-screen");
           const composer = document
             .querySelector('[data-testid="composer-textarea"]')
             ?.closest(".group\\/composer");
           if (
             !(shell instanceof HTMLElement) ||
-            !(compare instanceof HTMLElement) ||
             !(composer instanceof HTMLElement)
           ) {
             return false;
           }
-          const compareBox = compare.getBoundingClientRect();
           const composerBox = composer.getBoundingClientRect();
           const view = window.visualViewport;
           const viewBottom = view
@@ -714,13 +805,11 @@ test.describe("glass shell and notices", () => {
               getComputedStyle(shell).getPropertyValue("--dockb"),
             ),
           );
-          return (
-            dockb === expected &&
-            Math.round(compareBox.bottom) <= Math.round(composerBox.top)
-          );
+          return dockb === expected;
         }),
       )
       .toBe(true);
+    await expectEndsClear();
 
     await page.getByTestId("composer-textarea").fill(
       "A longer draft that wraps onto a second line in the composer field.",
@@ -771,13 +860,11 @@ test.describe("glass shell and notices", () => {
     await page.waitForTimeout(120);
     const closed = await page.evaluate(() => {
       const shell = document.querySelector('[data-testid="app-shell-glass"]');
-      const compare = document.querySelector(".g-shell-compare-screen");
       const composer = document
         .querySelector('[data-testid="composer-textarea"]')
         ?.closest(".group\\/composer");
       if (
         !(shell instanceof HTMLElement) ||
-        !(compare instanceof HTMLElement) ||
         !(composer instanceof HTMLElement)
       ) {
         return null;
@@ -791,13 +878,17 @@ test.describe("glass shell and notices", () => {
         expected: Math.round(
           Math.max(0, viewBottom - composer.getBoundingClientRect().top),
         ),
-        compareBottom: Math.round(compare.getBoundingClientRect().bottom),
-        composerTop: Math.round(composer.getBoundingClientRect().top),
       };
     });
     expect(closed).not.toBeNull();
     expect(closed!.dockb).toBe(closed!.expected);
-    expect(closed!.compareBottom).toBeLessThanOrEqual(closed!.composerTop);
+    await expectEndsClear();
+
+    // A draft that grows the composer moves the clear area up with it.
+    await page
+      .getByTestId("composer-textarea")
+      .fill("A long draft\non several\nseparate lines\nof its own\nto grow it.");
+    await expectEndsClear();
   });
 
   test("leaving phone Compare returns focus to Chat menu", async ({ page }) => {
@@ -1297,7 +1388,8 @@ test.describe("glass shell and notices", () => {
   test("glass pin keeps a finished answer off the bottom on a phone", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Short enough that the answer runs past the screen.
+    await page.setViewportSize({ width: 390, height: 420 });
     await enableGlass(page);
     await page.goto("/?glass=1");
     await waitForBootstrap(page);
@@ -1310,7 +1402,8 @@ test.describe("glass shell and notices", () => {
       "done",
       { timeout: 20_000 },
     );
-    await expect(page.getByTestId("pin-question-spacer")).toBeVisible();
+    // A long answer leaves the spacer no height.
+    await expect(page.getByTestId("pin-question-spacer")).toHaveCount(1);
     const scroller = page.getByRole("region", { name: "Messages" });
     const gap = await scroller.evaluate(
       (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
@@ -1553,9 +1646,19 @@ test.describe("glass shell and notices", () => {
       });
 
       await withHeldShell(page, async (release) => {
+        await holdAnswerOpen(page);
         const field = page.getByTestId("composer-textarea");
+        // An earlier turn, so the list can scroll while the next one streams.
+        await field.fill("an earlier question");
+        await page.getByTestId("composer-send").click();
+        await expect(page.getByTestId("assistant-message")).toHaveAttribute(
+          "data-status",
+          "done",
+          { timeout: 20_000 },
+        );
         await field.fill("SLOW: write a long answer");
         await page.getByTestId("composer-send").click();
+        await expect(page.getByTestId("assistant-message")).toHaveCount(2);
         const assistant = page.getByTestId("assistant-message").last();
         await expect(assistant).toHaveAttribute(
           "data-status",
@@ -1717,6 +1820,45 @@ test.describe("glass shell and notices", () => {
   });
 });
 
+// Holds back the terminal event of the replies sent from this page. The text
+// streams as usual, but the answer stays in progress however late the shell
+// arrives. Lasts until the next navigation.
+async function holdAnswerOpen(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const response = await send(...args);
+      const type = response.headers.get("content-type") ?? "";
+      if (!type.includes("text/event-stream") || !response.body) {
+        return response;
+      }
+      let pending = "";
+      const beforeTerminal = new TransformStream<string, string>({
+        async transform(chunk, controller) {
+          pending += chunk;
+          let gap = /\r?\n\r?\n/.exec(pending);
+          while (gap) {
+            const frame = pending.slice(0, gap.index + gap[0].length);
+            pending = pending.slice(frame.length);
+            if (/^event: terminal/m.test(frame)) {
+              await new Promise<never>(() => undefined);
+            }
+            controller.enqueue(frame);
+            gap = /\r?\n\r?\n/.exec(pending);
+          }
+        },
+      });
+      return new Response(
+        response.body
+          .pipeThrough(new TextDecoderStream())
+          .pipeThrough(beforeTerminal)
+          .pipeThrough(new TextEncoderStream()),
+        { status: response.status, headers: response.headers },
+      );
+    };
+  });
+}
+
 async function withHeldShell(
   page: Page,
   run: (release: () => void) => Promise<void>,
@@ -1783,15 +1925,18 @@ async function waitForPinnedQuestion(
     .toBe(0);
 }
 
+// Two turns, so the pinned list has real content above it to scroll.
 async function sendLongAnswer(page: Page): Promise<void> {
   const field = page.getByTestId("composer-textarea");
-  await field.fill("SLOW: write a long answer");
-  await page.getByTestId("composer-send").click();
-  await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
-    "data-status",
-    "done",
-    { timeout: 20_000 },
-  );
+  for (const turn of [0, 1]) {
+    await field.fill("SLOW: write a long answer");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message").nth(turn)).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+  }
   const scroller = page.getByRole("region", { name: "Messages" });
   await expect
     .poll(async () =>

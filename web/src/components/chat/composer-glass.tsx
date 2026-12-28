@@ -260,16 +260,19 @@ function placeWelcomeHome(): void {
     host.dataset.home = "true";
     host.style.position = "fixed";
     host.style.left = `${Math.round(box.left)}px`;
-    // Scrolling the page must not carry the composer up past the toolbar.
-    const toolbar = document.querySelector(".g-toolbar");
-    const floor = toolbar?.getBoundingClientRect().bottom ?? 0;
-    host.style.top = `${Math.round(Math.max(box.top, floor))}px`;
     host.style.width = `${Math.round(Math.min(box.width, 720))}px`;
     host.style.right = "auto";
     host.style.bottom = "auto";
     host.style.margin = "0";
     host.style.zIndex = "30";
     host.style.transition = "";
+    // Scrolling must not carry the composer up past the toolbar, and it never
+    // goes below the window, which wins when both cannot hold. Measured last,
+    // because the width decides the height.
+    const toolbar = document.querySelector(".g-toolbar");
+    const floor = toolbar?.getBoundingClientRect().bottom ?? 0;
+    const dock = window.innerHeight - 16 - host.getBoundingClientRect().height;
+    host.style.top = `${Math.round(Math.min(dock, Math.max(box.top, floor)))}px`;
     scheduleHomeTick();
     return;
   }

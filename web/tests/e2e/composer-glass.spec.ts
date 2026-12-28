@@ -479,6 +479,26 @@ test.describe("glass composer", () => {
     await expect(line).toHaveCount(0);
   });
 
+  test("a long draft with a cost line keeps Send inside a short window", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 480 });
+    await priceOnlyFast(page);
+    await gotoWithGlass(page, "/?text=AX5");
+    await waitForBootstrap(page);
+    await sendAnswerCosting(page, 0.02);
+    await page.getByTestId("sidebar-new-chat").click();
+    await expect(page.getByTestId("user-message-text")).toHaveCount(0);
+    await expect(page.locator('[data-home="true"]')).toBeAttached();
+    await page
+      .getByTestId("composer-textarea")
+      .fill(Array(800).fill("line of text").join("\n"));
+    await expect(page.getByTestId("cost-estimate")).toBeVisible();
+    await expect(page.getByTestId("composer-send")).toBeInViewport({
+      ratio: 1,
+    });
+  });
+
   test("cost line needs five cents and counts CJK by character", async ({
     page,
   }) => {

@@ -636,6 +636,10 @@ test.describe("glass new chat at the largest text size", () => {
         })),
       );
     await expect(card.getByRole("button", { name: "Remove f4.txt" })).toBeAttached();
+    // Before any scrolling, Send is wholly inside the window.
+    await expect(page.getByTestId("composer-send")).toBeInViewport({
+      ratio: 1,
+    });
     await scrollToEnd(page);
     const toolbar = await box(page.locator(".g-toolbar"));
     await expect

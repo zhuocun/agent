@@ -34,6 +34,13 @@ export async function expectGlassOff(page: Page): Promise<void> {
 
 async function closeOpenMenus(page: Page): Promise<void> {
   await page.keyboard.press("Escape");
+  // A closing menu stays on screen for its exit animation. Wait it out, or the
+  // next call takes a toggle that is about to unmount and its click times out.
+  await expect(
+    page
+      .getByTestId(/^(web-search|json-mode|deep-research)-toggle$/)
+      .filter({ visible: true }),
+  ).toHaveCount(0);
 }
 
 async function isVisibleSoon(
@@ -65,7 +72,13 @@ async function revealComposerToggle(
   if (!(await isVisibleSoon(plus, 800))) return null;
   await plus.click();
   const toggle = page.getByTestId(testId);
-  if (await isVisibleSoon(toggle, 800)) return toggle;
+  // A toggle in this menu renders with the menu, so once the menu is up there
+  // is nothing more to wait for.
+  await isVisibleSoon(
+    page.locator('[data-slot="popover-content"], [data-slot="drawer-content"]'),
+    800,
+  );
+  if (await toggle.isVisible()) return toggle;
   await closeOpenMenus(page);
   return null;
 }

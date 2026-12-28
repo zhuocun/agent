@@ -10,6 +10,7 @@ import {
   setGlassToolToggle,
 } from "./glass-helpers";
 import {
+  createAccount,
   reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
@@ -298,9 +299,9 @@ test.describe("thread behaviour with the glass flag on", () => {
     page,
   }) => {
     await enableGlass(page);
+    await createAccount(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    await signInAsNewAccount(page);
 
     await setWebSearch(page, true);
     await send(page, "Search stays with this chat");

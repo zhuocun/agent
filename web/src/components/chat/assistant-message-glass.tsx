@@ -11,7 +11,6 @@ import {
 } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   Brain,
   CircleAlert,
   CircleStop,
@@ -29,6 +28,7 @@ import { FollowUpChipsGlass } from "@/components/chat/follow-up-chips-glass";
 import { MarkdownRendererGlass } from "@/components/chat/markdown-renderer-glass";
 import { MessageActionsGlass } from "@/components/chat/message-actions-glass";
 import { ReasoningPanelGlass } from "@/components/chat/reasoning-panel-glass";
+import { answerThenSources } from "@/components/chat/answer-order-glass";
 import {
   ResearchAnswerParts,
   ResearchAnswerPartsProvider,
@@ -69,51 +69,6 @@ import "./answer-glass.css";
 
 // Length above which the error body also offers a Details disclosure.
 const ERROR_BODY_INLINE_MAX = 80;
-
-function citationMarkerFor(id: number): HTMLElement | null {
-  const active = document.activeElement;
-  if (
-    active instanceof HTMLElement &&
-    active.dataset.testid === "citation-marker" &&
-    active.dataset.citationId === String(id)
-  ) {
-    return active;
-  }
-  return document.querySelector<HTMLElement>(
-    `[data-testid="citation-marker"][data-citation-id="${id}"]`,
-  );
-}
-
-function visibleSourceCard(id: number): HTMLElement | null {
-  const cards = document.querySelectorAll<HTMLElement>(
-    `[data-testid="source-card"][data-source-id="${id}"]`,
-  );
-  for (const card of cards) {
-    if (card.getClientRects().length > 0) return card;
-  }
-  return cards[0] ?? null;
-}
-
-function focusSourceCard(id: number): void {
-  let frames = 0;
-  const step = (): void => {
-    const card = visibleSourceCard(id);
-    if (card && card.getClientRects().length > 0) {
-      if (
-        card.tabIndex < 0 &&
-        card.tagName !== "A" &&
-        card.tagName !== "BUTTON"
-      ) {
-        card.tabIndex = -1;
-      }
-      card.focus({ preventScroll: true });
-      return;
-    }
-    frames += 1;
-    if (frames < 40) window.requestAnimationFrame(step);
-  };
-  window.requestAnimationFrame(step);
-}
 
 function startEditPrecedingUserMessage(from: HTMLElement): void {
   const assistant =
@@ -272,23 +227,6 @@ export function AssistantMessageGlass({
     return collectGlobalSourceItems(message.parts);
   }, [message.parts]);
   const sourcesPanelRef = useRef<SourcesPanelHandle>(null);
-  const citationReturnRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const citation = citationReturnRef.current;
-      if (!citation || !document.contains(citation)) return;
-      const active = document.activeElement;
-      if (!(active instanceof HTMLElement)) return;
-      if (active.dataset.testid !== "source-card") return;
-      event.preventDefault();
-      citation.focus();
-      citationReturnRef.current = null;
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   const hasContent = message.parts.some(
     (p) =>
@@ -348,6 +286,7 @@ export function AssistantMessageGlass({
   }, []);
 
   return (
+    <ResearchAnswerParts.Scope id={message.id}>
     <ResearchAnswerPartsProvider
       value={{
         sourcesPanel: currents.sourcesPanel,
@@ -381,23 +320,6 @@ export function AssistantMessageGlass({
         >
           Deep Research needs Pro or your own API key — ran as a single agent
           instead.
-        </p>
-      ) : null}
-
-      {partialSummary ? (
-        <p
-          role="status"
-          data-testid="partial-synthesis-warning"
-          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-warning-foreground/20 bg-warning px-2.5 py-1 ui-caption text-warning-foreground"
-        >
-          <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
-          {partialSummary.budgetHalted
-            ? "Partial answer. Stopped early to stay within the run budget."
-            : partialSummary.failedWorkers > 0
-              ? `Partial answer. ${partialSummary.failedWorkers} worker${
-                  partialSummary.failedWorkers === 1 ? "" : "s"
-                } failed.`
-              : "Partial answer. Some research steps did not finish."}
         </p>
       ) : null}
 
@@ -445,7 +367,7 @@ export function AssistantMessageGlass({
         />
       )}
 
-      {renderedParts.map((part, idx) => {
+      {answerThenSources(renderedParts, renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           return null;
         }
@@ -487,11 +409,9 @@ export function AssistantMessageGlass({
               <MarkdownView
                 current={currents.markdownRenderer}
                 sources={textSources.length > 0 ? textSources : sourceItems}
-                onCitationClick={(id) => {
-                  citationReturnRef.current = citationMarkerFor(id);
-                  sourcesPanelRef.current?.revealSource(id);
-                  focusSourceCard(id);
-                }}
+                onCitationClick={(id) =>
+                  sourcesPanelRef.current?.revealSource(id)
+                }
               >
                 {part.text}
               </MarkdownView>
@@ -553,7 +473,14 @@ export function AssistantMessageGlass({
           return null;
         }
         return null;
-      })}
+      }),
+      <ResearchAnswerParts.PartialNote
+        key="partial-note"
+        summary={partialSummary}
+        status={status}
+        hasResearch={subagentSections.length > 0}
+      />,
+      subagentRoleById)}
 
       {status === "streaming" && effectiveAnswerText.trim() ? (
         <div className="g-think g-think-tail" aria-hidden>
@@ -678,6 +605,7 @@ export function AssistantMessageGlass({
       )}
     </div>
     </ResearchAnswerPartsProvider>
+    </ResearchAnswerParts.Scope>
   );
 }
 

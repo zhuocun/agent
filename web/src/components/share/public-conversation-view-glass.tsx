@@ -207,28 +207,6 @@ function PublicMessageGlass({
         role="article"
         aria-label="Assistant message"
         data-testid="public-assistant-message"
-        onClick={(event) => {
-          const marker = (event.target as HTMLElement).closest(
-            '[data-testid="citation-marker"]',
-          );
-          if (!(marker instanceof HTMLElement)) return;
-          const id = marker.getAttribute("data-citation-id");
-          if (!id) return;
-          const focusCard = (attempt: number) => {
-            const card = document.querySelector(
-              `[data-testid="source-card"][data-source-id="${id}"]`,
-            );
-            if (card instanceof HTMLElement) {
-              if (!card.hasAttribute("tabindex")) card.tabIndex = -1;
-              card.focus();
-              return;
-            }
-            if (attempt < 12) {
-              window.requestAnimationFrame(() => focusCard(attempt + 1));
-            }
-          };
-          window.requestAnimationFrame(() => focusCard(0));
-        }}
       >
         <AgenticAssistantPartsGlass
           parts={message.parts}

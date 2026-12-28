@@ -38,9 +38,12 @@ function eventLabel(eventType: string): string {
   );
 }
 
-const TIME_FMT = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
+// The same day-month order as the glass chat list.
+const TIME_FMT = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
 });
 
 function formatTimestamp(iso: string): string {
@@ -198,13 +201,12 @@ export function ActivityBodyGlass({
                     className="g-row"
                     data-testid="activity-event"
                   >
-                    <span className="e2-row-main">{eventLabel(event.eventType)}</span>
-                    <time
-                      className="e2-row-value"
-                      dateTime={event.createdAt}
-                    >
-                      {formatTimestamp(event.createdAt)}
-                    </time>
+                    <span className="e2-row-main">
+                      {eventLabel(event.eventType)}
+                      <time className="e2-sub" dateTime={event.createdAt}>
+                        {formatTimestamp(event.createdAt)}
+                      </time>
+                    </span>
                   </li>
                 ))}
               </ul>

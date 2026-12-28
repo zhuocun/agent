@@ -459,6 +459,7 @@ html[data-glass] .g-field {
   background: var(--fill); border: 0; border-radius: 14px; padding: 11px 14px; color: var(--label);
   caret-color: currentColor;
 }
+html[data-glass] .g-field::placeholder { color: var(--label2); opacity: 1; }
 html[data-glass] .g-field:focus-visible { outline: none; }
 html[data-glass].ic .g-field:focus-visible,
 html[data-glass].ic input.g-field:not([type="checkbox"]):not([type="radio"]):not([type="date"]):not(.g-fld-input):focus-visible,

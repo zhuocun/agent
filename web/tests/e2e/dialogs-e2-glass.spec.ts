@@ -9,6 +9,40 @@ async function box(locator: Locator) {
   return handle!;
 }
 
+// The placeholder painted over the backgrounds behind it, as WCAG measures it.
+async function placeholderContrast(field: Locator): Promise<number> {
+  return field.evaluate((node) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const paint = canvas.getContext("2d", { willReadFrequently: true })!;
+    const fills: string[] = [];
+    for (let e: Element | null = node; e; e = e.parentElement) {
+      fills.unshift(getComputedStyle(e).backgroundColor);
+    }
+    const luminance = () => {
+      const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    paint.fillStyle = "#fff";
+    paint.fillRect(0, 0, 1, 1);
+    for (const fill of fills) {
+      paint.fillStyle = fill;
+      paint.fillRect(0, 0, 1, 1);
+    }
+    const behind = luminance();
+    const style = getComputedStyle(node, "::placeholder");
+    paint.fillStyle = style.color;
+    paint.globalAlpha = Number(style.opacity);
+    paint.fillRect(0, 0, 1, 1);
+    const text = luminance();
+    return (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
+  });
+}
+
 async function expectOnScreen(page: Page, locator: Locator): Promise<void> {
   await expect(locator).toBeVisible();
   const bounds = await box(locator);
@@ -347,6 +381,12 @@ test.describe("E2 glass dialogs", () => {
     ).toBeInViewport();
     // The public page's own header, with its link home, stays out.
     await expect(preview.getByRole("link")).toHaveCount(0);
+    await expect(preview.getByText("Read-only", { exact: true })).toBeVisible();
+    await expect(preview.getByText(/can make mistakes/)).toHaveCount(0);
+    await expect(preview.getByTestId("public-conversation-title")).toHaveCSS(
+      "font-size",
+      "22px",
+    );
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Share Chat" })).toBeVisible();
     await expect(page.getByLabel("Public share link")).toBeVisible();
@@ -559,8 +599,17 @@ test.describe("E2 glass dialogs", () => {
       const email = page.getByLabel("Email");
       await email.fill("keep@example.com");
       const title = page.getByRole("heading", { name: "Account" });
-      // Wait for the sheet to arrive before taking hold of it.
-      await expect.poll(async () => (await box(title)).y).toBeLessThan(80);
+      // Wait for the sheet to come to rest before taking hold of it: a press
+      // aimed at a title that is still sliding lands lower on the sheet.
+      let last = -1;
+      await expect
+        .poll(async () => {
+          const y = (await box(title)).y;
+          const still = y < 80 && y === last;
+          last = y;
+          return still;
+        })
+        .toBe(true);
       const start = await box(title);
       await page.mouse.move(195, start.y + start.height / 2);
       await page.mouse.down();
@@ -644,4 +693,165 @@ test.describe("E2 glass dialogs", () => {
     await page.mouse.wheel(0, 4000);
     await expect(last).toBeInViewport({ ratio: 1 });
   });
+
+  test("dialog rows keep the card style, not the chat list's", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await openSettingsTab(page, "open-shortcuts-button");
+    const row = page.getByRole("listitem").filter({ hasText: "Command palette" });
+    await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(row).toHaveCSS("min-height", "52px");
+    await expect(row).toHaveCSS("padding-left", "16px");
+    await expect(row).toHaveCSS("padding-right", "16px");
+    // Nor do the chat list's one-line titles: a long name in a card row wraps.
+    const wrap = await row.evaluate((node) => {
+      const name = document.createElement("span");
+      name.className = "t-bd";
+      node.append(name);
+      const value = getComputedStyle(name).whiteSpace;
+      name.remove();
+      return value;
+    });
+    expect(wrap).toBe("normal");
+  });
+
+  for (const view of [
+    { name: "shortcuts", tab: "open-shortcuts-button", value: ".e2-cap" },
+    { name: "models", tab: "open-model-directory-button", value: ".e2-row-value" },
+  ]) {
+    test(`AX5 ${view.name} puts the ${view.value} below the name`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/?glass=1&text=AX5");
+      await waitForBootstrap(page);
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+      await openSettingsTab(page, view.tab);
+      const rows = page.locator(`.e2-body .g-row:has(${view.value})`);
+      await expect(rows.first()).toBeVisible();
+      const bad = await rows.evaluateAll(
+        (nodes, selector) =>
+          nodes.filter((row) => {
+            const name = row.querySelector(".e2-row-main")!.getBoundingClientRect();
+            const value = row.querySelector<HTMLElement>(selector)!;
+            const at = value.getBoundingClientRect();
+            return (
+              at.top < name.bottom - 1 ||
+              Math.abs(at.left - name.left) > 1 ||
+              at.right > row.getBoundingClientRect().right ||
+              value.scrollWidth > value.clientWidth + 1
+            );
+          }).length,
+        view.value,
+      );
+      expect(bad).toBe(0);
+    });
+  }
+
+  test("phone Activity puts a short time under the event", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/account/activity*", async (route) => {
+      await route.fulfill({
+        json: [
+          {
+            id: "e1",
+            eventType: "data_exported",
+            details: {},
+            createdAt: "2026-12-15T12:00:00Z",
+          },
+        ],
+      });
+    });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await openSettingsTab(page, "open-activity-button");
+    const event = page.getByTestId("activity-event");
+    const time = event.locator("time");
+    await expect(time).toHaveText(/^15 Dec, \d{2}:\d{2}$/);
+    const name = await box(event.getByText("Data Exported"));
+    const at = await box(time);
+    expect(at.x).toBeCloseTo(name.x, 0);
+    expect(at.y).toBeGreaterThan(name.y + 10);
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`field placeholders are readable (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await openSignIn(page);
+      expect(await placeholderContrast(page.getByLabel("Email"))).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  test("Share stays open while its link is being removed", async ({ page }) => {
+    const convoId = await mintConversation(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page
+      .locator(`[data-conversation-id="${convoId}"]`)
+      .getByTestId("sidebar-conversation-link")
+      .click();
+    await openShare(page);
+    await page.getByTestId("share-create-link").click();
+    await expect(page.getByLabel("Public share link")).toBeVisible();
+    let fail: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      fail = resolve;
+    });
+    await page.route("**/api/conversations/*/share", async (route) => {
+      if (route.request().method() !== "DELETE") {
+        await route.continue();
+        return;
+      }
+      await held;
+      await route.fulfill({ status: 500, body: "{}" });
+    });
+    await page.getByTestId("share-remove-link").click();
+    await page.getByTestId("share-revoke-confirm").click();
+    const confirm = page.getByRole("alertdialog", { name: "Remove share link?" });
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId("share-remove-link")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await page.mouse.click(400, 400);
+    fail();
+    await expect(confirm.getByRole("alert")).toBeVisible();
+    await expect(page.getByLabel("Public share link")).toBeVisible();
+  });
+
+  test("Back waits for a save that is already on its way", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await openSettingsTab(page, "open-memory-button");
+    await page.getByTestId("memory-add-button").click();
+    const input = page.getByTestId("memory-add-input");
+    await input.click();
+    await input.fill("Saved while leaving.");
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/account/memory", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    const sent = page.waitForRequest(
+      (request) => request.method() === "POST" && /memory$/.test(request.url()),
+    );
+    await page.getByTestId("memory-add-button").click();
+    await sent;
+    await page.getByTestId("memory-edit-cancel").click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(input).toHaveValue("Saved while leaving.");
+    answer();
+    await expect(page.getByTestId("memory-list")).toContainText(
+      "Saved while leaving.",
+    );
+  });
 });
+

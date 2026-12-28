@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -178,16 +179,9 @@ function trapShareTab(event: KeyboardEvent, root: HTMLElement): void {
 
 // The shared page as it reads to anyone with the link, inside the sheet.
 function SharedPreview({ token }: { token: string }): JSX.Element {
-  // The page names the tab after the chat. The app keeps its own title.
-  useEffect(() => {
-    const title = document.title;
-    return () => {
-      document.title = title;
-    };
-  }, []);
   return (
     <div className="e2-shared" data-testid="share-preview">
-      <PublicConversationViewGlass token={token} />
+      <PublicConversationViewGlass token={token} embedded />
       <button
         type="button"
         className="g-btn e2-own"
@@ -296,6 +290,8 @@ export function ShareDialogGlass({
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  // Read by a request that settles after the conversation has changed.
+  const conversationRef = useRef(conversationId);
 
   if (session.open !== open || session.conversationId !== conversationId) {
     setSession({
@@ -314,6 +310,10 @@ export function ShareDialogGlass({
 
   const shareUrl =
     session.conversationId === conversationId ? session.url : null;
+
+  useLayoutEffect(() => {
+    conversationRef.current = conversationId;
+  });
 
   useEffect(() => {
     if (!open || phone) return;
@@ -366,8 +366,14 @@ export function ShareDialogGlass({
     return () => window.cancelAnimationFrame(raf);
   }, [revokeOpen]);
 
-  const handleOpenChange = (next: boolean) => {
+  const handleOpenChange = (next: boolean, details: { cancel: () => void }) => {
     if (!next) {
+      // The link is still public until the request answers, and a failure has
+      // to be shown here.
+      if (revoking) {
+        details.cancel();
+        return;
+      }
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
@@ -444,8 +450,10 @@ export function ShareDialogGlass({
           : current,
       );
     } catch (cause) {
-      setRevokeError(messageForError(cause));
-      setRevokeOpen(true);
+      if (conversationRef.current === targetId) {
+        setRevokeError(messageForError(cause));
+        setRevokeOpen(true);
+      }
     } finally {
       setRevoking(false);
       setPending(false);

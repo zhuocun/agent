@@ -137,6 +137,8 @@ export function EditorGlass({
   const discard = useDiscardConfirm(go);
 
   const requestLeave = (leave: () => void, anchor: HTMLElement | null) => {
+    // A save already sent cannot be discarded.
+    if (busy && dirty) return;
     leaveRef.current = leave;
     if (!dirty) {
       go();

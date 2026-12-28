@@ -253,16 +253,12 @@
   gap: 4px;
 }
 
-/* The shared page brings its own screen-high frame and header. */
+/* The shared page brings its own screen-high frame. */
 :root[data-glass] .e2-shared .fp-page,
 :root[data-glass] .e2-shared .fp-scroll {
   min-height: 0;
   z-index: auto;
   background: transparent;
-}
-
-:root[data-glass] .e2-shared .fp-head {
-  display: none;
 }
 
 :root[data-glass] .e2-shared .fp-col {
@@ -272,6 +268,37 @@
 :root[data-glass] .e2-own {
   display: flex;
   width: 100%;
+}
+
+:root[data-glass].ax .e2-body .g-row:has(.e2-cap, .e2-row-value) {
+  flex-wrap: wrap;
+}
+
+:root[data-glass].ax .e2-body .g-row:has(.e2-cap, .e2-row-value) > .e2-row-main {
+  flex-basis: 100%;
+}
+
+:root[data-glass].ax .e2-body .e2-row-main,
+:root[data-glass].ax .e2-body .e2-row-value,
+:root[data-glass].ax .e2-body .e2-cap {
+  overflow-wrap: anywhere;
+}
+
+:root[data-glass].ax .e2-body .e2-row-value {
+  max-width: 100%;
+  text-align: left;
+}
+
+:root[data-glass].ax .e2-body .e2-cap {
+  max-width: 100%;
+}
+
+:root[data-glass].ax .e2-body .e2-kc-row {
+  flex-wrap: wrap;
+}
+
+:root[data-glass].ax .e2-body .e2-kc {
+  white-space: normal;
 }
 
 :root[data-glass] .e2-skel {

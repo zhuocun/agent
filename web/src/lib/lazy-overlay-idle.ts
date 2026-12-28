@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  loadAuthDialog,
+  loadCheckboxImpl,
   loadCommandPalette,
   loadCompareView,
   loadDialogImpl,
@@ -9,6 +11,7 @@ import {
   loadModule,
   loadPopoverImpl,
   loadSettingsDialog,
+  loadShareDialog,
   requestOverlays,
 } from "@/lib/lazy-overlay";
 
@@ -46,6 +49,9 @@ export function armIdlePreload(): () => void {
         loadModule(loadSettingsDialog),
         loadModule(loadCommandPalette),
         loadModule(loadCompareView),
+        loadModule(loadAuthDialog),
+        loadModule(loadShareDialog),
+        loadModule(loadCheckboxImpl),
       ]).catch(() => {});
     });
   };

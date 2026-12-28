@@ -42,6 +42,34 @@ async function callLiveShell(
   );
 }
 
+// Records the phone list screen's x on every frame. Call it before the action
+// that moves the screen: it runs until the screen rests open or is gone, however
+// long the action takes. The 10 s cap lets a stuck travel fail the assertions.
+async function recordListTravel(page: Page, until: "open" | "closed") {
+  const recording = await page.evaluateHandle((until) => {
+    const xs: number[] = [];
+    const start = performance.now();
+    let still = 0;
+    const done = new Promise<number[]>((resolve) => {
+      const frame = () => {
+        const node = document.querySelector(".g-shell-list-screen");
+        let over = until === "closed" && !node && xs.length > 0;
+        if (node) {
+          const x = new DOMMatrix(getComputedStyle(node).transform).m41;
+          still = x > -2 && x === xs.at(-1) ? still + 1 : 0;
+          xs.push(x);
+          over = until === "open" && still >= 10;
+        }
+        if (over || performance.now() - start > 10_000) resolve(xs);
+        else requestAnimationFrame(frame);
+      };
+      frame();
+    });
+    return { done };
+  }, until);
+  return () => recording.evaluate(({ done }) => done);
+}
+
 test.describe("glass shell and notices", () => {
   test("flag off keeps the current shell", async ({ page }) => {
     await disableGlass(page);
@@ -431,36 +459,14 @@ test.describe("glass shell and notices", () => {
     await enableGlass(page);
     await page.goto("/?glass=1");
     await waitForBootstrap(page);
+    const opening = await recordListTravel(page, "open");
     await page.getByRole("button", { name: "Open sidebar" }).click();
-    const inbound = await page.evaluate(async () => {
-      const xs: number[] = [];
-      const start = performance.now();
-      while (performance.now() - start < 500) {
-        const node = document.querySelector(".g-shell-list-screen");
-        if (node) {
-          const matrix = new DOMMatrix(getComputedStyle(node).transform);
-          xs.push(matrix.m41);
-        }
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      return xs;
-    });
+    const inbound = await opening();
     expect(inbound.some((x) => x < -20)).toBe(true);
     expect(inbound.at(-1) ?? 0).toBeGreaterThan(-2);
+    const closing = await recordListTravel(page, "closed");
     await page.keyboard.press("Escape");
-    const outbound = await page.evaluate(async () => {
-      const xs: number[] = [];
-      const start = performance.now();
-      while (performance.now() - start < 500) {
-        const node = document.querySelector(".g-shell-list-screen");
-        if (node) {
-          const matrix = new DOMMatrix(getComputedStyle(node).transform);
-          xs.push(matrix.m41);
-        }
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      return xs;
-    });
+    const outbound = await closing();
     expect(outbound.some((x) => x < -20)).toBe(true);
     await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
   });

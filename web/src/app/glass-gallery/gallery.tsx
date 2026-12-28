@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
@@ -57,7 +57,9 @@ import {
   SheetGlassPage,
   SheetGlassPages,
   SheetGlassTrigger,
+  useSheetGlassPageHeader,
   useSheetGlassPages,
+  glassLeaveAnchor,
 } from "@/components/ui/sheet-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { SwitchGlass } from "@/components/ui/switch-glass";
@@ -74,6 +76,164 @@ import { useLayout } from "@/lib/use-layout";
 import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
 import { SPRING, useSpring } from "@/lib/use-spring";
 
+// A form page that asks before it loses text, and the list page that opens it.
+function FactProbe() {
+  const pages = useSheetGlassPages();
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const leaveRef = useRef<() => void>(() => {});
+  useSheetGlassPageHeader({
+    doneDisabled: !text,
+    onDone: pages.pop,
+    onLeaveRequest: text
+      ? (leave, from) => {
+          leaveRef.current = leave;
+          setAnchor(from);
+          setAsking(true);
+        }
+      : undefined,
+  });
+  return (
+    <>
+      <input
+        aria-label="Fact"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <ConfirmGlass open={asking} onOpenChange={setAsking}>
+        <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
+        <ConfirmGlassContent
+          anchor={anchor}
+          title="Discard Changes?"
+          action="Discard Changes"
+          cancel="Keep Editing"
+          onConfirm={() => leaveRef.current()}
+        />
+      </ConfirmGlass>
+    </>
+  );
+}
+
+function MemoryProbe() {
+  const pages = useSheetGlassPages();
+  const [on, setOn] = useState(true);
+  useSheetGlassPageHeader({
+    action: on
+      ? {
+          label: "Add a fact",
+          icon: <Plus aria-hidden="true" size={20} />,
+          testId: "memory-add-button",
+          onClick: () =>
+            pages.push(
+              <SheetGlassPage
+                title="New Fact"
+                done="Save"
+                doneTestId="memory-edit-save"
+                backTestId="memory-edit-cancel"
+              >
+                <FactProbe />
+              </SheetGlassPage>,
+            ),
+        }
+      : undefined,
+  });
+  return (
+    <CardGlass>
+      <CardRowGlass>
+        Use Memory
+        <SwitchGlass checked={on} onCheckedChange={setOn} aria-label="Use Memory" />
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
+// A dialog that refuses to close while its field holds text.
+function GuardedDialog() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const actionsRef = useRef<{ close: () => void; unmount: () => void } | null>(
+    null,
+  );
+  const discardRef = useRef(false);
+  return (
+    <>
+      <DialogGlass
+        open={open}
+        actionsRef={actionsRef}
+        onOpenChange={(next, details) => {
+          if (!next && text && !discardRef.current) {
+            details.cancel();
+            setAnchor(glassLeaveAnchor(details.event));
+            setAsking(true);
+            return;
+          }
+          discardRef.current = false;
+          if (!next) setText("");
+          setOpen(next);
+        }}
+      >
+        <DialogGlassTrigger className="g-btn sm">
+          Open guarded dialog
+        </DialogGlassTrigger>
+        <DialogGlassContent>
+          <SheetGlassPages>
+            <SheetGlassPage title="Guarded">
+              <GuardedRoot text={text} onText={setText} />
+            </SheetGlassPage>
+          </SheetGlassPages>
+          <ConfirmGlass open={asking} onOpenChange={setAsking}>
+            <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
+            <ConfirmGlassContent
+              anchor={anchor}
+              title="Discard Changes?"
+              action="Discard Changes"
+              cancel="Keep Editing"
+              onConfirm={() => {
+                discardRef.current = true;
+                actionsRef.current?.close();
+              }}
+            />
+          </ConfirmGlass>
+        </DialogGlassContent>
+      </DialogGlass>
+    </>
+  );
+}
+
+function GuardedRoot({
+  text,
+  onText,
+}: {
+  text: string;
+  onText: (text: string) => void;
+}) {
+  const pages = useSheetGlassPages();
+  return (
+    <CardGlass>
+      <input
+        aria-label="Guarded note"
+        value={text}
+        onChange={(event) => onText(event.target.value)}
+      />
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Deeper">
+              <p className="t-bd">A pushed page</p>
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Go deeper
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
 function PagedSheetRoot({ onRename }: { onRename: () => void }) {
   const pages = useSheetGlassPages();
   return (
@@ -81,6 +241,18 @@ function PagedSheetRoot({ onRename }: { onRename: () => void }) {
       <input aria-label="Sheet note" />
       <CardRowGlass as="button" onClick={onRename}>
         Rename sheet
+      </CardRowGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Memory">
+              <MemoryProbe />
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Memory
       </CardRowGlass>
       <CardRowGlass
         as="button"
@@ -582,6 +754,7 @@ export function GlassGallery() {
             <p className="t-bd">Add a fact.</p>
           </DialogGlassContent>
         </DialogGlass>
+        <GuardedDialog />
         <SheetGlass>
           <SheetGlassTrigger className="g-btn sm">
             Open paged sheet

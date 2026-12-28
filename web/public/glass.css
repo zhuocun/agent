@@ -711,6 +711,10 @@ html[data-glass] .g-dlg .g-pane {
   min-height: 0;
   flex: 1;
 }
+html[data-glass] .g-shf {
+  display: flex; justify-content: flex-end; gap: 8px; padding: 10px 20px 16px;
+  position: relative;
+}
 html[data-glass] .g-pop {
   width: min(340px, calc(100vw - 24px));
   max-height: min(620px, calc(100dvh - 24px));
@@ -1130,6 +1134,10 @@ html[data-glass] .g-panes {
 }
 html[data-glass] .g-panes .g-pane {
   position: absolute; inset: 0;
+}
+/* A side swipe goes back a page, so the browser keeps only vertical panning. */
+html[data-glass] .g-sheet .g-panes .g-pane {
+  touch-action: pan-y pinch-zoom;
 }
 html[data-glass] .g-sheet .g-panes-host,
 html[data-glass] .g-dlg .g-panes-host {

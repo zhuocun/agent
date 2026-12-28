@@ -17,7 +17,10 @@ import {
   SubagentPanelGlass,
 } from "@/components/chat/subagent-panel-glass";
 import { ToolGroupPanelGlass } from "@/components/chat/tool-group-panel-glass";
-import { ToolPartViewGlass } from "@/components/chat/tool-part-glass";
+import {
+  PlanGateNote,
+  ToolPartViewGlass,
+} from "@/components/chat/tool-part-glass";
 import { WebSearchPanelGlass } from "@/components/chat/web-search-panel-glass";
 import type { SourcesPanel, SourcesPanelHandle } from "@/components/chat/sources-panel";
 import type { SubagentPanel } from "@/components/chat/subagent-panel";
@@ -103,4 +106,5 @@ export const ResearchAnswerParts = {
   WebSearchPanel: WebSearchSlot,
   Scope: AnswerScope,
   PartialNote: ResearchPartialNote,
+  PlanGateNote,
 };

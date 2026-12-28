@@ -15,6 +15,7 @@ import {
 import { createPortal } from "react-dom";
 import { ArrowDown } from "lucide-react";
 
+import { answeredPlanPart } from "@/components/chat/answered-plan-glass";
 import type { MessageList } from "@/components/chat/message-list";
 import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
 import { Glass } from "@/components/glass/glass";
@@ -30,6 +31,7 @@ import {
   type VirtualMessageItem,
 } from "@/lib/use-virtual-message-window";
 import { prefersReducedMotion } from "@/lib/motion";
+import type { MessagePart } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 
@@ -113,6 +115,29 @@ function estimateSizeForRole(role: "assistant" | "user" | null): number {
   return role === "user" ? USER_MESSAGE_ESTIMATE_PX : ASSISTANT_MESSAGE_ESTIMATE_PX;
 }
 
+// The stylesheet hides a row that held only an answered plan once the next
+// answer is there, so it takes no height and no gap.
+function isHiddenPlanRow(child: ReactNode, next: ReactNode): boolean {
+  if (!isValidElement(child) || messageRoleOf(next) !== "assistant") {
+    return false;
+  }
+  const props = child.props as {
+    message?: { parts?: readonly MessagePart[] };
+    status?: string;
+    error?: unknown;
+    agenticCoercion?: unknown;
+  };
+  const parts = props.message?.parts;
+  return (
+    !!parts &&
+    !!answeredPlanPart(
+      parts,
+      props.status,
+      !!props.error || !!props.agenticCoercion,
+    )
+  );
+}
+
 function useMeasuredRow(
   key: string,
   onMeasure: (key: string, size: number) => void,
@@ -137,12 +162,14 @@ function MessageRow({
   index,
   total,
   isNew,
+  isWindowed,
   onMeasure,
 }: {
   item: RenderedMessageItem;
   index: number;
   total: number;
   isNew: boolean;
+  isWindowed: boolean;
   onMeasure: (key: string, size: number) => void;
 }) {
   const rowRef = useMeasuredRow(item.key, onMeasure);
@@ -155,6 +182,10 @@ function MessageRow({
       data-testid="message-list-row"
       aria-posinset={index + 1}
       aria-setsize={total}
+      // A windowed row is measured, so it must have its real height. WebKit can
+      // report the content-visibility placeholder instead, and the window then
+      // mounts and unmounts a neighbour without end.
+      style={isWindowed ? { contentVisibility: "visible" } : undefined}
       className={cn(
         "g-msg-row chat-message-row",
         index < total - 1 &&
@@ -315,13 +346,23 @@ export function MessageListGlass({
   }, [items]);
   const prevIdsRef = useRef<string[] | null>(null);
   const isNew = (id: string | null): boolean => id !== null && entered.has(id);
+  // Rows that take room. Hidden ones stay out of the height sums.
+  const sized = useMemo(
+    () =>
+      items.flatMap((item, index) =>
+        isHiddenPlanRow(item.child, items[index + 1]?.child)
+          ? []
+          : [{ item, index }],
+      ),
+    [items],
+  );
   const virtualItems = useMemo<VirtualMessageItem[]>(
     () =>
-      items.map((item) => ({
+      sized.map(({ item }) => ({
         key: item.key,
         estimateSize: item.estimateSize,
       })),
-    [items],
+    [sized],
   );
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
@@ -340,8 +381,9 @@ export function MessageListGlass({
       window.removeEventListener("afterprint", onAfterPrint);
     };
   }, []);
+  const windowed = items.length > VIRTUALIZE_AFTER && !printing;
   const virtualWindow = useVirtualMessageWindow({
-    enabled: items.length > VIRTUALIZE_AFTER && !printing,
+    enabled: windowed,
     items: virtualItems,
     scrollRef,
     gapPx: MESSAGE_ROW_GAP_PX,
@@ -364,9 +406,15 @@ export function MessageListGlass({
     },
     [liveKey, virtualWindow],
   );
+  // The window counts sized rows. Mount the hidden ones between them too: focus
+  // hand-off and the stylesheet read them.
+  const firstMounted =
+    virtualWindow.startIndex === 0
+      ? 0
+      : (sized[virtualWindow.startIndex]?.index ?? 0);
   const visibleItems = items.slice(
-    virtualWindow.startIndex,
-    virtualWindow.endIndex,
+    firstMounted,
+    (sized[virtualWindow.endIndex - 1]?.index ?? -1) + 1,
   );
 
   const applyHeldScroll = useCallback(() => {
@@ -670,7 +718,7 @@ export function MessageListGlass({
             />
           ) : null}
           {visibleItems.map((item, visibleIndex) => {
-            const index = virtualWindow.startIndex + visibleIndex;
+            const index = firstMounted + visibleIndex;
             return (
               <MessageRow
                 key={item.key}
@@ -678,6 +726,7 @@ export function MessageListGlass({
                 index={index}
                 total={items.length}
                 isNew={isNew(item.id)}
+                isWindowed={windowed}
                 onMeasure={frozenMeasure}
               />
             );

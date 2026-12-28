@@ -72,6 +72,10 @@ const EMPTY_PANE: ResearchPaneState = {
 
 export const AnswerScopeContext = createContext<string | null>(null);
 
+// A shared page lists sources under each answer. One of them is chosen at a
+// time across the page.
+let shareChoice: { owner: string; id: number } | null = null;
+
 const answers = new Map<string, Map<string, AnswerPart>>();
 let paneState: ResearchPaneState = EMPTY_PANE;
 const paneListeners = new Set<() => void>();
@@ -220,6 +224,19 @@ export function useResearchPane(): ResearchPaneState {
     subscribeResearchPane,
     () => paneState,
     () => EMPTY_PANE,
+  );
+}
+
+function chooseShareSource(next: { owner: string; id: number } | null): void {
+  shareChoice = next;
+  for (const listener of paneListeners) listener();
+}
+
+function useShareChoice(owner: string): { owner: string; id: number } | null {
+  return useSyncExternalStore(
+    subscribeResearchPane,
+    () => (shareChoice?.owner === owner ? shareChoice : null),
+    () => null,
   );
 }
 
@@ -406,7 +423,7 @@ export const SourcesPanelGlass = forwardRef<
   const ownsPane = useOwnsPane(owner);
   const [shareOpen, setShareOpen] = useState(false);
   // A new object per citation press, so the same source can be focused again.
-  const [shareRequest, setShareRequest] = useState<{ id: number } | null>(null);
+  const shareRequest = useShareChoice(owner);
   const rootRef = useRef<HTMLDivElement>(null);
   const citationRef = useRef<HTMLElement | null>(null);
   const inShell = shell !== null;
@@ -420,7 +437,7 @@ export const SourcesPanelGlass = forwardRef<
         if (!shell) {
           citationRef.current = citationIn(rootRef.current, id);
           setShareOpen(true);
-          setShareRequest({ id });
+          chooseShareSource({ owner, id });
           return;
         }
         rememberPaneOpener(citationIn(rootRef.current, id));
@@ -456,7 +473,10 @@ export const SourcesPanelGlass = forwardRef<
           className="g-d-srcs"
           aria-expanded={shareOpen}
           aria-label={label}
-          onClick={() => setShareOpen((open) => !open)}
+          onClick={() => {
+            chooseShareSource(null);
+            setShareOpen((open) => !open);
+          }}
         >
           <span>{label}</span>
         </button>

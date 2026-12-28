@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import { enableGlass, gotoWithGlass } from "./glass-helpers";
-import { waitForBootstrap } from "./helpers";
+import { BE_URL, waitForBootstrap } from "./helpers";
 
 async function sendAndSettle(page: Page, text: string): Promise<void> {
   await page.getByTestId("composer-textarea").fill(text);
@@ -293,7 +293,24 @@ test.describe("glass message list", () => {
     await answer.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Regenerate With" }).click();
     await expect(page.getByTestId("regenerate-with-tier-fast")).toBeVisible();
-    await expect(page.getByText("Provider", { exact: true })).toBeVisible();
+    const boot = await page.request.get(`${BE_URL}/api/bootstrap`);
+    expect(boot.status()).toBe(200);
+    const payload = (await boot.json()) as {
+      modelTiers?: Array<{
+        id: string;
+        providerOptions?: Array<{ status: string }>;
+      }>;
+    };
+    const fast = payload.modelTiers?.find((tier) => tier.id === "fast");
+    expect(fast).toBeDefined();
+    const availableProviders =
+      fast?.providerOptions?.filter((option) => option.status === "available")
+        .length ?? 0;
+    if (availableProviders > 1) {
+      await expect(page.getByText("Provider", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText("Provider", { exact: true })).toHaveCount(0);
+    }
     await expect(page.getByRole("heading", { name: "Application error" })).toHaveCount(
       0,
     );

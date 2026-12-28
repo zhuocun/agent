@@ -78,6 +78,38 @@ test.describe("glass compare", () => {
     );
   });
 
+  test("wide menus list a tier that is not already selected", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await enableCompare(page);
+    await page.getByRole("button", { name: "First model" }).click();
+    const menu = page.getByRole("menu", { name: "First model" });
+    await expect(menu.getByRole("menuitemradio", { name: /^Smart\b/ })).toBeVisible({
+      timeout: 10_000,
+    });
+    await menu.getByRole("menuitemradio", { name: /^Smart\b/ }).click();
+    await expect(page.getByTestId("compare-slot-0")).toContainText("Smart");
+  });
+
+  test("mouse model pills are 36 px tall", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    for (const width of [1440, 820]) {
+      await page.setViewportSize({ width, height: 900 });
+      await enableCompare(page);
+      const pill = page.getByRole("button", { name: "First model" });
+      await expect(pill).toBeVisible();
+      const box = await pill.boundingBox();
+      expect(Math.round(box?.height ?? 0)).toBe(36);
+      await page.getByRole("button", { name: "Close Compare" }).click();
+      await expect(page.getByTestId("compare-view")).toHaveCount(0);
+    }
+  });
+
   test("choosing the other side's model swaps the two", async ({ page }) => {
     await enableGlass(page);
     await gotoWithGlass(page);
@@ -256,6 +288,43 @@ test.describe("glass compare", () => {
     await expect(columns.nth(0).getByTestId("compare-column-retry")).toBeVisible({
       timeout: 15_000,
     });
+  });
+
+  test("phone Stop stops both sides", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await enableCompare(page);
+    await sendCompare(page, "HOLD_SEARCH: phone compare stop");
+    await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page
+      .getByRole("button", { name: "Stop generating" })
+      .evaluate((button) => {
+        (button as HTMLButtonElement).click();
+      });
+    const columns = page.getByTestId("compare-column");
+    await expect(columns).toHaveCount(2);
+    await expect(columns.nth(0).getByTestId("compare-column-retry")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(columns.nth(1).getByTestId("compare-column-retry")).toHaveCount(1);
+    await expect(page.getByText("You stopped this response.")).toHaveCount(2);
+  });
+
+  test("phone Change Models stays 44 px tall", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await enableCompare(page);
+    const change = page.getByRole("button", { name: "Change Models" });
+    await expect(change).toBeVisible();
+    const box = await change.boundingBox();
+    expect(Math.round(box?.height ?? 0)).toBe(44);
   });
 
   test("Stop stops both sides and Try Again reruns one side", async ({

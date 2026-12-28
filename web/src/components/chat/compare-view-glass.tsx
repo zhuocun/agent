@@ -36,11 +36,13 @@ import {
   MenuGlassRadioItem,
   MenuGlassTrigger,
 } from "@/components/ui/menu-glass";
-import { fetchBootstrap } from "@/lib/apiClient";
+import { fetchBootstrap, type BootstrapResponse } from "@/lib/apiClient";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import { haptic } from "@/lib/use-haptic";
 import { useLayout } from "@/lib/use-layout";
 import type { ChatMessage, ModelTier, ModelTierId } from "@/lib/types";
+
+import type { CompareViewHandle } from "./compare-view";
 
 import "./compare-glass.css";
 
@@ -122,7 +124,11 @@ function CompareModelMenu({
       radius={controlSize / 2}
       className="g-compare-pill"
     >
-      <div ref={slotRef} data-testid={`compare-slot-${slot}`}>
+      <div
+        ref={slotRef}
+        data-testid={`compare-slot-${slot}`}
+        data-control-size={String(controlSize)}
+      >
         <MenuGlass>
           <MenuGlassTrigger
             className="g-compare-pill-btn"
@@ -248,10 +254,11 @@ export function CompareViewGlass({
   const [activeSlot, setActiveSlot] = useState("0");
   const [modelsOpen, setModelsOpen] = useState(false);
   const [slotHost, setSlotHost] = useState<HTMLElement | null>(null);
-  const [liveCopy, setLiveCopy] = useState(true);
+  const [liveCopy, setLiveCopy] = useState(false);
   const [armedTokens, setArmedTokens] = useState<number[]>([]);
   const [liveMessage, setLiveMessage] = useState("");
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const copyProbeRef = useRef<HTMLSpanElement | null>(null);
+  const unusedHandleRef = useRef<CompareViewHandle | null>(null);
   const [searchByKey, setSearchByKey] = useState<
     Record<string, CompareSearchState>
   >({});
@@ -267,30 +274,58 @@ export function CompareViewGlass({
   }, [onStreamingChange]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchBootstrap(controller.signal)
-      .then((bootstrap) => {
-        const offered = canUseProFromAccount(bootstrap.account)
-          ? bootstrap.modelTiers
-          : bootstrap.modelTiers.filter((tier) => tier.id !== "pro");
-        setOfferedTiers(offered);
-        const guest = bootstrap.webSearchUnavailableReason === "guest";
-        setSearchWanted(
-          !guest &&
-            bootstrap.webSearchAvailable === true &&
-            bootstrap.preferences.webSearchDefault !== false,
-        );
-      })
-      .catch(() => {
-        setOfferedTiers((current) =>
-          current.length > 0 ? current : [firstTier, secondTier],
-        );
-      });
-    return () => controller.abort();
+    let cancelled = false;
+    const applyBootstrap = (bootstrap: BootstrapResponse) => {
+      const offered = canUseProFromAccount(bootstrap.account)
+        ? bootstrap.modelTiers
+        : bootstrap.modelTiers.filter((tier) => tier.id !== "pro");
+      setOfferedTiers(offered);
+      const guest = bootstrap.webSearchUnavailableReason === "guest";
+      setSearchWanted(
+        !guest &&
+          bootstrap.webSearchAvailable === true &&
+          bootstrap.preferences.webSearchDefault !== false,
+      );
+    };
+    const load = () => {
+      void fetchBootstrap()
+        .then((bootstrap) => {
+          if (!cancelled) applyBootstrap(bootstrap);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setOfferedTiers((current) =>
+            current.length > 0 ? current : [firstTier, secondTier],
+          );
+        });
+    };
+    load();
+    let lastAccountLabel =
+      document
+        .querySelector('[aria-label$="Account menu"]')
+        ?.getAttribute("aria-label") ?? "";
+    const observer = new MutationObserver(() => {
+      const nextLabel =
+        document
+          .querySelector('[aria-label$="Account menu"]')
+          ?.getAttribute("aria-label") ?? "";
+      if (nextLabel === lastAccountLabel) return;
+      lastAccountLabel = nextLabel;
+      load();
+    });
+    observer.observe(document.body, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ["aria-label"],
+    });
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
   }, [firstTier, pairKey, secondTier]);
 
   useLayoutEffect(() => {
-    const node = rootRef.current;
+    const node = copyProbeRef.current;
     if (!node) return;
     const screen = document.querySelector(".g-shell-compare-screen");
     const duplicate =
@@ -342,15 +377,16 @@ export function CompareViewGlass({
   }, []);
 
   useImperativeHandle(
-    handleRef,
+    liveCopy ? handleRef : unusedHandleRef,
     () => ({
       stopAll: () => {
+        if (!liveCopy) return;
         for (const handle of columnHandlesRef.current.values()) {
           handle?.stop();
         }
       },
     }),
-    [],
+    [liveCopy],
   );
 
   if (turn && userMessage && turn.token !== seenTurnToken) {
@@ -428,18 +464,25 @@ export function CompareViewGlass({
   if (!liveCopy) {
     return (
       <div hidden>
-        <span hidden data-glass-mount="compare-view-glass" />
+        <span
+          hidden
+          ref={copyProbeRef}
+          data-glass-mount="compare-view-glass"
+        />
       </div>
     );
   }
 
   return (
     <div
-      ref={rootRef}
       className={phone ? "g-compare g-compare-phone" : "g-compare"}
       data-testid="compare-view"
     >
-      <span hidden data-glass-mount="compare-view-glass" />
+      <span
+        hidden
+        ref={copyProbeRef}
+        data-glass-mount="compare-view-glass"
+      />
       <div className="g-compare-live" aria-live="polite">
         {liveMessage}
       </div>

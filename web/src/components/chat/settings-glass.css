@@ -116,6 +116,13 @@
   padding-bottom: 24px;
 }
 
+/* A wide dialog's current page grows with its content so the dialog can size
+   to it. This window has a fixed height, so the page scrolls inside it. */
+:root[data-glass] .g-dlg.g-set .g-panes .g-pane[data-current="true"] {
+  position: absolute;
+  inset: 0;
+}
+
 :root[data-glass] .g-grp {
   margin: 0 16px 28px;
 }

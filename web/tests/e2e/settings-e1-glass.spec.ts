@@ -615,6 +615,47 @@ test.describe("glass settings, usage and keys", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("wide Settings sections taller than the window scroll to the end", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    for (let index = 1; index <= 14; index += 1) {
+      const created = await page.request.post(`${BE_URL}/api/projects`, {
+        data: { name: `Project ${index}` },
+      });
+      expect(created.ok()).toBe(true);
+    }
+    await openSettings(page);
+    const nav = page.getByRole("navigation", { name: "Settings" });
+    const pane = page.locator('.g-pane[data-current="true"]');
+    // A wheel, unlike scrollIntoView, cannot move a clipped box.
+    const wheelToEnd = async () => {
+      await pane.hover();
+      await page.mouse.wheel(0, 4000);
+    };
+
+    await nav.getByRole("button", { name: "Chat Defaults" }).click();
+    const last = page.getByRole("switch", { name: "JSON Output" });
+    await expect(last).not.toBeInViewport();
+    await wheelToEnd();
+    await expect(last).toBeInViewport({ ratio: 1 });
+
+    await nav.getByRole("button", { name: "Projects and Tags" }).click();
+    const newTag = page.getByRole("button", { name: "New Tag" });
+    await expect(page.getByRole("button", { name: "Project 14" })).toBeAttached();
+    await expect(newTag).not.toBeInViewport();
+    await wheelToEnd();
+    await expect(newTag).toBeInViewport({ ratio: 1 });
+    const scrolled = await pane.evaluate((node) => node.scrollTop);
+    await newTag.click();
+    await page.getByTestId("settings-back-button").first().click();
+    await expect(newTag).toBeInViewport({ ratio: 1 });
+    expect(await pane.evaluate((node) => node.scrollTop)).toBe(scrolled);
+  });
+
   test("wide Custom Instructions keeps a draft until it is saved or discarded", async ({
     page,
   }) => {

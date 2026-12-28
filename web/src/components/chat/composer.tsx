@@ -11,7 +11,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentType,
   type CSSProperties,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import {
@@ -99,9 +101,13 @@ import type {
   PromptTemplate,
   SlashCommand,
 } from "@/lib/types";
+import { useGlassAttr } from "@/lib/use-glass-attr";
+import { useOnlineStatus } from "@/lib/use-online-status";
 import { cn } from "@/lib/utils";
 
 const SLASH_PATTERN = /^\/(\w*)$/;
+// Command names may hold hyphens, as in /draft-email. Glass only.
+const GLASS_SLASH_PATTERN = /^\/([\w-]*)$/;
 
 // A tracked press always has a defined end, and no draft joins between a
 // primary press and its click. Hold the saved-draft join while Send is
@@ -437,13 +443,43 @@ interface ComposerProps {
 
 export type ComposerToolbarPart = "more" | "picker" | "send";
 
+export interface ComposerSkinDraft {
+  text: string;
+  attachments: AttachmentPart[];
+  attachmentNotice: string | null;
+  pendingReads: number;
+  attachmentsBlocked: boolean;
+  onRemoveAttachment: (id: string) => void;
+  onCancelReads: () => void;
+  commandsListed: boolean;
+  // Words held while dictating; null when not dictating.
+  heard: string | null;
+  onEndDictation: (keep: boolean) => void;
+}
+
+export interface ComposerSkinPlus {
+  trigger: ReactElement;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  supportsAttachments: boolean;
+  supportsVision: boolean;
+  attachmentsFull: boolean;
+  onAttach: () => void;
+  onCamera: () => void;
+  onTemplates: () => void;
+}
+
 export interface ComposerSkin {
   cardClassName?: string;
   cardStyle?: CSSProperties;
   fieldClassName?: string;
   fieldStyle?: CSSProperties;
   toolbarClassName?: string;
-  beforeField?: ReactNode;
+  // Drawn inside the card, above the field.
+  InCard?: ComponentType<ComposerSkinDraft>;
+  PlusMenu?: ComponentType<ComposerSkinPlus>;
+  // Takes Send's place while there is nothing to send.
+  MicButton?: ComponentType<{ onStart: () => void }>;
   inToolbar?: ReactNode;
   afterField?: ReactNode;
   toolbarOrder?: readonly ComposerToolbarPart[];
@@ -481,7 +517,7 @@ export interface ComposerHandle {
 const MAX_HEIGHT = 200;
 
 // Size a textarea to its content, capped at its computed `max-height`.
-function fitTextareaHeight(ta: HTMLTextAreaElement): void {
+export function fitTextareaHeight(ta: HTMLTextAreaElement): void {
   const cap = Number.parseFloat(getComputedStyle(ta).maxHeight) || MAX_HEIGHT;
   ta.style.height = "auto";
   ta.style.height = `${Math.min(ta.scrollHeight, cap)}px`;
@@ -647,6 +683,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
   ) {
     const t = useT();
     const locale = useLocale();
+    const glass = useGlassAttr();
+    const slashPattern = glass ? GLASS_SLASH_PATTERN : SLASH_PATTERN;
     const [value, setValue] = useState("");
     const [draftRestoreTick, setDraftRestoreTick] = useState(0);
     const [attachments, setAttachments] = useState<AttachmentPart[]>([]);
@@ -728,6 +766,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const pendingTemplateCaretRef = useRef<{
       value: string;
       caret: number;
+      caretEnd: number;
     } | null>(null);
     const prebootCombinedRef = useRef(false);
     const pendingPrebootCaretRef = useRef<{
@@ -840,7 +879,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       }
     }, [isStreaming]);
 
-    const slashMatch = value.match(SLASH_PATTERN);
+    const slashMatch = value.match(slashPattern);
     const slashQuery = slashMatch ? slashMatch[1] : "";
     const slashActive = slashMatch !== null && !slashDismissed;
     const filteredCommands = useMemo(
@@ -925,7 +964,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (next.trim().length > 0 && justStopped) {
         setJustStopped(false);
       }
-      if (next.match(SLASH_PATTERN)) {
+      if (next.match(slashPattern)) {
         // Reset highlight on every filter change so the first row stays selected.
         setSlashSelectedIndex(0);
         // Fresh-slash re-arm: if the prior value did NOT start with "/" and the
@@ -1032,7 +1071,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       const ta = ref.current;
       if (!ta) return;
       ta.focus();
-      ta.setSelectionRange(pending.caret, pending.caret);
+      ta.setSelectionRange(pending.caret, pending.caretEnd);
       autoGrow();
       pendingTemplateCaretRef.current = null;
     }, [autoGrow, value]);
@@ -1048,12 +1087,28 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     }, [value]);
 
     // Insert a chosen template's body into the composer (pure prefill — no
-    // model/cost/provider change). Mirrors `pickCommand`'s focus + rAF
-    // selection, but parks the cursor on the FIRST `{{…}}` placeholder (or
-    // end-of-text when the body has none) so the user types straight into the
-    // first variable.
+    // model/cost/provider change). The cursor parks on the FIRST `{{…}}`
+    // placeholder (or end-of-text). The body replaces the draft. In glass, a
+    // draft with text keeps it: the body joins at the caret, with a blank line
+    // on each side that has text, and the placeholder is selected.
     const pickTemplate = (template: PromptTemplate) => {
-      const next = template.body;
+      let next = template.body;
+      let caretStart = firstPlaceholderOffset(next);
+      let caretEnd = caretStart;
+      if (glass) {
+        const ta = ref.current;
+        const draft = ta?.value ?? valueRef.current;
+        const caret = ta?.selectionEnd ?? draft.length;
+        caretEnd += next.match(PLACEHOLDER_PATTERN)?.[0].length ?? 0;
+        if (draft.trim()) {
+          const pre = draft.slice(0, caret).trimEnd();
+          const post = draft.slice(caret).trimStart();
+          const at = pre ? pre.length + 2 : 0;
+          next = `${pre ? `${pre}\n\n` : ""}${next}${post ? `\n\n${post}` : ""}`;
+          caretStart += at;
+          caretEnd += at;
+        }
+      }
       prevValueRef.current = next;
       valueRef.current = next;
       setValue(next);
@@ -1061,7 +1116,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       setTemplateSelectedIndex(0);
       pendingTemplateCaretRef.current = {
         value: next,
-        caret: firstPlaceholderOffset(next),
+        caret: caretStart,
+        caretEnd,
       };
       // A template body is never a "/…" token in practice, but keep the slash
       // popover armed-state coherent with the new draft.
@@ -1090,7 +1146,59 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         ta.setSelectionRange(end, end);
       });
     }, []);
-    const dictation = useSpeechRecognition(appendDictation);
+    // The skin holds what it hears until the person keeps it, so cancelling
+    // leaves the draft as it was. Without a skin, words join as they arrive.
+    const dictationModeRef = useRef<"append" | "hold" | "drop">("append");
+    const heardRef = useRef("");
+    const [heard, setHeard] = useState<string | null>(null);
+    const onTranscript = useCallback(
+      (chunk: string) => {
+        if (dictationModeRef.current === "append") {
+          appendDictation(chunk);
+        } else if (dictationModeRef.current === "hold") {
+          heardRef.current = heardRef.current
+            ? `${heardRef.current} ${chunk}`
+            : chunk;
+          setHeard(heardRef.current);
+        }
+      },
+      [appendDictation],
+    );
+    // The engine stopped by itself (silence, a refused microphone, a failure):
+    // close the panel. Words already heard join the draft, so none are lost.
+    const onDictationEnd = useCallback(() => {
+      if (dictationModeRef.current !== "hold") return;
+      dictationModeRef.current = "append";
+      if (heardRef.current) appendDictation(heardRef.current);
+      setHeard(null);
+      ref.current?.focus();
+    }, [appendDictation]);
+    const dictation = useSpeechRecognition(onTranscript, onDictationEnd);
+    const startDictation = () => {
+      dictationModeRef.current = "hold";
+      heardRef.current = "";
+      setHeard("");
+      dictation.start();
+    };
+    const endDictation = (keep: boolean) => {
+      // A last result can still arrive after stop().
+      dictationModeRef.current = keep ? "append" : "drop";
+      dictation.stop();
+      if (keep && heardRef.current) appendDictation(heardRef.current);
+      setHeard(null);
+      ref.current?.focus();
+    };
+    // Words heard in one chat never land in another.
+    const stopDictation = dictation.stop;
+    useEffect(
+      () => () => {
+        if (dictationModeRef.current !== "hold") return;
+        dictationModeRef.current = "drop";
+        stopDictation();
+        setHeard(null);
+      },
+      [draftKey, stopDictation],
+    );
 
     // Keep the latest value in a ref for the key-change persistence effect.
     useEffect(() => {
@@ -1573,8 +1681,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       focus: () => {
         ref.current?.focus();
       },
+      // With a panel to hold the words, the shortcut opens it and keeps them.
       toggleDictation: () => {
-        dictation.toggle();
+        if (!skin?.InCard) {
+          dictationModeRef.current = "append";
+          dictation.toggle();
+        } else if (heard !== null) {
+          endDictation(true);
+        } else if (dictation.supported) {
+          startDictation();
+        }
       },
     }));
 
@@ -1731,6 +1847,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
 
     const attachedSendBlocked = attachments.length > 0 && !supportsAttachments;
     const attachmentReadPending = pendingAttachmentReads > 0;
+    // Glass greys Send while offline; a send could only fail.
+    const online = useOnlineStatus();
     const combinePending =
       composerMounted && savedDraftAwaitingCombine(value);
     const canSubmit =
@@ -1739,6 +1857,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       !attachedSendBlocked &&
       !attachmentReadPending &&
       !sendBlockedReason &&
+      !(glass && !online) &&
       !combinePending;
 
     useEffect(() => {
@@ -2053,7 +2172,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           optionIdPrefix={templateOptionPrefix}
           anchorRef={composerContainerRef}
         />
-        {attachments.length > 0 || attachmentReadPending || attachmentNotice ? (
+        {!skin?.InCard &&
+        (attachments.length > 0 || attachmentReadPending || attachmentNotice) ? (
           <div className="mb-2 flex min-w-0 flex-wrap items-center justify-end gap-2">
             {attachmentNotice ? (
               <span
@@ -2149,9 +2269,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             // clearance from the glass edge. The focus glow rides the chrome
             // ease-out and collapses to
             // an instant state change under reduced motion (Decision 13).
-            "group relative flex min-w-0 flex-col px-2 pt-2 pb-2 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
-            heroGlow ? "glass-strong" : "glass-capsule",
-            skin?.cardClassName,
+            "group relative flex min-w-0 flex-col",
+            skin
+              ? skin.cardClassName
+              : [
+                  "px-2 pt-2 pb-2 transition-shadow duration-300 ease-out motion-reduce:transition-none focus-within:shadow-[var(--focus-glow-edge),var(--glass-highlight),var(--glass-shadow-ambient),var(--glass-shadow-key)]",
+                  heroGlow ? "glass-strong" : "glass-capsule",
+                ],
           )}
         >
           {/* Welcome-hero resting glow — a soft brand halo behind the card on
@@ -2161,15 +2285,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               focus-within so the activated focus glow remains the single
               moment of full accent illumination (Decision 07). The tokens
               zero under prefers-contrast. */}
-          <div
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute inset-0 rounded-[inherit] shadow-[var(--hero-glow-edge),var(--hero-glow-halo)] transition-opacity duration-700 ease-out motion-reduce:transition-none",
-              heroGlow
-                ? "opacity-100 group-focus-within:opacity-0"
-                : "opacity-0",
-            )}
-          />
+          {skin ? null : (
+            <div
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute inset-0 rounded-[inherit] shadow-[var(--hero-glow-edge),var(--hero-glow-halo)] transition-opacity duration-700 ease-out motion-reduce:transition-none",
+                heroGlow
+                  ? "opacity-100 group-focus-within:opacity-0"
+                  : "opacity-0",
+              )}
+            />
+          )}
           {/* Hidden file input: MUST stay mounted whenever the tier supports
             attachments, independent of collapse state — Playwright drives it
             directly via setInputFiles, and the disclosure popover unmounts on
@@ -2212,7 +2338,20 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           <label htmlFor="composer-input" className="sr-only">
             {t("composer.inputLabel")}
           </label>
-          {skin?.beforeField}
+          {skin?.InCard ? (
+            <skin.InCard
+              text={value}
+              attachments={attachments}
+              attachmentNotice={attachmentNotice}
+              pendingReads={pendingAttachmentReads}
+              attachmentsBlocked={attachedSendBlocked}
+              onRemoveAttachment={removeAttachment}
+              onCancelReads={() => clearAttachments("manual")}
+              commandsListed={filteredCommands.length > 0}
+              heard={heard}
+              onEndDictation={endDictation}
+            />
+          ) : null}
           <textarea
             key="composer-field"
             id="composer-input"
@@ -2304,6 +2443,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                     {dictateButton}
                   </>
                 );
+                if (skin?.PlusMenu) {
+                  return (
+                    <skin.PlusMenu
+                      trigger={moreActionsTrigger}
+                      open={moreActionsOpen}
+                      onOpenChange={(open) => {
+                        if (open) setTemplatePickerOpen(false);
+                        setMoreActionsOpen(open);
+                      }}
+                      supportsAttachments={supportsAttachments}
+                      supportsVision={supportsVision}
+                      attachmentsFull={attachments.length >= MAX_ATTACHMENTS}
+                      onAttach={() => fileInputRef.current?.click()}
+                      onCamera={() => cameraInputRef.current?.click()}
+                      onTemplates={openTemplatePicker}
+                    />
+                  );
+                }
                 return (
                   <Popover
                     open={moreActionsOpen}
@@ -2403,6 +2560,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
                     />
                     <TooltipContent>Stop</TooltipContent>
                   </Tooltip>
+                ) : skin?.MicButton &&
+                  appReady &&
+                  dictation.supported &&
+                  value.trim().length === 0 &&
+                  attachments.length === 0 &&
+                  !attachmentReadPending &&
+                  !combinePending ? (
+                  <skin.MicButton onStart={startDictation} />
                 ) : (
                   <Button
                     type="button"
@@ -2454,7 +2619,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             </div>
           </div>
         </div>
-        {costEstimate ? (
+        {!glass && costEstimate ? (
           <p
             // Calmer default: the estimate is hidden at rest on desktop and only
             // fades in while the composer is focused. Touch devices (no hover)

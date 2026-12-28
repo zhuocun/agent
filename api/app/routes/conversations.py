@@ -99,6 +99,23 @@ from app.messages.continue_in_place import (
 from app.messages.projection import parts_to_provider_history, parts_to_semantic_replay
 from app.middleware.ratelimit import limiter
 from app.providers.factory import build_provider
+from app.providers.models import (
+    DEFAULT_EFFORT,
+    FLASH_MODEL_ID,
+    V4_PRO_MODEL_ID,
+    find_model,
+    held_effort,
+    implied_effort,
+    internal_effort,
+    key_required,
+    legacy_tier,
+    model_binding,
+    model_of,
+    requires_own_key,
+    route_provider_id,
+    store_model,
+    unavailable_envelope,
+)
 from app.providers.pricing import compute_cost_breakdown, pricing_now
 from app.providers.protocol import (
     AttachmentPayload,
@@ -121,6 +138,7 @@ from app.providers.tiers import (
     tier_requires_pro,
     web_search_allowed_for_caller,
 )
+from app.routes.model_access import check_choosable, check_model
 from app.runtime.context import RuntimeContext, derive_session_factory
 from app.safety import SafetyDecision, check_user_turn
 from app.schemas.common import ModelTierId, ReasoningEffortId, SubstitutionReasonCode
@@ -136,6 +154,7 @@ from app.schemas.conversation import (
 )
 from app.schemas.conversation import Conversation as ConversationSchema
 from app.schemas.message import AttachmentPart
+from app.schemas.preferences import UserPreferences
 from app.schemas.share import ShareLinkResponse
 from app.schemas.stream_events import SubmittedEvent
 from app.streaming import replay_registry
@@ -295,6 +314,115 @@ def _selected_provider_id(provider_id: str | None, settings: Settings) -> str:
     return provider_id or settings.provider_backend
 
 
+def _new_chat_choice(
+    body: CreateConversationRequest,
+    default: str,
+    *,
+    project_default: str | None = None,
+) -> str:
+    """The value stored on a new chat.
+
+    A model request that names the model its project or Settings default already
+    means keeps that value, so a `pro` default still starts chats at Max.
+    """
+    if body.selected_model_id is None:
+        assert body.selected_tier_id is not None
+        return project_default or body.selected_tier_id
+    return store_model(body.selected_model_id, project_default or default)
+
+
+def _chat_choice(stored: str, *, effort_chosen: bool) -> dict[str, Any]:
+    return {
+        "selected_tier_id": legacy_tier(stored),
+        "selected_model_id": model_of(stored),
+        "held_effort": implied_effort(stored, chosen=effort_chosen),
+    }
+
+
+async def _runs_research(
+    db: AsyncSession,
+    body: SendMessageRequest,
+    conversation_id: UUID,
+    *,
+    user: User,
+    settings: Settings,
+    owned: bool,
+) -> bool:
+    """Whether this send starts or resumes an orchestrated run.
+
+    Asked before the model is bound, so a research turn's key, budget gates and
+    price are those of the model that will run it.
+    """
+    if not (
+        settings.agentic_enabled
+        and settings.tools_enabled
+        and deep_research_allowed_for_caller(is_anonymous=user.is_anonymous)
+    ):
+        return False
+    if body.agentic_mode is not None:
+        return True
+    if body.tool_approval is None or not owned:
+        return False
+    paused = await messages_repo.get_latest_assistant_with_status(
+        db, conversation_id, status="awaiting_approval"
+    )
+    if paused is None:
+        return False
+    call_id = body.tool_approval.tool_call_id
+    pending = find_resumable_tool_call(
+        paused.parts, call_id, server_state=paused.server_state
+    )
+    if pending is None:
+        return False
+    if pending.get("name") in (PLAN_APPROVAL_TOOL_NAME, PLAN_CLARIFY_TOOL_NAME):
+        return True
+    _, checkpoint = resolve_continuation_decode(
+        server_state=paused.server_state,
+        tool_input=pending.get("input"),
+        tool_call_id=call_id,
+    )
+    ledger = get_run_ledger_from_server_state(paused.server_state)
+    return checkpoint.state is not None or ledger.orchestration_mode is not None
+
+
+async def _bind_model(
+    db: AsyncSession,
+    body: SendMessageRequest,
+    conversation_id: UUID,
+    *,
+    user: User,
+    prefs: UserPreferences,
+    settings: Settings,
+) -> tuple[TierBinding, str]:
+    """The binding and backend for a send that names a model."""
+    assert body.model_id is not None
+    chosen = check_model(body.model_id, user, settings)
+    if body.provider_id not in (None, chosen.provider_id):
+        raise _invalid_input("INVALID_INPUT", "providerId does not serve this model.")
+    row = await conversations_repo.owned_by(db, conversation_id, user.id)
+    model = chosen
+    if await _runs_research(
+        db, body, conversation_id, user=user, settings=settings, owned=row is not None
+    ):
+        # Deep Research always runs on V4.1 Flash so a run fits its cost cap.
+        flash = find_model(FLASH_MODEL_ID, settings)
+        assert flash is not None
+        model = flash
+    stored = (
+        row.selected_tier_id if row is not None else preferences_repo.stored_default(prefs)
+    )
+    binding = model_binding(
+        model,
+        settings,
+        effort=body.effort
+        or prefs.default_effort
+        or held_effort(stored)
+        or DEFAULT_EFFORT,
+        requested_model_id=chosen.id,
+    )
+    return binding, route_provider_id(model, settings)
+
+
 def _ephemeral_expires_at(settings: Settings) -> datetime:
     """Absolute expiry instant for an ephemeral conversation.
 
@@ -334,15 +462,29 @@ def _ensure_provider_usable(
     provider_id: str,
     settings: Settings,
     api_key: str | None,
+    binding: TierBinding | None = None,
 ) -> None:
+    def _unavailable() -> AppError:
+        if binding is not None and binding.picked is not None:
+            return AppError(
+                unavailable_envelope(binding.model_id, settings),
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return _provider_unavailable(provider_id)
+
+    # Claude and OpenAI models picked by id run only on the person's own key.
+    if binding is not None and binding.picked is not None and api_key is None:
+        model = find_model(binding.model_id, settings)
+        if model is not None and requires_own_key(model):
+            raise key_required(model)
     if provider_id == "fake":
         if not platform_provider_usable(provider_id, settings):
-            raise _provider_unavailable(provider_id)
+            raise _unavailable()
         return
     if api_key is not None:
         return
     if not platform_provider_usable(provider_id, settings):
-        raise _provider_unavailable(provider_id)
+        raise _unavailable()
 
 
 def _map_reasoning_effort(
@@ -918,6 +1060,10 @@ def _request_fingerprint(
             for attachment in body.attachments
         ],
     }
+    # Added only for model requests, so a tier request's digest is unchanged.
+    if body.model_id is not None:
+        payload["modelId"] = body.model_id
+        payload["effort"] = body.effort
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return {
         "v": 2,
@@ -1248,6 +1394,19 @@ async def search_conversations(
     )
 
 
+@router.get("/search/models", response_model=list[str])
+@limiter.limit(lambda: get_settings().rate_limit_search)
+async def search_model_names(
+    request: Request,
+    response: Response,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[str]:
+    """The names the search model filter offers: those recorded on answers."""
+    await _enforce_retention(db, user.id)
+    return await conversations_repo.recorded_model_names(db, user.id)
+
+
 @router.post("/bulk", response_model=BulkActionResponse)
 @limiter.limit(lambda: get_settings().rate_limit_conversations_bulk)
 async def bulk_conversation_action(
@@ -1360,24 +1519,32 @@ async def create_conversation(
     db: AsyncSession = Depends(get_db),
 ) -> ConversationSchema:
     settings = get_settings()
-    selected_provider_id = _selected_provider_id(body.provider_id, settings)
-    binding = _resolve_binding(body.selected_tier_id, body.provider_id, settings)
-    resolved_api_key: str | None = None
-    if not user.is_anonymous:
-        resolved_api_key = await api_keys_repo.get_decrypted_for_user(
-            db, user_id=user.id, provider=binding.provider_id
+    if body.selected_model_id is not None:
+        # Availability is checked on send, so a message can still be saved in a
+        # chat whose model is down.
+        check_model(body.selected_model_id, user, settings)
+    else:
+        assert body.selected_tier_id is not None
+        selected_provider_id = _selected_provider_id(body.provider_id, settings)
+        binding = _resolve_binding(body.selected_tier_id, body.provider_id, settings)
+        resolved_api_key: str | None = None
+        if not user.is_anonymous:
+            resolved_api_key = await api_keys_repo.get_decrypted_for_user(
+                db, user_id=user.id, provider=binding.provider_id
+            )
+        _ensure_provider_usable(
+            provider_id=selected_provider_id,
+            settings=settings,
+            api_key=resolved_api_key,
         )
-    _ensure_provider_usable(
-        provider_id=selected_provider_id,
-        settings=settings,
-        api_key=resolved_api_key,
-    )
-    await _enforce_platform_entitlement(
-        db,
-        user=user,
-        tier_id=body.selected_tier_id,
-        api_key=resolved_api_key,
-    )
+        await _enforce_platform_entitlement(
+            db,
+            user=user,
+            tier_id=body.selected_tier_id,
+            api_key=resolved_api_key,
+        )
+    prefs = await preferences_repo.get_or_default(db, user.id)
+    effort_chosen = prefs.default_effort is not None
 
     if body.is_temporary:
         # Temporary chats have no persisted row, so they can NEVER carry a
@@ -1391,19 +1558,20 @@ async def create_conversation(
             id=str(synthetic_id),
             title="New chat",
             messages=[],
-            selected_tier_id=body.selected_tier_id,
+            **_chat_choice(
+                _new_chat_choice(body, preferences_repo.stored_default(prefs)),
+                effort_chosen=effort_chosen,
+            ),
             is_temporary=True,
             expires_at=_ephemeral_expires_at(settings).isoformat(),
             is_sensitive=body.is_sensitive,
         )
 
     # Resolve the Project membership. A forged / not-owned project id is a
-    # 404 (never leaks another user's project). When the project has a
-    # `defaultTierId`, pre-seed the conversation's tier from it — a create-time
-    # default only (the send-path tier resolution is untouched; the FE picker
-    # simply defaults to this value and the user can still change it per turn).
+    # 404 (never leaks another user's project). A tier request takes the
+    # project's default over its own tier; a model request keeps its model.
     project_id: UUID | None = None
-    selected_tier_id: ModelTierId = body.selected_tier_id
+    project_default: str | None = None
     if body.project_id is not None:
         try:
             project_id = UUID(body.project_id)
@@ -1414,18 +1582,18 @@ async def create_conversation(
         )
         if project is None:
             raise not_found("project")
-        if project.default_tier_id is not None and is_known_tier(
-            project.default_tier_id
-        ):
-            selected_tier_id = cast(ModelTierId, project.default_tier_id)
+        project_default = project.default_tier_id
 
     # Ephemeral mode: a persisted conversation that auto-expires
     # after the configured TTL. `expires_at` drives the retention purge.
     expires_at = _ephemeral_expires_at(settings) if body.is_ephemeral else None
+    stored_choice = _new_chat_choice(
+        body, preferences_repo.stored_default(prefs), project_default=project_default
+    )
     convo = await conversations_repo.create_for_user(
         db,
         user_id=user.id,
-        selected_tier_id=selected_tier_id,
+        selected_tier_id=stored_choice,
         project_id=project_id,
         expires_at=expires_at,
         is_sensitive=body.is_sensitive,
@@ -1434,7 +1602,7 @@ async def create_conversation(
         id=str(convo.id),
         title=convo.title,
         messages=[],
-        selected_tier_id=selected_tier_id,
+        **_chat_choice(stored_choice, effort_chosen=effort_chosen),
         is_temporary=False,
         project_id=str(convo.project_id) if convo.project_id is not None else None,
         expires_at=convo.expires_at.isoformat() if convo.expires_at is not None else None,
@@ -1522,11 +1690,12 @@ async def patch_conversation(
         and not project_set
         and not has_archived
         and not tag_ids_set
+        and body.selected_model_id is None
     ):
         raise _invalid_input(
             "INVALID_INPUT",
             "PATCH body must include at least one of: title, pinned, archived, "
-            "retentionDays, projectId, tagIds.",
+            "retentionDays, projectId, tagIds, selectedModelId.",
         )
     # Build the three-valued kwargs. Each is passed ONLY when it was sent;
     # otherwise the repo's `_UNSET` default leaves the column untouched.
@@ -1534,6 +1703,13 @@ async def patch_conversation(
     # and a non-null id must be a UUID the caller owns (404 otherwise — never
     # leaks another user's project).
     extra_kwargs: dict[str, object] = {}
+    if body.selected_model_id is not None:
+        owner_row = await conversations_repo.owned_by(db, conversation_id, user.id)
+        if owner_row is None:
+            raise not_found("conversation")
+        current = owner_row.selected_tier_id
+        check_choosable(body.selected_model_id, user, get_settings(), current=current)
+        extra_kwargs["selected_tier_id"] = store_model(body.selected_model_id, current)
     if retention_set:
         extra_kwargs["retention_days"] = body.retention_days
     if project_set:
@@ -2062,9 +2238,26 @@ async def send_message(
     # byte-for-byte the user-global value, so the path without a project is unchanged.
     conversation_project: Project | None = None
     effective_instructions: str = user_prefs.custom_instructions
-    selected_provider_id = _selected_provider_id(body.provider_id, settings)
-    # Tier/provider validation.
-    binding = _resolve_binding(body.tier_id, body.provider_id, settings)
+    # Tier/provider or model validation. `provider_override` is the backend to
+    # build when it is not the configured one.
+    if body.model_id is None:
+        assert body.tier_id is not None
+        selected_provider_id = _selected_provider_id(body.provider_id, settings)
+        binding = _resolve_binding(body.tier_id, body.provider_id, settings)
+        provider_override = body.provider_id
+    else:
+        binding, selected_provider_id = await _bind_model(
+            db,
+            body,
+            conversation_id,
+            user=user,
+            prefs=user_prefs,
+            settings=settings,
+        )
+        provider_override = selected_provider_id
+    # The tier recorded for this turn. A model request gets the label older
+    # clients read.
+    tier_id: ModelTierId = body.tier_id or binding.tier.id
     request_fingerprint = _request_fingerprint(
         body,
         provider_id=selected_provider_id,
@@ -2199,7 +2392,7 @@ async def send_message(
                 raise platform_guest_limit_envelope(limit=settings.guest_message_limit)
             if (
                 settings.guest_premium_message_limit > 0
-                and is_premium_tier(body.tier_id)
+                and is_premium_tier(tier_id)
                 and await count_guest_premium_messages(db, user.id)
                 >= settings.guest_premium_message_limit
             ):
@@ -2227,11 +2420,12 @@ async def send_message(
             provider_id=selected_provider_id,
             settings=settings,
             api_key=resolved_api_key,
+            binding=binding,
         )
         await _enforce_platform_entitlement(
             db,
             user=user,
-            tier_id=body.tier_id,
+            tier_id=tier_id,
             api_key=resolved_api_key,
         )
 
@@ -2251,7 +2445,7 @@ async def send_message(
                         event_type="budget.exceeded",
                         properties={
                             "conversationId": str(conversation_id),
-                            "requestedTierId": body.tier_id,
+                            "requestedTierId": tier_id,
                             "providerId": selected_provider_id,
                         },
                     )
@@ -2288,7 +2482,7 @@ async def send_message(
                         event_type="budget.exceeded",
                         properties={
                             "conversationId": str(conversation_id),
-                            "requestedTierId": body.tier_id,
+                            "requestedTierId": tier_id,
                             "providerId": selected_provider_id,
                             "scope": "conversation",
                         },
@@ -2300,11 +2494,12 @@ async def send_message(
             provider_id=selected_provider_id,
             settings=settings,
             api_key=resolved_api_key,
+            binding=binding,
         )
         await _enforce_platform_entitlement(
             db,
             user=user,
-            tier_id=body.tier_id,
+            tier_id=tier_id,
             api_key=resolved_api_key,
         )
         # Temporary chats skip persistence, but they still spend the platform
@@ -2325,7 +2520,7 @@ async def send_message(
                         event_type="budget.exceeded",
                         properties={
                             "conversationId": str(conversation_id),
-                            "requestedTierId": body.tier_id,
+                            "requestedTierId": tier_id,
                             "providerId": selected_provider_id,
                         },
                     )
@@ -2388,7 +2583,7 @@ async def send_message(
 
     provider = build_provider(
         settings,
-        provider_id=body.provider_id,
+        provider_id=provider_override,
         api_key=resolved_api_key,
     )
 
@@ -2739,24 +2934,41 @@ async def send_message(
 
     # Feature 1: per-turn reasoning-effort override. Maps the hint to provider
     # call overrides; None means "use the binding default" for that hint.
-    reasoning_effort_override, thinking_override = _map_reasoning_effort(
-        body.reasoning_effort, binding
-    )
-    internal_reasoning_effort_override, internal_thinking_override = (
-        _map_internal_reasoning_effort(body.reasoning_effort, binding)
-    )
+    # A model request's binding already carries the effort of the answer; only
+    # planner and worker calls are held lower.
+    reasoning_effort_override: str | None = None
+    thinking_override: bool | None = None
+    if binding.picked is None:
+        reasoning_effort_override, thinking_override = _map_reasoning_effort(
+            body.reasoning_effort, binding
+        )
+        internal_reasoning_effort_override, internal_thinking_override = (
+            _map_internal_reasoning_effort(body.reasoning_effort, binding)
+        )
+    else:
+        internal_reasoning_effort_override, internal_thinking_override = (
+            internal_effort(binding)
+        )
 
     # Phase 2: pick a single alternate route to retry ONCE if the primary
     # provider raises a retryable error before emitting any token. None when no
     # alternate is usable — the error then surfaces as today. All routing policy
     # lives in `_select_fallback_route`; the handler stays dumb.
-    fallback_route = await _select_fallback_route(
-        binding.tier.id,
-        binding.provider_id,
-        settings,
-        user=user,
-        db=db,
-        resolved_api_key=resolved_api_key,
+    #
+    # A request that named a model is never moved to another model or provider:
+    # its failure is returned as MODEL_UNAVAILABLE. This product decision is not
+    # confirmed; dropping the `picked` condition restores the fallback.
+    fallback_route = (
+        None
+        if binding.picked is not None
+        else await _select_fallback_route(
+            binding.tier.id,
+            binding.provider_id,
+            settings,
+            user=user,
+            db=db,
+            resolved_api_key=resolved_api_key,
+        )
     )
     fallback_binding: TierBinding | None = None
     fallback_provider_id: str | None = None
@@ -2765,6 +2977,17 @@ async def send_message(
         fallback_binding, fallback_provider_id, fallback_api_key = fallback_route
         if keep_flash:
             fallback_binding = flash_binding(fallback_binding)
+
+    # A guest's chat that held V4 Pro moves to V4.1 Flash with their first send,
+    # and so does a Smart default, so later chats do not start there.
+    if body.model_id is not None and user.is_anonymous and not is_temp:
+        owner = await conversations_repo.owned_by(db, conversation_id, user.id)
+        if owner is not None:
+            owner.selected_tier_id = store_model(body.model_id, owner.selected_tier_id)
+        if model_of(preferences_repo.stored_default(user_prefs)) == V4_PRO_MODEL_ID:
+            await preferences_repo.set_default_model(
+                db, user.id, store_model(body.model_id, None)
+            )
 
     # History (user insert, regenerate delete, edit truncation, continue touch,
     # and the attempt row) is still uncommitted. Reserve a non-resume platform
@@ -2823,7 +3046,7 @@ async def send_message(
                     stream_id=stream_id,
                     user_id=owner_id,
                     conversation_id=conversation_id,
-                    tier_id=body.tier_id,
+                    tier_id=tier_id,
                     provider_id=selected_provider_id,
                 )
             reserved_hold_usd = float(reserve_amount)
@@ -2923,7 +3146,7 @@ async def send_message(
         if not is_temp:
             event_props = {
                 "conversationId": str(conversation_id),
-                "requestedTierId": body.tier_id,
+                "requestedTierId": tier_id,
                 "servedTierId": binding.tier.id,
                 "providerId": selected_provider_id,
             }
@@ -3120,8 +3343,11 @@ async def send_message(
                 expected_provider_id = selected_provider_id or binding.provider_id
             expected_provider_ids = {expected_provider_id, expected_binding.provider_id}
             pinned_tier = getattr(pin, "tier_id", None)
+            # A model request's tier is only a label, so its pause is matched
+            # on provider and model.
             if (
-                isinstance(pinned_tier, str)
+                expected_binding.picked is None
+                and isinstance(pinned_tier, str)
                 and pinned_tier
                 and pinned_tier != expected_binding.tier.id
             ):
@@ -3253,7 +3479,7 @@ async def send_message(
                         stream_id=stream_id,
                         user_id=owner_id,
                         conversation_id=conversation_id,
-                        tier_id=body.tier_id,
+                        tier_id=tier_id,
                         provider_id=selected_provider_id,
                     )
                 await db.commit()
@@ -3323,7 +3549,7 @@ async def send_message(
                     session_factory=RuntimeContext.from_session(db).session_factory,
                     provider=provider,
                     binding=binding,
-                    requested_tier_id=body.tier_id,
+                    requested_tier_id=tier_id,
                     conversation_id=conversation_id,
                     user_message_id=user_message_id,
                     user_text=provider_user_text,
@@ -3392,7 +3618,7 @@ async def send_message(
                     db=db,
                     provider=provider,
                     binding=binding,
-                    requested_tier_id=body.tier_id,
+                    requested_tier_id=tier_id,
                     conversation_id=None if is_temp else conversation_id,
                     user_message_id=user_message_id,
                     user_text=provider_user_text,

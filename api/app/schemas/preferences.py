@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 
-from app.schemas.common import CamelModel, ModelTierId, ReasoningEffortId
+from app.schemas.common import CamelModel, EffortId, ModelTierId, ReasoningEffortId
 
 CustomInstructions = Annotated[str, StringConstraints(max_length=4000)]
 WebSearchChoice = Literal["unset", "on", "off"]
@@ -41,6 +41,17 @@ KeyboardShortcuts = dict[str, ShortcutOverride]
 
 class UserPreferences(CamelModel):
     default_tier_id: ModelTierId
+    # The next five are server-side only. A current client sends this whole
+    # object back on every save, so a model field here would override the tier
+    # it just picked. They reach the wire as `ModelDefaults`.
+    default_model_id: str = Field(default="deepseek-flash", exclude=True)
+    default_effort: EffortId | None = Field(default=None, exclude=True)
+    held_effort: EffortId | None = Field(default="high", exclude=True)
+    # The column value behind `default_tier_id` and `default_model_id`, when it
+    # differs from the tier older clients are given. Never on the wire.
+    stored_default: str | None = Field(default=None, exclude=True)
+    # The column value behind the two effort fields. Never on the wire.
+    stored_effort: str | None = Field(default=None, exclude=True)
     temporary_by_default: bool
     training_opt_in: bool
     send_on_enter: bool
@@ -92,8 +103,30 @@ class UserPreferences(CamelModel):
     updated_at: datetime | None = None
 
 
+class ModelDefaults(CamelModel):
+    """The person's default model and effort, apart from `preferences`."""
+
+    default_model_id: str
+    # The effort the person chose; None until they have.
+    default_effort: EffortId | None = None
+    # The effort the stored default implies; None once they have chosen.
+    held_effort: EffortId | None = None
+
+    @classmethod
+    def of(cls, prefs: UserPreferences) -> ModelDefaults:
+        return cls(
+            default_model_id=prefs.default_model_id,
+            default_effort=prefs.default_effort,
+            held_effort=prefs.held_effort,
+        )
+
+
 class UserPreferencesRequest(CamelModel):
-    default_tier_id: ModelTierId
+    # One of `defaultTierId` / `defaultModelId` is required; the model wins.
+    default_tier_id: ModelTierId | None = None
+    default_model_id: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    # Choosing an effort. Omitted leaves the saved one.
+    default_effort: EffortId | None = None
     temporary_by_default: bool
     training_opt_in: bool
     send_on_enter: bool
@@ -130,3 +163,9 @@ class UserPreferencesRequest(CamelModel):
     # unversioned replace-and-purge behavior. When set, the write proceeds
     # only if it matches the stored row instant.
     base_updated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _a_default_is_named(self) -> UserPreferencesRequest:
+        if self.default_tier_id is None and self.default_model_id is None:
+            raise ValueError("defaultTierId or defaultModelId is required")
+        return self

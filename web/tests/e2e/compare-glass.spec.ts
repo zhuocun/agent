@@ -1074,12 +1074,13 @@ test.describe("glass compare follows the design", () => {
         "Search Off",
       );
       await sendCompare(page, "Neither tool goes along");
-      await expectDone(page, 2);
-      expect(bodies).toHaveLength(2);
+      // Read the requests first: a research turn would pause and never finish.
+      await expect.poll(() => bodies.length).toBe(2);
       for (const body of bodies) {
-        expect(body).not.toHaveProperty("jsonMode");
+        expect(body).not.toHaveProperty("responseFormat");
         expect(body).not.toHaveProperty("agenticMode");
       }
+      await expectDone(page, 2);
 
       await leave();
       await expect(

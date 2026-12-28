@@ -101,6 +101,20 @@ async function research(page: Page, count: number): Promise<void> {
   await answerDone(page, count);
 }
 
+// On a phone the Next.js dev badge covers the composer's + button, so choose
+// tools at a wide size and come back.
+async function setTool(
+  page: Page,
+  testId: Parameters<typeof setGlassToolToggle>[1],
+  on: boolean,
+): Promise<void> {
+  const size = page.viewportSize();
+  const phone = size !== null && size.width < 768;
+  if (phone) await page.setViewportSize({ width: 1280, height: 800 });
+  await setGlassToolToggle(page, testId, on);
+  if (phone) await page.setViewportSize(size);
+}
+
 async function send(page: Page, text: string): Promise<void> {
   await page.getByTestId("composer-textarea").fill(text);
   await page.getByTestId("composer-send").click();
@@ -132,7 +146,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -162,7 +176,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -186,7 +200,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
     await page.getByTestId("sources-panel").getByRole("button").click();
@@ -210,7 +224,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "FAIL_SEARCH: backend down");
     await waitDone(page);
     await page.getByTestId("answer-work-line").click();
@@ -265,7 +279,7 @@ test.describe("area D glass research, tools and sources", () => {
     await page.evaluate(() => {
       document.documentElement.classList.add("dark");
     });
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     const card = page.getByTestId("tool-call-part");
     const fill = await card.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -280,7 +294,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -302,7 +316,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -319,7 +333,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(
       page,
       "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
@@ -343,7 +357,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -363,7 +377,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -387,7 +401,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -413,8 +427,8 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "web-search-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -438,7 +452,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -473,7 +487,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -537,7 +551,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(
       page,
       "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
@@ -563,7 +577,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await expect(page.locator(NOTE)).toHaveCount(0);
     await page.getByTestId("tool-approve").click();
@@ -576,7 +590,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("clarifying questions take answers before the plan", async ({ page }) => {
     await start(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await send(
       page,
       "CLARIFY: Who will use this? | Which platforms? DEEP_RESEARCH: alpha topic | beta topic",
@@ -602,7 +616,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await answerDone(page, 2);
@@ -618,8 +632,8 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "web-search-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await answerDone(page, 2);
@@ -655,7 +669,7 @@ test.describe("area D glass research, tools and sources", () => {
   ] as const) {
     test(`waiting on the ${waiting} shows no research card`, async ({ page }) => {
       await start(page);
-      await setGlassToolToggle(page, "deep-research-toggle", true);
+      await setTool(page, "deep-research-toggle", true);
       await send(page, prompt);
       await expect(page.getByTestId("tool-approve")).toBeVisible({
         timeout: 20_000,
@@ -674,7 +688,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await research(page, 2);
     await expect(page.getByTestId("subagent-panel")).toHaveCount(1);
     await expect(page.getByTestId("subagent-panel-trigger")).toContainText(
@@ -690,7 +704,7 @@ test.describe("area D glass research, tools and sources", () => {
       page,
     }) => {
       await start(page, width, height);
-      await setGlassToolToggle(page, "deep-research-toggle", true);
+      await setTool(page, "deep-research-toggle", true);
       await pauseOnPlan(page, "DEEP_RESEARCH: TOOL_APPROVE alpha topic | beta topic");
       await page.getByTestId("tool-approve").click();
       const answer = page.getByTestId("assistant-message").last();
@@ -739,7 +753,7 @@ test.describe("area D glass research, tools and sources", () => {
     await send(page, "A chat without sources");
     await answerDone(page, 1);
     await newChat(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await newChat(page);
@@ -764,7 +778,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await research(page, 2);
     await newChat(page);
     await openChat(page, 0);
@@ -780,12 +794,12 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page, 1440, 900);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "SECRET-CHAT-A question");
     await answerDone(page, 1);
     await newChat(page);
-    await setGlassToolToggle(page, "web-search-toggle", false);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "web-search-toggle", false);
+    await setTool(page, "deep-research-toggle", true);
     await research(page, 2);
     await page.getByTestId("subagent-panel-trigger").last().click();
     const details = page.getByRole("complementary", { name: DETAILS });
@@ -795,7 +809,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("an older research answer keeps its own sources", async ({ page }) => {
     await start(page, 1440, 900);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await research(page, 2);
     const trigger = page.getByTestId("subagent-panel-trigger").last();
     const details = page.getByRole("complementary", { name: DETAILS });
@@ -806,8 +820,8 @@ test.describe("area D glass research, tools and sources", () => {
     await trigger.click();
     await expect(details).toHaveCount(0);
 
-    await setGlassToolToggle(page, "deep-research-toggle", false);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "deep-research-toggle", false);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Kubernetes?");
     await answerDone(page, 3);
     await reloadIntoConversation(page, await currentChatId(page));
@@ -821,7 +835,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await send(page, "What is the latest on Kubernetes?");
@@ -847,8 +861,8 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "web-search-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await research(page, 2);
     // The fake synthesis cites nothing, so add a citation to the saved answer.
     const id = await currentChatId(page);
@@ -884,7 +898,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(
       page,
       "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
@@ -903,7 +917,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page, 1440, 900);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await send(page, "What is the latest on Kubernetes?");
@@ -931,7 +945,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("phone sheet is titled with its source count", async ({ page }) => {
     await start(page, 390, 844);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await page.getByTestId("sources-panel").getByRole("button").click();
@@ -942,7 +956,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("regenerating the owning answer closes its sources", async ({ page }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await page.getByTestId("sources-panel").getByRole("button").click();
@@ -956,7 +970,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "SLOW: what is the latest on Playwright?");
     const answer = page.getByTestId("assistant-message");
     const trigger = page.getByTestId("sources-panel").getByRole("button");
@@ -979,7 +993,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await makeLong(page);
@@ -1005,7 +1019,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("a long chat drops the sources of a replaced answer", async ({ page }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await makeLong(page);
@@ -1019,7 +1033,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("focus follows the answer that owns the panel", async ({ page }) => {
     await start(page);
-    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await send(page, "What is the latest on Kubernetes?");
@@ -1049,7 +1063,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await setTool(page, "deep-research-toggle", true);
     const id = await (async () => {
       await research(page, 2);
       return currentChatId(page);

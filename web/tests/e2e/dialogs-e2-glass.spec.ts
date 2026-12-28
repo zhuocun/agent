@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, hideNextDevOverlay } from "./glass-helpers";
 import { BE_URL, waitForBootstrap } from "./helpers";
 
 async function box(locator: Locator) {
@@ -843,6 +843,101 @@ test.describe("E2 glass dialogs", () => {
     await expect(page.getByTestId("memory-list")).toContainText(
       "Saved while leaving.",
     );
+  });
+
+  test("high contrast keeps card rows apart", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.route("**/api/account/memory", async (route) => {
+      await route.fulfill({
+        json: ["One.", "Two."].map((content, n) => ({
+          id: `fact-${n}`,
+          content,
+          source: "manual",
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+        })),
+      });
+    });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const line = (row: Locator) =>
+      row.evaluate((node) => {
+        const ink = document.createElement("i");
+        ink.style.color = "CanvasText";
+        document.body.append(ink);
+        const style = getComputedStyle(node, "::before");
+        const same = style.backgroundColor === getComputedStyle(ink).color;
+        ink.remove();
+        return { height: style.height, inCanvasText: same };
+      });
+    const drawn = { height: "1px", inCanvasText: true };
+    await openSettingsTab(page, "open-memory-button");
+    expect(await line(page.getByTestId("memory-edit-button").nth(1))).toEqual(drawn);
+    await page.getByTestId("open-shortcuts-button").click();
+    const second = page.getByRole("listitem").filter({ hasText: "Show all shortcuts" });
+    expect(await line(second)).toEqual(drawn);
+  });
+
+  test("a tap on the new Account sheet does not reach the closing menu", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign in" }).click();
+    // Read in the frame the sheet arrives, while the faded menu is still there.
+    const arrival = await page.waitForFunction(
+      () => {
+        const sheet = document.querySelector<HTMLElement>(".e2-auth");
+        if (!sheet?.style.top || sheet.getBoundingClientRect().top > 30) return null;
+        const menu = '[data-slot="menu-content"]';
+        return {
+          menuMounted: document.querySelector(menu) !== null,
+          menuTakesThePress:
+            document.elementFromPoint(195, 120)?.closest(menu) != null,
+        };
+      },
+      undefined,
+      { polling: "raf" },
+    );
+    await page.mouse.click(195, 120);
+    expect(await arrival.jsonValue()).toEqual({
+      menuMounted: true,
+      menuTakesThePress: false,
+    });
+    // Time for a menu item to have opened its dialog.
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  });
+
+  test("a closing popover sheet takes no presses", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // `next dev` parks its indicator over the phone's + button.
+    await hideNextDevOverlay(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId("composer-templates").click();
+    await expect(page.getByTestId("template-picker")).toBeVisible();
+    const closing = page.waitForFunction(
+      () => {
+        const popup = document.querySelector(
+          '[data-slot="popover-content"][data-closed]',
+        );
+        if (!popup) return null;
+        return [popup, ...popup.querySelectorAll("*")].every(
+          (node) => getComputedStyle(node).pointerEvents === "none",
+        )
+          ? "none"
+          : "taking presses";
+      },
+      undefined,
+      { polling: "raf" },
+    );
+    await page.keyboard.press("Escape");
+    expect(await (await closing).jsonValue()).toBe("none");
   });
 });
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import { gotoWithGlass } from "./glass-helpers";
-import { waitForBootstrap } from "./helpers";
+import { BE_URL, waitForBootstrap } from "./helpers";
 
 async function seedChat(page: Page, prompt: string): Promise<void> {
   await page.getByTestId("composer-textarea").fill(prompt);
@@ -225,5 +225,51 @@ test.describe("glass chat list and search", () => {
       filledList!.y + filledList!.height + 1,
     );
     await expect(hit).toContainText("Glass filter");
+  });
+
+  test("high contrast paints the open chat in Highlight on a wide screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.request.get(`${BE_URL}/api/bootstrap`);
+    const created = await page.request.post(`${BE_URL}/api/conversations`, {
+      data: { selectedTierId: "smart", isTemporary: false },
+    });
+    const { id } = (await created.json()) as { id: string };
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const row = page
+      .locator(`[data-conversation-id="${id}"]`)
+      .getByTestId("sidebar-conversation-link");
+    await row.click();
+    await expect(row).toHaveAttribute("aria-current", "page");
+    const paint = () =>
+      row.evaluate((node) => {
+        const system = (name: string) => {
+          const probe = document.createElement("i");
+          probe.style.color = name;
+          probe.style.forcedColorAdjust = "none";
+          document.body.append(probe);
+          const value = getComputedStyle(probe).color;
+          probe.remove();
+          return value;
+        };
+        const ink = system("HighlightText");
+        return {
+          fill: getComputedStyle(node).backgroundColor === system("Highlight"),
+          text: [...node.querySelectorAll("*")].every(
+            (child) => getComputedStyle(child).color === ink,
+          ),
+        };
+      });
+    const readable = { fill: true, text: true };
+    await page.mouse.move(900, 400);
+    expect(await paint()).toEqual(readable);
+    await row.hover();
+    expect(await paint()).toEqual(readable);
+    await page.mouse.down();
+    expect(await paint()).toEqual(readable);
+    await page.mouse.up();
   });
 });

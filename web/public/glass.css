@@ -510,6 +510,15 @@ html[data-glass] .g-menu-popup {
   max-height: calc(100dvh - 24px);
   overflow: visible;
 }
+/* A menu or popover has faded before it leaves the page, so from the moment it
+   starts to close it takes no presses. !important beats the inline "auto" on
+   the phone popups. */
+html[data-glass] .g-menu-popup[data-closed],
+html[data-glass] .g-menu-popup[data-closed] *,
+html[data-glass] [data-slot="popover-content"][data-closed],
+html[data-glass] [data-slot="popover-content"][data-closed] * {
+  pointer-events: none !important;
+}
 html[data-glass] .g-menu-phone-host {
   position: fixed !important;
   inset: 0 !important;
@@ -1079,6 +1088,8 @@ html[data-glass] [class*="chat-chrome-pad-top"] {
   html[data-glass] .g-edge-top::before {
     display: none;
   }
+  /* The card has its border; this keeps its rows apart. */
+  html[data-glass] .g-row + .g-row::before { height: 1px; background: CanvasText; }
 }
 
 html[data-glass].ic .g-mi:focus {

@@ -313,6 +313,11 @@
 }
 
 @media (forced-colors: active) {
+  :root[data-glass] .e2-body li + li > .g-row::before {
+    height: 1px;
+    background: CanvasText;
+  }
+
   :root[data-glass] .e2-cap,
   :root[data-glass] .e2-skel {
     border: 1px solid CanvasText;

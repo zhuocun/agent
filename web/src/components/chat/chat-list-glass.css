@@ -654,4 +654,18 @@ html[data-glass]:not(:has([data-testid="app-shell-glass"])) .g-menu-phone-host {
     color: HighlightText;
     forced-color-adjust: none;
   }
+  /* The wide list's own current, hover and pressed fills outrank the rules
+     above, so say it again at their weight. */
+  html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"],
+  html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"]:hover,
+  html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"]:active {
+    background: Highlight;
+    color: HighlightText;
+  }
+  html[data-glass] .g-row[aria-current="page"] * { color: HighlightText; }
+  /* The actions button lies over the open row. */
+  html[data-glass] .g-rowwrap:has(> .g-row[aria-current="page"]) .g-rm {
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }

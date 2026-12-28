@@ -3,22 +3,20 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { disableGlass, enableGlass, gotoWithGlass } from "./glass-helpers";
 import {
-  modelModeTrigger,
+  disableGlass,
+  enableGlass,
+  gotoWithGlass,
+  setGlassToolToggle,
+} from "./glass-helpers";
+import {
   reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
 
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const checked = (await toggle.getAttribute("aria-checked")) === "true";
-  if (checked !== on) await toggle.click();
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "web-search-toggle", on);
 }
 
 async function send(page: Page, text: string): Promise<void> {

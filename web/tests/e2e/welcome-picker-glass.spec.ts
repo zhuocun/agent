@@ -43,6 +43,7 @@ test.describe("glass new chat and model picker", () => {
     await expect(
       page.getByRole("heading", { name: "Got an idea?", level: 1 }),
     ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(page.getByTestId("ai-interaction-disclosure")).toHaveText(
       "Glassbell is an AI assistant and can make mistakes. Check important information.",
     );
@@ -101,6 +102,13 @@ test.describe("glass new chat and model picker", () => {
     await expect(
       page.getByRole("heading", { name: /Got an idea/ }),
     ).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+
+    await startTemporaryChat(page);
+    await expect(
+      page.getByRole("heading", { name: "Got an idea?", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   });
 
   test("phone Turn Off leaves temporary chat", async ({ page }) => {
@@ -109,11 +117,13 @@ test.describe("glass new chat and model picker", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await waitForWelcomeGlass(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await startTemporaryChat(page);
 
     await expect(
       page.getByRole("heading", { name: "Temporary Chat", level: 1 }),
     ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await page
       .locator(".g-welcome")
       .getByRole("button", { name: "Turn Off", exact: true })
@@ -121,6 +131,7 @@ test.describe("glass new chat and model picker", () => {
     await expect(
       page.getByRole("heading", { name: "Got an idea?", level: 1 }),
     ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   });
 
   test("Send stays disabled until the app is ready", async ({ page }) => {

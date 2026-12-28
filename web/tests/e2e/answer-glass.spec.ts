@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, setGlassToolToggle } from "./glass-helpers";
 import {
-  modelModeTrigger,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
@@ -63,19 +62,8 @@ async function rewriteAnswer(
 }
 
 async function enableWebSearch(page: Page): Promise<void> {
-  await modelModeTrigger(page).click();
-  const advanced = page.getByTestId("picker-advanced");
-  if (await advanced.isVisible()) {
-    await advanced.click();
-  }
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  if ((await toggle.getAttribute("aria-checked")) !== "true") {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
-  await expect(toggle).toBeHidden();
+  await setGlassToolToggle(page, "web-search-toggle", true);
+  await expect(page.getByTestId("web-search-toggle")).toBeHidden();
 }
 
 async function openMemory(page: Page): Promise<void> {
@@ -163,12 +151,7 @@ test.describe("glass answer content", () => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await modelModeTrigger(page).click();
-    const research = page.getByTestId("deep-research-toggle");
-    await expect(research).toBeVisible({ timeout: 5_000 });
-    await research.click();
-    await expect(research).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("Escape");
+    await setGlassToolToggle(page, "deep-research-toggle", true);
 
     await page.getByTestId("composer-textarea").fill(
       "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic",

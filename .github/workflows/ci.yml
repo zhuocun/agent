@@ -316,7 +316,7 @@ jobs:
         # then runs the floor check, so a partial shard cannot pass coverage.
         run: |
           rm -rf coverage
-          PLAYWRIGHT_LIST_PRINT_STEPS=1 COVERAGE=1 pnpm exec playwright test --retries=1 --shard=${{ matrix.shard }}/4
+          COVERAGE=1 pnpm exec playwright test --retries=1 --reporter=list,./tests/e2e/zz-slow-steps-reporter.mjs --shard=${{ matrix.shard }}/4
         timeout-minutes: 35
 
       - name: Upload shard coverage

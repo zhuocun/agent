@@ -95,6 +95,11 @@ export function readToolbarTitle(): string {
 
 export function readWelcomeGreeting(): string {
   if (typeof document === "undefined") return "";
+  if (document.documentElement.hasAttribute("data-glass")) {
+    const flagged = document.querySelector("h1[data-preboot-greeting]");
+    const flaggedText = flagged?.textContent?.trim() ?? "";
+    if (flaggedText) return flaggedText;
+  }
   const heading = document.querySelector("h2.font-heading");
   return heading?.textContent?.trim() ?? "";
 }

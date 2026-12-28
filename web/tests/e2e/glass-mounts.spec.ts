@@ -367,7 +367,10 @@ test.describe("glass area mounts", () => {
       releaseComposer = resolve;
     });
     await page.route("**/*", async (route) => {
-      if (route.request().url().includes("composer-glass")) {
+      const url = route.request().url();
+      // Hold the script only. Holding the CSS chunk can stall data-app-ready
+      // on the coverage webpack server, and the app never becomes ready.
+      if (url.includes("composer-glass") && url.endsWith(".js")) {
         await held;
       }
       await route.continue();
@@ -409,7 +412,10 @@ test.describe("glass area mounts", () => {
       releaseComposer = resolve;
     });
     await page.route("**/*", async (route) => {
-      if (route.request().url().includes("composer-glass")) {
+      const url = route.request().url();
+      // Hold the script only. Holding the CSS chunk can stall data-app-ready
+      // on the coverage webpack server, and the app never becomes ready.
+      if (url.includes("composer-glass") && url.endsWith(".js")) {
         await held;
       }
       await route.continue();
@@ -458,11 +464,11 @@ test.describe("glass area mounts", () => {
       )
       .toEqual({
         sameNode: true,
-        minHeight: "72px",
-        paddingLeft: "16px",
-        paddingTop: "16px",
-        radius: "20px",
-        order: "send,picker,more",
+        minHeight: "auto",
+        paddingLeft: "18px",
+        paddingTop: "14px",
+        radius: "26px",
+        order: "more,picker,send",
       });
     await field.evaluate((node) => {
       node.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));

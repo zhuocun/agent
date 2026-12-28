@@ -5887,6 +5887,16 @@ export function ChatThread() {
                 onToggleDeepResearch={handleToggleDeepResearch}
                 resetToolsAfterSend={glass}
                 usualCostUsd={glass ? usualCostUsd : null}
+                webSearchDefault={
+                  glass && preferences
+                    ? composerSearchSeed({
+                        guest: guestSearchBlocked,
+                        glass,
+                        preferences,
+                      })
+                    : undefined
+                }
+                history={glass ? messages : undefined}
               />
             </div>
           </div>

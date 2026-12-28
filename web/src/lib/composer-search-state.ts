@@ -26,9 +26,16 @@ export function composerSearchState(options: {
 
 export function anyProviderCanSearch(tiers: readonly ModelTier[]): boolean {
   return tiers.some((tier) => {
-    if (tier.supportsWebSearch === true) return true;
+    // A route that can search but cannot be used is no help to switch to.
+    if (
+      tier.supportsWebSearch === true &&
+      tier.providerRouteStatus === "available"
+    ) {
+      return true;
+    }
     return (tier.providerOptions ?? []).some(
-      (option) => option.supportsWebSearch === true,
+      (option) =>
+        option.supportsWebSearch === true && option.status === "available",
     );
   });
 }

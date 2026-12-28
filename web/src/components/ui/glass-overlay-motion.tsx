@@ -308,6 +308,20 @@ function measurePhoneMenuFromTrigger(node: HTMLElement): PhoneMenuGeom {
   const asked = Number(node.dataset.menuWidth);
   const fallback = node.dataset.confirm === "1" ? Math.min(300, W - 32) : 258;
   const w = Number.isFinite(asked) && asked > 0 ? asked : fallback;
+  // The composer's own menu grows from + but ends 8px above the composer.
+  const composer = trigger?.closest(".g-composer-card");
+  if (composer) {
+    const end = composer.getBoundingClientRect().top - 8;
+    return {
+      a,
+      w,
+      h: Math.min(listHeight(node, w), end - top),
+      fx: clamp(a.x, 12, W - 12 - w),
+      right: false,
+      up: true,
+      end,
+    };
+  }
   const h = Math.min(listHeight(node, w), bot - top, H - 24);
   const up = a.y + a.h / 2 > H * 0.5;
   const right = a.x + a.w / 2 > W / 2;

@@ -176,21 +176,9 @@ test.describe("glass shell and notices", () => {
     await waitForBootstrap(page);
     await expect(page.getByTestId("app-shell-glass")).toHaveCount(0);
 
-    const field = page.getByTestId("composer-textarea");
-    await field.fill("SLOW: write a long answer");
-    await page.getByTestId("composer-send").click();
-    await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
-      "data-status",
-      "done",
-      { timeout: 20_000 },
-    );
+    await sendLongAnswer(page);
 
     const scroller = page.getByRole("region", { name: "Messages" });
-    await expect
-      .poll(async () =>
-        scroller.evaluate((node) => node.scrollHeight > node.clientHeight + 40),
-      )
-      .toBe(true);
     await scroller.evaluate((node) => {
       node.scrollTop = 240;
     });
@@ -1297,7 +1285,8 @@ test.describe("glass shell and notices", () => {
   test("glass pin keeps a finished answer off the bottom on a phone", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Short enough that the answer runs past the screen.
+    await page.setViewportSize({ width: 390, height: 420 });
     await enableGlass(page);
     await page.goto("/?glass=1");
     await waitForBootstrap(page);
@@ -1310,7 +1299,8 @@ test.describe("glass shell and notices", () => {
       "done",
       { timeout: 20_000 },
     );
-    await expect(page.getByTestId("pin-question-spacer")).toBeVisible();
+    // A long answer leaves the spacer no height.
+    await expect(page.getByTestId("pin-question-spacer")).toHaveCount(1);
     const scroller = page.getByRole("region", { name: "Messages" });
     const gap = await scroller.evaluate(
       (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
@@ -1554,8 +1544,17 @@ test.describe("glass shell and notices", () => {
 
       await withHeldShell(page, async (release) => {
         const field = page.getByTestId("composer-textarea");
+        // An earlier turn, so the list can scroll while the next one streams.
+        await field.fill("an earlier question");
+        await page.getByTestId("composer-send").click();
+        await expect(page.getByTestId("assistant-message")).toHaveAttribute(
+          "data-status",
+          "done",
+          { timeout: 20_000 },
+        );
         await field.fill("SLOW: write a long answer");
         await page.getByTestId("composer-send").click();
+        await expect(page.getByTestId("assistant-message")).toHaveCount(2);
         const assistant = page.getByTestId("assistant-message").last();
         await expect(assistant).toHaveAttribute(
           "data-status",
@@ -1783,15 +1782,18 @@ async function waitForPinnedQuestion(
     .toBe(0);
 }
 
+// Two turns, so the pinned list has real content above it to scroll.
 async function sendLongAnswer(page: Page): Promise<void> {
   const field = page.getByTestId("composer-textarea");
-  await field.fill("SLOW: write a long answer");
-  await page.getByTestId("composer-send").click();
-  await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
-    "data-status",
-    "done",
-    { timeout: 20_000 },
-  );
+  for (const turn of [0, 1]) {
+    await field.fill("SLOW: write a long answer");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message").nth(turn)).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+  }
   const scroller = page.getByRole("region", { name: "Messages" });
   await expect
     .poll(async () =>

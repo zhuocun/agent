@@ -22,6 +22,8 @@
 }
 
 :root[data-glass] .g-msg-col {
+  display: flex;
+  flex-direction: column;
   list-style: none;
   margin: 0 auto;
   width: 100%;
@@ -34,6 +36,12 @@
 :root[data-glass] .g-msg-row {
   min-width: 0;
   list-style: none;
+}
+
+:root[data-glass] .g-pin-spacer {
+  flex: 1 0 0px;
+  /* As a scroll anchor it would pull the list after the growing answer. */
+  overflow-anchor: none;
 }
 
 :root[data-glass] .g-row-user {

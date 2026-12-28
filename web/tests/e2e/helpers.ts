@@ -178,13 +178,21 @@ export async function waitForBootstrap(page: Page): Promise<void> {
 
 /** Create an account from the guest session so signed-in search stays available. */
 export async function signInAsNewAccount(page: Page): Promise<void> {
+  await createAccount(page);
+  await page.reload();
+  await waitForBootstrap(page);
+}
+
+/**
+ * Give this browser context a signed-in account. Call it before the first
+ * page load so the test does not pay for a second one.
+ */
+export async function createAccount(page: Page): Promise<void> {
   const email = `search-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
   const upgraded = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
     data: { email, password: "supersecret" },
   });
   expect(upgraded.ok()).toBe(true);
-  await page.reload();
-  await waitForBootstrap(page);
 }
 
 /**

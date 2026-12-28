@@ -78,6 +78,46 @@ async function mockSpend(page: Page): Promise<void> {
   });
 }
 
+// Glass on, spend stubbed, signed in: a guest has no budget page.
+async function openMemberSettings(page: Page): Promise<void> {
+  await enableGlass(page);
+  await mockSpend(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await signInAsNewAccount(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await openSettings(page);
+}
+
+async function openSection(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("button", { name })
+    .click();
+}
+
+type Bootstrap = {
+  agenticEnabled: boolean;
+  modelTiers: Array<{
+    id: string;
+    supportsWebSearch: boolean;
+    providerRouteStatus: string;
+  }>;
+};
+
+async function rewriteBootstrap(
+  page: Page,
+  rewrite: (body: Bootstrap) => void,
+): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Bootstrap;
+    rewrite(body);
+    await route.fulfill({ response, json: body });
+  });
+}
+
 const PHONE = { width: 390, height: 844 };
 
 async function openPhoneSettings(page: Page, signedIn = false): Promise<void> {
@@ -164,11 +204,7 @@ test.describe("glass settings, usage and keys", () => {
   test("usage meter and spend switch are on Usage and Spend", async ({
     page,
   }) => {
-    await enableGlass(page);
-    await mockSpend(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await openSettings(page);
+    await openMemberSettings(page);
     await expect(page.locator('[data-glass-mount="settings-dialog-glass"]')).toBeAttached();
     const wide = page.getByRole("navigation", { name: "Settings" });
     if (await wide.isVisible()) {
@@ -194,21 +230,20 @@ test.describe("glass settings, usage and keys", () => {
     });
     expect(periodBeforeBudget).toBe(true);
     await expect(page.getByTestId("spend-count-all")).toBeVisible();
+    await expect(page.getByTestId("spend-total-cumulative")).toHaveText("$1.25");
+    await expect(page.getByTestId("spend-total-surviving")).toHaveCount(0);
     await page.getByTestId("spend-count-kept").click();
     await expect(page.getByTestId("spend-count-kept")).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    await expect(page.getByTestId("spend-total-cumulative")).toBeVisible();
-    await expect(page.getByTestId("spend-total-surviving")).toBeVisible();
+    await expect(page.getByTestId("spend-total-surviving")).toHaveText("$0.80");
+    await expect(page.getByTestId("spend-total-cumulative")).toHaveCount(0);
+    await expect(page.getByText("Cumulative meter")).toHaveCount(0);
   });
 
   test("budget menus open a custom amount page", async ({ page }) => {
-    await enableGlass(page);
-    await mockSpend(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await openSettings(page);
+    await openMemberSettings(page);
     const wide = page.getByRole("navigation", { name: "Settings" });
     if (await wide.isVisible()) {
       await wide.getByRole("button", { name: "Usage and Spend" }).click();
@@ -365,12 +400,8 @@ test.describe("glass settings, usage and keys", () => {
   test("phone header Save writes Custom Instructions, Custom Amount, and Project Instructions", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await enableGlass(page);
-    await mockSpend(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await openSettings(page);
+    await page.setViewportSize(PHONE);
+    await openMemberSettings(page);
     await page.getByTestId("custom-instructions-toggle").click();
     await expect(
       page.getByRole("heading", { name: "Custom Instructions" }),
@@ -383,7 +414,7 @@ test.describe("glass settings, usage and keys", () => {
       "Keep answers short.",
     );
     await page.getByLabel("Save").click();
-    await page.getByLabel("Back to Settings").click();
+    await expect(page.getByText("Instructions saved")).toBeVisible();
     await page.getByTestId("custom-instructions-toggle").click();
     await expect(page.getByTestId("custom-instructions-input")).toHaveValue(
       "Keep answers short.",
@@ -475,7 +506,7 @@ test.describe("glass settings, usage and keys", () => {
   });
 
   test("phone Back asks before it drops a custom amount", async ({ page }) => {
-    await openPhoneSettings(page);
+    await openPhoneSettings(page, true);
     await page.getByRole("button", { name: "Usage" }).click();
     const openAmount = async () => {
       await page.getByRole("button", { name: "Monthly Budget" }).click();
@@ -520,7 +551,7 @@ test.describe("glass settings, usage and keys", () => {
     await page.getByTestId("byok-section-toggle").click();
     await page.getByTestId("byok-provider-deepseek").click();
     const field = page.getByLabel("API key", { exact: true });
-    await expectGuardedInput(page, "API Key", field, "sk-typed-not-saved");
+    await expectGuardedInput(page, "DeepSeek Key", field, "sk-typed-not-saved");
 
     await page.getByTestId("byok-provider-deepseek").click();
     await typeInto(field, "sk-deepseek-saved-1234");
@@ -717,5 +748,206 @@ test.describe("glass settings, usage and keys", () => {
     await openSettings(page);
     await nav.getByRole("button", { name: "Custom Instructions" }).click();
     await expect(field).toHaveValue("Be brief.");
+  });
+
+  test("Escape closes only the Default Model menu, and an unavailable model cannot be picked", async ({
+    page,
+  }) => {
+    await rewriteBootstrap(page, (body) => {
+      for (const tier of body.modelTiers) {
+        if (tier.id === "pro") tier.providerRouteStatus = "unavailable";
+      }
+    });
+    await openMemberSettings(page);
+    await openSection(page, "Chat Defaults");
+    await page.getByRole("button", { name: /^Default Model/ }).click();
+    const menu = page.getByRole("menu", { name: "Default Model" });
+    await expect(menu.getByRole("menuitemradio", { name: /^Auto/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(menu.getByRole("menuitemradio", { name: /^Pro/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(page.locator(".g-set")).toBeVisible();
+  });
+
+  for (const { width, card } of [
+    { width: 1280, card: 612 },
+    { width: 820, card: 504 },
+  ]) {
+    test(`at ${width} the cards and the Save bar stay in the page column`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await openMemberSettings(page);
+      await openSection(page, "Custom Instructions");
+      const pane = page.locator('.g-pane[data-current="true"]');
+      await expect
+        .poll(async () => (await pane.locator(".g-card").boundingBox())?.width)
+        .toBeCloseTo(card, -1);
+      const list = (await page
+        .getByRole("navigation", { name: "Settings" })
+        .boundingBox())!;
+      const bar = (await page.locator(".g-set .g-shf").boundingBox())!;
+      expect(bar.x).toBeGreaterThanOrEqual(list.x + list.width);
+      // The bar floats over the page, so the list runs to the window's edge.
+      const window = (await page.locator(".g-set").boundingBox())!;
+      expect(list.y + list.height).toBeCloseTo(window.y + window.height, -1);
+      expect(bar.y + bar.height).toBeCloseTo(window.y + window.height, -1);
+    });
+  }
+
+  test("at the largest text size a value goes under its label", async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await openMemberSettings(page);
+    await page.locator(".g-account-ava").click();
+    await page.evaluate(() => document.documentElement.classList.add("ax"));
+    const row = page.locator('.g-pane[data-current="true"] .g-row', {
+      hasText: "Email",
+    });
+    // Measured together, once the page has finished sliding in.
+    await expect(async () => {
+      const label = (await row.locator(".g-m").boundingBox())!;
+      const value = (await row.locator(".g-v").boundingBox())!;
+      expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 9);
+      expect(value.x).toBeCloseTo(label.x, 0);
+    }).toPass({ timeout: 5_000 });
+  });
+
+  test("Platform Status recovers from a failed load", async ({ page }) => {
+    await openMemberSettings(page);
+    let failing = true;
+    await page.route(`${BE_URL}/api/status`, async (route) => {
+      if (failing) await route.fulfill({ status: 500, body: "" });
+      else await route.continue();
+    });
+    const failed = page.getByRole("alert").filter({
+      hasText: "Couldn't Load Platform Status",
+    });
+    const ready = page.getByTestId("platform-status");
+
+    await openSection(page, "Platform Status");
+    await expect(failed).toBeVisible();
+    failing = false;
+    await failed.getByRole("button", { name: "Try Again" }).click();
+    await expect(ready).toContainText("Updated ");
+    await expect(ready.locator(".g-status-icon")).toBeVisible();
+
+    failing = true;
+    await openSection(page, "General");
+    await openSection(page, "Platform Status");
+    await expect(failed).toBeVisible();
+    failing = false;
+    await openSection(page, "General");
+    await openSection(page, "Platform Status");
+    await expect(ready).toBeVisible();
+  });
+
+  test("a failed save stays on its page and says so", async ({ page }) => {
+    await openMemberSettings(page);
+    let failing = true;
+    await page.route(`${BE_URL}/api/projects**`, async (route) => {
+      const method = route.request().method();
+      if (failing && method !== "GET" && method !== "OPTIONS") {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: "{}",
+        });
+      } else await route.continue();
+    });
+    await openSection(page, "Projects and Tags");
+    await page.getByRole("button", { name: "New Project" }).click();
+    const name = page.getByRole("textbox", { name: "Project name" });
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await typeInto(name, "Stock service");
+    await save.click();
+    await expect(page.getByTestId("toast-glass").locator(".g-toast")).toBeVisible();
+    await expect(name).toHaveValue("Stock service");
+    await expect(save).toBeEnabled();
+
+    failing = false;
+    await save.click();
+    await page.getByRole("button", { name: "Stock service" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Stock service" }),
+    ).toBeVisible();
+
+    failing = true;
+    await page.getByRole("button", { name: "Rename Project" }).click();
+    await expect(save).toBeDisabled();
+    await typeInto(name, "Renamed");
+    await save.click();
+    await expect(save).toBeEnabled();
+    await expect(name).toHaveValue("Renamed");
+
+    await page.getByTestId("settings-back-button").first().click();
+    await page.getByTestId("discard-settings-changes").click();
+    await page.getByRole("button", { name: "Delete Project" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete Project" })
+      .click();
+    await expect(page.getByTestId("project-settings-panel")).toBeVisible();
+  });
+
+  test("a guest's usage page shows only the message count", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Usage and Spend");
+    const pane = page.locator('.g-pane[data-current="true"]');
+    await expect(pane).toContainText(/Messages Used\s*[\d,]+ of [\d,]+/);
+    await expect(pane).toContainText(/Guests get [\d,]+ messages a month\./);
+    await expect(page.getByTestId("spend-analytics-panel")).toHaveCount(0);
+    await expect(pane.getByRole("button")).toHaveCount(0);
+  });
+
+  for (const { off, label, hint } of [
+    { off: "research", label: "Web Search", hint: "Sign in to use Web Search." },
+    { off: "search", label: "Deep Research", hint: "Sign in to use Deep Research." },
+  ]) {
+    test(`with no ${off} the guest tools row names only ${label}`, async ({
+      page,
+    }) => {
+      await rewriteBootstrap(page, (body) => {
+        body.agenticEnabled = off !== "research";
+        for (const tier of body.modelTiers) {
+          tier.supportsWebSearch = off !== "search";
+        }
+      });
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await openSettings(page);
+      await openChatDefaults(page);
+      const row = page.getByTestId("defaults-tools-sign-in");
+      await expect(row).toContainText(hint);
+      await expect(row).not.toContainText("Web Search and Deep Research");
+      await expect(page.getByRole("switch", { name: "Web Search" })).toHaveCount(
+        off === "search" ? 1 : 0,
+      );
+      await expect(page.getByText("It turns off after you send.")).toBeVisible();
+    });
+  }
+
+  test("with no search service the saved default is not described as on", async ({
+    page,
+  }) => {
+    await rewriteBootstrap(page, (body) => {
+      for (const tier of body.modelTiers) tier.supportsWebSearch = false;
+    });
+    await openMemberSettings(page);
+    await openSection(page, "Chat Defaults");
+    await expect(page.getByTestId("web-search-default")).toBeDisabled();
+    await expect(page.getByText("Not available right now")).toBeVisible();
+    await expect(page.getByText(/in every chat\./)).toHaveCount(0);
   });
 });

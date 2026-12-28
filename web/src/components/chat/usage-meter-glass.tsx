@@ -4,6 +4,7 @@ import { Key } from "lucide-react";
 
 import { getUsagePresentation } from "@/components/chat/usage-presentation";
 import { useT } from "@/lib/i18n/context";
+import { formatUsdCurrency } from "@/lib/money";
 import type { UsageBudget } from "@/lib/types";
 
 import "@/components/chat/settings-glass.css";
@@ -14,18 +15,28 @@ export interface UsageMeterGlassProps {
   usage: UsageBudget;
 }
 
+function capLabel(cap: number): string {
+  return Number.isInteger(cap) ? `$${cap}` : formatUsdCurrency(cap);
+}
+
+// The "Used This Month" row: what was used, over a bar as wide as the row.
 export function UsageMeterGlass({ usage }: UsageMeterGlassProps) {
   const t = useT();
   if (usage.isByok) {
     return (
-      <span
-        className="g-usage-meter g-usage-byok"
+      <div
+        className="g-usage-meter"
         data-glass-mount="usage-meter-glass"
         title="Your own provider key is active. Platform credits are not used for model token charges."
       >
-        <Key aria-hidden="true" size={14} />
-        {t("usage.billedToKey")}
-      </span>
+        <span className="g-usage-line">
+          <span className="g-m">Used This Month</span>
+          <span className="g-usage-byok">
+            <Key aria-hidden="true" size={14} />
+            {t("usage.billedToKey")}
+          </span>
+        </span>
+      </div>
     );
   }
 
@@ -33,9 +44,16 @@ export function UsageMeterGlass({ usage }: UsageMeterGlassProps) {
   const isWarning = presentation.tone === "warning";
   const isCritical =
     presentation.tone === "critical" || presentation.tone === "exhausted";
+  const cap = usage.effectiveQuotaUsd ?? 0;
+  const spend = Math.max(0, usage.monthlySpendUsd ?? 0);
+  const value = presentation.hasSpendCap
+    ? `${formatUsdCurrency(spend)} of ${capLabel(cap)}`
+    : presentation.limit > 0
+      ? `${presentation.used.toLocaleString("en-US")} of ${presentation.limit.toLocaleString("en-US")}`
+      : formatUsdCurrency(spend);
   const showBar = presentation.hasSpendCap || presentation.limit > 0;
   const barPct = presentation.hasSpendCap
-    ? presentation.spendPct
+    ? Math.min(100, Math.round((spend / cap) * 100))
     : presentation.pct;
   const toneClass = isCritical
     ? "g-usage-critical"
@@ -49,6 +67,10 @@ export function UsageMeterGlass({ usage }: UsageMeterGlassProps) {
       data-glass-mount="usage-meter-glass"
       title={presentation.accessibleLabel}
     >
+      <span className="g-usage-line">
+        <span className="g-m">Used This Month</span>
+        <span className="g-usage-value g-num">{value}</span>
+      </span>
       {showBar ? (
         <span
           className="g-meter"
@@ -62,10 +84,6 @@ export function UsageMeterGlass({ usage }: UsageMeterGlassProps) {
           <i style={{ width: `${barPct}%` }} />
         </span>
       ) : null}
-      <span className="g-usage-copy">
-        <span className="g-num">{presentation.remainingText}</span>{" "}
-        <span>{usage.periodLabel}</span>
-      </span>
     </div>
   );
 }

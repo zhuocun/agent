@@ -16,6 +16,7 @@ import {
   Activity,
   Brain,
   ChevronRight,
+  CircleCheck,
   Database,
   FileText,
   Folder,
@@ -26,6 +27,7 @@ import {
   Server,
   Settings,
   Shield,
+  TriangleAlert,
   User,
   Wallet,
 } from "lucide-react";
@@ -39,8 +41,8 @@ import { ShortcutsBodyGlass } from "@/components/chat/shortcuts-dialog-glass";
 import { SpendAnalyticsPanelGlass } from "@/components/chat/spend-analytics-panel-glass";
 import { TemplateLibraryBodyGlass } from "@/components/chat/template-library-dialog-glass";
 import { ThemeToggleGlass } from "@/components/chat/theme-toggle-glass";
-import { TierPickerGlass } from "@/components/chat/tier-picker-glass";
 import { UsageMeterGlass } from "@/components/chat/usage-meter-glass";
+import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
 import {
   ConfirmGlass,
@@ -56,6 +58,9 @@ import {
   MenuGlass,
   MenuGlassContent,
   MenuGlassItem,
+  MenuGlassRadioGroup,
+  MenuGlassRadioItem,
+  MenuGlassSeparator,
   MenuGlassTrigger,
 } from "@/components/ui/menu-glass";
 import {
@@ -67,8 +72,12 @@ import {
   glassLeaveAnchor,
   useSheetGlassPageHeader,
 } from "@/components/ui/sheet-glass";
+import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { SwitchGlass } from "@/components/ui/switch-glass";
+import { showToast } from "@/components/ui/toast";
 import {
+  ApiError,
+  ApiNetworkError,
   createBillingCheckout,
   createBillingPortal,
   createProject,
@@ -110,6 +119,11 @@ const MONTHLY_AMOUNTS = [5, 10, 20, 50];
 const CHAT_AMOUNTS = [1, 2, 5];
 const SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
+const STATUS_TIME = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 type SectionId =
   | "account"
   | "general"
@@ -131,7 +145,8 @@ type AmountTarget = "monthly" | "chat" | "project";
 type NamePageProps = {
   placeholder: string;
   initial: string;
-  onSave: (value: string) => void;
+  // False when the request failed, so the page stays with what was typed.
+  onSave: (value: string) => Promise<boolean>;
 };
 
 type SettingsLive = {
@@ -168,12 +183,9 @@ type SettingsLive = {
   openCheckout: (kind: BillingCheckoutKind) => Promise<void>;
   openPortal: () => Promise<void>;
   patchPreferences: (patch: Partial<UserPreferences>) => void;
-  saveProject: (id: string, patch: ProjectUpdateInput) => void;
+  saveProject: (id: string, patch: ProjectUpdateInput) => Promise<boolean>;
   speech: ReturnType<typeof useSpeechSynthesis>;
   installMode: ReturnType<typeof usePwaInstallMode>;
-  status: PlatformStatus | null;
-  statusError: boolean;
-  statusLoading: boolean;
   onMemoryDirty: (dirty: boolean) => void;
   onTemplatesDirty: (dirty: boolean) => void;
 };
@@ -239,6 +251,45 @@ function retentionLabel(value: number | null, inherit = false): string {
   if (value === 30) return "30 Days";
   if (value === 90) return "90 Days";
   return `${value} Days`;
+}
+
+function reportFailure(cause: unknown, fallback: string) {
+  showToast({
+    severity: "error",
+    title: cause instanceof ApiError ? cause.title : fallback,
+    body:
+      cause instanceof ApiError
+        ? cause.body
+        : cause instanceof ApiNetworkError
+          ? cause.message
+          : undefined,
+  });
+}
+
+// A row that does something here, drawn in the accent with no chevron.
+function ActionRow({
+  label,
+  subtitle,
+  onClick,
+}: {
+  label: string;
+  subtitle?: string;
+  onClick: () => void;
+}) {
+  return (
+    <CardRowGlass as="button" className="g-act" onClick={onClick}>
+      <span className="g-m">
+        <span className="t-bd" style={{ display: "block" }}>
+          {label}
+        </span>
+        {subtitle ? (
+          <span className="t-fn g-sec" style={{ display: "block", marginTop: 1 }}>
+            {subtitle}
+          </span>
+        ) : null}
+      </span>
+    </CardRowGlass>
+  );
 }
 
 function GoRow({
@@ -327,19 +378,38 @@ function ToggleRow({
 function PickMenu({
   label,
   value,
+  selected,
   options,
   onPick,
+  testId,
+  width = 220,
+  extra,
 }: {
   label: string;
   value: string;
-  options: Array<{ value: string; label: string }>;
+  selected: string;
+  options: Array<{
+    value: string;
+    label: string;
+    subtitle?: string;
+    disabled?: boolean;
+  }>;
   onPick: (value: string) => void;
+  testId?: string;
+  width?: number;
+  // An action after the choices, under a separator.
+  extra?: { label: string; onClick: () => void };
 }) {
   return (
     <MenuGlass>
       <MenuGlassTrigger
         render={
-          <button type="button" className="g-row" aria-haspopup="menu">
+          <button
+            type="button"
+            className="g-row"
+            aria-haspopup="menu"
+            data-testid={testId}
+          >
             <span className="g-m">{label}</span>
             <span className="g-v">{value}</span>
             <span className="g-pick" aria-hidden="true">
@@ -355,12 +425,28 @@ function PickMenu({
           </button>
         }
       />
-      <MenuGlassContent width={220} aria-label={label}>
-        {options.map((option) => (
-          <MenuGlassItem key={option.value} onClick={() => onPick(option.value)}>
-            {option.label}
-          </MenuGlassItem>
-        ))}
+      <MenuGlassContent width={width} aria-label={label}>
+        <MenuGlassRadioGroup
+          value={selected}
+          onValueChange={(next) => onPick(String(next))}
+        >
+          {options.map((option) => (
+            <MenuGlassRadioItem
+              key={option.value}
+              value={option.value}
+              subtitle={option.subtitle}
+              disabled={option.disabled}
+            >
+              {option.label}
+            </MenuGlassRadioItem>
+          ))}
+        </MenuGlassRadioGroup>
+        {extra ? (
+          <>
+            <MenuGlassSeparator />
+            <MenuGlassItem onClick={extra.onClick}>{extra.label}</MenuGlassItem>
+          </>
+        ) : null}
       </MenuGlassContent>
     </MenuGlass>
   );
@@ -416,8 +502,6 @@ function SettingsGlassBody(props: SettingsDialogProps) {
   );
   const [billingBusy, setBillingBusy] = useState<"pro" | "credits" | "portal" | null>(null);
   const [billingError, setBillingError] = useState<string | null>(null);
-  const [status, setStatus] = useState<PlatformStatus | null>(null);
-  const [statusError, setStatusError] = useState(false);
   const speech = useSpeechSynthesis();
   const installMode = usePwaInstallMode();
 
@@ -481,21 +565,6 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     };
   }, []);
 
-  useEffect(() => {
-    if (section !== "status") return;
-    const controller = new AbortController();
-    void fetchPlatformStatus(controller.signal)
-      .then((next) => {
-        if (controller.signal.aborted) return;
-        setStatus(next);
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setStatusError(true);
-      });
-    return () => controller.abort();
-  }, [section]);
-
   const patchPreferences = (patch: Partial<UserPreferences>) => {
     props.onPreferencesChange({ ...props.preferences, ...patch });
   };
@@ -543,15 +612,19 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     }
   };
 
-  const saveProject = (id: string, patch: ProjectUpdateInput) => {
-    props.onUpdateProject?.(id, patch);
-    void updateProject(id, patch)
-      .then((next) => {
-        setProjects((current) =>
-          current.map((project) => (project.id === id ? next : project)),
-        );
-      })
-      .catch(() => undefined);
+  const saveProject = async (id: string, patch: ProjectUpdateInput) => {
+    try {
+      const next = await updateProject(id, patch);
+      setProjects((current) =>
+        current.map((project) => (project.id === id ? next : project)),
+      );
+      // Keeps the chat list's copy in step; it sends the same change again.
+      props.onUpdateProject?.(id, patch);
+      return true;
+    } catch (cause) {
+      reportFailure(cause, "Couldn't update project");
+      return false;
+    }
   };
 
   const liveValue: SettingsLive = {
@@ -583,9 +656,6 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     saveProject,
     speech,
     installMode,
-    status,
-    statusError,
-    statusLoading: section === "status" && status === null && !statusError,
     onMemoryDirty,
     onTemplatesDirty,
   };
@@ -846,7 +916,7 @@ function PhoneRoot({
       <section className="g-grp">
         <CardGlass>
           {anonymous ? (
-            <GoRow
+            <ActionRow
               label="Sign In or Create Account"
               subtitle="Keep your chats and use your own API keys."
               onClick={props.onRequestSignIn}
@@ -1030,9 +1100,12 @@ function SectionBody({ section }: { section: SectionId }) {
           preferences={props.preferences}
           onAccountChange={props.onAccountChange}
           onRequestSignIn={props.onRequestSignIn}
-          onOpenProvider={(providerId) =>
+          onOpenProvider={(providerId, providerLabel) =>
             pages.push(
-              <SheetGlassPage title="API Key" backTestId={BACK_TEST_ID}>
+              <SheetGlassPage
+                title={`${providerLabel} Key`}
+                backTestId={BACK_TEST_ID}
+              >
                 <KeyPage providerId={providerId} />
               </SheetGlassPage>,
             )
@@ -1048,7 +1121,7 @@ function SectionBody({ section }: { section: SectionId }) {
     case "privacy":
       return <PrivacyPage {...args} />;
     case "status":
-      return <StatusPage {...args} />;
+      return <StatusPage />;
     default: {
       const exhaustive: never = section;
       return exhaustive;
@@ -1151,7 +1224,7 @@ function AccountPage(args: SettingsLive) {
           <ConfirmGlass>
             <ConfirmGlassTrigger
               render={
-                <button type="button" className="g-row g-row-red">
+                <button type="button" className="g-row g-act">
                   Sign Out
                 </button>
               }
@@ -1183,7 +1256,7 @@ function GeneralPage(args: SettingsLive) {
       {args.anonymous ? (
         <section className="g-grp">
           <CardGlass>
-            <GoRow
+            <ActionRow
               label="Sign In or Create Account"
               subtitle="Keep your chats and use your own API keys."
               onClick={args.props.onRequestSignIn}
@@ -1209,20 +1282,43 @@ function GeneralPage(args: SettingsLive) {
 }
 
 function UsagePage(args: SettingsLive) {
+  // A guest has a message allowance and nothing to budget.
+  if (args.anonymous) return <GuestUsagePage {...args} />;
+  return <MemberUsagePage {...args} />;
+}
+
+function GuestUsagePage({ props }: SettingsLive) {
+  const limit = props.usage.limit.toLocaleString("en-US");
+  return (
+    <section className="g-grp">
+      <CardGlass>
+        <CardRowGlass>
+          <span className="g-m">Messages Used</span>
+          <span className="g-v g-num">
+            {props.usage.used.toLocaleString("en-US")} of {limit}
+          </span>
+        </CardRowGlass>
+      </CardGlass>
+      <p className="g-ft">Guests get {limit} messages a month.</p>
+    </section>
+  );
+}
+
+function MemberUsagePage(args: SettingsLive) {
   const { props } = args;
   const pages = useSheetGlassPages();
   const userCap = props.usage.userBudgetUsd ?? null;
   const effectiveCap = props.usage.effectiveQuotaUsd ?? null;
   const showEnforced =
     effectiveCap != null && (userCap == null || effectiveCap < userCap);
+  const used = (
+    <CardRowGlass>
+      <UsageMeterGlass usage={props.usage} />
+    </CardRowGlass>
+  );
   const budget = props.usage.isByok ? (
     <section className="g-grp">
-      <CardGlass>
-        <CardRowGlass>
-          <span className="g-m">Used This Month</span>
-          <UsageMeterGlass usage={props.usage} />
-        </CardRowGlass>
-      </CardGlass>
+      <CardGlass>{used}</CardGlass>
       <p className="g-ft">
         Model token charges bill to your provider key. Platform credits
         remain available if you remove the key.
@@ -1232,10 +1328,7 @@ function UsagePage(args: SettingsLive) {
     <section className="g-grp">
       <h3>Budget</h3>
       <CardGlass>
-        <CardRowGlass>
-          <span className="g-m">Used This Month</span>
-          <UsageMeterGlass usage={props.usage} />
-        </CardRowGlass>
+        {used}
         <BudgetMenu
           label="Monthly Budget"
           value={props.preferences.monthlyBudgetUsd}
@@ -1258,7 +1351,7 @@ function UsagePage(args: SettingsLive) {
       <p className="g-ft">
         {showEnforced
           ? `Enforced cap: ${formatUsdCurrencyOrNa(effectiveCap)}. The platform cap is tighter than your setting.`
-          : "Glassbell warns you at 80% and stops platform-paid messages at the limit."}
+          : `${PRODUCT_NAME} warns you at 80% and stops platform-paid messages at the limit.`}
       </p>
     </section>
   );
@@ -1280,32 +1373,54 @@ function BudgetMenu({
   onPick: (value: number | null) => void;
   onCustom: () => void;
 }) {
+  const shown =
+    value != null && !amounts.includes(value) ? [...amounts, value] : amounts;
   return (
-    <MenuGlass>
-      <MenuGlassTrigger
-        render={
-          <button type="button" className="g-row" aria-haspopup="menu">
-            <span className="g-m">{label}</span>
-            <span className="g-v">{moneyLabel(value, empty)}</span>
-          </button>
-        }
-      />
-      <MenuGlassContent width={210} aria-label={label}>
-        <MenuGlassItem onClick={() => onPick(null)}>{empty}</MenuGlassItem>
-        {amounts.map((amount) => (
-          <MenuGlassItem key={amount} onClick={() => onPick(amount)}>
-            {formatUsdCurrency(amount)}
-          </MenuGlassItem>
-        ))}
-        {value != null && !amounts.includes(value) ? (
-          <MenuGlassItem onClick={() => onPick(value)}>
-            {formatUsdCurrency(value)}
-          </MenuGlassItem>
-        ) : null}
-        <MenuGlassItem onClick={onCustom}>Custom Amount…</MenuGlassItem>
-      </MenuGlassContent>
-    </MenuGlass>
+    <PickMenu
+      label={label}
+      value={moneyLabel(value, empty)}
+      selected={value == null ? "none" : String(value)}
+      width={210}
+      options={[
+        { value: "none", label: empty },
+        ...shown.map((amount) => ({
+          value: String(amount),
+          label: formatUsdCurrency(amount),
+        })),
+      ]}
+      onPick={(next) => onPick(next === "none" ? null : Number(next))}
+      extra={{ label: "Custom Amount…", onClick: onCustom }}
+    />
   );
+}
+
+// One request at a time. `done` runs only if it worked and the page is still
+// there to leave.
+function useSave(): [
+  boolean,
+  (request: () => Promise<boolean>, done: () => void) => void,
+] {
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const run = (request: () => Promise<boolean>, done: () => void) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    void request().then((worked) => {
+      busy.current = false;
+      if (!mounted.current) return;
+      setSaving(false);
+      if (worked) done();
+    });
+  };
+  return [saving, run];
 }
 
 function AmountPage({
@@ -1329,6 +1444,7 @@ function AmountPage({
     current != null ? String(current) : "",
   );
   const [draft, setDraft] = useState(saved);
+  const [saving, run] = useSave();
   const inputId =
     target === "monthly"
       ? "budget-cap-input"
@@ -1347,19 +1463,28 @@ function AmountPage({
   useSheetGlassPageHeader({
     done: "Save",
     doneTestId: saveId,
-    doneDisabled: !valid,
+    doneDisabled: !valid || saving,
     onDone: () => {
       if (!valid) return;
       const value = draft.trim() === "" ? null : parsed;
-      if (target === "monthly") props.onSaveBudget(value);
-      if (target === "chat") {
-        args.patchPreferences({ perConversationBudgetUsd: value });
-      }
-      if (target === "project" && projectId) {
-        args.saveProject(projectId, { perConversationBudgetUsd: value });
-      }
-      setSaved(draft);
-      pages.pop();
+      run(
+        async () => {
+          if (target === "monthly") props.onSaveBudget(value);
+          if (target === "chat") {
+            args.patchPreferences({ perConversationBudgetUsd: value });
+          }
+          if (target === "project" && projectId) {
+            return args.saveProject(projectId, {
+              perConversationBudgetUsd: value,
+            });
+          }
+          return true;
+        },
+        () => {
+          setSaved(draft);
+          pages.pop();
+        },
+      );
     },
     onLeaveRequest: useUnsavedGuard(draft !== saved),
   });
@@ -1374,6 +1499,7 @@ function AmountPage({
             aria-label="Amount in US dollars"
             inputMode="decimal"
             data-testid={inputId}
+            readOnly={saving}
           />
         </CardRowGlass>
       </CardGlass>
@@ -1386,32 +1512,62 @@ function AmountPage({
 
 function DefaultsPage(args: SettingsLive) {
   const { props, anonymous, searchOn, anyProviderCanSearch, speech } = args;
-  const selected = args.tiers.find((tier) => tier.id === props.preferences.defaultTierId);
+  const tiers = args.tiers;
+  const selected = tiers.find((tier) => tier.id === props.preferences.defaultTierId);
+  const deep = args.agenticEnabled;
+  // The guest row names only what signing in would give.
+  const gated = anyProviderCanSearch
+    ? deep
+      ? { label: "Web Search and Deep Research", subtitle: "Sign in to use them." }
+      : { label: "Web Search", subtitle: "Sign in to use Web Search." }
+    : deep
+      ? { label: "Deep Research", subtitle: "Sign in to use Deep Research." }
+      : null;
+  const showDeep = !anonymous && deep;
   return (
     <>
       <section className="g-grp">
         <CardGlass>
-          <CardRowGlass>
-            <span className="g-m">Default Model</span>
-            <TierPickerGlass
-              tiers={args.tiers}
-              selectedId={props.preferences.defaultTierId}
-              onSelect={(id) => args.patchPreferences({ defaultTierId: id })}
-            />
-          </CardRowGlass>
+          <PickMenu
+            label="Default Model"
+            value={selected?.label ?? ""}
+            selected={props.preferences.defaultTierId}
+            width={280}
+            options={tiers.map((tier) => ({
+              value: tier.id,
+              label: tier.label,
+              subtitle: tier.description,
+              disabled: tier.providerRouteStatus !== "available",
+            }))}
+            onPick={(value) =>
+              args.patchPreferences({
+                defaultTierId: value as UserPreferences["defaultTierId"],
+              })
+            }
+          />
         </CardGlass>
-        {selected ? <p className="g-ft">{selected.description}</p> : null}
       </section>
       {anonymous ? (
         <section className="g-grp">
           <CardGlass>
-            <GoRow
-              label="Web Search and Deep Research"
-              subtitle="Sign in to use them."
-              value="Sign In"
-              testId="defaults-tools-sign-in"
-              onClick={props.onRequestSignIn}
-            />
+            {gated ? (
+              <GoRow
+                label={gated.label}
+                subtitle={gated.subtitle}
+                value="Sign In"
+                testId="defaults-tools-sign-in"
+                onClick={props.onRequestSignIn}
+              />
+            ) : null}
+            {!anyProviderCanSearch ? (
+              <ToggleRow
+                label="Web Search"
+                subtitle="Not available right now"
+                checked={false}
+                disabled
+                onCheckedChange={() => undefined}
+              />
+            ) : null}
           </CardGlass>
         </section>
       ) : (
@@ -1435,11 +1591,13 @@ function DefaultsPage(args: SettingsLive) {
               }
             />
           </CardGlass>
-          <p className="g-ft">
-            {searchOn
-              ? "On in every chat. To turn it off in one chat, press the globe in the message box."
-              : "Off in every chat. To use it in one chat, press the globe in the message box."}
-          </p>
+          {anyProviderCanSearch ? (
+            <p className="g-ft">
+              {searchOn
+                ? "On in every chat. To turn it off in one chat, press the globe in the message box."
+                : "Off in every chat. To use it in one chat, press the globe in the message box."}
+            </p>
+          ) : null}
         </section>
       )}
       <section className="g-grp">
@@ -1466,50 +1624,40 @@ function DefaultsPage(args: SettingsLive) {
           <PickMenu
             label="Speed"
             value={`${speech.rate}×`}
+            selected={String(speech.rate)}
             options={SPEED_STEPS.map((step) => ({
               value: String(step),
               label: `${step}×`,
             }))}
             onPick={(value) => speech.setRate(Number(value))}
           />
-          <MenuGlass>
-            <MenuGlassTrigger
-              render={
-                <button
-                  type="button"
-                  className="g-row"
-                  aria-haspopup="menu"
-                  data-testid="read-aloud-voice"
-                >
-                  <span className="g-m">Voice</span>
-                  <span className="g-v">
-                    {speech.voices.find((voice) => voice.voiceURI === speech.voiceURI)
-                      ?.name ?? "System Voice"}
-                  </span>
-                </button>
-              }
-            />
-            <MenuGlassContent width={240} aria-label="Voice">
-              <MenuGlassItem onClick={() => speech.setVoiceURI(null)}>
-                System Voice
-              </MenuGlassItem>
-              {speech.voices.map((voice) => (
-                <MenuGlassItem
-                  key={voice.voiceURI}
-                  onClick={() => speech.setVoiceURI(voice.voiceURI)}
-                >
-                  {voice.name}
-                </MenuGlassItem>
-              ))}
-            </MenuGlassContent>
-          </MenuGlass>
+          <PickMenu
+            label="Voice"
+            testId="read-aloud-voice"
+            width={240}
+            value={
+              speech.voices.find((voice) => voice.voiceURI === speech.voiceURI)
+                ?.name ?? "System Voice"
+            }
+            selected={speech.voiceURI ?? "system"}
+            options={[
+              { value: "system", label: "System Voice" },
+              ...speech.voices.map((voice) => ({
+                value: voice.voiceURI,
+                label: voice.name,
+              })),
+            ]}
+            onPick={(value) =>
+              speech.setVoiceURI(value === "system" ? null : value)
+            }
+          />
         </CardGlass>
         <p className="g-ft">Spoken on this device.</p>
       </section>
       <section className="g-grp">
         <h3>Already On in a New Chat</h3>
         <CardGlass>
-          {!anonymous && args.agenticEnabled ? (
+          {showDeep ? (
             <ToggleRow
               label="Deep Research"
               checked={props.preferences.deepResearchDefault}
@@ -1527,7 +1675,8 @@ function DefaultsPage(args: SettingsLive) {
           />
         </CardGlass>
         <p className="g-ft">
-          For the first message only. Each tool turns off after you send.
+          For the first message only. {showDeep ? "Each tool" : "It"} turns off
+          after you send.
         </p>
       </section>
     </>
@@ -1535,6 +1684,7 @@ function DefaultsPage(args: SettingsLive) {
 }
 
 function InstructionsPage(args: SettingsLive) {
+  const pages = useSheetGlassPages();
   const saved = args.props.preferences.customInstructions;
   const dirty = args.customDraft !== saved;
   useSheetGlassPageHeader({
@@ -1546,6 +1696,8 @@ function InstructionsPage(args: SettingsLive) {
         ...args.props.preferences,
         customInstructions: args.customDraft,
       });
+      if (args.phone) pages.pop();
+      showToast({ severity: "success", title: "Instructions saved" });
     },
     // The draft lives above the page, so discarding has to reset it.
     onLeaveRequest: dirty
@@ -1576,17 +1728,23 @@ function ProjectInstructionsPage({ id }: { id: string }) {
       "",
   );
   const [draft, setDraft] = useState(saved);
+  const [saving, run] = useSave();
   const dirty = draft !== saved;
   useSheetGlassPageHeader({
     done: "Save",
     doneTestId: "project-instructions-save",
-    doneDisabled: !dirty,
+    doneDisabled: !dirty || saving,
     onDone: () => {
-      args.saveProject(id, {
-        customInstructions: draft.trim().length > 0 ? draft : null,
-      });
-      setSaved(draft);
-      pages.pop();
+      run(
+        () =>
+          args.saveProject(id, {
+            customInstructions: draft.trim().length > 0 ? draft : null,
+          }),
+        () => {
+          setSaved(draft);
+          pages.pop();
+        },
+      );
     },
     onLeaveRequest: useUnsavedGuard(dirty),
   });
@@ -1597,6 +1755,7 @@ function ProjectInstructionsPage({ id }: { id: string }) {
       testId="project-instructions-input"
       helper="Added after your custom instructions in this project's chats. Up to 4,000 characters."
       onChange={setDraft}
+      readOnly={saving}
     />
   );
 }
@@ -1607,12 +1766,14 @@ function InstructionsEditor({
   testId,
   helper,
   onChange,
+  readOnly,
 }: {
   value: string;
   label: string;
   testId: string;
   helper: string;
   onChange: (value: string) => void;
+  readOnly?: boolean;
 }) {
   return (
     <section className="g-grp">
@@ -1624,15 +1785,13 @@ function InstructionsEditor({
             rows={9}
             aria-label={label}
             data-testid={testId}
+            readOnly={readOnly}
             placeholder="For example: keep answers short, use metric units, skip introductions."
             onChange={(event) => onChange(event.currentTarget.value)}
           />
         </CardRowGlass>
       </CardGlass>
       <p className="g-ft">{helper}</p>
-      <p className="g-ft g-num">
-        {value.length}/{CUSTOM_INSTRUCTIONS_LIMIT}
-      </p>
     </section>
   );
 }
@@ -1650,24 +1809,29 @@ function CollectionsPage(args: SettingsLive) {
               label={project.name}
               onClick={() =>
                 pages.push(
-                  <SheetGlassPage title="Project" backTestId={BACK_TEST_ID}>
+                  <SheetGlassPage title={project.name} backTestId={BACK_TEST_ID}>
                     <ProjectPage id={project.id} />
                   </SheetGlassPage>,
                 )
               }
             />
           ))}
-          <GoRow
+          <ActionRow
             label="New Project"
             onClick={() =>
               pages.push(
                 namePage("New Project", {
                   placeholder: "Project name",
                   initial: "",
-                  onSave: (name) => {
-                    void createProject({ name }).then((project) => {
+                  onSave: async (name) => {
+                    try {
+                      const project = await createProject({ name });
                       args.setProjects((current) => [...current, project]);
-                    });
+                      return true;
+                    } catch (cause) {
+                      reportFailure(cause, "Couldn't create project");
+                      return false;
+                    }
                   },
                 }),
               )
@@ -1690,24 +1854,29 @@ function CollectionsPage(args: SettingsLive) {
               label={tag.name}
               onClick={() =>
                 pages.push(
-                  <SheetGlassPage title="Tag" backTestId={BACK_TEST_ID}>
+                  <SheetGlassPage title={tag.name} backTestId={BACK_TEST_ID}>
                     <TagPage id={tag.id} />
                   </SheetGlassPage>,
                 )
               }
             />
           ))}
-          <GoRow
+          <ActionRow
             label="New Tag"
             onClick={() =>
               pages.push(
                 namePage("New Tag", {
                   placeholder: "Tag name",
                   initial: "",
-                  onSave: (name) => {
-                    void createTag({ name }).then((tag) => {
+                  onSave: async (name) => {
+                    try {
+                      const tag = await createTag({ name });
                       args.setTags((current) => [...current, tag]);
-                    });
+                      return true;
+                    } catch (cause) {
+                      reportFailure(cause, "Couldn't create tag");
+                      return false;
+                    }
                   },
                 }),
               )
@@ -1726,7 +1895,7 @@ function ProjectPage({ id }: { id: string }) {
   if (!project) return <p className="g-ft">This project is gone.</p>;
   const onSave = args.saveProject;
   const tierLabel =
-    MODEL_TIERS.find((tier) => tier.id === project.defaultTierId)?.label ??
+    args.tiers.find((tier) => tier.id === project.defaultTierId)?.label ??
     "Inherit";
   return (
     <div data-testid="project-settings-panel">
@@ -1736,9 +1905,14 @@ function ProjectPage({ id }: { id: string }) {
           <PickMenu
             label="Default Model"
             value={tierLabel}
+            selected={project.defaultTierId ?? "inherit"}
             options={[
               { value: "inherit", label: "Inherit" },
-              ...MODEL_TIERS.map((tier) => ({ value: tier.id, label: tier.label })),
+              ...args.tiers.map((tier) => ({
+                value: tier.id,
+                label: tier.label,
+                disabled: tier.providerRouteStatus !== "available",
+              })),
             ]}
             onPick={(value) =>
               onSave(project.id, {
@@ -1749,6 +1923,11 @@ function ProjectPage({ id }: { id: string }) {
           <PickMenu
             label="Keep Chats"
             value={retentionLabel(project.retentionDays ?? null, true)}
+            selected={
+              project.retentionDays == null
+                ? "inherit"
+                : String(project.retentionDays)
+            }
             options={[
               { value: "inherit", label: "Inherit" },
               { value: "30", label: "30 Days" },
@@ -1793,7 +1972,7 @@ function ProjectPage({ id }: { id: string }) {
       </section>
       <section className="g-grp">
         <CardGlass>
-          <GoRow
+          <ActionRow
             label="Rename Project"
             onClick={() =>
               pages.push(
@@ -1818,12 +1997,15 @@ function ProjectPage({ id }: { id: string }) {
               body="Its chats are kept and moved out of the project."
               action="Delete Project"
               onConfirm={() => {
-                void deleteProject(project.id).then(() => {
-                  args.setProjects((current) =>
-                    current.filter((item) => item.id !== project.id),
-                  );
-                  pages.pop();
-                });
+                void deleteProject(project.id).then(
+                  () => {
+                    args.setProjects((current) =>
+                      current.filter((item) => item.id !== project.id),
+                    );
+                    pages.pop();
+                  },
+                  (cause) => reportFailure(cause, "Couldn't delete project"),
+                );
               }}
             />
           </ConfirmGlass>
@@ -1842,19 +2024,24 @@ function TagPage({ id }: { id: string }) {
   return (
     <section className="g-grp">
       <CardGlass>
-        <GoRow
+        <ActionRow
           label="Rename"
           onClick={() =>
             pages.push(
               namePage("Rename Tag", {
                 placeholder: "Tag name",
                 initial: tag.name,
-                onSave: (name) => {
-                  void updateTag(tag.id, { name }).then((next) => {
+                onSave: async (name) => {
+                  try {
+                    const next = await updateTag(tag.id, { name });
                     args.setTags((current) =>
                       current.map((item) => (item.id === tag.id ? next : item)),
                     );
-                  });
+                    return true;
+                  } catch (cause) {
+                    reportFailure(cause, "Couldn't rename tag");
+                    return false;
+                  }
                 },
               }),
             )
@@ -1873,12 +2060,15 @@ function TagPage({ id }: { id: string }) {
             body="Chats with this tag are kept."
             action="Delete Tag"
             onConfirm={() => {
-              void deleteTag(tag.id).then(() => {
-                args.setTags((current) =>
-                  current.filter((item) => item.id !== tag.id),
-                );
-                pages.pop();
-              });
+              void deleteTag(tag.id).then(
+                () => {
+                  args.setTags((current) =>
+                    current.filter((item) => item.id !== tag.id),
+                  );
+                  pages.pop();
+                },
+                (cause) => reportFailure(cause, "Couldn't delete tag"),
+              );
             }}
           />
         </ConfirmGlass>
@@ -1891,15 +2081,21 @@ function NamePage({ placeholder, initial, onSave }: NamePageProps) {
   const pages = useSheetGlassPages();
   const [saved, setSaved] = useState(initial);
   const [value, setValue] = useState(initial);
+  const [saving, run] = useSave();
+  const unchanged = value.trim() === saved.trim();
   useSheetGlassPageHeader({
     done: "Save",
-    doneDisabled: !value.trim(),
+    doneDisabled: !value.trim() || unchanged || saving,
     onDone: () => {
       const next = value.trim();
       if (!next) return;
-      onSave(next);
-      setSaved(value);
-      pages.pop();
+      run(
+        () => onSave(next),
+        () => {
+          setSaved(value);
+          pages.pop();
+        },
+      );
     },
     onLeaveRequest: useUnsavedGuard(value !== saved),
   });
@@ -1912,6 +2108,7 @@ function NamePage({ placeholder, initial, onSave }: NamePageProps) {
             maxLength={80}
             placeholder={placeholder}
             aria-label={placeholder}
+            readOnly={saving}
             onChange={(event) => setValue(event.currentTarget.value)}
           />
         </CardRowGlass>
@@ -1937,6 +2134,11 @@ function PrivacyPage(args: SettingsLive) {
           <PickMenu
             label="Keep Chats"
             value={retentionLabel(props.preferences.retentionDays)}
+            selected={
+              props.preferences.retentionDays == null
+                ? "forever"
+                : String(props.preferences.retentionDays)
+            }
             options={[
               { value: "forever", label: "Forever" },
               { value: "90", label: "90 Days" },
@@ -2007,30 +2209,71 @@ function PrivacyPage(args: SettingsLive) {
   );
 }
 
-function StatusPage(args: SettingsLive) {
-  if (args.statusLoading) {
+function StatusPage() {
+  const [result, setResult] = useState<PlatformStatus | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Fetched on every visit, so a failure never outlives the page.
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchPlatformStatus(controller.signal)
+      .then((next) => {
+        if (!controller.signal.aborted) setResult(next);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult("error");
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  if (result === null) {
     return (
-      <p className="g-ft" role="status">
-        Loading platform status
-      </p>
+      <div role="status" aria-label="Loading platform status">
+        <div className="g-status-hero" aria-hidden="true">
+          <SkeletonGlass width="200px" height={20} label="Loading platform status" />
+          <SkeletonGlass width="260px" height={12} label="Loading platform status" />
+        </div>
+        <section className="g-grp">
+          <CardGlass>
+            <div className="g-spend-skel-row">
+              <SkeletonGlass width="70%" label="Loading platform status" />
+            </div>
+            <div className="g-spend-skel-row">
+              <SkeletonGlass width="54%" label="Loading platform status" />
+            </div>
+          </CardGlass>
+        </section>
+      </div>
     );
   }
-  if (args.statusError || !args.status) {
+  if (result === "error") {
     return (
       <div className="g-empty" role="alert">
-        <h3 className="t-t3">Couldn&apos;t load platform status</h3>
+        <h3 className="t-t3">Couldn&apos;t Load Platform Status</h3>
         <p className="t-sh g-sec">
           Something went wrong reaching the server. Check your connection and
           try again.
         </p>
+        <ButtonGlass
+          type="button"
+          variant="primary"
+          onClick={() => {
+            setResult(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try Again
+        </ButtonGlass>
       </div>
     );
   }
-  const degraded = args.status.status === "degraded";
-  const windowMinutes = Math.round(args.status.windowSeconds / 60);
+  const degraded = result.status === "degraded";
+  const Icon = degraded ? TriangleAlert : CircleCheck;
+  const windowMinutes = Math.round(result.windowSeconds / 60);
+  const updated = new Date(result.updatedAt);
   return (
     <div data-testid="platform-status">
-      <div className="g-status-hero" data-status={args.status.status}>
+      <div className="g-status-hero" data-status={result.status}>
+        <Icon aria-hidden size={24} className="g-status-icon" />
         <h2 className="t-t3">
           {degraded ? "Some requests are failing" : "All systems operational"}
         </h2>
@@ -2049,16 +2292,24 @@ function StatusPage(args: SettingsLive) {
           <CardRowGlass>
             <span className="g-m">Recent requests</span>
             <span className="g-v g-num">
-              {args.status.sampleSize.toLocaleString()}
+              {result.sampleSize.toLocaleString()}
             </span>
           </CardRowGlass>
           <CardRowGlass>
             <span className="g-m">Errors</span>
             <span className="g-v g-num">
-              {args.status.errorCount.toLocaleString()}
+              {result.errorCount.toLocaleString()}
             </span>
           </CardRowGlass>
         </CardGlass>
+        <p className="g-ft">
+          Updated{" "}
+          {Number.isNaN(updated.getTime())
+            ? result.updatedAt
+            : STATUS_TIME.format(updated)}
+          . This page reflects platform-wide health derived from recent traffic,
+          not your individual account.
+        </p>
       </section>
     </div>
   );

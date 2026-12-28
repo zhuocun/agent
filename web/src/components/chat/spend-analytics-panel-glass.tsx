@@ -126,8 +126,8 @@ export function SpendAnalyticsPanelGlass({
   }, [days, displayed]);
   const maxDaily = bins.reduce((acc, day) => Math.max(acc, day.costUsd), 0);
   const selectedBin = selected === null ? null : bins[selected] ?? null;
-  const modelMax = displayed
-    ? displayed.byModel.reduce((acc, model) => Math.max(acc, model.costUsd), 0)
+  const modelTotal = displayed
+    ? displayed.byModel.reduce((acc, model) => acc + model.costUsd, 0)
     : 0;
   const periodTotal = displayed
     ? countMode === "all"
@@ -242,7 +242,16 @@ export function SpendAnalyticsPanelGlass({
                     ? formatDayLabel(selectedBin.date)
                     : `Last ${days} days`}
                 </div>
-                <div className="t-t1 g-num">
+                <div
+                  className="t-t1 g-num"
+                  data-testid={
+                    selectedBin
+                      ? undefined
+                      : countMode === "all"
+                        ? "spend-total-cumulative"
+                        : "spend-total-surviving"
+                  }
+                >
                   {formatUsdCurrency(
                     selectedBin ? selectedBin.costUsd : periodTotal,
                   )}
@@ -336,6 +345,7 @@ export function SpendAnalyticsPanelGlass({
               )}
               <CardRowGlass
                 as="button"
+                className="g-act g-sep"
                 data-testid="spend-table-toggle"
                 onClick={() => setTable((open) => !open)}
               >
@@ -369,39 +379,6 @@ export function SpendAnalyticsPanelGlass({
                 ? "Every charge in this period, including chats you deleted."
                 : "Only chats that still exist. Deleted and temporary chats are left out."}
             </p>
-            <CardGlass>
-              <CardRowGlass>
-                <span className="g-m">
-                  <span className="t-bd" style={{ display: "block" }}>
-                    Cumulative meter
-                  </span>
-                  <span className="t-fn g-sec">
-                    Monthly rollups the window touches, in full
-                  </span>
-                </span>
-                <span
-                  className="g-v g-num"
-                  data-testid="spend-total-cumulative"
-                >
-                  {formatUsdCurrency(displayed.cumulativeMeterUsd)}
-                </span>
-              </CardRowGlass>
-              <CardRowGlass>
-                <span className="g-m">Surviving messages</span>
-                <span
-                  className="g-v g-num"
-                  data-testid="spend-total-surviving"
-                >
-                  {formatUsdCurrency(displayed.survivingMessagesUsd)}
-                </span>
-              </CardRowGlass>
-            </CardGlass>
-            <p className="g-ft">
-              The cumulative meter sums the monthly rollups the selected window
-              touches, including each of those months in full. Regenerated or
-              deleted turns stay in the cumulative meter, and surviving messages
-              are only the replies still in your threads.
-            </p>
           </section>
 
           {displayed.byModel.length > 0 ? (
@@ -420,7 +397,7 @@ export function SpendAnalyticsPanelGlass({
                       <div className="g-meter">
                         <i
                           style={{
-                            width: `${modelMax > 0 ? (model.costUsd / modelMax) * 100 : 0}%`,
+                            width: `${modelTotal > 0 ? (model.costUsd / modelTotal) * 100 : 0}%`,
                           }}
                         />
                       </div>
@@ -462,6 +439,7 @@ export function SpendAnalyticsPanelGlass({
             <CardGlass>
               <CardRowGlass
                 as="button"
+                className="g-act"
                 data-testid="spend-export-csv"
                 onClick={() => {
                   downloadBlob(
@@ -475,6 +453,7 @@ export function SpendAnalyticsPanelGlass({
               </CardRowGlass>
               <CardRowGlass
                 as="button"
+                className="g-act"
                 data-testid="spend-export-json"
                 onClick={() => {
                   downloadBlob(

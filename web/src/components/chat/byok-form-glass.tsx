@@ -22,6 +22,7 @@ import { FieldGlass } from "@/components/ui/field-glass";
 import { useSheetGlassPageHeader } from "@/components/ui/sheet-glass";
 import { showToast } from "@/components/ui/toast";
 import { ApiError, ApiNetworkError, deleteByok, putByok } from "@/lib/apiClient";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { reportTelemetry } from "@/lib/telemetry";
 import {
   isAnonymousAccount,
@@ -32,12 +33,12 @@ import {
 
 import "@/components/chat/settings-glass.css";
 
-type ProviderChoice = { id: string; label: string; placeholder: string };
+type ProviderChoice = { id: string; label: string };
 
 const PROVIDERS: ReadonlyArray<ProviderChoice> = [
-  { id: "deepseek", label: "DeepSeek", placeholder: "sk-deepseek-..." },
-  { id: "anthropic", label: "Anthropic", placeholder: "sk-ant-..." },
-  { id: "openai", label: "OpenAI", placeholder: "sk-..." },
+  { id: "deepseek", label: "DeepSeek" },
+  { id: "anthropic", label: "Anthropic" },
+  { id: "openai", label: "OpenAI" },
 ];
 
 function providerChoicesForAccount(account: AccountInfo): ProviderChoice[] {
@@ -48,7 +49,6 @@ function providerChoicesForAccount(account: AccountInfo): ProviderChoice[] {
       choices.set(key.providerId, {
         id: key.providerId,
         label: key.providerLabel,
-        placeholder: "API key",
       });
     }
   }
@@ -103,7 +103,7 @@ export interface ByokFormGlassProps {
   onAccountChange: (next: AccountInfo) => void | Promise<void>;
   onRequestSignIn?: () => void;
   providerId?: string;
-  onOpenProvider?: (providerId: string) => void;
+  onOpenProvider?: (providerId: string, providerLabel: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onAskDiscard?: (leave: () => void, anchor: HTMLElement | null) => void;
   onSaved?: () => void;
@@ -280,7 +280,7 @@ export function ByokFormGlass({
                 key={choice.id}
                 as="button"
                 data-testid={`byok-provider-${choice.id}`}
-                onClick={() => onOpenProvider?.(choice.id)}
+                onClick={() => onOpenProvider?.(choice.id, choice.label)}
               >
                 <span className="g-m">
                   <span className="t-bd" style={{ display: "block" }}>
@@ -321,6 +321,7 @@ export function ByokFormGlass({
             </CardRowGlass>
             <CardRowGlass
               as="button"
+              className="g-act"
               onClick={() => {
                 setEditing(true);
                 reportByokFormOpened("replace");
@@ -369,7 +370,7 @@ export function ByokFormGlass({
                 placeholder={
                   hasKeyForProvider
                     ? "Paste a new key to replace it"
-                    : currentProvider.placeholder
+                    : "Paste your key"
                 }
                 aria-label="API key"
               />
@@ -386,7 +387,8 @@ export function ByokFormGlass({
             </CardRowGlass>
           </CardGlass>
           <p className="g-ft">
-            Stored encrypted server-side; never sent to other providers.
+            Encrypted on {PRODUCT_NAME}&apos;s servers. {PRODUCT_NAME} shows only
+            the last four characters after you save.
           </p>
         </section>
       ) : null}

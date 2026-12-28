@@ -42,15 +42,6 @@ type TemplateGlassComponent = ComponentType<
   }
 >;
 
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
-
-// For the glass cost warning: 0.7 token for each Chinese, Japanese or Korean
-// character and 1 for every 4 others. Never what is charged.
-export function estimateTextTokens(text: string): number {
-  const cjk = text.match(CJK)?.length ?? 0;
-  return cjk * 0.7 + ([...text].length - cjk) / 4;
-}
-
 const ComposerGlassSlotsContext = createContext<{
   slash: SlashGlassComponent | null;
   template: TemplateGlassComponent | null;
@@ -125,7 +116,7 @@ export interface ComposerAreaProps {
   // Glass only: what Settings says about Web Search, and the size of the
   // conversation that goes out with the next message.
   webSearchDefault?: boolean;
-  historyTokens?: number;
+  history?: ComposerGlassProps["history"];
   appReady?: boolean;
 }
 
@@ -154,7 +145,7 @@ export function ComposerArea({
   resetToolsAfterSend = false,
   usualCostUsd = null,
   webSearchDefault,
-  historyTokens,
+  history,
   appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
@@ -253,7 +244,7 @@ export function ComposerArea({
                   resetToolsAfterSend={resetToolsAfterSend}
                   usualCostUsd={usualCostUsd}
                   webSearchDefault={webSearchDefault}
-                  historyTokens={historyTokens}
+                  history={history}
                   tiers={tiers}
                   composerSearch={composerSearch}
                   searchEnabled={searchEnabled}

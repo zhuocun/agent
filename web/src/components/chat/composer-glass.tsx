@@ -5,6 +5,7 @@ import "./composer-glass.css";
 import {
   forwardRef,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -35,7 +36,6 @@ import type {
   ComposerSkinDraft,
   ComposerSkinPlus,
 } from "@/components/chat/composer";
-import { estimateTextTokens } from "@/components/chat/composer-area";
 import { Glass } from "@/components/glass/glass";
 import {
   MenuGlass,
@@ -57,7 +57,10 @@ export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & 
   resetToolsAfterSend?: boolean;
   usualCostUsd?: number | null;
   webSearchDefault?: boolean;
-  historyTokens?: number;
+  // The conversation that goes out with the next message.
+  history?: ReadonlyArray<{
+    parts: ReadonlyArray<{ type: string; text?: string; subagentId?: string }>;
+  }>;
   composerSearch?: ComposerSearchState;
   searchEnabled?: boolean;
   onToggleSearch?: (next: boolean) => void;
@@ -509,6 +512,28 @@ function ComposerGlassTools() {
   );
 }
 
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
+// 0.7 token for each Chinese, Japanese or Korean character and 1 for every 4
+// others. This only decides when the warning shows, never what is charged.
+function textTokens(text: string): number {
+  const cjk = text.match(CJK)?.length ?? 0;
+  return cjk * 0.7 + ([...text].length - cjk) / 4;
+}
+
+// Visible questions and answers. Research workers' own text is not sent again.
+function conversationTokens(history: ComposerGlassProps["history"]): number {
+  let total = 0;
+  for (const message of history ?? []) {
+    for (const part of message.parts) {
+      if (part.type === "text" && !part.subagentId) {
+        total += textTokens(part.text ?? "");
+      }
+    }
+  }
+  return total;
+}
+
 // The price of this message when it is at least $0.05 and at least 10 times the
 // reader's median answer. Without a median there is nothing to compare with.
 function costWarning(
@@ -523,7 +548,7 @@ function costWarning(
   const { usd } = estimateTurnCost({
     // The helper counts 4 characters a token, so the text goes in pre-counted.
     text: "",
-    historyTokens: historyTokens + estimateTextTokens(text),
+    historyTokens: historyTokens + textTokens(text),
     attachments: draft.attachments,
     tier,
   });
@@ -889,7 +914,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       resetToolsAfterSend: _resetToolsAfterSend,
       usualCostUsd = null,
       webSearchDefault,
-      historyTokens = 0,
+      history,
       composerSearch,
       searchEnabled = false,
       onToggleSearch,
@@ -922,6 +947,11 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       estimateTier?.id === "auto"
         ? tiers.find((tier) => tier.id === "fast")
         : estimateTier;
+
+    const historyTokens = useMemo(
+      () => conversationTokens(history),
+      [history],
+    );
 
     useLayoutEffect(() => {
       publishLive({

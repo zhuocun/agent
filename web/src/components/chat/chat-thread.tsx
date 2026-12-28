@@ -53,10 +53,7 @@ import {
   ChatListSearch,
   ChatListSidebar,
 } from "@/components/chat/chat-list-area";
-import {
-  ComposerArea,
-  estimateTextTokens,
-} from "@/components/chat/composer-area";
+import { ComposerArea } from "@/components/chat/composer-area";
 import { ConversationArea } from "@/components/chat/conversation-area";
 import { ComposerWelcome } from "@/components/chat/welcome-area";
 import {
@@ -939,23 +936,6 @@ export function ChatThread() {
         [...loadedChatCostsRef.current.values()].flat(),
       )
     : null;
-  const historyTokens = useMemo(
-    () =>
-      glass
-        ? messages.reduce(
-            (total, message) =>
-              message.parts.reduce(
-                (sum, part) =>
-                  part.type === "text" && !part.subagentId
-                    ? sum + estimateTextTokens(part.text)
-                    : sum,
-                total,
-              ),
-            0,
-          )
-        : 0,
-    [glass, messages],
-  );
   // Set only when a send creates the conversation for the unsent new-chat
   // draft, so the composer can move that draft onto the new id.
   const [carryDraftToKey, setCarryDraftToKey] = useState(false);
@@ -5931,7 +5911,7 @@ export function ChatThread() {
                       })
                     : undefined
                 }
-                historyTokens={historyTokens}
+                history={glass ? messages : undefined}
               />
             </div>
           </div>

@@ -205,6 +205,7 @@ test.describe("glass answer content", () => {
     const dialog = page.getByTestId("memory-dialog");
     await dialog.getByTestId("memory-enabled-switch").click();
     await page.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-input").click();
     await page.getByTestId("memory-add-input").fill("I am a pilot.");
     await page.getByTestId("memory-add-button").click();
     await expect(

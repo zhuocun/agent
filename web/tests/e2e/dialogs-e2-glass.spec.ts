@@ -160,6 +160,7 @@ test.describe("E2 glass dialogs", () => {
     await expect(page.locator('[data-glass-mount="memory-dialog-glass"]')).toBeAttached();
     await body.getByTestId("memory-enabled-switch").click();
     await page.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-input").click();
     await page.getByTestId("memory-add-input").fill("I prefer metric units.");
     await page.getByTestId("memory-add-button").click();
     await expect(body.getByTestId("memory-list")).toContainText(
@@ -180,6 +181,7 @@ test.describe("E2 glass dialogs", () => {
     const body = page.getByTestId("template-dialog");
     await expect(body).toBeVisible();
     await page.getByRole("button", { name: "Add a template" }).click();
+    await page.getByTestId("template-add-title").click();
     await page.getByTestId("template-add-title").fill("Standup");
     await page.getByTestId("template-add-body").fill("Summarise {{topic}}.");
     await page.getByTestId("template-add-button").click();
@@ -359,6 +361,7 @@ test.describe("E2 glass dialogs", () => {
     await expect(page.getByTestId("memory-add-button")).toBeVisible();
     await body.getByTestId("memory-enabled-switch").click();
     await page.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-input").click();
     await page.getByTestId("memory-add-input").fill("I prefer metric units.");
     await page.getByTestId("memory-add-button").click();
     await expect(body.getByTestId("memory-list")).toContainText(
@@ -412,6 +415,7 @@ test.describe("E2 glass dialogs", () => {
     const body = page.getByTestId("memory-dialog");
     await body.getByTestId("memory-enabled-switch").click();
     await page.getByTestId("memory-add-button").click();
+    await page.getByTestId("memory-add-input").click();
     await page.getByTestId("memory-add-input").fill("I prefer metric units.");
     await page.getByTestId("memory-add-button").click();
     await body.getByTestId("memory-edit-button").click();
@@ -447,6 +451,7 @@ test.describe("E2 glass dialogs", () => {
     const body = page.getByTestId("memory-dialog");
     for (const fact of ["Keep me.", "Delete me."]) {
       await page.getByTestId("memory-add-button").click();
+      await page.getByTestId("memory-add-input").click();
       await page.getByTestId("memory-add-input").fill(fact);
       await page.getByTestId("memory-add-button").click();
       await expect(body.getByTestId("memory-list")).toContainText(fact);
@@ -486,6 +491,7 @@ test.describe("E2 glass dialogs", () => {
     await openSettingsTab(page, "open-templates-button");
     const body = page.getByTestId("template-dialog");
     await page.getByRole("button", { name: "Add a template" }).click();
+    await page.getByTestId("template-add-title").click();
     await page.getByTestId("template-add-title").fill("Standup");
     await page.getByTestId("template-add-body").fill("Summarise {{topic}}.");
     await page.getByTestId("template-add-button").click();
@@ -593,6 +599,8 @@ test.describe("E2 glass dialogs", () => {
       await openSettingsTab(page, page_.tab);
       await page.getByRole("button", { name: page_.add }).click();
       const input = page.getByTestId(page_.input);
+      // A pushed page is inert while it slides in; a press waits for it.
+      await input.click();
       await input.fill("Not saved yet.");
       await page.getByTestId(page_.back).click();
       const discard = page.getByRole("alertdialog", { name: "Discard Changes?" });

@@ -5,13 +5,18 @@ import { useEffect, useRef, useState, type ComponentProps, type ComponentType } 
 import type { ToolPartView } from "@/components/chat/tool-part";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { FieldAreaGlass } from "@/components/ui/field-glass";
+import { handOffFocus } from "@/components/chat/answer-focus-glass";
+import {
+  answeredPlanPart,
+  isAnswered,
+  isPlanTool,
+  PLAN_APPROVAL_TOOL_NAME,
+  PLAN_CLARIFY_TOOL_NAME,
+} from "@/components/chat/answered-plan-glass";
 import { formatUsdMeter } from "@/lib/money";
-import type { JsonValue, ToolRunStatus } from "@/lib/types";
+import type { JsonValue, MessagePart, ToolRunStatus } from "@/lib/types";
 
 import "@/styles/glass-area-d.css";
-
-const PLAN_APPROVAL_TOOL_NAME = "agentic_plan_approval";
-const PLAN_CLARIFY_TOOL_NAME = "agentic_plan_clarify";
 
 interface PlanApprovalInput {
   plan: string[];
@@ -35,6 +40,37 @@ function parsePlanApprovalInput(
 
 interface PlanClarifyInput {
   questions: string[];
+}
+
+// Stands in for an answered plan or question card when its message holds
+// nothing else. The next answer hides the whole row (glass-area-d.css), so the
+// line shows only when nothing followed, such as after an early Stop.
+export function PlanGateNote({
+  parts,
+  status,
+  blocked,
+}: {
+  parts: readonly MessagePart[];
+  status?: string | null;
+  // Something outside the parts needs the row: an error or a notice.
+  blocked?: boolean;
+}) {
+  const answered = answeredPlanPart(parts, status, blocked);
+  if (!answered) return null;
+  const approved = answered.approvalState === "approved";
+  const line =
+    answered.name === PLAN_CLARIFY_TOOL_NAME
+      ? approved
+        ? "Questions answered."
+        : "Research skipped."
+      : approved
+        ? "Plan approved."
+        : "Research declined.";
+  return (
+    <p className="g-d-lead" data-testid="plan-gate-note" tabIndex={-1}>
+      {line}
+    </p>
+  );
 }
 
 function parsePlanClarifyInput(
@@ -159,6 +195,15 @@ export function ToolPartViewGlass({
   const toolCallId = part.type === "tool_call" ? part.id : undefined;
   const testId = isResult ? "tool-result-part" : "tool-call-part";
 
+  // An answered plan or question leaves the conversation: what it led to
+  // follows. A failed resume sets it back to pending, which shows it again.
+  if (
+    isPlanTool(part.name) &&
+    (part.type === "tool_result" || isAnswered(part.approvalState))
+  ) {
+    return null;
+  }
+
   if (planClarify) {
     return (
       <div
@@ -195,7 +240,7 @@ export function ToolPartViewGlass({
         <h2>Review the research plan</h2>
         <PlanApprovalDetail input={planApproval} />
         {showApprovalControls && toolCallId && onDecision ? (
-          <div className="g-d-btns">
+          <div className="g-d-btns" onClickCapture={handOffFocus}>
             <ButtonGlass
               type="button"
               disabled={decisionBusy}
@@ -247,7 +292,7 @@ export function ToolPartViewGlass({
             ))}
           </div>
         ) : null}
-        <div className="g-d-btns">
+        <div className="g-d-btns" onClickCapture={handOffFocus}>
           <ButtonGlass
             type="button"
             disabled={decisionBusy}
@@ -359,30 +404,24 @@ function PlanClarifyForm({
 }) {
   const [answers, setAnswers] = useState<string[]>(() => questions.map(() => ""));
   const maxAnswerChars = 2000;
-  const firstAnswerRef = useRef<HTMLTextAreaElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
+  // Start in the first answer, unless the person is in the middle of typing.
   useEffect(() => {
-    const active = document.activeElement;
-    previousFocusRef.current = active instanceof HTMLElement ? active : null;
     const frame = requestAnimationFrame(() => {
-      const field = document.querySelector(
-        '[data-testid="plan-clarify-answer-0"]',
-      );
-      if (field instanceof HTMLElement) field.focus();
-      firstAnswerRef.current = field instanceof HTMLTextAreaElement ? field : null;
+      const active = document.activeElement;
+      const typing =
+        ((active instanceof HTMLTextAreaElement ||
+          active instanceof HTMLInputElement) &&
+          active.value !== "") ||
+        (active instanceof HTMLElement && active.isContentEditable);
+      if (!typing) rootRef.current?.querySelector("textarea")?.focus();
     });
-    return () => {
-      cancelAnimationFrame(frame);
-      const prior = previousFocusRef.current;
-      if (prior && typeof prior.focus === "function") {
-        prior.focus();
-      }
-    };
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   return (
-    <div data-testid="plan-clarify-detail">
+    <div data-testid="plan-clarify-detail" ref={rootRef}>
       <h2>A few questions first</h2>
       <p className="g-d-lead">
         Answer the ones that matter. You can leave any of them empty.
@@ -409,7 +448,7 @@ function PlanClarifyForm({
           />
         </label>
       ))}
-      <div className="g-d-btns">
+      <div className="g-d-btns" onClickCapture={handOffFocus}>
         <ButtonGlass
           type="button"
           disabled={busy}

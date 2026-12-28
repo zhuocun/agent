@@ -341,9 +341,18 @@ function OutcomeIcon({
   }
 }
 
-export function RunCostMeterGlass({ runCost }: { runCost: RunCostState }) {
+export function RunCostMeterGlass({
+  runCost,
+  unfinished = false,
+}: {
+  runCost: RunCostState;
+  // The run can still spend, so the figure is not the final one.
+  unfinished?: boolean;
+}) {
   const isEstimate =
-    runCost.confidence === "estimate" || runCost.phase === "plan";
+    unfinished ||
+    runCost.confidence === "estimate" ||
+    runCost.phase === "plan";
   const prefix = isEstimate ? "Est. " : "";
   const pct =
     runCost.capUsd > 0
@@ -476,7 +485,12 @@ export function SubagentPanelGlass({
         <span className="g-d-grow">{workerLabel}</span>
         <ChevronRight aria-hidden className="g-d-chev size-4" />
       </button>
-      {runCost ? <RunCostMeterGlass runCost={runCost} /> : null}
+      {runCost ? (
+        <RunCostMeterGlass
+          runCost={runCost}
+          unfinished={running || liveParts.some(isPendingApproval)}
+        />
+      ) : null}
       {onToolDecision
         ? liveParts.filter(isPendingApproval).map((part) =>
             part.type === "tool_call" ? (

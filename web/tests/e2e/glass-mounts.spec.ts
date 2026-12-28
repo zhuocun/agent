@@ -241,7 +241,10 @@ async function exerciseFlaggedSurfaces(page: Page): Promise<Set<string>> {
   await remember();
 
   await openSettings(page);
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  // The wide glass dialog takes its section's name; signed in opens on Account.
+  await expect(
+    page.getByRole("dialog", { name: /^(Settings|Account)$/ }),
+  ).toBeVisible();
   await expectMount(page, "settings-dialog-glass");
   await expectMount(page, "usage-meter-glass");
   await expectMount(page, "spend-analytics-panel-glass");

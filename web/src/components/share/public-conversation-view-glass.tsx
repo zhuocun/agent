@@ -53,8 +53,12 @@ function OwnChatButtonGlass(): JSX.Element {
 
 export function PublicConversationViewGlass({
   token,
+  embedded = false,
 }: {
   token: string;
+  // Shown inside the Share sheet, which has its own title and leaves the tab's
+  // title alone.
+  embedded?: boolean;
 }): JSX.Element {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -84,29 +88,34 @@ export function PublicConversationViewGlass({
   }, [token, attempt]);
 
   useEffect(() => {
-    if (state.kind === "ready" && state.conversation.title) {
+    if (!embedded && state.kind === "ready" && state.conversation.title) {
       document.title = `${state.conversation.title} · ${PRODUCT_NAME}`;
     }
-  }, [state]);
+  }, [embedded, state]);
 
   return (
     <div className="fp-page" data-glass-mount="public-conversation-view-glass">
       <div className="fp-scroll">
-        <PublicPageHeaderGlass
-          label="Shared Chat"
-          action={
-            state.kind === "ready" || state.kind === "unavailable" ? (
-              <OwnChatButtonGlass />
-            ) : null
-          }
-        />
+        {embedded ? null : (
+          <PublicPageHeaderGlass
+            label="Shared Chat"
+            action={
+              state.kind === "ready" || state.kind === "unavailable" ? (
+                <OwnChatButtonGlass />
+              ) : null
+            }
+          />
+        )}
         {state.kind === "loading" ? <ShareLoadingGlass /> : null}
         {state.kind === "unavailable" ? <UnavailableGlass /> : null}
         {state.kind === "error" ? (
           <ShareErrorGlass onRetry={() => setAttempt((n) => n + 1)} />
         ) : null}
         {state.kind === "ready" ? (
-          <ConversationBodyGlass conversation={state.conversation} />
+          <ConversationBodyGlass
+            conversation={state.conversation}
+            embedded={embedded}
+          />
         ) : null}
       </div>
     </div>
@@ -115,15 +124,22 @@ export function PublicConversationViewGlass({
 
 function ConversationBodyGlass({
   conversation,
+  embedded,
 }: {
   conversation: PublicConversation;
+  embedded: boolean;
 }): JSX.Element {
   return (
     <main className="fp-col">
-      <h1 className="t-t1 fp-title" data-testid="public-conversation-title">
+      <h1
+        className={embedded ? "t-t2 fp-title" : "t-t1 fp-title"}
+        data-testid="public-conversation-title"
+      >
         {conversation.title}
       </h1>
-      <p className="t-fn fp-lead">A read-only shared conversation.</p>
+      <p className="t-fn fp-lead">
+        {embedded ? "Read-only" : "A read-only shared conversation."}
+      </p>
       {conversation.messages.length === 0 ? (
         <p className="t-bd fp-empty-copy">
           This conversation has no messages yet.
@@ -137,10 +153,12 @@ function ConversationBodyGlass({
           ))}
         </ol>
       )}
-      <p className="t-fn fp-disc">
-        Glassbell is an AI assistant and can make mistakes. Check important
-        information.
-      </p>
+      {embedded ? null : (
+        <p className="t-fn fp-disc">
+          Glassbell is an AI assistant and can make mistakes. Check important
+          information.
+        </p>
+      )}
     </main>
   );
 }

@@ -152,7 +152,9 @@ html[data-glass] .g-rowacts button {
   place-items: center;
   color: #fff;
 }
-html[data-glass] .g-row {
+/* .g-row is also the dialog card row in glass.css. These rules are for the chat
+   list alone; :where() leaves their specificity as it was. */
+html[data-glass] :where(.g-rowwrap) .g-row {
   position: relative;
   display: flex;
   align-items: center;
@@ -165,12 +167,12 @@ html[data-glass] .g-row {
   text-align: left;
   color: inherit;
 }
-html[data-glass] .g-row:active,
-html[data-glass] .g-row.held {
+html[data-glass] :where(.g-rowwrap) .g-row:active,
+html[data-glass] :where(.g-rowwrap) .g-row.held {
   background: color-mix(in srgb, var(--label) 7%, var(--bg));
 }
-html[data-glass] .g-row .m { flex: 1; min-width: 0; }
-html[data-glass] .g-row .meta {
+html[data-glass] :where(.g-rowwrap) .g-row .m { flex: 1; min-width: 0; }
+html[data-glass] :where(.g-rowwrap) .g-row .meta {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -179,7 +181,7 @@ html[data-glass] .g-row .meta {
   font-size: var(--fn);
   line-height: var(--fn-l);
 }
-html[data-glass] .g-row .t-bd,
+html[data-glass] :where(.g-rowwrap) .g-row .t-bd,
 html[data-glass] .g-clip {
   display: block;
   overflow: hidden;
@@ -210,7 +212,7 @@ html[data-glass] .g-list:not(.g-list-phone) .g-row:active { background: var(--lg
 html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"] {
   background: var(--lg-fill2);
 }
-html[data-glass] .g-row:focus-visible { outline-offset: -3px; }
+html[data-glass] :where(.g-rowwrap) .g-row:focus-visible { outline-offset: -3px; }
 html[data-glass] .g-aux {
   color: var(--label2);
   display: flex;
@@ -639,16 +641,30 @@ html[data-glass]:not(:has([data-testid="app-shell-glass"])) .g-menu-phone-host {
 
 @media (forced-colors: active) {
   html[data-glass] .g-lsearch,
-  html[data-glass] .g-row,
+  html[data-glass] :where(.g-rowwrap) .g-row,
   html[data-glass] .g-tok,
   html[data-glass] .g-palp,
   html[data-glass] .g-pi {
     border: 1px solid CanvasText;
     background: Canvas;
   }
-  html[data-glass] .g-row[aria-current="page"],
+  html[data-glass] :where(.g-rowwrap) .g-row[aria-current="page"],
   html[data-glass] .g-pi[aria-selected="true"] {
     background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  /* The wide list's own current, hover and pressed fills outrank the rules
+     above, so say it again at their weight. */
+  html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"],
+  html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"]:hover,
+  html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"]:active {
+    background: Highlight;
+    color: HighlightText;
+  }
+  html[data-glass] .g-row[aria-current="page"] * { color: HighlightText; }
+  /* The actions button lies over the open row. */
+  html[data-glass] .g-rowwrap:has(> .g-row[aria-current="page"]) .g-rm {
     color: HighlightText;
     forced-color-adjust: none;
   }

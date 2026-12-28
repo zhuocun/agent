@@ -185,6 +185,13 @@ function ChatOpeningGlass() {
   );
 }
 
+function columnPaddingBottomPx(scroller: HTMLElement): number {
+  const col = scroller.querySelector<HTMLElement>(".g-msg-col");
+  if (!col) return 0;
+  const pad = Number.parseFloat(getComputedStyle(col).paddingBottom);
+  return Number.isFinite(pad) ? pad : 0;
+}
+
 function endGapPx(scroller: HTMLElement): number {
   const spacer = scroller.querySelector<HTMLElement>(
     "[data-testid='pin-question-spacer']",
@@ -192,7 +199,12 @@ function endGapPx(scroller: HTMLElement): number {
   if (!spacer) {
     return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
   }
-  return spacer.getBoundingClientRect().top - scroller.getBoundingClientRect().bottom;
+  // The composer covers the foot of the scroller, so the newest content counts as
+  // seen only above the column's bottom padding, the same line as without a spacer.
+  return (
+    spacer.getBoundingClientRect().top -
+    (scroller.getBoundingClientRect().bottom - columnPaddingBottomPx(scroller))
+  );
 }
 
 function pinInsetPx(scroller: HTMLElement): number {
@@ -203,13 +215,6 @@ function pinInsetPx(scroller: HTMLElement): number {
   }
   const scrollPad = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
   return Number.isFinite(scrollPad) ? scrollPad : 0;
-}
-
-function columnPaddingBottomPx(scroller: HTMLElement): number {
-  const col = scroller.querySelector<HTMLElement>(".g-msg-col");
-  if (!col) return 0;
-  const pad = Number.parseFloat(getComputedStyle(col).paddingBottom);
-  return Number.isFinite(pad) ? pad : 0;
 }
 
 function pinSpacerHeightPx(scroller: HTMLElement): number {
@@ -228,7 +233,10 @@ function latestScrollTop(scroller: HTMLElement): number {
     spacer.getBoundingClientRect().top -
     scroller.getBoundingClientRect().top +
     scroller.scrollTop;
-  return Math.max(0, spacerTop - scroller.clientHeight + 8);
+  return Math.max(
+    0,
+    spacerTop - scroller.clientHeight + columnPaddingBottomPx(scroller) + 8,
+  );
 }
 
 function absoluteGapPx(scroller: HTMLElement): number {

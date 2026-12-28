@@ -162,6 +162,25 @@ test.describe("glass message list", () => {
         }),
       )
       .toBeLessThan(16);
+    // The newest content lands above the composer, not underneath it.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const end = document.querySelector(
+            "[data-testid='pin-question-spacer']",
+          );
+          const composer = document
+            .querySelector("[data-testid='composer-textarea']")
+            ?.closest(".group\\/composer");
+          if (!end || !composer) return Number.POSITIVE_INFINITY;
+          return (
+            end.getBoundingClientRect().top -
+            composer.getBoundingClientRect().top
+          );
+        }),
+      )
+      .toBeLessThanOrEqual(0);
+    await expect(jump).toHaveAttribute("aria-hidden", "true");
   });
 
   test("Continue is a visible button on the last stopped answer", async ({

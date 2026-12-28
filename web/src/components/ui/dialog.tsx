@@ -27,6 +27,7 @@ type DialogLazyContextValue = {
   mountImpl: boolean;
   holdForPointer: () => void;
   releasePointer: () => void;
+  triggerId: string;
 };
 
 const DialogLazyContext = React.createContext<DialogLazyContextValue | null>(
@@ -82,6 +83,7 @@ function Dialog(props: React.ComponentProps<typeof DialogImplRoot>) {
     mountImpl: deferred.mountImpl,
     holdForPointer: deferred.holdForPointer,
     releasePointer: deferred.releasePointer,
+    triggerId: deferred.triggerId,
   };
 
   if (!impl || !deferred.mountImpl) {
@@ -113,7 +115,9 @@ function DialogTrigger(
   if (!impl) {
     return (
       <PassthroughTrigger
-        props={props as never}
+        props={
+          { ...props, "data-lazy-trigger": lazy?.triggerId } as never
+        }
         onIntent={() => {
           lazy?.requestOpen();
           requestOverlays();
@@ -128,7 +132,9 @@ function DialogTrigger(
       />
     );
   }
-  return <impl.DialogTrigger {...props} />;
+  return (
+    <impl.DialogTrigger data-lazy-trigger={lazy?.triggerId} {...props} />
+  );
 }
 
 function DialogPortal(

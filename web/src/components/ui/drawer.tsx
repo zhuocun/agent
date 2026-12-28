@@ -27,6 +27,7 @@ type DrawerLazyContextValue = {
   mountImpl: boolean;
   holdForPointer: () => void;
   releasePointer: () => void;
+  triggerId: string;
 };
 
 const DrawerLazyContext = React.createContext<DrawerLazyContextValue | null>(
@@ -82,6 +83,7 @@ function Drawer(props: React.ComponentProps<typeof DrawerImplRoot>) {
     mountImpl: deferred.mountImpl,
     holdForPointer: deferred.holdForPointer,
     releasePointer: deferred.releasePointer,
+    triggerId: deferred.triggerId,
   };
 
   if (!impl || !deferred.mountImpl) {
@@ -113,7 +115,9 @@ function DrawerTrigger(
   if (!impl) {
     return (
       <PassthroughTrigger
-        props={props as never}
+        props={
+          { ...props, "data-lazy-trigger": lazy?.triggerId } as never
+        }
         onIntent={() => {
           lazy?.requestOpen();
           requestOverlays();
@@ -128,7 +132,9 @@ function DrawerTrigger(
       />
     );
   }
-  return <impl.DrawerTrigger {...props} />;
+  return (
+    <impl.DrawerTrigger data-lazy-trigger={lazy?.triggerId} {...props} />
+  );
 }
 
 function DrawerPortal(props: React.ComponentProps<typeof DrawerImplPortal>) {

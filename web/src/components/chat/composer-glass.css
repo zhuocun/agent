@@ -44,12 +44,16 @@ html[data-glass] .g-composer-field {
   color: var(--label);
   font-size: var(--cbd);
   line-height: var(--cbd-l);
-  min-height: calc(14px + var(--cbd-l));
   margin-bottom: 2px;
   padding: 14px 16px 0 18px;
   max-height: 40dvh;
   overflow-y: auto;
   scrollbar-width: none;
+}
+
+/* The boot script holds a restored draft at the current field's height. */
+html[data-glass] .g-composer-card #composer-input {
+  min-height: auto;
 }
 
 /* Safari zooms into a touch field under 16px. */

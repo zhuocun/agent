@@ -1217,4 +1217,32 @@ test.describe("glass composer", () => {
       });
     }
   }
+
+  test("a restored draft is as tall as a typed one", async ({ page }) => {
+    for (const [width, height] of [
+      [390, 844],
+      [1280, 800],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      const field = page.getByTestId("composer-textarea");
+      await expect(
+        page.locator('[data-glass-mount="composer-glass"]'),
+      ).toHaveCount(1);
+      await field.fill("Keep this draft");
+      const typed = (await settledBox(composerCard(page))).height;
+      await expect
+        .poll(() =>
+          page.evaluate(() => localStorage.getItem("olune.prebootDraft")),
+        )
+        .toBe("Keep this draft");
+      await page.reload();
+      await waitForBootstrap(page);
+      await expect(field).toHaveValue("Keep this draft");
+      await expect
+        .poll(async () => (await settledBox(composerCard(page))).height)
+        .toBe(typed);
+    }
+  });
 });

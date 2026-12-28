@@ -99,9 +99,12 @@ import type {
   PromptTemplate,
   SlashCommand,
 } from "@/lib/types";
+import { useGlassAttr } from "@/lib/use-glass-attr";
 import { cn } from "@/lib/utils";
 
-const SLASH_PATTERN = /^\/([\w-]*)$/;
+const SLASH_PATTERN = /^\/(\w*)$/;
+// Command names may hold hyphens, as in /draft-email. Glass only.
+const GLASS_SLASH_PATTERN = /^\/([\w-]*)$/;
 
 // A tracked press always has a defined end, and no draft joins between a
 // primary press and its click. Hold the saved-draft join while Send is
@@ -437,13 +440,19 @@ interface ComposerProps {
 
 export type ComposerToolbarPart = "more" | "picker" | "send";
 
+export interface ComposerSkinDraft {
+  text: string;
+  attachments: AttachmentPart[];
+  commandsListed: boolean;
+}
+
 export interface ComposerSkin {
   cardClassName?: string;
   cardStyle?: CSSProperties;
   fieldClassName?: string;
   fieldStyle?: CSSProperties;
   toolbarClassName?: string;
-  beforeField?: ReactNode;
+  beforeField?: (draft: ComposerSkinDraft) => ReactNode;
   inToolbar?: ReactNode;
   afterField?: ReactNode;
   toolbarOrder?: readonly ComposerToolbarPart[];
@@ -647,6 +656,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
   ) {
     const t = useT();
     const locale = useLocale();
+    const glass = useGlassAttr();
+    const slashPattern = glass ? GLASS_SLASH_PATTERN : SLASH_PATTERN;
     const [value, setValue] = useState("");
     const [draftRestoreTick, setDraftRestoreTick] = useState(0);
     const [attachments, setAttachments] = useState<AttachmentPart[]>([]);
@@ -841,7 +852,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       }
     }, [isStreaming]);
 
-    const slashMatch = value.match(SLASH_PATTERN);
+    const slashMatch = value.match(slashPattern);
     const slashQuery = slashMatch ? slashMatch[1] : "";
     const slashActive = slashMatch !== null && !slashDismissed;
     const filteredCommands = useMemo(
@@ -926,7 +937,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (next.trim().length > 0 && justStopped) {
         setJustStopped(false);
       }
-      if (next.match(SLASH_PATTERN)) {
+      if (next.match(slashPattern)) {
         // Reset highlight on every filter change so the first row stays selected.
         setSlashSelectedIndex(0);
         // Fresh-slash re-arm: if the prior value did NOT start with "/" and the
@@ -1049,28 +1060,27 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     }, [value]);
 
     // Insert a chosen template's body into the composer (pure prefill — no
-    // model/cost/provider change). An empty draft takes the body. A draft that
-    // already has text keeps that text: the body joins at the caret, with a
-    // blank line on each side that still has text. The first `{{…}}` placeholder
-    // is selected so the user types straight into the first variable.
+    // model/cost/provider change). The cursor parks on the FIRST `{{…}}`
+    // placeholder (or end-of-text). The body replaces the draft. In glass, a
+    // draft with text keeps it: the body joins at the caret, with a blank line
+    // on each side that has text, and the placeholder is selected.
     const pickTemplate = (template: PromptTemplate) => {
-      const ta = ref.current;
-      const draft = ta?.value ?? valueRef.current;
-      const caret = ta?.selectionEnd ?? draft.length;
-      const body = template.body;
-      const placeholder = body.match(PLACEHOLDER_PATTERN);
-      let next = body;
-      let caretStart = firstPlaceholderOffset(body);
-      let caretEnd = placeholder
-        ? caretStart + placeholder[0].length
-        : caretStart;
-      if (draft.trim()) {
-        const pre = draft.slice(0, caret).trimEnd();
-        const post = draft.slice(caret).trimStart();
-        const at = pre ? pre.length + 2 : 0;
-        next = `${pre ? `${pre}\n\n` : ""}${body}${post ? `\n\n${post}` : ""}`;
-        caretStart += at;
-        caretEnd += at;
+      let next = template.body;
+      let caretStart = firstPlaceholderOffset(next);
+      let caretEnd = caretStart;
+      if (glass) {
+        const ta = ref.current;
+        const draft = ta?.value ?? valueRef.current;
+        const caret = ta?.selectionEnd ?? draft.length;
+        caretEnd += next.match(PLACEHOLDER_PATTERN)?.[0].length ?? 0;
+        if (draft.trim()) {
+          const pre = draft.slice(0, caret).trimEnd();
+          const post = draft.slice(caret).trimStart();
+          const at = pre ? pre.length + 2 : 0;
+          next = `${pre ? `${pre}\n\n` : ""}${next}${post ? `\n\n${post}` : ""}`;
+          caretStart += at;
+          caretEnd += at;
+        }
       }
       prevValueRef.current = next;
       valueRef.current = next;
@@ -2231,7 +2241,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           <label htmlFor="composer-input" className="sr-only">
             {t("composer.inputLabel")}
           </label>
-          {skin?.beforeField}
+          {skin?.beforeField?.({
+            text: value,
+            attachments,
+            commandsListed: filteredCommands.length > 0,
+          })}
           <textarea
             key="composer-field"
             id="composer-input"
@@ -2473,7 +2487,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             </div>
           </div>
         </div>
-        {costEstimate ? (
+        {!glass && costEstimate ? (
           <p
             // Calmer default: the estimate is hidden at rest on desktop and only
             // fades in while the composer is focused. Touch devices (no hover)

@@ -31,6 +31,105 @@ async function composerParts(page: Page) {
   });
 }
 
+async function addStandupTemplate(page: Page) {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.getByTestId("open-templates-button").click();
+  const dialog = page.getByTestId("template-dialog");
+  await dialog.getByTestId("template-add-title").fill("Standup update");
+  await dialog
+    .getByTestId("template-add-body")
+    .fill("Write a standup update about {{project}}.");
+  await dialog.getByTestId("template-add-button").click();
+  await expect(dialog.getByText("Standup update", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("button", { name: "Discard Changes" });
+  if (await discard.isVisible()) await discard.click();
+  await expect(page.getByTestId("template-dialog")).toHaveCount(0);
+}
+
+async function pickStandupTemplate(page: Page) {
+  await page.getByTestId("composer-more-actions").click();
+  await page.getByTestId("composer-templates").click();
+  await page.getByTestId("template-picker-option").click();
+}
+
+// Price only the Fast tier, at $100 per million input tokens, so one token is
+// $0.0001 and a warning on Auto proves it assumed the Fast price.
+async function priceOnlyFast(page: Page) {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const tier of body.modelTiers) {
+      const price = tier.id === "fast" ? 100 : 0;
+      for (const priced of [tier, ...(tier.providerOptions ?? [])]) {
+        priced.listPriceInPerM = price;
+        priced.listPriceOutPerM = 0;
+      }
+    }
+    await route.fulfill({ response, json: body });
+  });
+}
+
+// Send one message and report `costUsd` as the finished answer's cost.
+async function sendAnswerCosting(page: Page, costUsd: number) {
+  await page.route("**/api/conversations/*/messages", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /"costUsd":[\d.eE+-]+/g,
+      `"costUsd":${costUsd}`,
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.getByTestId("composer-textarea").fill("first question");
+  await page.getByTestId("composer-send").click();
+  await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+    "data-status",
+    "done",
+  );
+  await expect(page.locator("[data-usual-cost-usd]")).toHaveAttribute(
+    "data-usual-cost-usd",
+    String(costUsd),
+  );
+}
+
+test.describe("composer with the flag off", () => {
+  test("a hyphenated slash word sends as typed", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("/draft-email");
+    await expect(page.getByRole("listbox", { name: "Commands" })).toHaveCount(0);
+    await field.press("Enter");
+    await expect(page.getByTestId("user-message-text").first()).toHaveText(
+      "/draft-email",
+    );
+  });
+
+  test("choosing a template replaces the draft", async ({ page }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await addStandupTemplate(page);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("Keep this draft");
+    await pickStandupTemplate(page);
+
+    const body = "Write a standup update about {{project}}.";
+    await expect(field).toHaveValue(body);
+    await expect(field).toBeFocused();
+    await expect
+      .poll(() =>
+        field.evaluate((node) => {
+          const area = node as HTMLTextAreaElement;
+          return [area.selectionStart, area.selectionEnd];
+        }),
+      )
+      .toEqual([body.indexOf("{{"), body.indexOf("{{")]);
+  });
+});
+
 test.describe("glass composer", () => {
   test("phone row puts Send on the right and keeps one textarea", async ({
     page,
@@ -102,20 +201,7 @@ test.describe("glass composer", () => {
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
 
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitem", { name: "Settings" }).click();
-    await page.getByTestId("open-templates-button").click();
-    const dialog = page.getByTestId("template-dialog");
-    await dialog.getByTestId("template-add-title").fill("Standup update");
-    await dialog
-      .getByTestId("template-add-body")
-      .fill("Write a standup update about {{project}}.");
-    await dialog.getByTestId("template-add-button").click();
-    await expect(dialog.getByText("Standup update", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    const discard = page.getByRole("button", { name: "Discard Changes" });
-    if (await discard.isVisible()) await discard.click();
-    await expect(page.getByTestId("template-dialog")).toHaveCount(0);
+    await addStandupTemplate(page);
 
     await page.getByTestId("composer-more-actions").click();
     await page.getByTestId("composer-templates").click();
@@ -133,20 +219,7 @@ test.describe("glass composer", () => {
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
 
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitem", { name: "Settings" }).click();
-    await page.getByTestId("open-templates-button").click();
-    const dialog = page.getByTestId("template-dialog");
-    await dialog.getByTestId("template-add-title").fill("Standup update");
-    await dialog
-      .getByTestId("template-add-body")
-      .fill("Write a standup update about {{project}}.");
-    await dialog.getByTestId("template-add-button").click();
-    await expect(dialog.getByText("Standup update", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    const discard = page.getByRole("button", { name: "Discard Changes" });
-    if (await discard.isVisible()) await discard.click();
-    await expect(page.getByTestId("template-dialog")).toHaveCount(0);
+    await addStandupTemplate(page);
 
     const field = page.getByTestId("composer-textarea");
     await field.fill("Keep this draft");
@@ -209,13 +282,61 @@ test.describe("glass composer", () => {
     );
   });
 
-  test("running token estimate stays hidden until the usual cost is real", async ({
-    page,
-  }) => {
+  test("no cost line before any answer has finished", async ({ page }) => {
+    await priceOnlyFast(page);
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
-    await page.getByTestId("composer-textarea").fill("cost line");
-    await expect(page.getByTestId("cost-estimate")).toBeHidden();
+    await page.getByTestId("composer-textarea").fill("a".repeat(20_000));
+    await expect(page.getByTestId("composer-send")).toBeEnabled();
+    await expect(page.getByTestId("cost-estimate")).toHaveCount(0);
+  });
+
+  test("cost line needs ten times the usual answer cost", async ({ page }) => {
+    await priceOnlyFast(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await sendAnswerCosting(page, 0.02);
+
+    const field = page.getByTestId("composer-textarea");
+    const line = page.getByTestId("cost-estimate");
+    await field.fill("a".repeat(7_996));
+    await expect(line).toHaveCount(0);
+    await field.fill("a".repeat(8_004));
+    await expect(line).toHaveText(
+      "About $0.20 to send, well above your usual",
+    );
+    await expect(
+      page.getByText("This message costs about $0.20, well above your usual."),
+    ).toHaveCount(1);
+    const lineBox = await line.boundingBox();
+    const fieldBox = await field.boundingBox();
+    expect(lineBox!.y + lineBox!.height).toBeLessThanOrEqual(fieldBox!.y);
+    await field.fill("");
+    await expect(line).toHaveCount(0);
+  });
+
+  test("cost line needs five cents and counts CJK by character", async ({
+    page,
+  }) => {
+    await priceOnlyFast(page);
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await sendAnswerCosting(page, 0.001);
+
+    const field = page.getByTestId("composer-textarea");
+    const line = page.getByTestId("cost-estimate");
+    await field.fill("a".repeat(1_996));
+    await expect(line).toHaveCount(0);
+    await field.fill("a".repeat(2_004));
+    await expect(line).toHaveText(
+      "About $0.05 to send, well above your usual",
+    );
+    for (const character of ["中", "か", "한"]) {
+      await field.fill(character.repeat(700));
+      await expect(line).toHaveCount(0);
+      await field.fill(character.repeat(715));
+      await expect(line).toBeVisible();
+    }
   });
 
   test("plus menu offers search and tools, and guests get one sign-in row", async ({

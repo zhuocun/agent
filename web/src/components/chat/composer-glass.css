@@ -247,8 +247,20 @@ html[data-glass] .g-composer-template-empty {
   color: var(--label2);
 }
 
-html[data-glass] [data-testid="cost-estimate"] {
-  display: none;
+html[data-glass] .g-composer-cost {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 12px 18px 0;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label);
+}
+
+html[data-glass] .g-composer-cost svg {
+  flex: none;
+  color: var(--orange);
 }
 
 html[data-glass] .g-composer-template-list {

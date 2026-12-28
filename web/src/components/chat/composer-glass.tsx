@@ -11,14 +11,16 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Check, Globe, GlobeOff, X } from "lucide-react";
+import { Check, Globe, GlobeOff, Info, X } from "lucide-react";
 
 import type {
   Composer,
   ComposerHandle,
   ComposerSkin,
+  ComposerSkinDraft,
 } from "@/components/chat/composer";
 import type { ComposerSearchState } from "@/lib/composer-search-state";
+import { estimateTurnCost } from "@/lib/cost-estimate";
 import { useLayout } from "@/lib/use-layout";
 import type { ModelTier } from "@/lib/types";
 
@@ -52,6 +54,7 @@ interface ComposerGlassLive {
   deepResearchEnabled: boolean;
   onToggleDeepResearch: ((next: boolean) => void) | undefined;
   usualCostUsd: number | null;
+  priceTier: ModelTier | undefined;
   expanded: boolean;
   searchUnavailableReason: "guest" | null;
   deepResearchUnavailableReason: "guest" | null;
@@ -69,6 +72,7 @@ const DEFAULT_LIVE: ComposerGlassLive = {
   deepResearchEnabled: false,
   onToggleDeepResearch: undefined,
   usualCostUsd: null,
+  priceTier: undefined,
   expanded: true,
   searchUnavailableReason: null,
   deepResearchUnavailableReason: null,
@@ -484,6 +488,64 @@ function ComposerGlassTools() {
   );
 }
 
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
+// 0.7 token for each Chinese, Japanese or Korean character and 1 for every 4
+// others. This only decides when the warning shows, never what is charged.
+function textTokens(text: string): number {
+  const cjk = text.match(CJK)?.length ?? 0;
+  return cjk * 0.7 + ([...text].length - cjk) / 4;
+}
+
+// The price of this message when it is at least $0.05 and at least 10 times the
+// reader's median answer. Without a median there is nothing to compare with.
+function costWarning(
+  draft: ComposerSkinDraft,
+  tier: ModelTier | undefined,
+  usualCostUsd: number | null,
+): string | null {
+  const text = draft.text.trim();
+  if (!tier || usualCostUsd === null || draft.commandsListed) return null;
+  if (!text && draft.attachments.length === 0) return null;
+  const { usd } = estimateTurnCost({
+    // The helper counts 4 characters a token, so the text goes in pre-counted.
+    text: "",
+    historyTokens: textTokens(text),
+    attachments: draft.attachments,
+    tier,
+  });
+  if (usd === null || usd < 0.05 || usd < 10 * usualCostUsd) return null;
+  return usd.toFixed(2);
+}
+
+function ComposerGlassCost({ draft }: { draft: ComposerSkinDraft }) {
+  const live = useComposerGlassLive();
+  const usd = costWarning(draft, live.priceTier, live.usualCostUsd);
+  // Announced when the warning appears, not again as the amount grows.
+  const [announcement, setAnnouncement] = useState("");
+  if (usd !== null && !announcement) {
+    setAnnouncement(
+      `This message costs about $${usd}, well above your usual.`,
+    );
+  } else if (usd === null && announcement) {
+    setAnnouncement("");
+  }
+
+  return (
+    <>
+      {usd !== null ? (
+        <p className="g-composer-cost" data-testid="cost-estimate">
+          <Info size={17} aria-hidden="true" />
+          <span>About ${usd} to send, well above your usual</span>
+        </p>
+      ) : null}
+      <span className="g-composer-live" aria-live="polite">
+        {announcement}
+      </span>
+    </>
+  );
+}
+
 function PlusMenuRow({
   testId,
   title,
@@ -603,6 +665,7 @@ export const composerGlassSkin: ComposerSkin = {
   },
   toolbarClassName: "g-composer-row",
   toolbarOrder: ["more", "picker", "send"],
+  beforeField: (draft) => <ComposerGlassCost draft={draft} />,
   inToolbar: <ComposerGlassTools />,
 };
 
@@ -623,7 +686,8 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       showDeepResearch = false,
       deepResearchEnabled = false,
       onToggleDeepResearch,
-      tiers: _tiers,
+      tiers = [],
+      estimateTier,
       children: _children,
       modelPicker: _modelPicker,
       ...props
@@ -631,11 +695,17 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
     ref,
   ) {
     void _resetToolsAfterSend;
-    void _tiers;
     void _children;
     void _modelPicker;
     void ref;
     void props;
+
+    // Auto picks its model per turn, so the warning assumes the Fast price.
+    // No tier means Compare, which has no warning.
+    const priceTier =
+      estimateTier?.id === "auto"
+        ? tiers.find((tier) => tier.id === "fast")
+        : estimateTier;
 
     useLayoutEffect(() => {
       publishLive({
@@ -648,6 +718,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
         deepResearchEnabled,
         onToggleDeepResearch,
         usualCostUsd,
+        priceTier,
         expanded: liveState.expanded,
         searchUnavailableReason,
         deepResearchUnavailableReason,
@@ -665,6 +736,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       deepResearchEnabled,
       onToggleDeepResearch,
       usualCostUsd,
+      priceTier,
       searchUnavailableReason,
       deepResearchUnavailableReason,
       onRequestSignIn,

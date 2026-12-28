@@ -457,6 +457,7 @@ export const SourcesPanelGlass = forwardRef<
   if (items.length === 0) return null;
 
   const label = items.length === 1 ? "1 source" : `${items.length} sources`;
+  const name = side ? `${label}, ${side}` : label;
   const monos = items.slice(0, 4);
 
   if (!inShell) {
@@ -495,7 +496,7 @@ export const SourcesPanelGlass = forwardRef<
         type="button"
         className="g-d-srcs"
         aria-expanded={expanded}
-        aria-label={label}
+        aria-label={name}
         onClick={(event) => {
           if (expanded) {
             shell.setDetailsOpen(false);

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -50,6 +51,7 @@ import {
   MarkdownLinkGlass,
   sanitizeMarkdownHref,
 } from "./markdown-link-glass";
+import { AnswerSideContext } from "./sources-panel-glass";
 
 import "./answer-glass.css";
 
@@ -180,6 +182,8 @@ function CitationChip({
       : Array.isArray(children)
         ? children.join("")
         : String(children ?? "");
+  // Compare only: both columns number their sources from 1.
+  const side = useContext(AnswerSideContext);
   const match = /\[(\d{1,4})\]/.exec(label);
   if (!match) return <>{children}</>;
   const id = Number(match[1]);
@@ -193,7 +197,7 @@ function CitationChip({
         e.preventDefault();
         onActivate(id);
       }}
-      aria-label={`Jump to source ${id}`}
+      aria-label={side ? `Source ${id}, ${side}` : `Jump to source ${id}`}
       data-citation-adjacent={adjacent ? "true" : undefined}
       className="g-cite"
     >

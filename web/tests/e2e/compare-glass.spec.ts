@@ -773,7 +773,9 @@ test.describe("glass compare follows the design", () => {
       [0, "Fast", /first question/],
       [3, "Smart", /for Second question/],
     ] as const) {
-      const button = columns.nth(index).getByRole("button", { name: /sources$/ });
+      const button = columns
+        .nth(index)
+        .getByRole("button", { name: `3 sources, ${side}`, exact: true });
       await button.click();
       const pane = page.getByRole("complementary", { name: `3 Sources · ${side}` });
       await expect(pane).toBeVisible();
@@ -783,8 +785,13 @@ test.describe("glass compare follows the design", () => {
       }
       await expect(button).toHaveAttribute("aria-expanded", "true");
       await expect(
-        columns.locator('[aria-expanded="true"][aria-label$="sources"]'),
+        columns.locator(
+          '[aria-expanded="true"]:is([aria-label="3 sources, Fast"], [aria-label="3 sources, Smart"])',
+        ),
       ).toHaveCount(1);
+      await expect(
+        columns.nth(index).getByTestId("citation-marker").first(),
+      ).toHaveAccessibleName(`Source 1, ${side}`);
     }
   });
 });

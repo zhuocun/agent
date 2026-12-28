@@ -345,6 +345,9 @@ function requestedLoaders(): Loader<unknown>[] {
       loadPopoverImpl as Loader<unknown>,
       loadDrawerImpl as Loader<unknown>,
       loadCompareView as Loader<unknown>,
+      loadAuthDialog as Loader<unknown>,
+      loadShareDialog as Loader<unknown>,
+      loadCheckboxImpl as Loader<unknown>,
     );
   }
   if (markdownRequested) {
@@ -382,6 +385,7 @@ export function peekModule<T>(loader: Loader<T>): T | null {
   return (cache.get(loader as Loader<unknown>) as T | undefined) ?? null;
 }
 
+export const loadCheckboxImpl = () => import("@/components/ui/checkbox-impl");
 export const loadDialogImpl = () => import("@/components/ui/dialog-impl");
 export const loadDrawerImpl = () => import("@/components/ui/drawer-impl");
 export const loadMenuImpl = () => import("@/components/ui/dropdown-menu-impl");
@@ -391,6 +395,10 @@ export const loadSettingsDialog = () =>
 export const loadCommandPalette = () =>
   import("@/components/chat/command-palette");
 export const loadCompareView = () => import("@/components/chat/compare-view");
+export const loadAuthDialog = () =>
+  import("@/components/chat/auth-dialog-impl");
+export const loadShareDialog = () =>
+  import("@/components/chat/share-dialog-impl");
 export const loadMarkdownRenderer = () =>
   import("@/components/chat/markdown-renderer");
 
@@ -410,6 +418,9 @@ export function requestOverlays(): void {
   startLoad(loadPopoverImpl);
   startLoad(loadDrawerImpl);
   startLoad(loadCompareView);
+  startLoad(loadAuthDialog);
+  startLoad(loadShareDialog);
+  startLoad(loadCheckboxImpl);
   if (firstRequest) notify();
 }
 

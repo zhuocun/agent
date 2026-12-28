@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, type ComponentProps, type ReactNode } from "react";
+import { useMemo, type ComponentProps } from "react";
 
 import { AgenticAssistantParts } from "@/components/chat/agentic-assistant-parts";
+import { answerThenSources } from "@/components/chat/answer-order-glass";
 import { SourcesPanelGlass } from "@/components/chat/sources-panel-glass";
 import {
   ResearchPartialNote,
@@ -60,29 +61,15 @@ export function AgenticAssistantPartsGlass(
     () => resolveMainBubbleText(parts),
     [parts],
   );
-  // The note follows the answer text, outside the research card.
-  const textAt = renderedParts.findLastIndex((part) => part.type === "text");
-  const noteAt = textAt === -1 ? renderedParts.length : textAt + 1;
   const showEmptyReplyFallback =
     showEmptyFallback &&
     hasToolOrSubagentActivity(parts) &&
     !effectiveAnswerText.trim();
 
-  const withPartialNote = (rows: ReactNode[]) => [
-    ...rows.slice(0, noteAt),
-    <ResearchPartialNote
-      key="partial-note"
-      summary={partialSummary}
-      status={status}
-      hasResearch={subagentSections.length > 0}
-    />,
-    ...rows.slice(noteAt),
-  ];
-
   return (
     <>
       <span hidden data-glass-mount="agentic-assistant-parts-glass" />
-      {withPartialNote(renderedParts.map((part, idx) => {
+      {answerThenSources(renderedParts, renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroup(part, nestInPanel)) return null;
           return (
@@ -175,7 +162,14 @@ export function AgenticAssistantPartsGlass(
           return null;
         }
         return null;
-      }))}
+      }),
+      <ResearchPartialNote
+        key="partial-note"
+        summary={partialSummary}
+        status={status}
+        hasResearch={subagentSections.length > 0}
+      />,
+      subagentRoleById)}
       {showEmptyReplyFallback ? (
         <p
           className="g-d-lead"

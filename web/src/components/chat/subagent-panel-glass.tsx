@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
+  CircleDashed,
   CircleMinus,
   Loader2,
   XCircle,
@@ -55,9 +56,14 @@ function roleLabel(role: string): string {
   }
 }
 
-function workerCount(sections: SubagentSection[]): number {
-  const workers = sections.filter((s) => s.role === "worker").length;
-  return workers > 0 ? workers : sections.length;
+// A tool that waits for the person. Its card sits in the conversation, so the
+// details never draw the same buttons again.
+function isPendingApproval(part: ResearchLiveToolPart): boolean {
+  return (
+    part.type === "tool_call" &&
+    part.status === "awaiting_approval" &&
+    part.approvalState === "pending"
+  );
 }
 
 function outcomeWord(
@@ -135,6 +141,10 @@ export function ResearchWorkerList({
         const searches = webSearchBySubagentId?.get(section.subagentId) ?? [];
         const tools = toolGroupsBySubagentId?.get(section.subagentId) ?? [];
         const live = liveToolPartsBySubagentId?.get(section.subagentId) ?? [];
+        const waiting = live.some(isPendingApproval);
+        const stateWord = waiting
+          ? "Needs approval"
+          : outcomeWord(section.status, section.outcome);
         const answer = panelAnswerForSection(section);
         const served = section.attribution?.servedModelLabel;
         return (
@@ -144,15 +154,22 @@ export function ResearchWorkerList({
             data-testid="subagent-row"
             data-subagent-id={section.subagentId}
           >
-            <span className={`g-d-g ${toneClass(section)}`}>
-              <OutcomeIcon status={section.status} outcome={section.outcome} />
+            <span className={`g-d-g ${waiting ? "mute" : toneClass(section)}`}>
+              {waiting ? (
+                <CircleDashed aria-hidden className="size-5" />
+              ) : (
+                <OutcomeIcon
+                  status={section.status}
+                  outcome={section.outcome}
+                />
+              )}
             </span>
             <span style={{ minWidth: 0 }}>
               <span className="g-d-w-title" data-testid="subagent-label">
                 {section.label}
               </span>
               <span className="g-d-w-sub">
-                {roleLabel(section.role)} · {outcomeWord(section.status, section.outcome)}
+                {roleLabel(section.role)} · {stateWord}
               </span>
               <span hidden data-testid="subagent-role-badge">
                 {roleLabel(section.role)}
@@ -194,7 +211,7 @@ export function ResearchWorkerList({
                       embedded
                     />
                   ))}
-                  {live.map((part, idx) => (
+                  {live.filter((part) => !isPendingApproval(part)).map((part, idx) => (
                     <ToolPartViewGlass
                       key={
                         part.type === "tool_call"
@@ -231,7 +248,7 @@ export function ResearchPaneBody({ research }: { research: ResearchData }) {
           embedded
         />
       ))}
-      {research.panelLiveToolParts.map((part, idx) => (
+      {research.panelLiveToolParts.filter((part) => !isPendingApproval(part)).map((part, idx) => (
         <ToolPartViewGlass
           key={
             part.type === "tool_call"
@@ -397,16 +414,36 @@ export function SubagentPanelGlass({
     liveToolPartsBySubagentId: liveToolPartsBySubagentId ?? new Map(),
     onToolDecision,
   };
-  useAnswerPart(
-    owner,
-    shell && sections.length > 0 ? { research } : null,
-  );
-  if (sections.length === 0) return null;
+  const liveParts = [
+    ...panelLiveToolParts,
+    ...[...research.liveToolPartsBySubagentId.values()].flat(),
+  ];
+  // With no worker, the plan or question card and the answer say it all. Keep
+  // the card for a failure, a budget stop, or a search or tool shown nowhere
+  // else.
+  const noResearch =
+    !running &&
+    sections.every(
+      (s) =>
+        (s.role === "orchestrator" || s.role === "aggregator") &&
+        s.outcome !== "failed",
+    ) &&
+    !runCost?.budgetHalted &&
+    liveParts.length === 0 &&
+    panelWebSearchGroups.length === 0 &&
+    panelToolGroups.length === 0 &&
+    research.webSearchBySubagentId.size === 0 &&
+    research.toolGroupsBySubagentId.size === 0;
+  const shown = sections.length > 0 && !noResearch;
+  useAnswerPart(owner, shell && shown ? { research } : null);
+  if (!shown) return null;
 
-  const workers = workerCount(sections);
+  const workers = sections.filter((s) => s.role === "worker").length;
   const workerLabel = running
     ? `${sections.filter((s) => s.status === "running").length} running`
-    : `${workers} worker${workers === 1 ? "" : "s"}`;
+    : workers > 0
+      ? `${workers} worker${workers === 1 ? "" : "s"}`
+      : "";
   const expanded = wideFinished
     ? Boolean(shell?.detailsOpen) && ownsPane
     : (toggled ?? running);
@@ -419,13 +456,13 @@ export function SubagentPanelGlass({
         className="g-d-stp"
         data-testid="subagent-panel-trigger"
         aria-expanded={expanded}
-        onClick={() => {
+        onClick={(event) => {
           if (wideFinished && shell) {
             if (expanded) {
               shell.setDetailsOpen(false);
               return;
             }
-            if (!shell.detailsOpen) rememberPaneOpener();
+            rememberPaneOpener(event.currentTarget);
             openPane(owner);
             shell.setDetailsOpen(true);
             return;
@@ -440,6 +477,17 @@ export function SubagentPanelGlass({
         <ChevronRight aria-hidden className="g-d-chev size-4" />
       </button>
       {runCost ? <RunCostMeterGlass runCost={runCost} /> : null}
+      {onToolDecision
+        ? liveParts.filter(isPendingApproval).map((part) =>
+            part.type === "tool_call" ? (
+              <ToolPartViewGlass
+                key={part.id}
+                part={part}
+                onDecision={onToolDecision}
+              />
+            ) : null,
+          )
+        : null}
       {expanded && !wideFinished ? (
         <ResearchPaneBody research={{ ...research, runCost: null }} />
       ) : null}

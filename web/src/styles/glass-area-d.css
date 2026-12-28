@@ -16,6 +16,15 @@ html[data-glass] .g-d-block h2 {
   line-height: var(--hl-l);
   font-weight: 600;
 }
+/* An approval inside the research card is a section of it, not a second card. */
+html[data-glass] .g-d-block .g-d-block,
+html[data-glass].dark .g-d-block .g-d-block {
+  background: transparent;
+  border-radius: 0;
+  border-top: .5px solid var(--sep);
+  margin: 10px 0 0;
+  padding: 12px 0 0;
+}
 html[data-glass] .g-d-lead {
   margin: 4px 0 0;
   font-size: var(--sh);
@@ -105,6 +114,11 @@ html[data-glass] .g-d-cost {
   line-height: var(--fn-l, 16px);
   color: var(--label2);
 }
+/* One heading in the work line, however many searches ran. */
+html[data-glass] [data-testid="web-search-panel"] ~ [data-testid="web-search-panel"] > b {
+  display: none;
+}
+
 html[data-glass] .g-d-run {
   display: grid;
   margin-top: 6px;
@@ -181,7 +195,8 @@ html[data-glass] .g-d-sc {
 html[data-glass] .g-d-sc .g-d-cite { margin: 0; flex: none; }
 html[data-glass] .g-d-sc .g-d-m { min-width: 0; }
 html[data-glass] .g-d-sc[aria-current] { background: var(--lg-fill2); }
-html[data-glass] .g-d-sc[aria-current] .g-d-cite {
+html[data-glass] .g-d-sc[aria-current] .g-d-cite,
+html[data-glass] .g-d-cell[aria-current] .g-d-cite {
   background: var(--tint);
   color: var(--on-tint);
 }

@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 
-import type { ResearchAnswerSlot } from "@/components/chat/assistant-message-slotted";
 import {
   AnswerScopeContext,
   SourcesPanelGlass,
@@ -67,15 +66,14 @@ function SubagentSlot(props: ComponentProps<typeof SubagentPanel>) {
   return <SubagentPanelGlass current={currents.subagentPanel} {...props} />;
 }
 
-const researchAnswer: ResearchAnswerSlot = {
-  Scope: ({ id, children }) => (
+// Scopes the details pane to one answer: everything inside shares it.
+function AnswerScope({ id, children }: { id: string; children: ReactNode }) {
+  return (
     <AnswerScopeContext.Provider value={id}>
       {children}
     </AnswerScopeContext.Provider>
-  ),
-  PartialNote: ResearchPartialNote,
-};
-SubagentSlot.researchAnswer = researchAnswer;
+  );
+}
 
 function ToolGroupSlot(props: ComponentProps<typeof ToolGroupPanel>) {
   const currents = useContext(ResearchCurrentsContext);
@@ -103,4 +101,6 @@ export const ResearchAnswerParts = {
   ToolGroupPanel: ToolGroupSlot,
   ToolPartView: ToolPartSlot,
   WebSearchPanel: WebSearchSlot,
+  Scope: AnswerScope,
+  PartialNote: ResearchPartialNote,
 };

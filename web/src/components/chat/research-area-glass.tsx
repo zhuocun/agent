@@ -8,6 +8,8 @@ import { ResearchPaneBody } from "@/components/chat/subagent-panel-glass";
 import {
   focusSourceCard,
   restorePaneOpener,
+  returnToCitation,
+  syncAnswers,
   SourceRows,
   useResearchPane,
 } from "@/components/chat/sources-panel-glass";
@@ -24,6 +26,13 @@ export function ResearchAreaGlass(props: ResearchAreaProps) {
   useLayoutEffect(() => {
     setSilent(Boolean(rootRef.current?.closest("[hidden]")));
   }, []);
+
+  const { messageIds } = props;
+  const listed = messageIds?.join("\n");
+  // After the answers' own effects, so a renamed one has registered already.
+  useLayoutEffect(() => {
+    if (listed !== undefined) syncAnswers(listed ? listed.split("\n") : []);
+  }, [listed]);
 
   return (
     <div ref={rootRef} className="g-d-root">
@@ -69,6 +78,11 @@ function ResearchDetailsPane({
     if (pane.owner === null) {
       // The owning answer left the screen for good.
       if (previous !== null && open) close();
+      return;
+    }
+    // Nothing to list: a phone sheet drops the research half of the pane.
+    if (open && !research && sources.length === 0) {
+      close();
       return;
     }
     if (open && shell && shell.detailsTitle !== title) {
@@ -126,6 +140,7 @@ function ResearchDetailsPane({
               items={sources}
               highlightId={pane.highlightId}
               layout={phoneSheet ? "cells" : "rows"}
+              onReturnFocus={returnToCitation}
             />
           </section>
         ) : null}

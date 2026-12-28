@@ -3,10 +3,9 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, setGlassToolToggle } from "./glass-helpers";
 import {
   BE_URL,
-  modelModeTrigger,
   reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
@@ -15,20 +14,6 @@ import {
 // The pane is named after what it shows.
 const DETAILS = /Sources?$|^Research Details$/;
 const NOTE = '[data-testid="partial-synthesis-warning"]';
-
-async function setToggle(page: Page, testId: string, on: boolean): Promise<void> {
-  await modelModeTrigger(page).click();
-  const toggle = page.getByTestId(testId);
-  if (!(await toggle.isVisible())) {
-    await page.getByTestId("picker-advanced").click();
-  }
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  if ((await toggle.getAttribute("aria-checked")) !== String(on)) {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute("aria-checked", String(on));
-  await page.keyboard.press("Escape");
-}
 
 async function start(page: Page, width = 1280, height = 800): Promise<void> {
   await page.setViewportSize({ width, height });
@@ -51,6 +36,42 @@ async function newChat(page: Page): Promise<void> {
 }
 
 // The list is newest first. Titles are written by the fake model.
+async function regenerate(page: Page): Promise<void> {
+  await page.getByTestId("message-actions-overflow").last().click();
+  await page.getByRole("menuitem", { name: "Regenerate", exact: true }).click();
+}
+
+// Past 80 messages the list unmounts rows that are far away. Repeat the saved
+// turn until it does.
+async function makeLong(page: Page): Promise<string> {
+  const id = await currentChatId(page);
+  await page.route(`**/api/conversations/${id}`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as { messages: Array<{ id: string }> };
+    const pair = body.messages;
+    body.messages = Array.from({ length: 45 }, (_, turn) =>
+      pair.map((message) =>
+        turn === 44 ? message : { ...message, id: `${message.id}-${turn}` },
+      ),
+    ).flat();
+    await route.fulfill({ response, json: body });
+  });
+  await reloadIntoConversation(page, id);
+  return id;
+}
+
+async function scrollThread(page: Page, to: "top" | "bottom"): Promise<void> {
+  const list = page.getByRole("region", { name: "Messages" });
+  // Rows are measured as they mount, so one jump can land short.
+  for (let pass = 0; pass < 4; pass += 1) {
+    await list.evaluate((el, edge) => {
+      el.scrollTop = edge === "top" ? 0 : el.scrollHeight;
+    }, to);
+    await page.waitForTimeout(250);
+  }
+}
+
 async function openChat(page: Page, index: number): Promise<void> {
   await page.getByTestId("sidebar-conversation-link").nth(index).click();
   await expect(page.getByTestId("assistant-message").first()).toBeVisible();
@@ -78,29 +99,6 @@ async function research(page: Page, count: number): Promise<void> {
   await page.getByTestId("tool-approve").click();
   // The paused plan stays as its own row, so a finished run adds two.
   await answerDone(page, count);
-}
-
-async function enableWebSearch(page: Page): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  if ((await toggle.getAttribute("aria-checked")) !== "true") {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
-}
-
-async function enableDeepResearch(page: Page): Promise<void> {
-  await modelModeTrigger(page).click();
-  const toggle = page.getByTestId("deep-research-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  if ((await toggle.getAttribute("aria-checked")) !== "true") {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
 }
 
 async function send(page: Page, text: string): Promise<void> {
@@ -134,7 +132,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -164,7 +162,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -188,7 +186,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
     await page.getByTestId("sources-panel").getByRole("button").click();
@@ -212,9 +210,10 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "FAIL_SEARCH: backend down");
     await waitDone(page);
+    await page.getByTestId("answer-work-line").click();
     const search = page.getByTestId("web-search-panel");
     await expect(search).toBeVisible();
     await expect(search).toContainText("Failed:");
@@ -227,6 +226,7 @@ test.describe("area D glass research, tools and sources", () => {
     await signInAsNewAccount(page);
     await send(page, "TOOL_MULTI: what time is it in two zones");
     await waitDone(page);
+    await page.getByTestId("answer-work-line").click();
     const group = page.getByTestId("tool-group-panel");
     await expect(group).toBeVisible();
     await expect(group.getByTestId("tool-group-trigger")).toContainText("calls");
@@ -265,7 +265,7 @@ test.describe("area D glass research, tools and sources", () => {
     await page.evaluate(() => {
       document.documentElement.classList.add("dark");
     });
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     const card = page.getByTestId("tool-call-part");
     const fill = await card.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -280,7 +280,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -302,7 +302,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -319,7 +319,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(
       page,
       "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
@@ -343,7 +343,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -363,7 +363,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -387,7 +387,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -413,8 +413,8 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableWebSearch(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -438,7 +438,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
 
@@ -473,7 +473,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
@@ -537,7 +537,7 @@ test.describe("area D glass research, tools and sources", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(
       page,
       "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
@@ -554,13 +554,16 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(
       live.locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
     ).toHaveText("Partial answer. You stopped the run.");
+    await expect(live).toContainText("You stopped this response.");
+    await live.getByTestId("message-actions-overflow").click();
+    await expect(page.getByTestId("continue-turn")).toBeVisible();
   });
 
   test("a paused plan or question is not called a stopped run", async ({
     page,
   }) => {
     await start(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page);
     await expect(page.locator(NOTE)).toHaveCount(0);
     await page.getByTestId("tool-approve").click();
@@ -573,7 +576,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("clarifying questions take answers before the plan", async ({ page }) => {
     await start(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await send(
       page,
       "CLARIFY: Who will use this? | Which platforms? DEEP_RESEARCH: alpha topic | beta topic",
@@ -599,7 +602,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await answerDone(page, 2);
@@ -609,10 +612,125 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(finished.getByTestId("subagent-panel").locator(NOTE)).toHaveCount(
       0,
     );
-    const noteTop = (await note.boundingBox())!.y;
-    const text = (await finished.getByTestId("assistant-answer").boundingBox())!;
-    expect(noteTop).toBeGreaterThanOrEqual(text.y + text.height);
   });
+
+  test("research reads answer, then partial note, then sources", async ({
+    page,
+  }) => {
+    await start(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
+    await page.getByTestId("tool-approve").click();
+    await answerDone(page, 2);
+    const order = async (answerId: string) => {
+      const answer = page.getByTestId(answerId);
+      await expect(answer).toBeVisible();
+      await expect(page.locator(NOTE).last()).toBeVisible();
+      await expect(page.getByTestId("sources-panel").last()).toBeVisible();
+      return page.evaluate(
+        ([text, note, sources]) => {
+          const nodes = [text, note, sources].map((selector) =>
+            [...document.querySelectorAll(selector!)].at(-1),
+          );
+          return nodes.every(
+            (node, index) =>
+              node &&
+              (index === 0 ||
+                nodes[index - 1]!.compareDocumentPosition(node) ===
+                  Node.DOCUMENT_POSITION_FOLLOWING),
+          );
+        },
+        [`[data-testid="${answerId}"]`, NOTE, '[data-testid="sources-panel"]'],
+      );
+    };
+    expect(await order("assistant-answer")).toBe(true);
+    await sharePage(page);
+    expect(await order("public-assistant-answer")).toBe(true);
+  });
+
+  for (const [waiting, prompt] of [
+    ["plan", "DEEP_RESEARCH: alpha topic | beta topic"],
+    ["questions", "CLARIFY: Who will use this? DEEP_RESEARCH: alpha topic | beta topic"],
+  ] as const) {
+    test(`waiting on the ${waiting} shows no research card`, async ({ page }) => {
+      await start(page);
+      await setGlassToolToggle(page, "deep-research-toggle", true);
+      await send(page, prompt);
+      await expect(page.getByTestId("tool-approve")).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(page.getByTestId("subagent-panel")).toHaveCount(0);
+      await page.getByTestId("tool-deny").click();
+      await answerDone(page, 2);
+      await expect(page.getByTestId("subagent-panel")).toHaveCount(0);
+      await reloadIntoConversation(page, await currentChatId(page));
+      await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+      await expect(page.getByTestId("subagent-panel")).toHaveCount(0);
+    });
+  }
+
+  test("an approved plan leaves only the run's card, counting workers", async ({
+    page,
+  }) => {
+    await start(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
+    await research(page, 2);
+    await expect(page.getByTestId("subagent-panel")).toHaveCount(1);
+    await expect(page.getByTestId("subagent-panel-trigger")).toContainText(
+      "2 workers",
+    );
+  });
+
+  for (const [name, width, height] of [
+    ["wide", 1280, 800],
+    ["phone", 390, 844],
+  ] as const) {
+    test(`a worker's approval shows in the conversation on ${name}`, async ({
+      page,
+    }) => {
+      await start(page, width, height);
+      await setGlassToolToggle(page, "deep-research-toggle", true);
+      await pauseOnPlan(page, "DEEP_RESEARCH: TOOL_APPROVE alpha topic | beta topic");
+      await page.getByTestId("tool-approve").click();
+      const answer = page.getByTestId("assistant-message").last();
+      const card = answer.getByTestId("subagent-panel");
+      const approve = card.getByTestId("tool-approve");
+      const check = async () => {
+        await expect(answer).toHaveAttribute("data-status", "awaiting_approval", {
+          timeout: 30_000,
+        });
+        await expect(approve).toBeVisible();
+        await expect(card.getByTestId("tool-deny")).toBeVisible();
+        // Open the details: the step is waiting, and the buttons stay single.
+        await card.getByTestId("subagent-panel-trigger").click();
+        await expect(page.getByTestId("subagent-row").first()).toContainText(
+          "Needs approval",
+        );
+        await expect(page.getByTestId("tool-approve")).toHaveCount(1);
+        await expect(page.getByTestId("tool-deny")).toHaveCount(1);
+      };
+      await check();
+      // A reload finds the chat again from the list.
+      await page.reload();
+      await waitForBootstrap(page);
+      if (name === "phone") {
+        await page.getByRole("button", { name: "Open sidebar" }).click();
+      }
+      await page.getByTestId("sidebar-conversation-link").first().click();
+      await check();
+      if (name === "wide") {
+        await page.getByRole("button", { name: "Close details" }).click();
+      }
+      await approve.click();
+      await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
+        "data-status",
+        "done",
+        { timeout: 30_000 },
+      );
+      await expect(page.getByTestId("tool-approve")).toHaveCount(0);
+    });
+  }
 
   test("leaving a chat reopened from the list closes its details", async ({
     page,
@@ -621,7 +739,7 @@ test.describe("area D glass research, tools and sources", () => {
     await send(page, "A chat without sources");
     await answerDone(page, 1);
     await newChat(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await newChat(page);
@@ -646,7 +764,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await research(page, 2);
     await newChat(page);
     await openChat(page, 0);
@@ -662,12 +780,12 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page, 1440, 900);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "SECRET-CHAT-A question");
     await answerDone(page, 1);
     await newChat(page);
-    await setToggle(page, "web-search-toggle", false);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", false);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await research(page, 2);
     await page.getByTestId("subagent-panel-trigger").last().click();
     const details = page.getByRole("complementary", { name: DETAILS });
@@ -677,7 +795,7 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("an older research answer keeps its own sources", async ({ page }) => {
     await start(page, 1440, 900);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await research(page, 2);
     const trigger = page.getByTestId("subagent-panel-trigger").last();
     const details = page.getByRole("complementary", { name: DETAILS });
@@ -688,10 +806,12 @@ test.describe("area D glass research, tools and sources", () => {
     await trigger.click();
     await expect(details).toHaveCount(0);
 
-    await setToggle(page, "deep-research-toggle", false);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", false);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Kubernetes?");
     await answerDone(page, 3);
+    await reloadIntoConversation(page, await currentChatId(page));
+    await expect(page.getByTestId("sources-panel")).toHaveCount(2);
     await trigger.click();
     await expect(details.getByTestId("subagent-row").first()).toBeVisible();
     await expect(cards).toHaveText(own, { useInnerText: true });
@@ -701,7 +821,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await send(page, "What is the latest on Kubernetes?");
@@ -727,8 +847,8 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await enableWebSearch(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await research(page, 2);
     // The fake synthesis cites nothing, so add a citation to the saved answer.
     const id = await currentChatId(page);
@@ -764,7 +884,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page);
-    await enableDeepResearch(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
     await pauseOnPlan(
       page,
       "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
@@ -783,7 +903,7 @@ test.describe("area D glass research, tools and sources", () => {
     page,
   }) => {
     await start(page, 1440, 900);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await send(page, "What is the latest on Kubernetes?");
@@ -811,12 +931,149 @@ test.describe("area D glass research, tools and sources", () => {
 
   test("phone sheet is titled with its source count", async ({ page }) => {
     await start(page, 390, 844);
-    await enableWebSearch(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
     await answerDone(page, 1);
     await page.getByTestId("sources-panel").getByRole("button").click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toHaveAccessibleName(/^\d+ Sources$/);
     await expect(sheet.getByRole("heading", { name: /Sources/ })).toHaveCount(1);
+  });
+
+  test("regenerating the owning answer closes its sources", async ({ page }) => {
+    await start(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await page.getByTestId("sources-panel").getByRole("button").click();
+    const details = page.getByRole("complementary", { name: DETAILS });
+    await expect(details.getByTestId("source-card").first()).toBeVisible();
+    await regenerate(page);
+    await expect(details).toHaveCount(0);
+  });
+
+  test("sources opened while streaming stay with the finished answer", async ({
+    page,
+  }) => {
+    await start(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await send(page, "SLOW: what is the latest on Playwright?");
+    const answer = page.getByTestId("assistant-message");
+    const trigger = page.getByTestId("sources-panel").getByRole("button");
+    await trigger.click();
+    await expect(answer).toHaveAttribute("data-status", "streaming");
+    await answerDone(page, 1);
+    // The saved id replaces the streaming one.
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      page
+        .getByRole("complementary", { name: DETAILS })
+        .getByTestId("source-card")
+        .first(),
+    ).toBeVisible();
+    await trigger.click();
+    await expect(page.locator("aside.g-shell-details")).toHaveCount(0);
+  });
+
+  test("a long chat keeps scrolled-away sources and drops replaced ones", async ({
+    page,
+  }) => {
+    await start(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await makeLong(page);
+    await scrollThread(page, "bottom");
+    const trigger = page.getByTestId("sources-panel").getByRole("button").last();
+    const details = page.getByRole("complementary", { name: DETAILS });
+    await trigger.click();
+    await expect(details.getByTestId("source-card").first()).toBeVisible();
+    const open = page.locator('.g-d-srcs[aria-expanded="true"]');
+
+    await scrollThread(page, "top");
+    await expect(open).toHaveCount(0);
+    await expect(details.getByTestId("source-card").first()).toBeVisible();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await expect(page.getByTestId("composer-textarea")).toBeFocused();
+
+    await scrollThread(page, "bottom");
+    await trigger.click();
+    await scrollThread(page, "top");
+    await scrollThread(page, "bottom");
+    await expect(open).toHaveCount(1);
+  });
+
+  test("a long chat drops the sources of a replaced answer", async ({ page }) => {
+    await start(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await makeLong(page);
+    await scrollThread(page, "bottom");
+    const details = page.getByRole("complementary", { name: DETAILS });
+    await page.getByTestId("sources-panel").getByRole("button").last().click();
+    await expect(details.getByTestId("source-card").first()).toBeVisible();
+    await regenerate(page);
+    await expect(details).toHaveCount(0);
+  });
+
+  test("focus follows the answer that owns the panel", async ({ page }) => {
+    await start(page);
+    await setGlassToolToggle(page, "web-search-toggle", true);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await send(page, "What is the latest on Kubernetes?");
+    await answerDone(page, 2);
+    const first = page.getByTestId("sources-panel").first().getByRole("button");
+    const second = page.getByTestId("sources-panel").last().getByRole("button");
+    await first.click();
+    await second.click();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await expect(second).toBeFocused();
+
+    // Both answers cite [1]. Escape returns to the one that was pressed.
+    const citation = page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("citation-marker")
+      .first();
+    await citation.focus();
+    await page.keyboard.press("Enter");
+    const focused = page.locator('[data-testid="source-card"]:focus');
+    await expect(focused).toContainText("Kubernetes");
+    await page.keyboard.press("Escape");
+    await expect(citation).toBeFocused();
+  });
+
+  test("research without sources leaves no empty drawer on a phone", async ({
+    page,
+  }) => {
+    await start(page);
+    await setGlassToolToggle(page, "deep-research-toggle", true);
+    const id = await (async () => {
+      await research(page, 2);
+      return currentChatId(page);
+    })();
+    await page.route(`**/api/conversations/${id}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        messages: Array<{ parts?: Array<{ type: string }> }>;
+      };
+      for (const message of body.messages) {
+        message.parts = message.parts?.filter((part) => part.type !== "sources");
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await reloadIntoConversation(page, id);
+    await expect(page.getByTestId("sources-panel")).toHaveCount(0);
+    await page.getByTestId("subagent-panel-trigger").last().click();
+    await expect(
+      page.getByRole("complementary", { name: DETAILS }),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("subagent-panel-trigger").last()).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });

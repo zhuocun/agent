@@ -19,7 +19,6 @@ import type {
   SourcesPanelProps,
 } from "@/components/chat/sources-panel";
 import type { SubagentSection } from "@/components/chat/subagent-panel";
-import { subscribeToolbarTitle } from "@/lib/glass-chrome";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import type { RunCostState } from "@/lib/stream-client";
 import type { ToolGroup, WebSearchGroup } from "@/lib/tool-groups";
@@ -54,7 +53,6 @@ export interface ResearchData {
 // parts that answer has mounted, so another answer or chat cannot leak into it.
 export interface ResearchPaneState {
   owner: string | null;
-  chat: string;
   sources: SourceItem[];
   research: ResearchData | null;
   highlightId: number | null;
@@ -66,7 +64,6 @@ type AnswerPart = { sources?: SourceItem[]; research?: ResearchData };
 
 const EMPTY_PANE: ResearchPaneState = {
   owner: null,
-  chat: "",
   sources: [],
   research: null,
   highlightId: null,
@@ -79,35 +76,33 @@ const answers = new Map<string, Map<string, AnswerPart>>();
 let paneState: ResearchPaneState = EMPTY_PANE;
 const paneListeners = new Set<() => void>();
 let paneOpener: HTMLElement | null = null;
-let stopOwnerWatch: (() => void) | null = null;
 
-export function rememberPaneOpener(): void {
-  const active = document.activeElement;
-  paneOpener = active instanceof HTMLElement ? active : null;
+// The control is passed in: WebKit does not focus a clicked button.
+export function rememberPaneOpener(opener: HTMLElement | null): void {
+  paneOpener = opener;
 }
 
 export function restorePaneOpener(): void {
   const opener = paneOpener;
+  if (!opener) return;
   paneOpener = null;
-  if (opener?.isConnected) opener.focus({ preventScroll: true });
+  // Its answer may have scrolled out of the list. The composer beats body.
+  const target = opener.isConnected
+    ? opener
+    : document.querySelector<HTMLElement>('[data-testid="composer-textarea"]');
+  target?.focus({ preventScroll: true });
 }
 
-function readOpenChatKey(): string {
-  if (document.querySelector('[data-glass-mount="welcome-screen-glass"]')) {
-    return "welcome";
+// Escape on a source goes back to the citation that chose it.
+export function returnToCitation(): boolean {
+  if (
+    !paneOpener?.isConnected ||
+    paneOpener.dataset.testid !== "citation-marker"
+  ) {
+    return false;
   }
-  const current = document.querySelector('[aria-current="page"]');
-  const row = current?.closest("[data-conversation-id]");
-  return row?.getAttribute("data-conversation-id") ?? "";
-}
-
-// A long chat unmounts rows that scroll far away. The list keeps spacers for
-// them, so an owner that is merely off screen can be told from one that left.
-function listIsVirtualized(): boolean {
-  const list = document.querySelector(
-    '[data-testid="message-list-row"]',
-  )?.parentElement;
-  return Boolean(list?.querySelector(":scope > li[aria-hidden]"));
+  paneOpener.focus({ preventScroll: true });
+  return true;
 }
 
 function publishPane(next: ResearchPaneState): void {
@@ -127,20 +122,45 @@ function contentOf(
   return { sources: [...sources.values()], research };
 }
 
-function settleOwner(): void {
-  const { owner, chat } = paneState;
-  const offScreen =
-    owner !== null &&
-    !answers.has(owner) &&
-    readOpenChatKey() === chat &&
-    listIsVirtualized();
-  if (offScreen) {
-    stopOwnerWatch ??= subscribeToolbarTitle(settleOwner);
+// The chat says which messages exist, so the pane never guesses from the page.
+// A streamed answer trades its local id for the server's at the same position.
+let listed: readonly string[] = [];
+
+export function syncAnswers(ids: readonly string[]): void {
+  const previous = listed;
+  listed = ids;
+  const { owner } = paneState;
+  if (owner === null || ids.includes(owner)) return;
+  const at = previous.indexOf(owner);
+  // Not a chat message (a Compare column): leaving the screen closes it.
+  if (at < 0) return;
+  const next = ids[at];
+  const renamed =
+    previous.length === ids.length &&
+    owner.startsWith("local-") &&
+    next !== undefined &&
+    !next.startsWith("local-");
+  if (!renamed) {
+    publishPane(EMPTY_PANE);
     return;
   }
-  stopOwnerWatch?.();
-  stopOwnerWatch = null;
-  if (owner !== null && !answers.has(owner)) publishPane(EMPTY_PANE);
+  publishPane({
+    ...paneState,
+    owner: next,
+    ...(answers.has(next) ? contentOf(next) : {}),
+  });
+}
+
+// An answer that is not in the chat's list closes the pane when it unmounts. A
+// listed one is only scrolled out of view, so the pane keeps what it showed.
+function releaseOwner(owner: string): void {
+  if (
+    paneState.owner === owner &&
+    !answers.has(owner) &&
+    !listed.includes(owner)
+  ) {
+    publishPane(EMPTY_PANE);
+  }
 }
 
 export function useAnswerId(): string {
@@ -152,7 +172,11 @@ export function useAnswerId(): string {
 export function useAnswerPart(owner: string, part: AnswerPart | null): void {
   const token = useId();
   useLayoutEffect(() => {
-    if (!part) return;
+    if (!part) {
+      answers.get(owner)?.delete(token);
+      if (answers.get(owner)?.size === 0) answers.delete(owner);
+      return;
+    }
     let parts = answers.get(owner);
     if (!parts) answers.set(owner, (parts = new Map()));
     parts.set(token, part);
@@ -166,7 +190,7 @@ export function useAnswerPart(owner: string, part: AnswerPart | null): void {
       parts?.delete(token);
       if (parts?.size === 0) answers.delete(owner);
       // A remount in the same commit registers again before this runs.
-      queueMicrotask(settleOwner);
+      queueMicrotask(() => releaseOwner(owner));
     },
     [owner, token],
   );
@@ -178,7 +202,6 @@ export function openPane(
 ): void {
   publishPane({
     owner,
-    chat: readOpenChatKey(),
     ...contentOf(owner),
     highlightId,
     request: paneState.request + 1,
@@ -255,7 +278,7 @@ export function SourceRows({
   items: SourceItem[];
   highlightId: number | null;
   layout: "cells" | "rows";
-  onReturnFocus?: () => void;
+  onReturnFocus?: () => boolean;
 }): ReactNode {
   const provenance = items.find((it) => it.provenance)?.provenance ?? "web";
   const body = items.map((item) => (
@@ -296,7 +319,7 @@ function SourceEntry({
   item: SourceItem;
   highlighted: boolean;
   layout: "cells" | "rows";
-  onReturnFocus?: () => void;
+  onReturnFocus?: () => boolean;
 }) {
   const domain = sourceDomain(item);
   const clickable = isHttpUrl(item.url);
@@ -313,9 +336,8 @@ function SourceEntry({
     </>
   );
   const onKeyDown = (event: { key: string; preventDefault: () => void }) => {
-    if (event.key !== "Escape" || !onReturnFocus) return;
-    event.preventDefault();
-    onReturnFocus();
+    if (event.key !== "Escape") return;
+    if (onReturnFocus?.()) event.preventDefault();
   };
   if (!clickable) {
     return (
@@ -357,6 +379,21 @@ export function focusSourceCard(root: ParentNode | null, id: number): void {
   }
 }
 
+// Source numbers repeat across answers, so look only inside this one.
+function citationIn(root: HTMLElement | null, id: number): HTMLElement | null {
+  const answer = root?.closest('[role="article"]');
+  const selector = `[data-testid="citation-marker"][data-citation-id="${id}"]`;
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    answer?.contains(active) &&
+    active.matches(selector)
+  ) {
+    return active;
+  }
+  return answer?.querySelector<HTMLElement>(selector) ?? null;
+}
+
 export const SourcesPanelGlass = forwardRef<
   SourcesPanelHandle,
   SourcesPanelProps & {
@@ -381,13 +418,12 @@ export const SourcesPanelGlass = forwardRef<
     () => ({
       revealSource(id: number) {
         if (!shell) {
-          const active = document.activeElement;
-          citationRef.current = active instanceof HTMLElement ? active : null;
+          citationRef.current = citationIn(rootRef.current, id);
           setShareOpen(true);
           setShareRequest({ id });
           return;
         }
-        if (!shell.detailsOpen) rememberPaneOpener();
+        rememberPaneOpener(citationIn(rootRef.current, id));
         openPane(owner, id);
         shell.setDetailsOpen(true);
       },
@@ -399,9 +435,11 @@ export const SourcesPanelGlass = forwardRef<
     if (shareRequest) focusSourceCard(rootRef.current, shareRequest.id);
   }, [shareRequest]);
 
-  const returnToCitation = () => {
+  const returnToShareCitation = () => {
     const citation = citationRef.current;
-    if (citation?.isConnected) citation.focus({ preventScroll: true });
+    if (!citation?.isConnected) return false;
+    citation.focus({ preventScroll: true });
+    return true;
   };
 
   if (items.length === 0) return null;
@@ -428,7 +466,7 @@ export const SourcesPanelGlass = forwardRef<
               items={items}
               highlightId={shareRequest?.id ?? null}
               layout="rows"
-              onReturnFocus={returnToCitation}
+              onReturnFocus={returnToShareCitation}
             />
           </div>
         ) : null}
@@ -439,19 +477,19 @@ export const SourcesPanelGlass = forwardRef<
   const expanded = shell.detailsOpen && ownsPane;
 
   return (
-    <div data-testid="sources-panel">
+    <div data-testid="sources-panel" ref={rootRef}>
       <span hidden data-glass-mount="sources-panel-glass" />
       <button
         type="button"
         className="g-d-srcs"
         aria-expanded={expanded}
         aria-label={label}
-        onClick={() => {
+        onClick={(event) => {
           if (expanded) {
             shell.setDetailsOpen(false);
             return;
           }
-          if (!shell.detailsOpen) rememberPaneOpener();
+          rememberPaneOpener(event.currentTarget);
           openPane(owner);
           shell.setDetailsOpen(true);
         }}

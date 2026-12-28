@@ -274,6 +274,12 @@ test.describe("glass settings, usage and keys", () => {
     await searchDefault.click();
     await expect(searchDefault).toHaveAttribute("aria-checked", "false");
     await page.keyboard.press("Escape");
+    // Closing steps back in history after the key press. A reload that races
+    // that step can wait for a load that never comes.
+    await expect(page.locator(".g-set")).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => window.history.state?.oluneOverlays ?? null))
+      .toBeNull();
     await page.reload();
     await waitForBootstrap(page);
     await expect(page.locator("html")).toHaveAttribute("data-glass", "");
@@ -531,7 +537,8 @@ test.describe("glass settings, usage and keys", () => {
     await page.getByTestId("custom-instructions-toggle").click();
     const field = page.getByTestId("custom-instructions-input");
     await typeInto(field, "Be brief.");
-    const dialog = page.getByRole("dialog");
+    // The Chats drawer under Settings is a dialog too.
+    const dialog = page.locator(".g-set");
     const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
     const top = async () => Math.round((await dialog.boundingBox())!.y);
     const restingTop = await top();

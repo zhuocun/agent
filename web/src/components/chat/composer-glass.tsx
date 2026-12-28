@@ -1,20 +1,67 @@
 "use client";
 
-import { forwardRef, type ComponentProps, type ReactNode } from "react";
+import "./composer-glass.css";
 
-import type {
+import {
+  forwardRef,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import {
+  Braces,
+  Camera,
+  Check,
+  FileText,
+  Globe,
+  GlobeOff,
+  Image as ImageIcon,
+  Info,
+  LoaderCircle,
+  Mic,
+  Paperclip,
+  Route,
+  Telescope,
+  X,
+} from "lucide-react";
+
+import {
+  fitTextareaHeight,
+  type Composer,
   ComposerHandle,
   ComposerSkin,
+  ComposerSkinDraft,
+  ComposerSkinPlus,
 } from "@/components/chat/composer";
+import { Glass } from "@/components/glass/glass";
+import {
+  MenuGlass,
+  MenuGlassCheckboxItem,
+  MenuGlassContent,
+  MenuGlassItem,
+  MenuGlassSeparator,
+  MenuGlassTrigger,
+} from "@/components/ui/menu-glass";
 import type { ComposerSearchState } from "@/lib/composer-search-state";
+import { estimateTurnCost } from "@/lib/cost-estimate";
+import { formatAttachmentSize } from "@/lib/format-attachment-size";
+import { useLayout } from "@/lib/use-layout";
 import type { ModelTier } from "@/lib/types";
 
-export type ComposerGlassProps = Omit<
-  ComponentProps<typeof import("@/components/chat/composer").Composer>,
-  "ref"
-> & {
+const FIELD_NAME = "Message Glassbell";
+
+export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & {
   resetToolsAfterSend?: boolean;
   usualCostUsd?: number | null;
+  webSearchDefault?: boolean;
+  // The conversation that goes out with the next message.
+  history?: ReadonlyArray<{
+    parts: ReadonlyArray<{ type: string; text?: string; subagentId?: string }>;
+  }>;
   composerSearch?: ComposerSearchState;
   searchEnabled?: boolean;
   onToggleSearch?: (next: boolean) => void;
@@ -30,38 +77,875 @@ export type ComposerGlassProps = Omit<
   children?: ReactNode;
 };
 
-// C1 edits this object. ComposerArea passes it to the live Composer, so the
-// field, padding, radius and toolbar can change without remounting the
-// textarea. Leave the values empty to keep the current look.
+interface ComposerGlassLive {
+  composerSearch: ComposerSearchState | undefined;
+  searchEnabled: boolean;
+  onToggleSearch: ((next: boolean) => void) | undefined;
+  jsonModeEnabled: boolean;
+  onToggleJsonMode: ((next: boolean) => void) | undefined;
+  showDeepResearch: boolean;
+  deepResearchEnabled: boolean;
+  onToggleDeepResearch: ((next: boolean) => void) | undefined;
+  usualCostUsd: number | null;
+  priceTier: ModelTier | undefined;
+  tier: ModelTier | undefined;
+  webSearchDefault: boolean | undefined;
+  historyTokens: number;
+  expanded: boolean;
+  searchUnavailableReason: "guest" | null;
+  deepResearchUnavailableReason: "guest" | null;
+  onRequestSignIn: (() => void) | undefined;
+  welcomeHome: boolean;
+}
+
+const DEFAULT_LIVE: ComposerGlassLive = {
+  composerSearch: undefined,
+  searchEnabled: false,
+  onToggleSearch: undefined,
+  jsonModeEnabled: false,
+  onToggleJsonMode: undefined,
+  showDeepResearch: false,
+  deepResearchEnabled: false,
+  onToggleDeepResearch: undefined,
+  usualCostUsd: null,
+  priceTier: undefined,
+  tier: undefined,
+  webSearchDefault: undefined,
+  historyTokens: 0,
+  expanded: true,
+  searchUnavailableReason: null,
+  deepResearchUnavailableReason: null,
+  onRequestSignIn: undefined,
+  welcomeHome: false,
+};
+
+let liveState: ComposerGlassLive = DEFAULT_LIVE;
+const liveListeners = new Set<() => void>();
+let searchAnnouncement = "";
+let phoneLayout = true;
+
+function publishLive(next: ComposerGlassLive): void {
+  liveState = next;
+  for (const listener of liveListeners) listener();
+}
+
+function subscribeLive(listener: () => void): () => void {
+  liveListeners.add(listener);
+  return () => {
+    liveListeners.delete(listener);
+  };
+}
+
+function getLiveSnapshot(): ComposerGlassLive {
+  return liveState;
+}
+
+function useComposerGlassLive(): ComposerGlassLive {
+  return useSyncExternalStore(subscribeLive, getLiveSnapshot, getLiveSnapshot);
+}
+
+function liveField(): HTMLTextAreaElement | null {
+  const field = document.querySelector('[data-testid="composer-textarea"]');
+  return field instanceof HTMLTextAreaElement ? field : null;
+}
+
+function liveCard(): HTMLElement | null {
+  return liveField()?.parentElement ?? null;
+}
+
+function liveHost(): HTMLElement | null {
+  const host = liveField()?.closest(".group\\/composer");
+  return host instanceof HTMLElement ? host : null;
+}
+
+function visiblePicker(card: HTMLElement): HTMLElement | null {
+  const nodes = card.querySelectorAll('[data-testid="model-mode-trigger"]');
+  for (const node of nodes) {
+    if (node instanceof HTMLElement && node.getClientRects().length > 0) {
+      return node;
+    }
+  }
+  return null;
+}
+
+function toolsAreOn(live: ComposerGlassLive): boolean {
+  return (
+    (live.showDeepResearch && live.deepResearchEnabled) || live.jsonModeEnabled
+  );
+}
+
+function composerHasAttachments(): boolean {
+  const host = liveHost();
+  if (!host) return false;
+  // Chips include files still being read, so the card grows only once.
+  return host.querySelector(".g-composer-chip") !== null;
+}
+
+let lastHost: HTMLElement | null = null;
+let homeFrame = 0;
+let leaveTimer = 0;
+
+function welcomeHole(): HTMLElement | null {
+  const hole = document.querySelector(".g-welcome-hole");
+  if (!(hole instanceof HTMLElement)) return null;
+  if (hole.getClientRects().length === 0) return null;
+  return hole;
+}
+
+function currentHost(): HTMLElement | null {
+  const host = liveHost();
+  if (host) {
+    lastHost = host;
+    return host;
+  }
+  if (lastHost?.isConnected) return lastHost;
+  return null;
+}
+
+function clearHomePlacement(host: HTMLElement): void {
+  if (
+    host.dataset.home !== "true" &&
+    host.dataset.home !== "leaving" &&
+    host.style.position !== "fixed"
+  ) {
+    return;
+  }
+  host.dataset.home = "false";
+  host.style.position = "";
+  host.style.left = "";
+  host.style.top = "";
+  host.style.width = "";
+  host.style.right = "";
+  host.style.bottom = "";
+  host.style.zIndex = "";
+  host.style.margin = "";
+  host.style.transition = "";
+}
+
+function scheduleHomeTick(): void {
+  if (homeFrame) return;
+  homeFrame = window.requestAnimationFrame(() => {
+    homeFrame = 0;
+    placeWelcomeHome();
+  });
+}
+
+function stopHomeTick(): void {
+  if (homeFrame) {
+    window.cancelAnimationFrame(homeFrame);
+    homeFrame = 0;
+  }
+  if (leaveTimer) {
+    window.clearTimeout(leaveTimer);
+    leaveTimer = 0;
+  }
+}
+
+function placeWelcomeHome(): void {
+  const host = currentHost();
+  if (!host) return;
+  const hole = welcomeHole();
+  const home = !phoneLayout && liveState.welcomeHome && hole !== null;
+  if (home && hole) {
+    if (leaveTimer) {
+      window.clearTimeout(leaveTimer);
+      leaveTimer = 0;
+    }
+    const box = hole.getBoundingClientRect();
+    host.dataset.home = "true";
+    host.style.position = "fixed";
+    host.style.left = `${Math.round(box.left)}px`;
+    host.style.top = `${Math.round(box.top)}px`;
+    host.style.width = `${Math.round(Math.min(box.width, 720))}px`;
+    host.style.right = "auto";
+    host.style.bottom = "auto";
+    host.style.margin = "0";
+    host.style.zIndex = "30";
+    host.style.transition = "";
+    scheduleHomeTick();
+    return;
+  }
+  if (host.dataset.home === "true") {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      clearHomePlacement(host);
+      return;
+    }
+    const current = host.getBoundingClientRect();
+    host.dataset.home = "leaving";
+    host.style.transition = "top 0.46s ease";
+    host.style.top = `${Math.round(current.top)}px`;
+    requestAnimationFrame(() => {
+      if (host.dataset.home !== "leaving") return;
+      const dockTop = Math.max(
+        0,
+        window.innerHeight - host.getBoundingClientRect().height - 16,
+      );
+      host.style.top = `${dockTop}px`;
+      leaveTimer = window.setTimeout(() => {
+        leaveTimer = 0;
+        if (!liveState.welcomeHome || !welcomeHole()) {
+          clearHomePlacement(host);
+        }
+      }, 480);
+    });
+    scheduleHomeTick();
+    return;
+  }
+  if (host.dataset.home === "leaving") {
+    scheduleHomeTick();
+    return;
+  }
+  clearHomePlacement(host);
+}
+
+function guestToolsCopy(live: ComposerGlassLive): {
+  title: string;
+  hint: string;
+  testId: string;
+} | null {
+  const guestSearch =
+    live.composerSearch?.kind === "guest" ||
+    live.searchUnavailableReason === "guest";
+  const guestDeep = live.deepResearchUnavailableReason === "guest";
+  if (!guestSearch && !guestDeep) return null;
+  if (guestSearch && guestDeep && live.showDeepResearch) {
+    return {
+      title: "Web Search and Deep Research",
+      hint: "Sign in to use them.",
+      testId: "tools-sign-in",
+    };
+  }
+  if (guestDeep && live.showDeepResearch && !guestSearch) {
+    return {
+      title: "Deep Research",
+      hint: "Sign in to use Deep Research.",
+      testId: "deep-research-guest",
+    };
+  }
+  if (guestSearch) {
+    return {
+      title: "Web Search",
+      hint: "Sign in to use Web Search.",
+      testId: "web-search-guest",
+    };
+  }
+  return {
+    title: "Deep Research",
+    hint: "Sign in to use Deep Research.",
+    testId: "deep-research-guest",
+  };
+}
+
+function syncComposerChrome(): void {
+  const field = liveField();
+  const card = liveCard();
+  const host = liveHost();
+  if (!field || !card || !host) return;
+
+  host.classList.add("g-composer-host");
+  if (field.placeholder !== FIELD_NAME) field.placeholder = FIELD_NAME;
+  if (field.getAttribute("aria-label") !== FIELD_NAME) {
+    field.setAttribute("aria-label", FIELD_NAME);
+  }
+  const label = host.querySelector('label[for="composer-input"]');
+  if (label && label.textContent !== FIELD_NAME) label.textContent = FIELD_NAME;
+
+  const expanded =
+    !phoneLayout ||
+    field.value.length > 0 ||
+    document.activeElement === field ||
+    composerHasAttachments() ||
+    card.dataset.slash === "true" ||
+    toolsAreOn(liveState);
+  const wasRest = card.dataset.expanded === "false";
+  card.dataset.expanded = expanded ? "true" : "false";
+  // The rest layout leaves a one-line height behind. Fit before it paints.
+  if (expanded && wasRest) fitTextareaHeight(field);
+  const globe = searchView(liveState, expanded, phoneLayout);
+  card.dataset.globeRest = !expanded && globe ? "true" : "false";
+  if (liveState.expanded !== expanded) {
+    publishLive({ ...liveState, expanded });
+  }
+
+  placeWelcomeHome();
+
+  const picker = visiblePicker(card);
+  if (picker) {
+    card.style.setProperty(
+      "--g-composer-pill",
+      `${Math.ceil(picker.getBoundingClientRect().width)}px`,
+    );
+  }
+}
+
+// The globe says what is true now. It gets a word, and stays in sight on the
+// phone at rest, only when that differs from what Settings says.
+function searchView(
+  live: ComposerGlassLive,
+  expanded: boolean,
+  phone: boolean,
+): {
+  on: boolean;
+  word: string;
+  name: string;
+  kind: "toggle" | "provider";
+} | null {
+  const search = live.composerSearch;
+  if (!search) return null;
+  const roomForWord = !phone || (expanded && !toolsAreOn(live));
+  switch (search.kind) {
+    case "guest":
+    case "none":
+      return null;
+    case "provider":
+      return {
+        on: false,
+        word: roomForWord ? "Can't Search" : "",
+        name: `Can't Search with ${search.providerName}. Change provider.`,
+        kind: "provider",
+      };
+    case "on":
+    case "off": {
+      const on = search.kind === "on";
+      const odd = on !== (live.webSearchDefault ?? true);
+      if (phone && !expanded && !odd) return null;
+      const word = odd && roomForWord ? (on ? "Search On" : "Search Off") : "";
+      return {
+        on,
+        word,
+        name: word
+          ? `${word} for this chat. Turn ${on ? "off" : "on"}.`
+          : `Web Search ${on ? "on. Turn off" : "off. Turn on"} for this chat.`,
+        kind: "toggle",
+      };
+    }
+    default: {
+      const exhaustive: never = search;
+      return exhaustive;
+    }
+  }
+}
+
+function ComposerGlassTools() {
+  const live = useComposerGlassLive();
+  const layout = useLayout();
+  const phone = layout.mode === "phone";
+  const globe = searchView(live, live.expanded, phone);
+  const chips: Array<{
+    key: "deep" | "json";
+    label: string;
+    Icon: typeof Telescope;
+    onRemove: (() => void) | undefined;
+  }> = [];
+  if (live.showDeepResearch && live.deepResearchEnabled) {
+    chips.push({
+      key: "deep",
+      label: "Deep Research",
+      Icon: Telescope,
+      onRemove: live.onToggleDeepResearch
+        ? () => live.onToggleDeepResearch?.(false)
+        : undefined,
+    });
+  }
+  if (live.jsonModeEnabled) {
+    chips.push({
+      key: "json",
+      label: "JSON Output",
+      Icon: Braces,
+      onRemove: live.onToggleJsonMode
+        ? () => live.onToggleJsonMode?.(false)
+        : undefined,
+    });
+  }
+  const showChipWord = chips.length === 1 || !phone;
+
+  return (
+    <div className="g-composer-tools">
+      {globe ? (
+        <button
+          type="button"
+          className={`g-composer-tool gl${globe.on ? " on" : ""}${globe.word ? "" : " bare"}`}
+          data-testid="composer-search-toggle"
+          aria-label={globe.name}
+          onClick={() => {
+            if (globe.kind === "provider") {
+              const card = liveCard();
+              const trigger = card ? visiblePicker(card) : null;
+              if (trigger) trigger.click();
+              return;
+            }
+            const next = !live.searchEnabled;
+            live.onToggleSearch?.(next);
+            searchAnnouncement = next
+              ? "Web Search on for this chat"
+              : "Web Search off for this chat";
+            publishLive({ ...liveState });
+            requestAnimationFrame(() => {
+              const still = document.querySelector(
+                '[data-testid="composer-search-toggle"]',
+              );
+              if (still) return;
+              const plus = document.querySelector(
+                '[data-testid="composer-more-actions"]',
+              );
+              if (plus instanceof HTMLElement) plus.focus();
+            });
+          }}
+        >
+          {globe.on ? <Globe size={20} /> : <GlobeOff size={20} />}
+          {globe.word ? <span>{globe.word}</span> : null}
+        </button>
+      ) : null}
+      {chips.map((chip) => (
+        <button
+          key={chip.key}
+          type="button"
+          className="g-composer-tool"
+          aria-label={`${chip.label} on for this message. Remove.`}
+          onClick={() => chip.onRemove?.()}
+        >
+          <chip.Icon size={17} aria-hidden="true" />
+          {showChipWord ? <span>{chip.label}</span> : null}
+          <X size={14} aria-hidden="true" />
+        </button>
+      ))}
+      <span className="g-composer-live" aria-live="polite">
+        {searchAnnouncement}
+      </span>
+    </div>
+  );
+}
+
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
+// 0.7 token for each Chinese, Japanese or Korean character and 1 for every 4
+// others. This only decides when the warning shows, never what is charged.
+function textTokens(text: string): number {
+  const cjk = text.match(CJK)?.length ?? 0;
+  return cjk * 0.7 + ([...text].length - cjk) / 4;
+}
+
+// Streaming re-renders every frame, so each message is counted once. An
+// updated message is a new object.
+const messageTokens = new WeakMap<object, number>();
+
+// Visible questions and answers. Research workers' own text is not sent again.
+function conversationTokens(history: ComposerGlassProps["history"]): number {
+  let total = 0;
+  for (const message of history ?? []) {
+    let tokens = messageTokens.get(message);
+    if (tokens === undefined) {
+      tokens = 0;
+      for (const part of message.parts) {
+        if (part.type === "text" && !part.subagentId) {
+          tokens += textTokens(part.text ?? "");
+        }
+      }
+      messageTokens.set(message, tokens);
+    }
+    total += tokens;
+  }
+  return total;
+}
+
+// The price of this message when it is at least $0.05 and at least 10 times the
+// reader's median answer. Without a median there is nothing to compare with.
+function costWarning(
+  draft: ComposerSkinDraft,
+  tier: ModelTier | undefined,
+  usualCostUsd: number | null,
+  historyTokens: number,
+): string | null {
+  const text = draft.text.trim();
+  if (!tier || usualCostUsd === null || draft.commandsListed) return null;
+  if (!text && draft.attachments.length === 0) return null;
+  const { usd } = estimateTurnCost({
+    // The helper counts 4 characters a token, so the text goes in pre-counted.
+    text: "",
+    historyTokens: historyTokens + textTokens(text),
+    attachments: draft.attachments,
+    tier,
+  });
+  if (usd === null || usd < 0.05 || usd < 10 * usualCostUsd) return null;
+  return usd.toFixed(2);
+}
+
+function ComposerGlassCost({ draft }: { draft: ComposerSkinDraft }) {
+  const live = useComposerGlassLive();
+  const usd = costWarning(
+    draft,
+    live.priceTier,
+    live.usualCostUsd,
+    live.historyTokens,
+  );
+  // Announced when the warning appears, not again as the amount grows.
+  const [announcement, setAnnouncement] = useState("");
+  if (usd !== null && !announcement) {
+    setAnnouncement(
+      `This message costs about $${usd}, well above your usual.`,
+    );
+  } else if (usd === null && announcement) {
+    setAnnouncement("");
+  }
+
+  return (
+    <>
+      {usd !== null ? (
+        <p className="g-composer-cost" data-testid="cost-estimate">
+          <Info size={17} aria-hidden="true" />
+          <span>About ${usd} to send, well above your usual</span>
+        </p>
+      ) : null}
+      <span className="g-composer-live" aria-live="polite">
+        {announcement}
+      </span>
+    </>
+  );
+}
+
+// The material sits behind the card's content, so the text field stays the
+// same node when this chunk arrives. It thickens once the composer has grown.
+function ComposerGlassMaterial({ attached }: { attached: boolean }) {
+  const live = useComposerGlassLive();
+  const phone = useLayout().mode === "phone";
+  const marker = useRef<HTMLSpanElement>(null);
+  const [tall, setTall] = useState(false);
+
+  useLayoutEffect(() => {
+    const card = marker.current?.parentElement;
+    if (!card || typeof ResizeObserver === "undefined") return;
+    // Taller than this is more than one line of text.
+    const observer = new ResizeObserver(() => setTall(card.offsetHeight > 100));
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <>
+      <span ref={marker} hidden />
+      <Glass
+        level={phone && !tall && !attached ? "control" : "thick"}
+        radius={phone && live.expanded ? 28 : 26}
+        className="g-composer-glass"
+      />
+    </>
+  );
+}
+
+function revealFocused(node: HTMLElement) {
+  node.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function ComposerGlassTray({ draft }: { draft: ComposerSkinDraft }) {
+  const live = useComposerGlassLive();
+  const { attachments, attachmentNotice, pendingReads } = draft;
+  if (!attachments.length && !attachmentNotice && !pendingReads) return null;
+  return (
+    <>
+      {attachmentNotice ? (
+        <p className="g-composer-notice" role="status" aria-atomic="true">
+          {attachmentNotice}
+        </p>
+      ) : null}
+      <div
+        className="g-composer-tray"
+        onFocus={(event) => revealFocused(event.target)}
+      >
+        {attachments.map((attachment) => (
+          <span
+            key={attachment.id}
+            className="g-composer-chip"
+            title="File content is used for this request only and is not stored."
+          >
+            {attachment.mediaType === "image" ? (
+              <ImageIcon size={20} aria-hidden="true" />
+            ) : (
+              <FileText size={20} aria-hidden="true" />
+            )}
+            <span className="g-composer-chip-copy">
+              <span>{attachment.name}</span>
+              {draft.attachmentsBlocked ? (
+                <span className="blocked">
+                  Not accepted by {live.tier?.providerLabel ?? "this provider"}
+                </span>
+              ) : (
+                <span>
+                  {formatAttachmentSize(attachment.sizeBytes)} · Request only
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              aria-label={`Remove ${attachment.name}`}
+              onClick={() => draft.onRemoveAttachment(attachment.id)}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        {pendingReads ? (
+          <span className="g-composer-chip" role="status" aria-atomic="true">
+            <LoaderCircle
+              size={20}
+              aria-hidden="true"
+              className="motion-safe:animate-spin"
+            />
+            <span className="g-composer-chip-copy">
+              <span>
+                {pendingReads === 1
+                  ? "Reading file"
+                  : `Reading ${pendingReads} files`}
+              </span>
+            </span>
+            <button
+              type="button"
+              aria-label="Cancel attachment read"
+              onClick={draft.onCancelReads}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function ComposerGlassDictation({
+  heard,
+  onEnd,
+}: {
+  heard: string;
+  onEnd: (keep: boolean) => void;
+}) {
+  return (
+    <div
+      className="g-composer-dict"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onEnd(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Cancel dictation"
+        onClick={() => onEnd(false)}
+      >
+        <X size={22} aria-hidden="true" />
+      </button>
+      <span className="g-composer-heard" role="status">
+        <bdi className={heard ? undefined : "waiting"}>
+          {heard || "Listening on this device"}
+        </bdi>
+      </span>
+      <span className="g-composer-wave" aria-hidden="true">
+        {Array.from({ length: 7 }, (_, index) => (
+          <i key={index} />
+        ))}
+      </span>
+      <button
+        type="button"
+        autoFocus
+        className="g-composer-keep"
+        aria-label="Keep dictated text"
+        onClick={() => onEnd(true)}
+      >
+        <Check size={20} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function ComposerGlassInCard(draft: ComposerSkinDraft) {
+  return (
+    <>
+      <ComposerGlassMaterial attached={draft.attachments.length > 0} />
+      <ComposerGlassTray draft={draft} />
+      <ComposerGlassCost draft={draft} />
+      {draft.heard !== null ? (
+        <ComposerGlassDictation
+          heard={draft.heard}
+          onEnd={draft.onEndDictation}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
+  const live = useComposerGlassLive();
+  const guest = guestToolsCopy(live);
+  const search = live.composerSearch;
+  const provider = live.tier?.providerLabel ?? "This provider";
+  // The chosen provider may lack search while another has it.
+  const providerCantSearch =
+    !!search &&
+    search.kind !== "guest" &&
+    search.kind !== "none" &&
+    (search.kind === "provider" || live.tier?.supportsWebSearch === false);
+  const searchDisabled = search?.kind === "none" || providerCantSearch;
+  const attachHint = plus.attachmentsFull
+    ? "4 files is the maximum"
+    : plus.supportsAttachments
+      ? "Up to 4 files, 5 MB each"
+      : `${provider} doesn't accept files`;
+
+  return (
+    <MenuGlass open={plus.open} onOpenChange={plus.onOpenChange}>
+      <MenuGlassTrigger render={plus.trigger} />
+      <MenuGlassContent width={306} className="g-composer-menu">
+        {guest ? (
+          <MenuGlassItem
+            data-testid={guest.testId}
+            icon={
+              guest.testId === "deep-research-guest" ? (
+                <Telescope size={20} />
+              ) : (
+                <Globe size={20} />
+              )
+            }
+            subtitle={guest.hint}
+            onClick={() => live.onRequestSignIn?.()}
+          >
+            {guest.title}
+          </MenuGlassItem>
+        ) : null}
+        {search && search.kind !== "guest" && (!guest || search.kind === "none") ? (
+          <MenuGlassCheckboxItem
+            data-testid="web-search-toggle"
+            icon={<Globe size={20} />}
+            subtitle={
+              search.kind === "none"
+                ? "Not available right now"
+                : providerCantSearch
+                  ? `${provider} can't search right now`
+                  : "Stays as you set it in this chat"
+            }
+            checked={!searchDisabled && live.searchEnabled}
+            disabled={searchDisabled}
+            closeOnClick={false}
+            onCheckedChange={(next) => live.onToggleSearch?.(next)}
+          >
+            Web Search
+          </MenuGlassCheckboxItem>
+        ) : null}
+        {!guest && live.showDeepResearch ? (
+          <MenuGlassCheckboxItem
+            data-testid="deep-research-toggle"
+            icon={<Telescope size={20} />}
+            subtitle="Next message only. You approve a plan first"
+            checked={live.deepResearchEnabled}
+            closeOnClick={false}
+            onCheckedChange={(next) => live.onToggleDeepResearch?.(next)}
+          >
+            Deep Research
+          </MenuGlassCheckboxItem>
+        ) : null}
+        <MenuGlassCheckboxItem
+          data-testid="json-mode-toggle"
+          icon={<Braces size={20} />}
+          subtitle="Next message only. Replies with a JSON object"
+          checked={live.jsonModeEnabled}
+          closeOnClick={false}
+          onCheckedChange={(next) => live.onToggleJsonMode?.(next)}
+        >
+          JSON Output
+        </MenuGlassCheckboxItem>
+        <MenuGlassSeparator />
+        <MenuGlassItem
+          icon={<Paperclip size={20} />}
+          subtitle={attachHint}
+          disabled={!plus.supportsAttachments || plus.attachmentsFull}
+          onClick={plus.onAttach}
+        >
+          Attach File
+        </MenuGlassItem>
+        <MenuGlassItem
+          data-testid="composer-camera"
+          icon={<Camera size={20} />}
+          subtitle={
+            plus.supportsVision ? undefined : `${provider} can't read images`
+          }
+          disabled={!plus.supportsAttachments || !plus.supportsVision}
+          onClick={plus.onCamera}
+        >
+          Take Photo
+        </MenuGlassItem>
+        <MenuGlassItem
+          data-testid="composer-templates"
+          icon={<FileText size={20} />}
+          onClick={plus.onTemplates}
+        >
+          Use a Template
+        </MenuGlassItem>
+        {!plus.supportsAttachments || providerCantSearch ? (
+          <MenuGlassItem
+            icon={<Route size={20} />}
+            onClick={() => {
+              // Open the model panel once this menu has closed.
+              window.setTimeout(() => {
+                const card = liveCard();
+                if (card) visiblePicker(card)?.click();
+              });
+            }}
+          >
+            Change Provider
+          </MenuGlassItem>
+        ) : null}
+      </MenuGlassContent>
+    </MenuGlass>
+  );
+}
+
+function ComposerGlassMic({ onStart }: { onStart: () => void }) {
+  return (
+    <button
+      type="button"
+      className="g-composer-mic"
+      data-testid="composer-dictate"
+      aria-label="Start dictation"
+      onClick={onStart}
+    >
+      <Mic size={22} aria-hidden="true" />
+    </button>
+  );
+}
+
 export const composerGlassSkin: ComposerSkin = {
-  cardStyle: { borderRadius: "20px" },
-  fieldStyle: {
-    minHeight: 72,
-    paddingLeft: 16,
-    paddingRight: 16,
-    paddingTop: 16,
-    paddingBottom: 16,
-  },
-  toolbarOrder: ["send", "picker", "more"],
+  cardClassName: "g-composer-card",
+  fieldClassName: "g-composer-field",
+  toolbarClassName: "g-composer-row",
+  toolbarOrder: ["more", "picker", "send"],
+  InCard: ComposerGlassInCard,
+  PlusMenu: ComposerGlassPlusMenu,
+  MicButton: ComposerGlassMic,
+  inToolbar: <ComposerGlassTools />,
 };
 
 export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
   function ComposerGlass(
     {
       resetToolsAfterSend: _resetToolsAfterSend,
-      usualCostUsd: _usualCostUsd,
-      composerSearch: _composerSearch,
-      searchEnabled: _searchEnabled,
-      onToggleSearch: _onToggleSearch,
-      searchUnavailableReason: _searchUnavailableReason,
-      onRequestSignIn: _onRequestSignIn,
-      deepResearchUnavailableReason: _deepResearchUnavailableReason,
-      jsonModeEnabled: _jsonModeEnabled,
-      onToggleJsonMode: _onToggleJsonMode,
-      showDeepResearch: _showDeepResearch,
-      deepResearchEnabled: _deepResearchEnabled,
-      onToggleDeepResearch: _onToggleDeepResearch,
-      tiers: _tiers,
+      usualCostUsd = null,
+      webSearchDefault,
+      history,
+      composerSearch,
+      searchEnabled = false,
+      onToggleSearch,
+      searchUnavailableReason = null,
+      onRequestSignIn,
+      deepResearchUnavailableReason = null,
+      heroGlow = false,
+      jsonModeEnabled = false,
+      onToggleJsonMode,
+      showDeepResearch = false,
+      deepResearchEnabled = false,
+      onToggleDeepResearch,
+      tiers = [],
+      estimateTier,
       children: _children,
       modelPicker: _modelPicker,
       ...props
@@ -69,23 +953,102 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
     ref,
   ) {
     void _resetToolsAfterSend;
-    void _usualCostUsd;
-    void _composerSearch;
-    void _searchEnabled;
-    void _onToggleSearch;
-    void _searchUnavailableReason;
-    void _onRequestSignIn;
-    void _deepResearchUnavailableReason;
-    void _jsonModeEnabled;
-    void _onToggleJsonMode;
-    void _showDeepResearch;
-    void _deepResearchEnabled;
-    void _onToggleDeepResearch;
-    void _tiers;
     void _children;
     void _modelPicker;
     void ref;
     void props;
-    return <span hidden data-glass-mount="composer-glass" />;
+
+    // Auto picks its model per turn, so the warning assumes the Fast price.
+    // No tier means Compare, which has no warning.
+    const priceTier =
+      estimateTier?.id === "auto"
+        ? tiers.find((tier) => tier.id === "fast")
+        : estimateTier;
+
+    // Without a median there is no warning, so nothing to count.
+    const counted = usualCostUsd === null ? undefined : history;
+    const historyTokens = useMemo(
+      () => conversationTokens(counted),
+      [counted],
+    );
+
+    useLayoutEffect(() => {
+      publishLive({
+        composerSearch,
+        searchEnabled,
+        onToggleSearch,
+        jsonModeEnabled,
+        onToggleJsonMode,
+        showDeepResearch,
+        deepResearchEnabled,
+        onToggleDeepResearch,
+        usualCostUsd,
+        priceTier,
+        tier: estimateTier,
+        webSearchDefault,
+        historyTokens,
+        expanded: liveState.expanded,
+        searchUnavailableReason,
+        deepResearchUnavailableReason,
+        onRequestSignIn,
+        welcomeHome: heroGlow,
+      });
+      syncComposerChrome();
+    }, [
+      composerSearch,
+      searchEnabled,
+      onToggleSearch,
+      jsonModeEnabled,
+      onToggleJsonMode,
+      showDeepResearch,
+      deepResearchEnabled,
+      onToggleDeepResearch,
+      usualCostUsd,
+      priceTier,
+      estimateTier,
+      webSearchDefault,
+      historyTokens,
+      searchUnavailableReason,
+      deepResearchUnavailableReason,
+      onRequestSignIn,
+      heroGlow,
+    ]);
+
+    const layout = useLayout();
+
+    useLayoutEffect(() => {
+      phoneLayout = layout.mode === "phone";
+      syncComposerChrome();
+      const field = liveField();
+      const host = liveHost();
+      if (!field || !host) return;
+      const onChange = () => syncComposerChrome();
+      field.addEventListener("input", onChange);
+      field.addEventListener("focus", onChange);
+      field.addEventListener("blur", onChange);
+      window.addEventListener("resize", onChange);
+      const observer = new MutationObserver(onChange);
+      observer.observe(host, { childList: true, subtree: true });
+      const pageObserver = new MutationObserver(() => placeWelcomeHome());
+      pageObserver.observe(document.body, { childList: true, subtree: true });
+      window.addEventListener("scroll", onChange, true);
+      return () => {
+        field.removeEventListener("input", onChange);
+        field.removeEventListener("focus", onChange);
+        field.removeEventListener("blur", onChange);
+        window.removeEventListener("resize", onChange);
+        window.removeEventListener("scroll", onChange, true);
+        observer.disconnect();
+        pageObserver.disconnect();
+        stopHomeTick();
+        clearHomePlacement(host);
+      };
+    }, [layout.mode]);
+
+    return (
+      <>
+        <span hidden data-glass-mount="composer-glass" />
+      </>
+    );
   },
 );

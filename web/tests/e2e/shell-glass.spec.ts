@@ -1553,6 +1553,7 @@ test.describe("glass shell and notices", () => {
       });
 
       await withHeldShell(page, async (release) => {
+        await holdAnswerOpen(page);
         const field = page.getByTestId("composer-textarea");
         await field.fill("SLOW: write a long answer");
         await page.getByTestId("composer-send").click();
@@ -1716,6 +1717,45 @@ test.describe("glass shell and notices", () => {
       .toBe("1");
   });
 });
+
+// Holds back the terminal event of the replies sent from this page. The text
+// streams as usual, but the answer stays in progress however late the shell
+// arrives. Lasts until the next navigation.
+async function holdAnswerOpen(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const response = await send(...args);
+      const type = response.headers.get("content-type") ?? "";
+      if (!type.includes("text/event-stream") || !response.body) {
+        return response;
+      }
+      let pending = "";
+      const beforeTerminal = new TransformStream<string, string>({
+        async transform(chunk, controller) {
+          pending += chunk;
+          let gap = /\r?\n\r?\n/.exec(pending);
+          while (gap) {
+            const frame = pending.slice(0, gap.index + gap[0].length);
+            pending = pending.slice(frame.length);
+            if (/^event: terminal/m.test(frame)) {
+              await new Promise<never>(() => undefined);
+            }
+            controller.enqueue(frame);
+            gap = /\r?\n\r?\n/.exec(pending);
+          }
+        },
+      });
+      return new Response(
+        response.body
+          .pipeThrough(new TextDecoderStream())
+          .pipeThrough(beforeTerminal)
+          .pipeThrough(new TextEncoderStream()),
+        { status: response.status, headers: response.headers },
+      );
+    };
+  });
+}
 
 async function withHeldShell(
   page: Page,

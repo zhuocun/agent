@@ -935,7 +935,7 @@ test.describe("glass composer", () => {
     const mic = page.getByTestId("composer-dictate");
 
     await mic.click();
-    await expect(page.getByText("Listening on this device")).toBeVisible();
+    await expect(page.getByText("Listening…")).toBeVisible();
     await speak(page, "drop this");
     await expect(page.getByText("drop this")).toBeVisible();
     await expect(field).toHaveValue("");
@@ -1156,13 +1156,13 @@ test.describe("glass composer", () => {
     await field.fill("Keep this draft");
     await page.keyboard.press("ControlOrMeta+Shift+D");
     await expect(field).toBeVisible();
-    await expect(page.getByText("Listening on this device")).toHaveCount(0);
+    await expect(page.getByText("Listening…")).toHaveCount(0);
     await expect(field).toHaveValue("Keep this draft");
 
     await field.fill("");
     await page.getByTestId("composer-dictate").click();
     await expect(page.getByTestId("composer-dictate")).toBeVisible();
-    await expect(page.getByText("Listening on this device")).toHaveCount(0);
+    await expect(page.getByText("Listening…")).toHaveCount(0);
   });
 
   test("search is not available when only an unusable provider offers it", async ({

@@ -74,7 +74,7 @@ async function scrollThread(page: Page, to: "top" | "bottom"): Promise<void> {
 
 async function openChat(page: Page, index: number): Promise<void> {
   await page.getByTestId("sidebar-conversation-link").nth(index).click();
-  await expect(page.getByTestId("assistant-message").first()).toBeVisible();
+  await expect(page.getByTestId("assistant-message").last()).toBeVisible();
 }
 
 async function currentChatId(page: Page): Promise<string> {
@@ -101,7 +101,7 @@ async function sharePage(page: Page): Promise<void> {
 async function research(page: Page, count: number): Promise<void> {
   await pauseOnPlan(page);
   await page.getByTestId("tool-approve").click();
-  // The paused plan stays as its own row, so a finished run adds two.
+  // The answered plan's row is hidden but still counted, so a run adds two.
   await answerDone(page, count);
 }
 
@@ -1118,5 +1118,169 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(focused).toContainText("Kubernetes");
     await page.getByRole("button", { name: "Close details" }).click();
     await expect(second).toBeFocused();
+  });
+
+  // The card of an answered plan or question, and the row that only held it.
+  const planCard = (page: Page) =>
+    page.getByTestId("plan-approval-detail").or(page.getByTestId("plan-clarify-detail"));
+  const gateRow = (page: Page) =>
+    page.getByTestId("assistant-message").filter({
+      has: page.getByTestId("plan-gate-note"),
+    });
+
+  for (const [decision, button] of [
+    ["approved", "tool-approve"],
+    ["declined", "tool-deny"],
+  ] as const) {
+    test(`an ${decision} plan's card leaves, live, reopened and shared`, async ({
+      page,
+    }) => {
+      await start(page);
+      await setTool(page, "deep-research-toggle", true);
+      await setTool(page, "web-search-toggle", true);
+      await pauseOnPlan(page);
+      await page.getByTestId(button).click();
+      await answerDone(page, 2);
+      const gone = async () => {
+        await expect(planCard(page)).toHaveCount(0);
+        await expect(gateRow(page)).toHaveCount(1);
+        // Hidden with its actions and its space.
+        await expect(gateRow(page)).toBeHidden();
+        const rows = page.getByTestId("message-list-row");
+        expect(await rows.nth(1).boundingBox()).toBeNull();
+      };
+      await gone();
+      await reloadIntoConversation(page, await currentChatId(page));
+      await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+      await gone();
+      await sharePage(page);
+      const answers = page.getByTestId("public-assistant-message");
+      await expect(answers).toHaveCount(2);
+      await expect(planCard(page)).toHaveCount(0);
+      await expect(answers.first()).toBeHidden();
+      await expect(answers.last()).toBeVisible();
+    });
+  }
+
+  test("answered questions leave only the plan that follows", async ({ page }) => {
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    await send(page, "CLARIFY: Who will use this? DEEP_RESEARCH: alpha topic | beta topic");
+    await page.getByTestId("tool-approve").click();
+    await expect(page.getByTestId("plan-approval-detail")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("plan-clarify-detail")).toHaveCount(0);
+    await expect(gateRow(page)).toBeHidden();
+  });
+
+  test("a plan message with something else to say keeps it", async ({ page }) => {
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    await research(page, 2);
+    const id = await currentChatId(page);
+    await page.route(`**/api/conversations/${id}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }>;
+      };
+      const paused = body.messages.find((message) => message.role === "assistant")!;
+      paused.parts.push({ type: "text", text: "A note before the research." });
+      await route.fulfill({ response, json: body });
+    });
+    await reloadIntoConversation(page, id);
+    const paused = page.getByTestId("assistant-message").first();
+    await expect(paused).toContainText("A note before the research.");
+    await expect(paused.getByRole("button", { name: "Copy" })).toBeAttached();
+    await expect(planCard(page)).toHaveCount(0);
+    await expect(page.getByTestId("plan-gate-note")).toHaveCount(0);
+  });
+
+  test("the wait shows a typing answer, and a failure brings the card back", async ({
+    page,
+  }) => {
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    await pauseOnPlan(page);
+    let fail!: () => void;
+    const held = new Promise<void>((done) => {
+      fail = done;
+    });
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      await held;
+      await route.fulfill({ status: 500, body: "{}" });
+    });
+    await page.getByTestId("tool-approve").click();
+    await expect(page.getByTestId("typing-indicator")).toBeVisible();
+    await expect(planCard(page)).toHaveCount(0);
+    await expect(gateRow(page)).toBeHidden();
+    fail();
+    await expect(page.getByTestId("plan-approval-detail")).toBeVisible();
+    await expect(page.getByTestId("tool-approve")).toBeEnabled();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+  });
+
+  test("stopping before anything arrives keeps a line, not a blank", async ({
+    page,
+  }) => {
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    await pauseOnPlan(page);
+    await page.route("**/api/conversations/*/messages", () => {
+      // Never answered: Stop ends it.
+    });
+    await page.getByTestId("tool-approve").click();
+    await page.getByRole("button", { name: "Stop generating" }).click();
+    await expect(page.getByTestId("plan-gate-note")).toHaveText("Plan approved.");
+  });
+
+  test("approving by keyboard leaves focus on the answer that follows", async ({
+    page,
+  }) => {
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    await pauseOnPlan(page, "DEEP_RESEARCH: TOOL_APPROVE alpha topic | beta topic");
+    await page.getByTestId("tool-approve").focus();
+    await page.keyboard.press("Enter");
+    const next = page.getByTestId("assistant-message").last();
+    await expect(next).toHaveAttribute("data-status", "awaiting_approval", {
+      timeout: 30_000,
+    });
+    // The streaming bubble has been swapped for the saved answer by now.
+    await expect(next).toBeFocused();
+    // The next thing to do is in reach.
+    for (let presses = 0; presses < 6; presses += 1) {
+      await page.keyboard.press("Tab");
+      const onButton = await page.evaluate(
+        () => document.activeElement?.getAttribute("data-testid") === "tool-approve",
+      );
+      if (onButton) break;
+    }
+    await expect(page.getByTestId("tool-approve")).toBeFocused();
+  });
+
+  test("questions do not take focus from someone typing", async ({ page }) => {
+    await start(page);
+    await setTool(page, "deep-research-toggle", true);
+    let release!: () => void;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await send(page, "CLARIFY: Who will use this? DEEP_RESEARCH: alpha topic | beta topic");
+    const composer = page.getByTestId("composer-textarea");
+    await composer.click();
+    await page.keyboard.type("half a thought");
+    release();
+    await expect(page.getByTestId("plan-clarify-answer-0")).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.keyboard.type(" more");
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("half a thought more");
   });
 });

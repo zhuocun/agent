@@ -10,7 +10,10 @@ import {
   SubagentPanelGlass,
 } from "@/components/chat/subagent-panel-glass";
 import { ToolGroupPanelGlass } from "@/components/chat/tool-group-panel-glass";
-import { ToolPartViewGlass } from "@/components/chat/tool-part-glass";
+import {
+  PlanGateNote,
+  ToolPartViewGlass,
+} from "@/components/chat/tool-part-glass";
 import { WebSearchPanelGlass } from "@/components/chat/web-search-panel-glass";
 import { MarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
 import { ReasoningPanel } from "@/components/chat/reasoning-panel";
@@ -69,6 +72,7 @@ export function AgenticAssistantPartsGlass(
   return (
     <>
       <span hidden data-glass-mount="agentic-assistant-parts-glass" />
+      <PlanGateNote parts={parts} status={status} />
       {answerThenSources(renderedParts, renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroup(part, nestInPanel)) return null;

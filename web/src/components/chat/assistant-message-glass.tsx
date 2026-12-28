@@ -367,6 +367,12 @@ export function AssistantMessageGlass({
         />
       )}
 
+      <ResearchAnswerParts.PlanGateNote
+        parts={message.parts}
+        status={status}
+        blocked={!!error || !!agenticCoercion}
+      />
+
       {answerThenSources(renderedParts, renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           return null;

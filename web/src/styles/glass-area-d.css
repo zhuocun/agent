@@ -335,6 +335,20 @@ html[data-glass] .g-d-fail { color: var(--orange); }
 
 html[data-glass] .g-d-share-src { margin-top: 4px; }
 
+/* A message that was only an answered plan or question takes no room, actions
+   included, once the next answer is there. */
+html[data-glass]
+  [data-testid="message-list-row"]:has([data-testid="plan-gate-note"]):has(
+    + li [data-testid="assistant-message"]
+  ),
+html[data-glass]
+  .fp-thread
+  > li:has([data-testid="plan-gate-note"]):has(
+    + li [data-testid="public-assistant-message"]
+  ) {
+  display: none;
+}
+
 /* Mouse layout: the same query the shared glass controls use. */
 @media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
   html[data-glass] .g-d-btns .g-btn { min-height: 38px; border-radius: 19px; }

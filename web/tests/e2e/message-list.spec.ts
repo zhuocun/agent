@@ -1,4 +1,4 @@
-import { expect, test } from "./coverage-fixture";
+import { expect, test, type Page } from "./coverage-fixture";
 
 import { BE_URL, waitForBootstrap } from "./helpers";
 
@@ -127,37 +127,79 @@ function longMessages() {
   });
 }
 
+async function openLongChat(
+  page: Page,
+  messages: ReturnType<typeof longMessages>,
+) {
+  await page.route(`${BE_URL}/api/bootstrap`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(bootstrapPayload()),
+    });
+  });
+  await page.route(
+    `${BE_URL}/api/conversations/${LONG_CONVERSATION_ID}`,
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: LONG_CONVERSATION_ID,
+          title: "Long history",
+          messages,
+          selectedTierId: "auto",
+          isTemporary: false,
+        }),
+      });
+    },
+  );
+
+  await page.goto("/");
+  await waitForBootstrap(page);
+  await page.locator(`[data-conversation-id="${LONG_CONVERSATION_ID}"]`).click();
+}
+
+// Headings, lists, code and paragraphs of many lengths, the same on every run.
+function unevenMessages() {
+  let seed = 17;
+  const next = (n: number) => ((seed = (seed * 48271) % 2147483647), seed % n);
+  const words =
+    "the list measures each row and keeps the thread steady while a reader moves through older answers with care".split(" ");
+  const prose = (count: number) =>
+    Array.from({ length: count }, () => words[next(words.length)]).join(" ") + ".";
+  const block = () => {
+    const kind = next(6);
+    if (kind === 0) {
+      return Array.from({ length: 2 + next(4) }, () => `- ${prose(3 + next(10))}`).join("\n");
+    }
+    if (kind === 1) {
+      const code = Array.from({ length: 2 + next(8) }, (_, i) => `const v${i} = ${next(99)};`);
+      return "```js\n" + code.join("\n") + "\n```";
+    }
+    return kind === 2 ? `## ${prose(3)}` : prose(5 + next(60));
+  };
+  return longMessages()
+    .slice(0, 90)
+    .map((message) => ({
+      ...message,
+      parts: [
+        {
+          type: "text",
+          text:
+            message.role === "user"
+              ? prose(next(5) === 0 ? 30 + next(60) : 2 + next(14))
+              : Array.from({ length: 1 + next(4) }, block).join("\n\n"),
+        },
+      ],
+    }));
+}
+
 test.describe("message list virtualization", () => {
   test("long conversations window rows while preserving bottom-follow and jump-to-latest", async ({
     page,
   }) => {
-    await page.route(`${BE_URL}/api/bootstrap`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(bootstrapPayload()),
-      });
-    });
-    await page.route(
-      `${BE_URL}/api/conversations/${LONG_CONVERSATION_ID}`,
-      async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            id: LONG_CONVERSATION_ID,
-            title: "Long history",
-            messages: longMessages(),
-            selectedTierId: "auto",
-            isTemporary: false,
-          }),
-        });
-      },
-    );
-
-    await page.goto("/");
-    await waitForBootstrap(page);
-    await page.locator(`[data-conversation-id="${LONG_CONVERSATION_ID}"]`).click();
+    await openLongChat(page, longMessages());
 
     const rows = page.getByTestId("message-list-row");
     const messagesRegion = page.getByRole("region", { name: "Messages" });
@@ -181,5 +223,41 @@ test.describe("message list virtualization", () => {
     await expect(page.getByText("Assistant answer 179")).toBeVisible();
     await expect(jump).toHaveAttribute("aria-hidden", "true");
     await expect.poll(() => rows.count()).toBeLessThan(80);
+  });
+
+  test("scrolling up a long conversation keeps the rows on screen in place", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await openLongChat(page, unevenMessages());
+    await expect(page.getByTestId("message-list-row").last()).toHaveAttribute(
+      "aria-posinset",
+      "90",
+    );
+    await expect(page.locator("[data-markdown-pending]")).toHaveCount(0);
+
+    const jumps = await page
+      .getByRole("region", { name: "Messages" })
+      .evaluate(async (el) => {
+        const found: number[] = [];
+        for (let step = 0; step < 400 && el.scrollTop > 0; step += 1) {
+          const box = el.getBoundingClientRect();
+          const middle = box.top + box.height / 2;
+          const distance = (row: Element) =>
+            Math.abs(row.getBoundingClientRect().top - middle);
+          const [row] = [
+            ...el.querySelectorAll('[data-testid="message-list-row"]'),
+          ].sort((a, b) => distance(a) - distance(b));
+          const top = row.getBoundingClientRect().top;
+          const by = Math.min(130, el.scrollTop);
+          el.scrollTop -= by;
+          await new Promise((done) => setTimeout(done, 70));
+          const off = row.getBoundingClientRect().top - top - by;
+          // Rows are spaced 16 or 32 px and summed as 24.
+          if (Math.abs(off) > 16) found.push(Math.round(off));
+        }
+        return found;
+      });
+    expect(jumps).toEqual([]);
   });
 });

@@ -16,6 +16,12 @@ const TITLE_GAP_PX = 20;
 const TITLE_GAP_NOTICE_PX = 72;
 
 const BUTTON_ROW = ".g-d-btns[data-tool-call-id]";
+// The waiting rows as last seen; a streaming answer leaves this unchanged.
+function waitingKey(scroller: HTMLElement): string {
+  return [...scroller.querySelectorAll<HTMLElement>(BUTTON_ROW)]
+    .map((row) => row.dataset.toolCallId)
+    .join();
+}
 const OVERLAYS =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .g-shell-list-screen, .g-shell-list-float, .g-shell-details-float, .g-shell-compare-screen';
 const SCROLL_KEYS = new Set([
@@ -137,6 +143,7 @@ export function useApprovalRevealGlass({
   const scrolledRef = useRef(false);
   const pressedRef = useRef(false);
   const movingRef = useRef(false);
+  const seenRef = useRef("");
   const localsRef = useRef(new Set<string>());
   const onChangeRef = useRef(onChange);
   useEffect(() => {
@@ -155,6 +162,7 @@ export function useApprovalRevealGlass({
 
   const check = useCallback(() => {
     if (!scroller) return;
+    seenRef.current = waitingKey(scroller);
     const row = pendingButtonRow(scroller);
     scroller
       .querySelector(".g-msg-col")
@@ -209,7 +217,10 @@ export function useApprovalRevealGlass({
   useEffect(() => {
     if (!scroller) return;
     // The buttons can arrive after the status, with their own chunk.
-    const observer = new MutationObserver(check);
+    // Only a change of rows matters here: check() reads layout.
+    const observer = new MutationObserver(() => {
+      if (waitingKey(scroller) !== seenRef.current) check();
+    });
     observer.observe(scroller, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [check, scroller]);

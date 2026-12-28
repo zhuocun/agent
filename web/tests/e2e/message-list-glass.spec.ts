@@ -583,6 +583,7 @@ test.describe("glass message list", () => {
   async function askForApproval(
     page: Page,
     viewport: { width: number; height: number },
+    questionHeight = viewport.height,
   ) {
     await page.setViewportSize(viewport);
     await enableGlass(page);
@@ -591,7 +592,7 @@ test.describe("glass message list", () => {
     await expect(page.getByTestId("app-shell-glass")).toBeVisible();
     await page
       .getByTestId("composer-textarea")
-      .fill(tallQuestion(viewport.height));
+      .fill(tallQuestion(questionHeight));
     await page.getByTestId("composer-send").click();
   }
 
@@ -655,6 +656,49 @@ test.describe("glass message list", () => {
         .locator('button[aria-label="Jump to latest"]')
         .getAttribute("aria-hidden"),
     ).toBe("true");
+  });
+
+  test("opening a chat that already waits for approval leaves the list alone", async ({
+    page,
+  }) => {
+    // A long question, so there is list to scroll before the card arrives.
+    await askForApproval(page, { width: 1280, height: 800 }, 1900);
+    await expect(page.getByTestId("tool-approve")).toBeVisible();
+    // Holds the card back, so the reader is above it when its buttons arrive.
+    let releaseCard: (() => void) | undefined;
+    const cardHeld = new Promise<void>((resolve) => {
+      releaseCard = resolve;
+    });
+    await page.route(
+      (url) =>
+        url.href.includes("assistant-message-glass") &&
+        !url.href.includes(".css"),
+      async (route) => {
+        await cardHeld;
+        await route.continue();
+      },
+    );
+    await page.reload();
+    await waitForBootstrap(page);
+    await page.getByTestId("sidebar-conversation-link").click();
+    await expect(page.getByTestId("user-message-text")).toBeVisible();
+    await page.waitForTimeout(1_000);
+    const glassButtons = page.locator(".g-d-btns[data-tool-call-id]");
+    await expect(glassButtons).toHaveCount(0);
+    // Not a wheel or touch: those alone would already hold the list still.
+    await page
+      .getByRole("region", { name: "Messages" })
+      .evaluate((node) => (node.scrollTop -= 150));
+    const before = await listTop(page);
+    expect(before).toBeGreaterThan(100);
+    releaseCard?.();
+    await expect(glassButtons).toBeAttached();
+    await page.waitForTimeout(1_500);
+    expect(await listTop(page)).toBe(before);
+    expect(await aboveComposer(page)).toBeLessThan(12);
+    await expect(
+      page.locator('button[aria-label="Jump to latest"]'),
+    ).toHaveAttribute("aria-hidden", "false");
   });
 
   test("a reader who scrolled keeps their place and Jump stays up", async ({

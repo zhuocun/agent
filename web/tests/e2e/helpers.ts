@@ -16,6 +16,19 @@ import { BE_URL } from "./shared-config";
 export { BE_URL };
 
 /**
+ * The element's box, once Chromium has rendered it. Chat rows use
+ * `content-visibility: auto`, so `boundingBox()` can return null for a frame
+ * after a row mounts or scrolls into view, even though `toBeVisible` passed.
+ */
+export async function renderedBox(locator: Locator) {
+  let box: Awaited<ReturnType<Locator["boundingBox"]>> = null;
+  await expect
+    .poll(async () => (box = await locator.boundingBox()))
+    .not.toBeNull();
+  return box!;
+}
+
+/**
  * Cold-render a conversation: reload the shell, then open the conversation from
  * the sidebar so the thread renders purely from persisted parts. Every reload
  * site in the suite repeats this, so the parity assertions share one path.

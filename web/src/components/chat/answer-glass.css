@@ -1,0 +1,584 @@
+/* Answer content for the flagged Liquid Glass UI. Loaded with the glass
+   answer modules. Current .chat-md rules stay in globals.css for the flag-off
+   path. Scope is html[data-glass] so this file can ship beside glass.css. */
+
+html[data-glass] .g-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+
+html[data-glass] .g-answer .chat-md,
+html[data-glass] .g-md {
+  min-width: 0;
+  font-size: var(--bd);
+  line-height: calc(var(--bd) * 1.53);
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+
+html[data-glass] .g-answer .chat-md > * + *,
+html[data-glass] .g-md > * + * {
+  margin-top: 0.72em;
+}
+
+html[data-glass] .g-answer .chat-md :where(h1, h2, h3, h4),
+html[data-glass] .g-md :where(h1, h2, h3, h4) {
+  font-size: var(--t3);
+  line-height: var(--t3-l);
+  font-weight: 650;
+  margin-top: 1.15em;
+}
+
+html[data-glass] .g-answer .chat-md :where(ul, ol),
+html[data-glass] .g-md :where(ul, ol) {
+  padding-left: 1.5em;
+}
+
+html[data-glass] .g-answer .chat-md :where(ul),
+html[data-glass] .g-md :where(ul) {
+  list-style: disc;
+}
+
+html[data-glass] .g-answer .chat-md :where(ol),
+html[data-glass] .g-md :where(ol) {
+  list-style: decimal;
+}
+
+html[data-glass] .g-answer .chat-md :where(li + li),
+html[data-glass] .g-md :where(li + li) {
+  margin-top: 0.38em;
+}
+
+html[data-glass] .g-answer .chat-md :where(li)::marker,
+html[data-glass] .g-md :where(li)::marker {
+  color: var(--label2);
+}
+
+html[data-glass] .g-answer .chat-md :where(code):not(:where(pre *)),
+html[data-glass] .g-md :where(code):not(:where(pre *)) {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  background: var(--fill);
+  border-radius: 5px;
+  padding: 0.1em 0.34em;
+}
+
+html[data-glass] .g-answer .chat-md :where(a),
+html[data-glass] .g-md :where(a),
+html[data-glass] .g-md-link {
+  color: var(--tint);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+html[data-glass] .g-md-link-host {
+  color: var(--label2);
+  font-size: 0.8em;
+  font-weight: 400;
+}
+
+html[data-glass] .g-answer .chat-md :where(blockquote),
+html[data-glass] .g-md :where(blockquote) {
+  margin-left: 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--sep);
+  color: var(--label2);
+}
+
+html[data-glass] .g-answer .chat-md :where(img),
+html[data-glass] .g-md :where(img) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 16px;
+}
+
+html[data-glass] .g-cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin: -3px 1px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 600;
+  vertical-align: 1px;
+  color: var(--label);
+  position: relative;
+  cursor: pointer;
+}
+
+html[data-glass] .g-cite::after {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
+}
+
+html[data-glass] .g-cite[data-citation-adjacent="true"]::after {
+  left: 0;
+}
+
+html[data-glass] .g-answer .chat-md [data-streamdown="code-block"],
+html[data-glass] .g-md [data-streamdown="code-block"] {
+  background: var(--code);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+html[data-glass] .g-answer .chat-md [data-streamdown="code-block-header"],
+html[data-glass] .g-md [data-streamdown="code-block-header"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 16px;
+  height: 44px;
+  font-size: 13px;
+  color: var(--label2);
+  position: relative;
+  top: auto;
+}
+
+html[data-glass] .g-answer .chat-md [data-streamdown="code-block"] pre,
+html[data-glass] .g-md [data-streamdown="code-block"] pre,
+html[data-glass] .g-answer .chat-md [data-streamdown="code-block-body"],
+html[data-glass] .g-md [data-streamdown="code-block-body"] {
+  margin: 0;
+  padding: 0 16px 14px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: calc(var(--bd) * 0.79);
+  line-height: 1.55;
+  scrollbar-width: none;
+  background: transparent;
+  border: 0;
+}
+
+html[data-glass] .g-answer .chat-md [data-streamdown="code-block"] code,
+html[data-glass] .g-md [data-streamdown="code-block"] code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+html[data-glass] .g-answer .chat-md [data-streamdown="code-block-copy-button"],
+html[data-glass] .g-md [data-streamdown="code-block-copy-button"] {
+  height: 44px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 12px;
+}
+
+html[data-glass] .g-answer .chat-md :where(table),
+html[data-glass] .g-md :where(table) {
+  display: table;
+  border-collapse: collapse;
+  font-size: var(--sh);
+  line-height: calc(var(--sh) * 1.4);
+  min-width: 100%;
+  overflow: visible;
+}
+
+html[data-glass] .g-answer .chat-md div:has(> table),
+html[data-glass] .g-md div:has(> table) {
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-left: -18px;
+  margin-right: -18px;
+  padding: 0 18px;
+}
+
+html[data-glass] .g-answer .chat-md :where(th, td),
+html[data-glass] .g-md :where(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: 9px 14px 9px 0;
+  border-bottom: 0.5px solid var(--sep);
+  min-width: 92px;
+  max-width: 210px;
+  overflow-wrap: normal;
+}
+
+html[data-glass] .g-answer .chat-md :where(th),
+html[data-glass] .g-md :where(th) {
+  font-weight: 600;
+  border-bottom: 1px solid var(--label3);
+}
+
+html[data-glass] .g-answer .chat-md :where(td:first-child),
+html[data-glass] .g-md :where(td:first-child) {
+  font-weight: 600;
+}
+
+html[data-glass] .g-answer .chat-md .katex-display,
+html[data-glass] .g-md .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  overscroll-behavior-x: contain;
+}
+
+html[data-glass] .g-answer .chat-md [data-scroll-region]:focus-visible,
+html[data-glass] .g-md [data-scroll-region]:focus-visible,
+html[data-glass] .g-answer .chat-md [data-streamdown="code-block"] :focus-visible,
+html[data-glass] .g-md [data-streamdown="code-block"] :focus-visible {
+  outline: 3px solid var(--tint);
+  outline-offset: -3px;
+}
+
+html[data-glass] .g-stp {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  width: 100%;
+  color: var(--label2);
+  background: transparent;
+  border: 0;
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+  text-align: left;
+}
+
+html[data-glass] .g-stp .g-chev {
+  transition: transform 0.3s var(--ease);
+  opacity: 0.8;
+}
+
+html[data-glass] .g-stp[aria-expanded="true"] .g-chev {
+  transform: rotate(90deg);
+}
+
+html[data-glass] .g-steps {
+  border-left: 2px solid var(--sep);
+  margin: 0 0 12px 8px;
+  padding: 2px 0 2px 16px;
+  display: grid;
+  gap: 12px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+html[data-glass] .g-steps[hidden] {
+  display: none;
+}
+
+html[data-glass] .g-steps .g-st {
+  display: grid;
+  gap: 2px;
+}
+
+html[data-glass] .g-steps .g-st b {
+  color: var(--label);
+  font-weight: 600;
+}
+
+html[data-glass] .g-think {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+html[data-glass] .g-think-tail {
+  min-height: 36px;
+}
+
+html[data-glass] .g-note {
+  display: flex;
+  gap: 9px;
+  padding: 8px 0;
+  align-items: flex-start;
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+html[data-glass] .g-note svg {
+  margin-top: 2px;
+  flex: none;
+}
+
+html[data-glass] .g-note-warn {
+  color: var(--orange);
+}
+
+html[data-glass] .g-note-sec {
+  color: var(--label2);
+}
+
+html[data-glass] .g-note-stop {
+  color: var(--label2);
+}
+
+html[data-glass] .g-note-err {
+  color: var(--red);
+}
+
+html[data-glass] .g-note-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+html[data-glass] .g-note-title {
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
+  color: var(--label);
+}
+
+html[data-glass] .g-note-body {
+  margin: 2px 0 10px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+html[data-glass] .g-note-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+html[data-glass] .g-note-btn {
+  min-height: 44px;
+  border: 0;
+  border-radius: 25px;
+  padding: 4px 18px;
+  font-size: var(--sh);
+  line-height: 1.25;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  background: var(--fill);
+  color: var(--label);
+  cursor: pointer;
+}
+
+html[data-glass] .g-note-btn:disabled,
+html[data-glass] .g-note-btn[aria-disabled="true"] {
+  color: var(--label3);
+  cursor: default;
+}
+
+html[data-glass] .g-note-details {
+  margin-top: 8px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+html[data-glass] .g-note-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+html[data-glass] .g-ungrounded {
+  padding: 6px 0;
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  color: var(--label2);
+}
+
+html[data-glass] .g-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 44px;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+  gap: 8px;
+}
+
+html[data-glass] .g-foot .g-foot-model {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-glass] .g-attr {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4em;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+
+html[data-glass] .g-fups {
+  display: grid;
+  margin-top: 2px;
+  border-top: 0.5px solid var(--sep);
+  font-size: var(--co);
+  line-height: var(--co-l);
+}
+
+html[data-glass] .g-fups button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 0.5px solid var(--sep);
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  width: 100%;
+}
+
+html[data-glass] .g-fups button:last-child {
+  border-bottom: 0;
+}
+
+html[data-glass] .g-fups svg {
+  color: var(--label2);
+  flex: none;
+}
+
+html[data-glass] .g-memory {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+  background: transparent;
+  border: 0;
+}
+
+html[data-glass].ax .g-answer .chat-md,
+html[data-glass].ax .g-md {
+  overflow-wrap: break-word;
+}
+
+html[data-glass].ax .g-fups {
+  display: block;
+}
+
+html[data-glass].ax .g-fups span {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-glass].ax .g-fups svg {
+  font-size: 23px;
+  width: 23px;
+  height: 23px;
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-cite {
+    min-width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  html[data-glass] .g-cite::after {
+    inset: -4px -2px;
+  }
+
+  html[data-glass] .g-stp,
+  html[data-glass] .g-think,
+  html[data-glass] .g-memory {
+    min-height: 34px;
+  }
+
+  html[data-glass] .g-foot {
+    min-height: 36px;
+  }
+
+  html[data-glass] .g-fups button {
+    min-height: 40px;
+    padding: 8px 6px;
+  }
+
+  html[data-glass] .g-answer .chat-md [data-streamdown="code-block-header"],
+  html[data-glass] .g-md [data-streamdown="code-block-header"],
+  html[data-glass] .g-answer .chat-md [data-streamdown="code-block-copy-button"],
+  html[data-glass] .g-md [data-streamdown="code-block-copy-button"] {
+    height: 36px;
+  }
+
+  html[data-glass] .g-answer .chat-md [data-streamdown="code-block"] pre,
+  html[data-glass] .g-md [data-streamdown="code-block"] pre,
+  html[data-glass] .g-answer .chat-md div:has(> table),
+  html[data-glass] .g-md div:has(> table) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--label3) transparent;
+  }
+}
+
+@media (hover: hover) {
+  html[data-glass] .g-cite:hover,
+  html[data-glass] .g-fups button:hover,
+  html[data-glass] .g-answer .chat-md [data-streamdown="code-block-copy-button"]:hover {
+    background: var(--fill);
+  }
+
+  html[data-glass] .g-fups button:hover {
+    border-radius: 10px;
+  }
+
+  html[data-glass] .g-stp:hover,
+  html[data-glass] .g-memory:hover {
+    color: var(--label);
+  }
+}
+
+@media (hover: none) {
+  html[data-glass] .g-cite[data-citation-adjacent="true"] {
+    margin-left: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-glass] .g-stp .g-chev {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-glass] .g-cite,
+  html[data-glass] .g-answer .chat-md [data-streamdown="code-block"],
+  html[data-glass] .g-md [data-streamdown="code-block"] {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  html[data-glass] .g-answer .chat-md :where(a),
+  html[data-glass] .g-md :where(a),
+  html[data-glass] .g-md-link {
+    color: LinkText;
+  }
+}

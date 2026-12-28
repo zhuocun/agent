@@ -11,7 +11,7 @@ import {
   type Page,
 } from "./coverage-fixture";
 
-import { BE_URL, waitForBootstrap } from "./helpers";
+import { BE_URL, modelModeTrigger, waitForBootstrap } from "./helpers";
 
 const OVERLAY_SCRIPT =
   /dropdown-menu-impl|dialog-impl|drawer-impl|popover-impl|settings-dialog|command-palette|compare-view/;
@@ -327,4 +327,120 @@ test.describe("deferred overlay press", () => {
     await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
   });
 
+});
+
+// Mounting the real overlay replaces the placeholder button with a new DOM
+// node. Keyboard focus has to follow it, or the next Enter goes to <body>.
+const FOCUS_CASES = [
+  {
+    name: "Chat menu",
+    viewport: { width: 1280, height: 720 },
+    trigger: (page: Page) => page.getByRole("button", { name: "Chat menu" }),
+    overlay: (page: Page) => page.getByRole("menu"),
+  },
+  {
+    name: "model picker menu",
+    viewport: { width: 1280, height: 720 },
+    trigger: (page: Page) => modelModeTrigger(page),
+    overlay: (page: Page) => page.getByRole("menu"),
+  },
+  {
+    name: "More actions popover",
+    viewport: { width: 1280, height: 720 },
+    trigger: (page: Page) => page.getByTestId("composer-more-actions"),
+    overlay: (page: Page) =>
+      page.getByRole("button", { name: "Insert a prompt template" }),
+  },
+  {
+    name: "mobile model dialog",
+    viewport: { width: 390, height: 844 },
+    trigger: (page: Page) => modelModeTrigger(page),
+    overlay: (page: Page) =>
+      page.getByRole("dialog", { name: "Model and reasoning" }),
+  },
+];
+
+// Releases the hold and waits until the placeholder node has left the page.
+async function swapPlaceholder(page: Page, trigger: Locator): Promise<void> {
+  const placeholder = (await trigger.elementHandle())!;
+  await setOverlayMountHeld(page, false);
+  await expect
+    .poll(() => placeholder.evaluate((node) => node.isConnected))
+    .toBe(false);
+}
+
+async function openPlaceholderPage(page: Page): Promise<void> {
+  await page.goto("/");
+  await waitForBootstrap(page);
+  await setOverlayMountHeld(page, true);
+}
+
+test.describe("deferred overlay focus", () => {
+  for (const item of FOCUS_CASES) {
+    test(`${item.name}: a focused trigger keeps focus across the swap`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(item.viewport);
+      await openPlaceholderPage(page);
+      const trigger = item.trigger(page);
+      await trigger.focus();
+
+      await swapPlaceholder(page, trigger);
+
+      await expect(trigger).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(item.overlay(page)).toBeVisible();
+      await expect(item.overlay(page)).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(item.overlay(page)).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+
+    for (const key of ["Enter", " "]) {
+      test(`${item.name}: ${key === " " ? "Space" : key} held across the swap opens once`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(item.viewport);
+        await openPlaceholderPage(page);
+        const trigger = item.trigger(page);
+        await trigger.focus();
+
+        await page.keyboard.down(key);
+        await setOverlayMountHeld(page, false);
+        await expect(item.overlay(page)).toBeVisible();
+        await page.keyboard.up(key);
+
+        await expect(item.overlay(page)).toBeVisible();
+        await expect(item.overlay(page)).toHaveCount(1);
+        await page.keyboard.press("Escape");
+        await expect(item.overlay(page)).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+      });
+    }
+  }
+
+  test("the swap does not take focus from another element", async ({ page }) => {
+    await openPlaceholderPage(page);
+    const trigger = page.getByRole("button", { name: "Chat menu" });
+    const textarea = page.getByTestId("composer-textarea");
+    await trigger.focus();
+    await textarea.focus();
+
+    await swapPlaceholder(page, trigger);
+
+    await expect(textarea).toBeFocused();
+  });
+
+  test("the swap does not focus a trigger that had lost focus", async ({
+    page,
+  }) => {
+    await openPlaceholderPage(page);
+    const trigger = page.getByRole("button", { name: "Chat menu" });
+    await trigger.focus();
+    await trigger.blur();
+
+    await swapPlaceholder(page, trigger);
+
+    await expect(page.locator("body")).toBeFocused();
+  });
 });

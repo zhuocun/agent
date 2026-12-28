@@ -65,7 +65,7 @@ test("glass shows the ungrounded line when a search ran and found nothing", asyn
   const assistant = page.getByTestId("assistant-message").last();
   await expect(assistant.getByTestId("ungrounded-marker")).toBeVisible();
   await expect(assistant.getByTestId("ungrounded-marker")).toHaveText(
-    "Answered without live sources",
+    "Answered without live sources.",
   );
 
   const conversationId = await page

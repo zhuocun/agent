@@ -129,16 +129,19 @@ test("glass Compare judges the ungrounded line on each side", async ({
 
   await page.getByTestId("composer-textarea").fill("FAIL_SEARCH: compare failed");
   await page.getByTestId("composer-send").click();
-  await expect(columns.nth(0).getByTestId("assistant-message")).toHaveAttribute(
+  await expect(columns).toHaveCount(4);
+  await expect(columns.nth(2).getByTestId("assistant-message")).toHaveAttribute(
     "data-status",
     "done",
     { timeout: 15_000 },
   );
-  await expect(columns.nth(1).getByTestId("assistant-message")).toHaveAttribute(
+  await expect(columns.nth(3).getByTestId("assistant-message")).toHaveAttribute(
     "data-status",
     "done",
     { timeout: 15_000 },
   );
-  await expect(columns.nth(0).getByTestId("ungrounded-marker")).toBeVisible();
-  await expect(columns.nth(1).getByTestId("ungrounded-marker")).toBeVisible();
+  await expect(columns.nth(0).getByTestId("ungrounded-marker")).toHaveCount(0);
+  await expect(columns.nth(1).getByTestId("ungrounded-marker")).toHaveCount(0);
+  await expect(columns.nth(2).getByTestId("ungrounded-marker")).toBeVisible();
+  await expect(columns.nth(3).getByTestId("ungrounded-marker")).toBeVisible();
 });

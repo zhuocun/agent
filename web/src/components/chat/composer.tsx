@@ -101,7 +101,7 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const SLASH_PATTERN = /^\/(\w*)$/;
+const SLASH_PATTERN = /^\/([\w-]*)$/;
 
 // A tracked press always has a defined end, and no draft joins between a
 // primary press and its click. Hold the saved-draft join while Send is
@@ -728,6 +728,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     const pendingTemplateCaretRef = useRef<{
       value: string;
       caret: number;
+      caretEnd: number;
     } | null>(null);
     const prebootCombinedRef = useRef(false);
     const pendingPrebootCaretRef = useRef<{
@@ -1032,7 +1033,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       const ta = ref.current;
       if (!ta) return;
       ta.focus();
-      ta.setSelectionRange(pending.caret, pending.caret);
+      ta.setSelectionRange(pending.caret, pending.caretEnd);
       autoGrow();
       pendingTemplateCaretRef.current = null;
     }, [autoGrow, value]);
@@ -1048,12 +1049,29 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     }, [value]);
 
     // Insert a chosen template's body into the composer (pure prefill — no
-    // model/cost/provider change). Mirrors `pickCommand`'s focus + rAF
-    // selection, but parks the cursor on the FIRST `{{…}}` placeholder (or
-    // end-of-text when the body has none) so the user types straight into the
-    // first variable.
+    // model/cost/provider change). An empty draft takes the body. A draft that
+    // already has text keeps that text: the body joins at the caret, with a
+    // blank line on each side that still has text. The first `{{…}}` placeholder
+    // is selected so the user types straight into the first variable.
     const pickTemplate = (template: PromptTemplate) => {
-      const next = template.body;
+      const ta = ref.current;
+      const draft = ta?.value ?? valueRef.current;
+      const caret = ta?.selectionEnd ?? draft.length;
+      const body = template.body;
+      const placeholder = body.match(PLACEHOLDER_PATTERN);
+      let next = body;
+      let caretStart = firstPlaceholderOffset(body);
+      let caretEnd = placeholder
+        ? caretStart + placeholder[0].length
+        : caretStart;
+      if (draft.trim()) {
+        const pre = draft.slice(0, caret).trimEnd();
+        const post = draft.slice(caret).trimStart();
+        const at = pre ? pre.length + 2 : 0;
+        next = `${pre ? `${pre}\n\n` : ""}${body}${post ? `\n\n${post}` : ""}`;
+        caretStart += at;
+        caretEnd += at;
+      }
       prevValueRef.current = next;
       valueRef.current = next;
       setValue(next);
@@ -1061,7 +1079,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       setTemplateSelectedIndex(0);
       pendingTemplateCaretRef.current = {
         value: next,
-        caret: firstPlaceholderOffset(next),
+        caret: caretStart,
+        caretEnd,
       };
       // A template body is never a "/…" token in practice, but keep the slash
       // popover armed-state coherent with the new draft.

@@ -597,7 +597,6 @@ function ComposerPlusMenuTools() {
 
 export const composerGlassSkin: ComposerSkin = {
   cardClassName: "g-composer-card",
-  cardStyle: { borderRadius: "26px" },
   fieldClassName: "g-composer-field",
   fieldStyle: {
     fontSize: "max(16px, var(--cbd))",

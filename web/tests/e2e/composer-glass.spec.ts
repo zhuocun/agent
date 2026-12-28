@@ -75,6 +75,28 @@ test.describe("glass composer", () => {
     await expect(field).toHaveValue("/");
   });
 
+  test("hyphenated slash names open the command list", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    const list = page.getByRole("listbox", { name: "Commands" });
+
+    await field.fill("/draft-email");
+    await expect(list).toBeVisible();
+    await expect(list.getByRole("option")).toContainText("/draft-email");
+    await field.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(field).toHaveValue("/draft-email");
+
+    await field.fill("");
+    await field.fill("/code-review");
+    await expect(list).toBeVisible();
+    await expect(list.getByRole("option")).toContainText("/code-review");
+    await field.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(field).toHaveValue("/code-review");
+  });
+
   test("choosing a template inserts its body", async ({ page }) => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
@@ -103,6 +125,61 @@ test.describe("glass composer", () => {
     await picker.getByTestId("template-picker-option").click();
     await expect(page.getByTestId("composer-textarea")).toHaveValue(
       "Write a standup update about {{project}}.",
+    );
+  });
+
+  test("choosing a template joins the draft at the caret", async ({ page }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await page.getByTestId("open-templates-button").click();
+    const dialog = page.getByTestId("template-dialog");
+    await dialog.getByTestId("template-add-title").fill("Standup update");
+    await dialog
+      .getByTestId("template-add-body")
+      .fill("Write a standup update about {{project}}.");
+    await dialog.getByTestId("template-add-button").click();
+    await expect(dialog.getByText("Standup update", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    const discard = page.getByRole("button", { name: "Discard Changes" });
+    if (await discard.isVisible()) await discard.click();
+    await expect(page.getByTestId("template-dialog")).toHaveCount(0);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("Keep this draft");
+    await field.evaluate((node) => {
+      const area = node as HTMLTextAreaElement;
+      area.focus();
+      area.setSelectionRange(4, 4);
+    });
+
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId("composer-templates").click();
+    const picker = page.getByTestId("template-picker");
+    await expect(picker).toBeVisible();
+    await picker.getByTestId("template-picker-option").click();
+
+    const joined =
+      "Keep\n\nWrite a standup update about {{project}}.\n\nthis draft";
+    await expect(field).toHaveValue(joined);
+    const selection = await field.evaluate((node) => {
+      const area = node as HTMLTextAreaElement;
+      return {
+        start: area.selectionStart,
+        end: area.selectionEnd,
+        selected: area.value.slice(area.selectionStart, area.selectionEnd),
+      };
+    });
+    expect(selection.selected).toBe("{{project}}");
+    expect(selection.start).toBe(joined.indexOf("{{project}}"));
+    expect(selection.end).toBe(selection.start + "{{project}}".length);
+
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("user-message-text").first()).toHaveText(
+      joined,
     );
   });
 
@@ -203,6 +280,86 @@ test.describe("glass composer", () => {
         }),
       )
       .toBeGreaterThan(700);
+  });
+
+  test("armed Send uses the glass tint on phone and wide, light and dark", async ({
+    page,
+  }) => {
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+
+    const readArmedSend = async () => {
+      const send = page.getByTestId("composer-send");
+      await expect(send).toBeEnabled();
+      return send.evaluate((el) => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = "var(--tint)";
+        probe.style.color = "var(--on-tint)";
+        document.body.append(probe);
+        const tint = getComputedStyle(probe).backgroundColor;
+        const onTint = getComputedStyle(probe).color;
+        probe.remove();
+        const style = getComputedStyle(el);
+        return {
+          fill: style.backgroundColor,
+          color: style.color,
+          tint,
+          onTint,
+        };
+      });
+    };
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const theme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+        await expect(page.locator("html")).toHaveClass(
+          theme === "dark" ? /\bdark\b/ : /\blight\b/,
+        );
+        await page.getByTestId("composer-textarea").fill("armed send");
+        const colors = await readArmedSend();
+        expect(colors.fill).toBe(colors.tint);
+        expect(colors.color).toBe(colors.onTint);
+      }
+    }
+
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("user-message-text").first()).toBeVisible();
+    await page.getByTestId("composer-textarea").fill("working thread");
+    const working = await readArmedSend();
+    expect(working.fill).toBe(working.tint);
+    expect(working.color).toBe(working.onTint);
+  });
+
+  test("phone expanded card radius is 28 px and rest stays 26 px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+
+    const cardRadius = async () =>
+      page.getByTestId("composer-textarea").evaluate((node) => {
+        const card = node.parentElement;
+        return card ? getComputedStyle(card).borderRadius : "";
+      });
+
+    await expect.poll(cardRadius).toBe("26px");
+    await page.getByTestId("composer-textarea").click();
+    await expect
+      .poll(async () =>
+        page
+          .getByTestId("composer-textarea")
+          .evaluate((node) => node.parentElement?.dataset.expanded ?? ""),
+      )
+      .toBe("true");
+    await expect.poll(cardRadius).toBe("28px");
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(cardRadius).toBe("26px");
   });
 
   test("first load keeps Send disabled until the app is ready", async ({

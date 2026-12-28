@@ -16,13 +16,13 @@ html[data-glass] .g-composer-card {
   position: relative;
   overflow: clip;
   color: var(--label);
-  border-radius: 26px;
+  border-radius: 26px !important;
   padding: 0;
   box-shadow: var(--lg-shadow), 0 0 0 0.5px var(--lg-edge);
 }
 
 html[data-glass] .g-composer-card[data-expanded="true"] {
-  border-radius: 28px;
+  border-radius: 28px !important;
 }
 
 html[data-glass] .g-composer-field {
@@ -172,6 +172,16 @@ html[data-glass] .g-composer-card [data-testid="composer-more-actions"],
 html[data-glass] .g-composer-card [data-testid="composer-send"] {
   width: var(--ct);
   height: var(--ct);
+}
+
+html[data-glass] .g-composer-card [data-testid="composer-send"]:not(:disabled) {
+  background: var(--tint);
+  color: var(--on-tint);
+}
+
+html[data-glass] .g-composer-card [data-testid="composer-send"]:not(:disabled):hover {
+  background: var(--tint);
+  color: var(--on-tint);
 }
 
 html[data-glass] .g-composer-card [data-testid="model-mode-trigger"] {
@@ -331,7 +341,7 @@ html[data-glass] .g-composer-plus-copy span:last-child {
 @media (min-width: 768px) and (min-height: 480px) {
   html[data-glass] .g-composer-card,
   html[data-glass] .g-composer-card[data-expanded="true"] {
-    border-radius: 26px;
+    border-radius: 26px !important;
   }
 
   html[data-glass] .g-composer-card[data-expanded="false"] .g-composer-field,

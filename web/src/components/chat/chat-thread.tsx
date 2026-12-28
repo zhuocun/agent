@@ -5545,7 +5545,7 @@ export function ChatThread() {
               old single-halo layer: in on mount, out at the welcome→thread
               exit seam; static at rest. Both tokens zero under
               prefers-contrast, and motion-reduce collapses the fade. */}
-          {showWelcome ? (
+          {showWelcome && !glass ? (
             <div
               aria-hidden
               className={cn(
@@ -5711,7 +5711,7 @@ export function ChatThread() {
               usageLimit={usageLimitActive}
               onPromptSelect={handlePromptSelect}
               onConnect={() => openSettings()}
-              onTurnOffTemporary={() => setIsTemporary(false)}
+              onTurnOffTemporary={handleToggleTemporary}
             />
           ) : glass && conversationLoadFailed ? (
             <div role="alert">
@@ -5800,15 +5800,25 @@ export function ChatThread() {
               frost dies upward into the live thread. The frost uses the same
               `chrome-frost` utility as the top strip, so it shares the
               reduced-transparency / no-backdrop-filter gating. */}
-          <div data-print-hide className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-background/70 via-background/30 to-background/0 pt-6 pr-[env(safe-area-inset-right)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]">
-            <div
-              aria-hidden
-              className="chrome-frost pointer-events-none absolute inset-0 -z-10"
-              style={{
-                maskImage: "linear-gradient(to top, black, transparent)",
-                WebkitMaskImage: "linear-gradient(to top, black, transparent)",
-              }}
-            />
+          <div
+            data-print-hide
+            className={cn(
+              "pointer-events-none absolute inset-x-0 bottom-0 z-30 pt-6 pr-[env(safe-area-inset-right)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]",
+              // The fade would sit over the glass new chat's AI notice.
+              !(glass && showWelcome) &&
+                "bg-gradient-to-t from-background/70 via-background/30 to-background/0",
+            )}
+          >
+            {glass && showWelcome ? null : (
+              <div
+                aria-hidden
+                className="chrome-frost pointer-events-none absolute inset-0 -z-10"
+                style={{
+                  maskImage: "linear-gradient(to top, black, transparent)",
+                  WebkitMaskImage: "linear-gradient(to top, black, transparent)",
+                }}
+              />
+            )}
             <div className="pointer-events-auto">
               {compareMode && !glass ? (
                 <CompareComposerBar

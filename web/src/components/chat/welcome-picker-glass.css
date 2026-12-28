@@ -4,11 +4,14 @@
 :root[data-glass] .g-welcome {
   box-sizing: border-box;
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  padding: 0 24px calc(var(--dockb, 80px) + 28px);
+  min-height: 100%;
+  /* 58px is the phone toolbar and --nt the notices under it: the greeting
+     centres below them. */
+  padding: calc(58px + env(safe-area-inset-top) + var(--nt, 0px)) 24px
+    calc(var(--dockb, 80px) + 28px);
   transition: opacity 0.2s;
 }
 :root[data-glass] .g-welcome.off {
@@ -71,13 +74,15 @@
 
 @media (min-width: 768px) and (min-height: 480px) {
   :root[data-glass] .g-welcome {
-    max-width: 760px;
+    max-width: 752px;
     margin: 0 auto;
     padding: 0 16px 16px;
   }
   :root[data-glass] .g-welcome::before {
     content: "";
     flex: 5 0 0;
+    /* Only bites when space runs out: the toolbar and notices stay clear. */
+    min-height: calc(var(--g-top) + var(--ct) + 10px + var(--nt, 0px));
   }
   :root[data-glass] .g-welcome-hd {
     margin: 0;
@@ -99,7 +104,7 @@
 }
 
 :root[data-glass].rm .g-welcome,
-:root[data-glass][data-preboot-shown] .g-welcome {
+:root[data-glass][data-preboot-shown]:not([data-app-ready]) .g-welcome {
   transition: none;
 }
 

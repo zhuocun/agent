@@ -255,7 +255,10 @@ function placeWelcomeHome(): void {
     host.dataset.home = "true";
     host.style.position = "fixed";
     host.style.left = `${Math.round(box.left)}px`;
-    host.style.top = `${Math.round(box.top)}px`;
+    // Scrolling the page must not carry the composer up past the toolbar.
+    const toolbar = document.querySelector(".g-toolbar");
+    const floor = toolbar?.getBoundingClientRect().bottom ?? 0;
+    host.style.top = `${Math.round(Math.max(box.top, floor))}px`;
     host.style.width = `${Math.round(Math.min(box.width, 720))}px`;
     host.style.right = "auto";
     host.style.bottom = "auto";
@@ -787,6 +790,11 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
     search.kind !== "none" &&
     (search.kind === "provider" || live.tier?.supportsWebSearch === false);
   const searchDisabled = search?.kind === "none" || providerCantSearch;
+  // The Model panel has a Provider row only when there are two to choose from.
+  const canChangeProvider =
+    (live.tier?.providerOptions?.filter(
+      (option) => option.status === "available",
+    ).length ?? 0) > 1;
   const attachHint = plus.attachmentsFull
     ? "4 files is the maximum"
     : plus.supportsAttachments
@@ -881,7 +889,7 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
         >
           Use a Template
         </MenuGlassItem>
-        {!plus.supportsAttachments || providerCantSearch ? (
+        {canChangeProvider && (!plus.supportsAttachments || providerCantSearch) ? (
           <MenuGlassItem
             icon={<Route size={20} />}
             onClick={() => {

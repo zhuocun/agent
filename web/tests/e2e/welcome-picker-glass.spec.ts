@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./coverage-fixture";
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
 import { disableGlass, enableGlass, expectGlassOff, gotoWithGlass } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
@@ -132,6 +132,51 @@ test.describe("glass new chat and model picker", () => {
       page.getByRole("heading", { name: "Got an idea?", level: 1 }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  });
+
+  test("phone Turn Off asks before discarding a draft and a file", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await startTemporaryChat(page);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("Keep these words");
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("notes"),
+      });
+    const file = page.getByRole("button", { name: "Remove notes.txt" });
+    await expect(file).toBeVisible();
+
+    const turnOff = page
+      .locator(".g-welcome")
+      .getByRole("button", { name: "Turn Off", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Discard this message?" });
+    await turnOff.click();
+    await expect(dialog).toBeVisible();
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(field).toHaveValue("Keep these words");
+    await expect(file).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Temporary Chat", level: 1 }),
+    ).toBeVisible();
+
+    await turnOff.click();
+    await page.getByTestId("discard-temporary-draft").click();
+    await expect(
+      page.getByRole("heading", { name: "Got an idea?", level: 1 }),
+    ).toBeVisible();
+    await expect(field).toHaveValue("");
+    await expect(file).toHaveCount(0);
   });
 
   for (const viewport of [
@@ -410,3 +455,216 @@ async function expectRadioGroupKeyboard(
   expect(fastText.length).toBeGreaterThan("Fast".length);
   await expect(fast).toHaveAccessibleName(fastText);
 }
+
+// Text against the most common colour behind it, read from the painted pixels,
+// so anything drawn over the text counts.
+async function paintedContrast(page: Page, target: Locator): Promise<number> {
+  const png = (await target.screenshot()).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
+    const luminances: number[] = [];
+    const counts = new Map<number, number>();
+    for (let i = 0; i < rgba.length; i += 4) {
+      const [r, g, b] = [rgba[i], rgba[i + 1], rgba[i + 2]].map((value) => {
+        const c = value / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      luminances.push(light);
+      counts.set(light, (counts.get(light) ?? 0) + 1);
+    }
+    const ground = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+    // The sixth darkest pixel is solid ink, not a stray.
+    const ink = luminances.sort((a, b) => a - b)[5];
+    return (ground + 0.05) / (ink + 0.05);
+  }, png);
+}
+
+test.describe("glass new chat finish", () => {
+  test.use({ deviceScaleFactor: 2, colorScheme: "light" });
+
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`the AI notice reads clearly at ${viewport.width}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await waitForWelcomeGlass(page);
+      const notice = page.getByTestId("ai-interaction-disclosure");
+      await expect
+        .poll(() => paintedContrast(page, notice))
+        .toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  test("a scrolled Model panel keeps its title and glass in place", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 820, height: 600 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+
+    const panel = page.locator(".g-pop");
+    const title = panel.getByRole("heading", { name: "Model" });
+    const glass = panel.locator(":scope > .fx");
+    await expect(title).toBeVisible();
+    // Let the panel finish opening before recording where things sit.
+    await expect
+      .poll(async () => {
+        const before = await title.boundingBox();
+        await page.waitForTimeout(100);
+        return Math.abs((await title.boundingBox())!.y - before!.y);
+      })
+      .toBe(0);
+    const titleBefore = (await title.boundingBox())!;
+    const glassBefore = (await glass.boundingBox())!;
+
+    await panel.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect
+      .poll(() => panel.locator(".g-pane").evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0);
+    expect((await title.boundingBox())!.y).toBe(titleBefore.y);
+    expect((await glass.boundingBox())!.y).toBe(glassBefore.y);
+    expect(await panel.evaluate((node) => node.scrollTop)).toBe(0);
+  });
+
+  test("the first send fades the greeting out", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await page.getByTestId("composer-textarea").fill("Fade out");
+    await page.evaluate(() => {
+      const seen: number[] = [];
+      (window as unknown as { fade: number[] }).fade = seen;
+      const sample = () => {
+        const welcome = document.querySelector(".g-welcome");
+        if (welcome) seen.push(Number(getComputedStyle(welcome).opacity));
+        requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await page.getByTestId("composer-send").click();
+    await expect(page.locator(".g-welcome")).toHaveCount(0);
+    const fade = await page.evaluate(
+      () => (window as unknown as { fade: number[] }).fade,
+    );
+    expect(fade.some((value) => value > 0.05 && value < 0.95)).toBe(true);
+  });
+});
+
+// The largest text size, where the new chat no longer fits its window.
+test.describe("glass new chat at the largest text size", () => {
+  async function open(page: Page, width: number, height: number) {
+    await page.setViewportSize({ width, height });
+    await enableGlass(page);
+    await gotoWithGlass(page, "/?text=AX5");
+    await waitForBootstrap(page);
+    await expect(
+      page.locator('[data-glass-mount="welcome-screen-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
+    await expect(
+      page.locator('[data-glass-mount="composer-glass"]'),
+    ).toBeAttached();
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+  }
+
+  const box = async (target: Locator) => (await target.boundingBox())!;
+
+  async function scrollToEnd(page: Page) {
+    await page.locator(".g-welcome").evaluate((node) => {
+      const scroller = node.parentElement!;
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+  }
+
+  test("the offline notice does not cover the greeting", async ({
+    page,
+    context,
+  }) => {
+    await open(page, 768, 480);
+    await context.setOffline(true);
+    const notice = page.getByRole("status").filter({ hasText: /offline/i });
+    await expect(notice).toBeVisible();
+    await expect
+      .poll(async () => {
+        const bell = await box(page.locator(".g-welcome-bell"));
+        const banner = await box(notice);
+        return bell.y - (banner.y + banner.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+
+  test("a long draft with files keeps the composer below the toolbar", async ({
+    page,
+  }) => {
+    await open(page, 768, 480);
+    const card = page.locator(".g-composer-card");
+    await page
+      .getByTestId("composer-textarea")
+      .fill(Array(30).fill("line of text").join("\n"));
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles(
+        [1, 2, 3, 4].map((n) => ({
+          name: `f${n}.txt`,
+          mimeType: "text/plain",
+          buffer: Buffer.from("a"),
+        })),
+      );
+    await expect(card.getByRole("button", { name: "Remove f4.txt" })).toBeAttached();
+    await scrollToEnd(page);
+    const toolbar = await box(page.locator(".g-toolbar"));
+    await expect
+      .poll(async () => (await box(card)).y)
+      .toBeGreaterThanOrEqual(toolbar.y + toolbar.height - 0.5);
+  });
+
+  test.describe("on a touch phone", () => {
+    // Touch gets the larger type scale, where the text outgrows the screen.
+    test.use({ hasTouch: true, isMobile: true });
+
+    test("a temporary chat can be read from title to notice", async ({
+      page,
+    }) => {
+      await open(page, 390, 844);
+      await startTemporaryChat(page);
+      const title = page.getByRole("heading", {
+        name: "Temporary Chat",
+        level: 1,
+      });
+      await expect(title).toBeVisible();
+      const toolbar = await box(page.locator(".g-toolbar"));
+      await expect
+        .poll(async () => (await box(title)).y)
+        .toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+      await scrollToEnd(page);
+      await expect
+        .poll(async () => {
+          const notice = await box(
+            page.getByTestId("ai-interaction-disclosure"),
+          );
+          const card = await box(page.locator(".g-composer-card"));
+          return card.y - (notice.y + notice.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+    });
+  });
+});

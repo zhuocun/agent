@@ -829,11 +829,22 @@ test.describe("glass composer", () => {
     await stubBootstrap(page, (body) => {
       const auto = body.modelTiers.find((tier) => tier.id === "auto")!;
       auto.supportsWebSearch = false;
-      for (const option of (auto.providerOptions ?? []) as Array<
-        Record<string, unknown>
-      >) {
-        option.supportsWebSearch = false;
-      }
+      const current = {
+        providerId: auto.providerId,
+        label: auto.providerLabel,
+        status: "available",
+        modelLabel: auto.modelLabel,
+        supportsWebSearch: false,
+        supportsAttachments: true,
+        defaultRouteEligible: true,
+        dataPolicy: null,
+        listPriceInPerM: 0,
+        listPriceOutPerM: 0,
+      };
+      auto.providerOptions = [
+        current,
+        { ...current, providerId: "other", label: "Other" },
+      ];
     });
     await openSignedIn(page, 390, 844);
     await page.getByTestId("composer-more-actions").click();
@@ -851,6 +862,31 @@ test.describe("glass composer", () => {
       "aria-expanded",
       "true",
     );
+    await expect(
+      page.getByRole("button", { name: "Provider", exact: true }),
+    ).toBeVisible();
+  });
+
+  test("plus menu hides Change Provider when there is no other provider", async ({
+    page,
+  }) => {
+    await stubBootstrap(page, (body) => {
+      const auto = body.modelTiers.find((tier) => tier.id === "auto")!;
+      auto.supportsAttachments = false;
+      for (const option of (auto.providerOptions ?? []) as Array<
+        Record<string, unknown>
+      >) {
+        option.supportsAttachments = false;
+      }
+    });
+    await openSignedIn(page, 390, 844);
+    await page.getByTestId("composer-more-actions").click();
+    await expect(
+      page.getByRole("menuitem", { name: /^Attach File/ }),
+    ).toContainText("doesn't accept files");
+    await expect(
+      page.getByRole("menuitem", { name: "Change Provider" }),
+    ).toHaveCount(0);
   });
 
   test("globe follows the Search default from Settings", async ({ page }) => {

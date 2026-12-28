@@ -599,17 +599,8 @@ test.describe("E2 glass dialogs", () => {
       const email = page.getByLabel("Email");
       await email.fill("keep@example.com");
       const title = page.getByRole("heading", { name: "Account" });
-      // Wait for the sheet to come to rest before taking hold of it: a press
-      // aimed at a title that is still sliding lands lower on the sheet.
-      let last = -1;
-      await expect
-        .poll(async () => {
-          const y = (await box(title)).y;
-          const still = y < 80 && y === last;
-          last = y;
-          return still;
-        })
-        .toBe(true);
+      // Wait for the sheet to arrive before taking hold of it.
+      await expect.poll(async () => (await box(title)).y).toBeLessThan(80);
       const start = await box(title);
       await page.mouse.move(195, start.y + start.height / 2);
       await page.mouse.down();

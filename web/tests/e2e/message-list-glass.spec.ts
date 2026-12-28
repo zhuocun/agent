@@ -554,4 +554,264 @@ test.describe("glass message list", () => {
       "Name the colours",
     );
   });
+
+  // A question long enough to push the approval card under the composer.
+  const tallQuestion = (height: number) =>
+    `TOOL_APPROVE: book it\n${Array.from(
+      { length: Math.floor((height - 330) / 26) },
+      (_, line) => `detail ${line}`,
+    ).join("\n")}`;
+
+  // Pixels from the bottom of the button row up to the top of the composer.
+  const aboveComposer = (page: Page) =>
+    page.evaluate(() => {
+      const row = document.querySelector("[data-testid='tool-approve']")!;
+      const composer = document
+        .querySelector("[data-testid='composer-textarea']")!
+        .closest(".group\\/composer")!;
+      return (
+        composer.getBoundingClientRect().top -
+        row.parentElement!.getBoundingClientRect().bottom
+      );
+    });
+
+  const listTop = (page: Page) =>
+    page
+      .getByRole("region", { name: "Messages" })
+      .evaluate((node) => node.scrollTop);
+
+  async function askForApproval(
+    page: Page,
+    viewport: { width: number; height: number },
+  ) {
+    await page.setViewportSize(viewport);
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await page
+      .getByTestId("composer-textarea")
+      .fill(tallQuestion(viewport.height));
+    await page.getByTestId("composer-send").click();
+  }
+
+  for (const viewport of [
+    { width: 375, height: 667 },
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`waiting buttons are brought clear of the composer at ${viewport.width}`, async ({
+      page,
+    }) => {
+      await askForApproval(page, viewport);
+      const approve = page.getByTestId("tool-approve");
+      await expect(approve).toBeVisible();
+      await expect
+        .poll(async () => Math.abs((await aboveComposer(page)) - 68))
+        .toBeLessThan(2);
+      for (const id of ["tool-approve", "tool-deny"]) {
+        const onTop = await page.getByTestId(id).evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return [box.top + 2, box.bottom - 2].every((y) =>
+            node.contains(document.elementFromPoint(box.x + box.width / 2, y)),
+          );
+        });
+        expect(onTop).toBe(true);
+      }
+      expect(
+        await page.evaluate(() =>
+          Boolean(document.activeElement?.closest(".g-d-block")),
+        ),
+      ).toBe(false);
+      await expect(
+        page.locator('button[aria-label="Jump to latest"]'),
+      ).toHaveAttribute("aria-hidden", "true");
+      await approve.click();
+      await expect(page.getByTestId("assistant-message").last()).toContainText(
+        "calendar event was created",
+      );
+    });
+  }
+
+  test("a card too tall for the room stops with its title under the toolbar", async ({
+    page,
+  }) => {
+    await askForApproval(page, { width: 390, height: 330 });
+    const title = page.getByRole("heading", { name: "Create calendar event?" });
+    await expect
+      .poll(async () => {
+        const bar = await page
+          .locator('header[aria-label="Chat toolbar"]')
+          .boundingBox();
+        const box = await title.boundingBox();
+        return box && bar ? Math.abs(box.y - (bar.y + bar.height) - 20) : 99;
+      })
+      .toBeLessThan(2);
+    expect(await aboveComposer(page)).toBeGreaterThanOrEqual(12);
+    // Read once: Jump leaves by itself after two seconds, over the buttons until then.
+    await page.waitForTimeout(300);
+    expect(
+      await page
+        .locator('button[aria-label="Jump to latest"]')
+        .getAttribute("aria-hidden"),
+    ).toBe("true");
+  });
+
+  test("a reader who scrolled keeps their place and Jump stays up", async ({
+    page,
+  }) => {
+    // Holds the reply back so the scroll comes before the pause.
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      if (route.request().method() === "POST") {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      await route.continue();
+    });
+    await askForApproval(page, { width: 390, height: 844 });
+    const scroller = page.getByRole("region", { name: "Messages" });
+    await expect(page.getByTestId("user-message-text")).toBeVisible();
+    await page.waitForTimeout(500);
+    await scroller.hover();
+    await page.mouse.wheel(0, -200);
+    const before = await listTop(page);
+    await expect(page.getByTestId("tool-approve")).toBeAttached();
+    // Longer than Jump to latest normally stays.
+    await page.waitForTimeout(3_500);
+    expect(await listTop(page)).toBe(before);
+    expect(await aboveComposer(page)).toBeLessThan(12);
+    const jump = page.locator('button[aria-label="Jump to latest"]');
+    await expect(jump).toHaveAttribute("aria-hidden", "false");
+    await jump.click();
+    await expect
+      .poll(async () => Math.abs((await aboveComposer(page)) - 68))
+      .toBeLessThan(2);
+    await expect(jump).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("tabbing to a waiting button shows it above the composer", async ({
+    page,
+  }) => {
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      if (route.request().method() === "POST") {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      await route.continue();
+    });
+    await askForApproval(page, { width: 1280, height: 800 });
+    const scroller = page.getByRole("region", { name: "Messages" });
+    await expect(page.getByTestId("user-message-text")).toBeVisible();
+    await page.waitForTimeout(500);
+    await scroller.hover();
+    await page.mouse.wheel(0, -200);
+    await expect(page.getByTestId("tool-approve")).toBeAttached();
+    expect(await aboveComposer(page)).toBeLessThan(12);
+    await scroller.focus();
+    const deny = page.getByTestId("tool-deny");
+    for (let press = 0; press < 12; press += 1) {
+      await page.keyboard.press("Tab");
+      if (await deny.evaluate((node) => node === document.activeElement)) break;
+    }
+    await expect(deny).toBeFocused();
+    await expect
+      .poll(() => aboveComposer(page))
+      .toBeGreaterThanOrEqual(56);
+  });
+
+  test("unread answer text above the next card holds the list still", async ({
+    page,
+  }) => {
+    // The first pause gets a long text, and the resume pauses a second time.
+    const text = Array.from({ length: 30 }, (_, line) => `line ${line}`).join(
+      "\\n\\n",
+    );
+    let card = "";
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      let body = await response.text();
+      if (!card) {
+        card = /event: tool_call\r?\ndata: (.*?)\r?\n/.exec(body)![1]!;
+        body = body.replace(
+          "event: tool_call",
+          `event: answer_delta\r\ndata: {"text":"${text}"}\r\n\r\nevent: tool_call`,
+        );
+      } else {
+        body = body
+          .replace(
+            "event: terminal",
+            `event: tool_call\r\ndata: ${card.replace("fake_cal_1", "fake_cal_2")}\r\n\r\nevent: terminal`,
+          )
+          .replace(/"status": ?"done"/, '"status":"awaiting_approval"');
+      }
+      await route.fulfill({ response, body });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("TOOL_APPROVE: book it");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-answer")).toContainText("line 29");
+    await page.getByTestId("tool-approve").click();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+    await expect(page.getByTestId("tool-approve")).toBeAttached();
+    await page.waitForTimeout(1_000);
+    expect(await listTop(page)).toBe(0);
+    expect(await aboveComposer(page)).toBeLessThan(12);
+    await expect(
+      page.locator('button[aria-label="Jump to latest"]'),
+    ).toHaveAttribute("aria-hidden", "false");
+  });
+
+  test("approving keeps the reader's place", async ({ page }) => {
+    await askForApproval(page, { width: 375, height: 667 });
+    await expect(page.getByTestId("tool-approve")).toBeVisible();
+    await expect
+      .poll(async () => Math.abs((await aboveComposer(page)) - 68))
+      .toBeLessThan(2);
+    const before = await listTop(page);
+    expect(before).toBeGreaterThan(40);
+    await page.getByTestId("tool-approve").click();
+    await expect(page.getByTestId("assistant-message").last()).toContainText(
+      "calendar event was created",
+    );
+    await page.waitForTimeout(800);
+    // The settled card is shorter than the waiting one; the list does not
+    // return to the question.
+    expect(await listTop(page)).toBeGreaterThan(before - 40);
+  });
+
+  test("reduced motion moves to the waiting buttons at once", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      const scrollTo = Element.prototype.scrollTo;
+      const seen: string[] = [];
+      Object.assign(window, { seenBehaviors: seen });
+      Element.prototype.scrollTo = function (
+        this: Element,
+        ...args: unknown[]
+      ) {
+        const options = args[0] as ScrollToOptions;
+        if (this.getAttribute("aria-label") === "Messages") {
+          seen.push(options.behavior ?? "auto");
+        }
+        (scrollTo as (this: Element, to: ScrollToOptions) => void).call(
+          this,
+          options,
+        );
+      } as typeof scrollTo;
+    });
+    await askForApproval(page, { width: 390, height: 844 });
+    await expect(page.getByTestId("tool-approve")).toBeAttached();
+    await expect
+      .poll(async () => Math.abs((await aboveComposer(page)) - 68))
+      .toBeLessThan(2);
+    const seen = await page.evaluate(
+      () => (window as unknown as { seenBehaviors: string[] }).seenBehaviors,
+    );
+    expect(seen).toContain("auto");
+    expect(seen).not.toContain("smooth");
+  });
 });

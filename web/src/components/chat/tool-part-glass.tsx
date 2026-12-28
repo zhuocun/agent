@@ -240,7 +240,11 @@ export function ToolPartViewGlass({
         <h2>Review the research plan</h2>
         <PlanApprovalDetail input={planApproval} />
         {showApprovalControls && toolCallId && onDecision ? (
-          <div className="g-d-btns" onClickCapture={handOffFocus}>
+          <div
+            className="g-d-btns"
+            data-tool-call-id={toolCallId}
+            onClickCapture={handOffFocus}
+          >
             <ButtonGlass
               type="button"
               disabled={decisionBusy}
@@ -292,7 +296,11 @@ export function ToolPartViewGlass({
             ))}
           </div>
         ) : null}
-        <div className="g-d-btns" onClickCapture={handOffFocus}>
+        <div
+          className="g-d-btns"
+          data-tool-call-id={toolCallId}
+          onClickCapture={handOffFocus}
+        >
           <ButtonGlass
             type="button"
             disabled={decisionBusy}
@@ -448,7 +456,11 @@ function PlanClarifyForm({
           />
         </label>
       ))}
-      <div className="g-d-btns" onClickCapture={handOffFocus}>
+      <div
+        className="g-d-btns"
+        data-tool-call-id={toolCallId}
+        onClickCapture={handOffFocus}
+      >
         <ButtonGlass
           type="button"
           disabled={busy}

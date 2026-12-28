@@ -511,7 +511,7 @@ test.describe("glass new chat finish", () => {
   test("a scrolled Model panel keeps its title and glass in place", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 820, height: 600 });
+    await page.setViewportSize({ width: 820, height: 500 });
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);

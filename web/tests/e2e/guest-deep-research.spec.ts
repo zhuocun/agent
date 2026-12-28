@@ -98,7 +98,11 @@ test.describe("guest Deep Research", () => {
     await expect(guestRow).not.toContainText("API key");
 
     await guestRow.click();
-    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Account" });
+    await expect(dialog).toContainText(
+      "Sign in to use Web Search and Deep Research.",
+    );
+    await expect(dialog.getByRole("radio", { name: "Sign In" })).toBeChecked();
   });
 
   test("signing in from the account menu also restores the Deep Research toggle", async ({

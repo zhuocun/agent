@@ -35,10 +35,16 @@ async function pickCompareTier(
 ): Promise<void> {
   const slotPicker = page.getByTestId(`compare-slot-${slot}`);
   await slotPicker.getByRole("button").click();
-  const option = page.locator('[data-slot="dropdown-menu-item"]:visible', {
-    hasText: tierLabel,
-  });
+  // Wait for one exact label. A sibling slot's menu can still be closing,
+  // and Pro's description also contains "Smart".
+  const option = page
+    .locator('[data-slot="dropdown-menu-item"]:visible')
+    .filter({ has: page.getByText(tierLabel, { exact: true }) });
+  await expect(option).toHaveCount(1);
   await option.click();
+  await expect(
+    page.locator('[data-slot="dropdown-menu-item"]:visible'),
+  ).toHaveCount(0);
 }
 
 async function setWebSearch(page: Page, on: boolean): Promise<void> {

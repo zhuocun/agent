@@ -839,8 +839,6 @@ export function SidebarGlass({
   className,
 }: ChatListSidebarProps & {
   current: typeof Sidebar;
-  listFailed?: boolean;
-  onRetryList?: () => void;
 }) {
   void _Current;
   const layout = useLayout();

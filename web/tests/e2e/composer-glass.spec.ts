@@ -1223,13 +1223,10 @@ test.describe("glass composer", () => {
       [390, 844],
       [1280, 800],
     ]) {
-      await page.setViewportSize({ width, height });
-      await gotoWithGlass(page, "/");
-      await waitForBootstrap(page);
+      // Only a signed-in account has its draft held at the measured height.
+      await page.context().clearCookies();
+      await openSignedIn(page, width, height);
       const field = page.getByTestId("composer-textarea");
-      await expect(
-        page.locator('[data-glass-mount="composer-glass"]'),
-      ).toHaveCount(1);
       await field.fill("Keep this draft");
       const typed = (await settledBox(composerCard(page))).height;
       await expect

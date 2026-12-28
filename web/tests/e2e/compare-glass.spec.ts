@@ -150,6 +150,7 @@ test.describe("glass compare", () => {
       "done",
       { timeout: 15_000 },
     );
+    await expect(columns.nth(0).getByTestId("assistant-answer")).toContainText("help with that.");
     const kept = await columns
       .nth(0)
       .getByTestId("assistant-answer")

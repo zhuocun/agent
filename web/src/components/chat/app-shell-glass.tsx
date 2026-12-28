@@ -50,7 +50,6 @@ export function GlassShellChrome({
   detailsOpen: detailsOpenProp = false,
   compareOpen: compareOpenProp = false,
   details,
-  compare,
   onDetailsOpenChange,
   onCompareOpenChange,
   listRef,
@@ -626,7 +625,7 @@ export function GlassShellChrome({
 
   return (
     <>
-      {pageTitle && !conversationTitle && !phoneListOpen && !phoneCompareOpen ? (
+      {pageTitle && !conversationTitle && !phoneListOpen && !compareOpen ? (
         <h1 className="g-page-title">{pageTitle}</h1>
       ) : null}
       <a
@@ -654,11 +653,6 @@ export function GlassShellChrome({
             edgeHost,
           )
         : null}
-      {phoneCompareOpen ? (
-        <div className="g-shell-compare-screen" aria-label="Compare">
-          {compare}
-        </div>
-      ) : null}
       {detailsPaneHost && (detailsDocked || detailsFloating)
         ? createPortal(
             detailsDocked ? (
@@ -702,7 +696,6 @@ export function AppShellGlass({
   sidebarHostRef,
   mainHostRef,
   details,
-  compare,
   onDetailsOpenChange,
   onCompareOpenChange,
   children,
@@ -1217,7 +1210,7 @@ export function AppShellGlass({
           ["--toolbar" as string]: "52px",
         }}
       >
-        {pageTitle && !conversationTitle && !phoneListOpen && !phoneCompareOpen ? (
+        {pageTitle && !conversationTitle && !phoneListOpen && !compareOpen ? (
           <h1 className="g-page-title">{pageTitle}</h1>
         ) : null}
         <a
@@ -1255,11 +1248,6 @@ export function AppShellGlass({
           >
             <h1 className="g-chats-title">Chats</h1>
             {sidebarNode}
-          </div>
-        ) : null}
-        {phoneCompareOpen ? (
-          <div className="g-shell-compare-screen" aria-label="Compare">
-            {compare}
           </div>
         ) : null}
         {!phone && listFloating ? (

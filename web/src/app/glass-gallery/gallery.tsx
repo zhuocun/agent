@@ -704,6 +704,7 @@ function GalleryShellPanes() {
         details={
           <div style={{ minHeight: 560 }}>
             Sources stay in the details sheet on the phone.
+            <GalleryDetailsTitleButton />
           </div>
         }
       >
@@ -724,5 +725,17 @@ function GalleryShellPaneButtons() {
         Open compare
       </ButtonGlass>
     </div>
+  );
+}
+
+function GalleryDetailsTitleButton() {
+  const shell = useGlassShell();
+  return (
+    <ButtonGlass
+      size="sm"
+      onClick={() => shell?.setDetailsTitle("3 Sources")}
+    >
+      Name details 3 Sources
+    </ButtonGlass>
   );
 }

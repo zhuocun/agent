@@ -61,6 +61,7 @@ export interface GlassShellChromeProps {
   listRef: RefObject<HTMLElement | null>;
   mainRef: RefObject<HTMLElement | null>;
   listPaneHost: HTMLElement | null;
+  detailsPaneHost: HTMLElement | null;
   edgeHost: HTMLElement | null;
   onLayout: (layout: GlassFrameLayout) => void;
   onApi: (api: GlassShellApi) => void;

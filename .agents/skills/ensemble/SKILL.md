@@ -26,6 +26,7 @@ Priority order: **existing instruction hierarchy and user overrides → faithful
 - communicate
 - raise-ambition
 - conductor
+- agent-loop
 
 ## Procedure
 

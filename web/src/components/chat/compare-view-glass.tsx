@@ -35,7 +35,6 @@ import {
   MenuGlassRadioItem,
   MenuGlassTrigger,
 } from "@/components/ui/menu-glass";
-import { fetchBootstrap, type BootstrapResponse } from "@/lib/apiClient";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import { haptic } from "@/lib/use-haptic";
 import { useLayout } from "@/lib/use-layout";
@@ -52,19 +51,6 @@ interface CompareTurnRecord {
   webSearch: boolean;
   userMessage: ChatMessage;
   tiers: [ModelTier, ModelTier];
-}
-
-function canUseProFromAccount(account: {
-  byokEnabled?: boolean;
-  billing?: { proEnabled?: boolean };
-  planLabel?: string;
-} | null): boolean {
-  if (!account) return false;
-  return (
-    account.byokEnabled === true ||
-    account.billing?.proEnabled === true ||
-    account.planLabel === "Pro"
-  );
 }
 
 function optionNote(
@@ -220,7 +206,10 @@ export function CompareViewGlass({
   onStreamingChange,
   requireSearchRanForUngrounded = false,
   searchWanted = false,
+  offeredTiers = [],
 }: ComponentProps<typeof CompareView> & {
+  // The models this account can pick, as served by the chat's provider.
+  offeredTiers?: ModelTier[];
   // This chat's Web Search setting, which the next question is sent with.
   searchWanted?: boolean;
   current: ComponentType<ComponentProps<typeof CompareView>>;
@@ -246,9 +235,7 @@ export function CompareViewGlass({
     [firstTier, secondTier],
   );
   const slotIds: [ModelTierId, ModelTierId] = [pair[0].id, pair[1].id];
-  const pairKey = `${slotIds[0]}:${slotIds[1]}`;
 
-  const [offeredTiers, setOfferedTiers] = useState<ModelTier[]>(pair);
   const [history, setHistory] = useState<CompareTurnRecord[]>([]);
   const [seenTurnToken, setSeenTurnToken] = useState<number | null>(null);
   const [activeSlot, setActiveSlot] = useState("0");
@@ -270,53 +257,6 @@ export function CompareViewGlass({
   useEffect(() => {
     onStreamingChangeRef.current = onStreamingChange;
   }, [onStreamingChange]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const applyBootstrap = (bootstrap: BootstrapResponse) => {
-      const usePro = canUseProFromAccount(bootstrap.account);
-      setOfferedTiers(
-        bootstrap.modelTiers.filter(
-          (tier) => tier.id !== "auto" && (usePro || tier.id !== "pro"),
-        ),
-      );
-    };
-    const load = () => {
-      void fetchBootstrap()
-        .then((bootstrap) => {
-          if (!cancelled) applyBootstrap(bootstrap);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setOfferedTiers((current) =>
-            current.length > 0 ? current : [firstTier, secondTier],
-          );
-        });
-    };
-    load();
-    let lastAccountLabel =
-      document
-        .querySelector('[aria-label$="Account menu"]')
-        ?.getAttribute("aria-label") ?? "";
-    const observer = new MutationObserver(() => {
-      const nextLabel =
-        document
-          .querySelector('[aria-label$="Account menu"]')
-          ?.getAttribute("aria-label") ?? "";
-      if (nextLabel === lastAccountLabel) return;
-      lastAccountLabel = nextLabel;
-      load();
-    });
-    observer.observe(document.body, {
-      attributes: true,
-      subtree: true,
-      attributeFilter: ["aria-label"],
-    });
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-    };
-  }, [firstTier, pairKey, secondTier]);
 
   useLayoutEffect(() => {
     const findSlot = () => {

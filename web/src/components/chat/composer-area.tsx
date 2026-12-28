@@ -112,6 +112,7 @@ export interface ComposerAreaProps {
   // The thread owner resets JSON Output and Deep Research after send when
   // the glass flag is on. Web Search stays as the reader left it.
   resetToolsAfterSend?: boolean;
+  compare?: boolean;
   usualCostUsd?: number | null;
   // Glass only: what Settings says about Web Search, and the size of the
   // conversation that goes out with the next message.
@@ -143,6 +144,7 @@ export function ComposerArea({
   deepResearchEnabled,
   onToggleDeepResearch,
   resetToolsAfterSend = false,
+  compare,
   usualCostUsd = null,
   webSearchDefault,
   history,
@@ -242,6 +244,7 @@ export function ComposerArea({
                   appReady={appReady}
                   modelPicker={picker}
                   resetToolsAfterSend={resetToolsAfterSend}
+                  compare={compare}
                   usualCostUsd={usualCostUsd}
                   webSearchDefault={webSearchDefault}
                   history={history}

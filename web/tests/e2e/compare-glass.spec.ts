@@ -904,4 +904,114 @@ test.describe("glass compare follows the design", () => {
       await expect(other.getByTestId("assistant-error")).toHaveCount(0);
     });
   }
+
+  for (const width of [390, 1280]) {
+    test(`at ${width} px the composer's globe, in place of plus, switches this chat`, async ({
+      page,
+    }) => {
+      // The chat's own model, Auto, can't search; both sides can.
+      await page.route("**/api/bootstrap", async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as {
+          modelTiers: Array<{
+            id: string;
+            supportsWebSearch: boolean;
+            providerOptions?: Array<{ supportsWebSearch: boolean }>;
+          }>;
+        };
+        for (const tier of body.modelTiers.filter((t) => t.id === "auto")) {
+          tier.supportsWebSearch = false;
+          for (const option of tier.providerOptions ?? []) {
+            option.supportsWebSearch = false;
+          }
+        }
+        await route.fulfill({ response, json: body });
+      });
+      await openCompare(page, width, { signedIn: true });
+      const bodies: Array<{ webSearch?: boolean }> = [];
+      const saved: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "PUT" && request.url().includes("preferences")) {
+          saved.push(request.url());
+        }
+        if (request.method() !== "POST") return;
+        if (!/\/api\/conversations\/[^/]+\/messages$/.test(request.url())) return;
+        bodies.push(request.postDataJSON() as { webSearch?: boolean });
+      });
+
+      const field = page.getByTestId("composer-textarea");
+      const globe = page.getByTestId("composer-search-toggle");
+      await expect(page.getByTestId("composer-more-actions")).toBeHidden();
+      // On a phone at rest a globe that matches Settings stays out of the way.
+      await field.focus();
+      await expect(globe).toHaveAccessibleName(
+        "Web Search on. Turn off for this chat.",
+      );
+      const card = await box(page.locator(".g-composer-card"));
+      const spot = await box(globe);
+      // Where plus sits: at the card's left edge.
+      expect(spot.x - card.x).toBeLessThanOrEqual(8);
+
+      await globe.click();
+      await expect(globe).toHaveAccessibleName(
+        "Search Off for this chat. Turn on.",
+      );
+      await sendCompare(page, "Without the web");
+      await expectDone(page, 2);
+      expect(bodies.map((body) => body.webSearch === true)).toEqual([
+        false,
+        false,
+      ]);
+      expect(saved).toEqual([]);
+
+      // Still this chat's choice after Compare closes.
+      await page
+        .getByRole("button", {
+          name: width < 768 ? "Back to chat" : "Close Compare",
+        })
+        .click();
+      await expect(page.getByTestId("compare-view")).toHaveCount(0);
+      await expect(page.getByTestId("composer-more-actions")).toBeVisible();
+      await field.focus();
+      await expect(globe).toHaveAttribute("aria-label", /Search Off|Can't Search/);
+      await page.unrouteAll({ behavior: "wait" });
+    });
+  }
+
+  test("Can't search follows the provider this chat uses", async ({ page }) => {
+    // A second provider, chosen by this account, whose Smart can't search.
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        preferences: { defaultProviderId?: string };
+        modelTiers: Array<{
+          id: string;
+          providerOptions?: Array<{
+            providerId: string;
+            label: string;
+            supportsWebSearch: boolean;
+          }>;
+        }>;
+      };
+      for (const tier of body.modelTiers) {
+        const options = tier.providerOptions ?? [];
+        if (options[0]) {
+          options.push({
+            ...options[0],
+            providerId: "alt",
+            label: "Alt",
+            supportsWebSearch: tier.id !== "smart",
+          });
+        }
+      }
+      body.preferences.defaultProviderId = "alt";
+      await route.fulfill({ response, json: body });
+    });
+    await openCompare(page, 1280, { signedIn: true });
+    await page.getByRole("button", { name: "First model" }).click();
+    await expect(
+      page.getByRole("menuitemradio", { name: /^Smart/ }),
+    ).toContainText("Can't search");
+    await page.unrouteAll({ behavior: "wait" });
+  });
 });

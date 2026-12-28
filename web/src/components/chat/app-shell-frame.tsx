@@ -28,8 +28,10 @@ const FALLBACK_SHELL_API: GlassShellApi = {
   closeFloat: () => {},
   detailsOpen: false,
   compareOpen: false,
+  detailsTitle: "Details",
   setDetailsOpen: () => {},
   setCompareOpen: () => {},
+  setDetailsTitle: () => {},
 };
 
 function useStableHost(className: string, marker: string): HTMLDivElement | null {
@@ -84,6 +86,9 @@ export function AppShellFrame({
   const [layout, setLayout] = useState<GlassFrameLayout | null>(null);
   const [shellApi, setShellApi] = useState<GlassShellApi>(FALLBACK_SHELL_API);
   const [listPaneHost, setListPaneHost] = useState<HTMLDivElement | null>(null);
+  const [detailsPaneHost, setDetailsPaneHost] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [edgeHost, setEdgeHost] = useState<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -184,6 +189,7 @@ export function AppShellFrame({
             listRef={listRef}
             mainRef={mainRef}
             listPaneHost={listPaneHost}
+            detailsPaneHost={detailsPaneHost}
             edgeHost={edgeHost}
             onLayout={setLayout}
             onApi={setShellApi}
@@ -226,6 +232,9 @@ export function AppShellFrame({
           <div ref={setEdgeHost} data-shell-edge="" />
           <div ref={attachMainSlot} className="contents" />
         </main>
+        {glassReady ? (
+          <div ref={setDetailsPaneHost} data-shell-details-pane="" />
+        ) : null}
       </div>
       {sideHost && createPortal(sidebar, sideHost)}
       {mainHost && createPortal(children, mainHost)}

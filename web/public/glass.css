@@ -459,6 +459,7 @@ html[data-glass] .g-field {
   background: var(--fill); border: 0; border-radius: 14px; padding: 11px 14px; color: var(--label);
   caret-color: currentColor;
 }
+html[data-glass] .g-field::placeholder { color: var(--label2); opacity: 1; }
 html[data-glass] .g-field:focus-visible { outline: none; }
 html[data-glass].ic .g-field:focus-visible,
 html[data-glass].ic input.g-field:not([type="checkbox"]):not([type="radio"]):not([type="date"]):not(.g-fld-input):focus-visible,
@@ -508,6 +509,15 @@ html[data-glass] .g-sheet {
 html[data-glass] .g-menu-popup {
   max-height: calc(100dvh - 24px);
   overflow: visible;
+}
+/* A menu or popover has faded before it leaves the page, so from the moment it
+   starts to close it takes no presses. !important beats the inline "auto" on
+   the phone popups. */
+html[data-glass] .g-menu-popup[data-closed],
+html[data-glass] .g-menu-popup[data-closed] *,
+html[data-glass] [data-slot="popover-content"][data-closed],
+html[data-glass] [data-slot="popover-content"][data-closed] * {
+  pointer-events: none !important;
 }
 html[data-glass] .g-menu-phone-host {
   position: fixed !important;
@@ -1096,6 +1106,8 @@ html[data-glass] [class*="chat-chrome-pad-top"] {
   html[data-glass] .g-edge-top::before {
     display: none;
   }
+  /* The card has its border; this keeps its rows apart. */
+  html[data-glass] .g-row + .g-row::before { height: 1px; background: CanvasText; }
 }
 
 html[data-glass].ic .g-mi:focus {

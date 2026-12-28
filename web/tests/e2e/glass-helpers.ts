@@ -1,7 +1,9 @@
 // Flagged-UI helpers for area specs. Import from a *-glass.spec.ts file.
 // Do not change the unflagged suite.
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+import { modelModeTrigger } from "./helpers";
 
 export const GLASS_STORAGE_KEY = "olune.glass";
 
@@ -28,4 +30,132 @@ export async function gotoWithGlass(
 
 export async function expectGlassOff(page: Page): Promise<void> {
   await expect(page.locator("html")).not.toHaveAttribute("data-glass");
+}
+
+async function closeOpenMenus(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+}
+
+async function isVisibleSoon(
+  locator: Locator,
+  timeout = 2_000,
+): Promise<boolean> {
+  try {
+    await locator.first().waitFor({ state: "visible", timeout });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForGlassMount(page: Page, name: string): Promise<void> {
+  if ((await page.locator("html").getAttribute("data-glass")) === null) return;
+  await page
+    .locator(`[data-glass-mount="${name}"]`)
+    .waitFor({ state: "attached", timeout: 15_000 })
+    .catch(() => undefined);
+}
+
+async function revealComposerToggle(
+  page: Page,
+  testId: string,
+): Promise<Locator | null> {
+  await waitForGlassMount(page, "composer-glass");
+  const plus = page.getByTestId("composer-more-actions");
+  if (!(await isVisibleSoon(plus, 800))) return null;
+  await plus.click();
+  const toggle = page.getByTestId(testId);
+  if (await isVisibleSoon(toggle, 800)) return toggle;
+  await closeOpenMenus(page);
+  return null;
+}
+
+async function revealPickerToggle(
+  page: Page,
+  testId: string,
+): Promise<Locator | null> {
+  await waitForGlassMount(page, "model-mode-picker-glass");
+  await modelModeTrigger(page).click();
+  const toggle = page.getByTestId(testId);
+  const advanced = page.getByTestId("picker-advanced");
+  if (await isVisibleSoon(advanced, 800)) {
+    await advanced.click();
+  }
+  if (await isVisibleSoon(toggle)) return toggle;
+  await closeOpenMenus(page);
+  return null;
+}
+
+export async function revealGlassToolToggle(
+  page: Page,
+  testId: "web-search-toggle" | "json-mode-toggle" | "deep-research-toggle",
+): Promise<Locator> {
+  const already = page.getByTestId(testId);
+  if (await already.isVisible()) return already;
+
+  const fromComposer = await revealComposerToggle(page, testId);
+  if (fromComposer) return fromComposer;
+
+  const fromPicker = await revealPickerToggle(page, testId);
+  if (fromPicker) return fromPicker;
+
+  await expect(already).toBeVisible({ timeout: 5_000 });
+  return already;
+}
+
+export async function setGlassToolToggle(
+  page: Page,
+  testId: "web-search-toggle" | "json-mode-toggle" | "deep-research-toggle",
+  on: boolean,
+): Promise<void> {
+  const toggle = await revealGlassToolToggle(page, testId);
+  await expect(toggle).toBeVisible();
+  const checked = (await toggle.getAttribute("aria-checked")) === "true";
+  if (checked !== on) {
+    try {
+      await toggle.click({ timeout: 5_000 });
+    } catch {
+      await closeOpenMenus(page);
+      const again = await revealGlassToolToggle(page, testId);
+      await expect(again).toBeVisible();
+      if (((await again.getAttribute("aria-checked")) === "true") !== on) {
+        await again.click();
+      }
+      await expect(again).toHaveAttribute("aria-checked", on ? "true" : "false");
+      await closeOpenMenus(page);
+      return;
+    }
+  }
+  await expect(toggle).toHaveAttribute("aria-checked", on ? "true" : "false");
+  await closeOpenMenus(page);
+}
+
+export async function glassToolToggleIsOn(
+  page: Page,
+  testId: "web-search-toggle" | "json-mode-toggle" | "deep-research-toggle",
+): Promise<boolean> {
+  const toggle = await revealGlassToolToggle(page, testId);
+  const on = (await toggle.getAttribute("aria-checked")) === "true";
+  await closeOpenMenus(page);
+  return on;
+}
+
+export async function openGlassGuestSearch(page: Page): Promise<void> {
+  await waitForGlassMount(page, "composer-glass");
+  const plus = page.getByTestId("composer-more-actions");
+  if (await isVisibleSoon(plus, 800)) {
+    await plus.click();
+    const plusGuest = page
+      .getByTestId("tools-sign-in")
+      .or(page.getByTestId("web-search-guest"));
+    if (await isVisibleSoon(plusGuest, 800)) return;
+    await closeOpenMenus(page);
+  }
+  await waitForGlassMount(page, "model-mode-picker-glass");
+  await modelModeTrigger(page).click();
+  const advanced = page.getByTestId("picker-advanced");
+  if (await isVisibleSoon(advanced, 800)) {
+    await advanced.click();
+  }
+  await expect(page.getByTestId("web-search-guest").first()).toBeVisible();
 }

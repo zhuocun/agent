@@ -1,53 +1,34 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { disableGlass, enableGlass, expectGlassOff, gotoWithGlass } from "./glass-helpers";
 import {
-  modelModeTrigger,
+  disableGlass,
+  enableGlass,
+  expectGlassOff,
+  glassToolToggleIsOn,
+  gotoWithGlass,
+  openGlassGuestSearch,
+  setGlassToolToggle,
+} from "./glass-helpers";
+import {
   reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
 
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const checked = (await toggle.getAttribute("aria-checked")) === "true";
-  if (checked !== on) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", on ? "true" : "false");
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "web-search-toggle", on);
 }
 
 async function searchIsOn(page: Page): Promise<boolean> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const on = (await toggle.getAttribute("aria-checked")) === "true";
-  await page.keyboard.press("Escape");
-  return on;
+  return glassToolToggleIsOn(page, "web-search-toggle");
 }
 
 async function setJsonMode(page: Page, on: boolean): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("json-mode-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const checked = (await toggle.getAttribute("aria-checked")) === "true";
-  if (checked !== on) await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", on ? "true" : "false");
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "json-mode-toggle", on);
 }
 
 async function jsonModeIsOn(page: Page): Promise<boolean> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("json-mode-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const on = (await toggle.getAttribute("aria-checked")) === "true";
-  await page.keyboard.press("Escape");
-  return on;
+  return glassToolToggleIsOn(page, "json-mode-toggle");
 }
 
 function isMessagePost(url: string, method: string): boolean {
@@ -146,6 +127,47 @@ async function userRowTop(page: Page): Promise<number> {
     return (
       node.getBoundingClientRect().top - scroller.getBoundingClientRect().top
     );
+  });
+}
+
+// The current message list puts Edit on the question. The glass list puts it in
+// the question's More actions menu. Waiting for the glass mount keeps the check
+// from reading the current list just before the glass one replaces it.
+async function openQuestionActions(page: Page): Promise<boolean> {
+  await expect(
+    page.locator('[data-glass-mount="user-message-glass"]').first(),
+  ).toBeAttached();
+  const question = page.locator('[data-message-role="user"]').last();
+  const more = question.getByRole("button", { name: "More actions" });
+  if ((await more.count()) === 0) return false;
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: "Copy" })).toBeVisible();
+  return true;
+}
+
+// How far the pinned question is from where its list pins it. The glass list
+// scrolls under the toolbar and pins the question below it. The current list
+// pins at the top of the scroller.
+async function pinnedQuestionGap(page: Page): Promise<number> {
+  await expect(
+    page.locator('[data-glass-mount="message-list-glass"]').first(),
+  ).toBeAttached();
+  const scroller = page.getByRole("region", { name: "Messages" });
+  const row = scroller.locator('[data-message-role="user"]').last();
+  await expect(row).toBeVisible();
+  return row.evaluate((node) => {
+    const scroller = node.closest('[role="region"]');
+    if (!scroller) return Number.POSITIVE_INFINITY;
+    let top = scroller.getBoundingClientRect().top;
+    if (scroller.querySelector(".g-msg-col")) {
+      for (const header of document.querySelectorAll("header")) {
+        const bar = header.getBoundingClientRect();
+        if (bar.height > 0 && bar.top <= top + 1 && bar.bottom > top) {
+          top = bar.bottom;
+        }
+      }
+    }
+    return node.getBoundingClientRect().top - top;
   });
 }
 
@@ -264,7 +286,9 @@ test.describe("thread behaviour with the glass flag on", () => {
       isMessagePost(request.url(), request.method()),
     );
     await page.getByTestId("message-actions-overflow").click();
-    await page.getByRole("menuitem", { name: "Regenerate" }).click();
+    await page
+      .getByRole("menuitem", { name: "Regenerate", exact: true })
+      .click();
     expect(
       ((await regenerated).postDataJSON() as { webSearch?: boolean }).webSearch,
     ).toBeUndefined();
@@ -457,10 +481,11 @@ test.describe("thread behaviour with the glass flag on", () => {
     await signInAsNewAccount(page);
     await page.getByRole("button", { name: "Chat menu" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
 
     await setWebSearch(page, true);
     await send(page, "Temporary search leaves nothing");
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
       "done",
@@ -492,7 +517,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await signInAsNewAccount(page);
     await page.getByRole("button", { name: "Chat menu" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
 
     await setWebSearch(page, true);
     const first = page.waitForRequest((request) =>
@@ -507,6 +532,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       "done",
       { timeout: 15_000 },
     );
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
     expect(await searchIsOn(page)).toBe(true);
 
     const second = page.waitForRequest((request) =>
@@ -562,11 +588,11 @@ test.describe("thread behaviour with the glass flag on", () => {
       { timeout: 15_000 },
     );
     await expect(page.getByTestId("pin-question-spacer")).toBeVisible();
-    const firstTop = await userRowTop(page);
-    expect(Math.abs(firstTop)).toBeLessThan(8);
+    const firstGap = await pinnedQuestionGap(page);
+    expect(Math.abs(firstGap)).toBeLessThan(8);
     await page.waitForTimeout(800);
-    const laterTop = await userRowTop(page);
-    expect(Math.abs(laterTop)).toBeLessThan(8);
+    const laterGap = await pinnedQuestionGap(page);
+    expect(Math.abs(laterGap)).toBeLessThan(8);
   });
 
   test("Continue keeps the stopped answer's web search after the composer turns it off", async ({
@@ -719,14 +745,20 @@ test.describe("thread behaviour with the glass flag on", () => {
     );
     expect(await searchIsOn(page)).toBe(true);
 
-    await page.getByRole("button", { name: "Edit" }).click();
+    if (await openQuestionActions(page)) {
+      await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+    }
     await page.getByTestId("user-message-edit").locator("textarea").fill(
       "SLOW: write a long edited answer",
     );
     const edited = page.waitForRequest((request) =>
       isMessagePost(request.url(), request.method()),
     );
-    await page.getByRole("button", { name: "Save and resubmit" }).click();
+    await page
+      .getByRole("button", { name: /^(Save and resubmit|Send Again)$/ })
+      .click();
     expect(
       ((await edited).postDataJSON() as { webSearch?: boolean }).webSearch,
     ).toBe(true);
@@ -736,8 +768,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       { timeout: 15_000 },
     );
     await expect(page.getByTestId("pin-question-spacer")).toBeVisible();
-    const top = await userRowTop(page);
-    expect(Math.abs(top)).toBeLessThan(8);
+    expect(Math.abs(await pinnedQuestionGap(page))).toBeLessThan(8);
   });
 
   test("Edit stays unavailable while the answer is still streaming", async ({
@@ -754,6 +785,8 @@ test.describe("thread behaviour with the glass flag on", () => {
       "streaming",
       { timeout: 15_000 },
     );
+    await openQuestionActions(page);
+    await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
   });
 
@@ -821,9 +854,13 @@ test.describe("thread behaviour with the glass flag on", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    await modelModeTrigger(page).click();
-    await page.getByTestId("picker-advanced").click();
-    await expect(page.getByTestId("web-search-guest").first()).toBeVisible();
+    await openGlassGuestSearch(page);
+    await expect(
+      page
+        .getByTestId("tools-sign-in")
+        .or(page.getByTestId("web-search-guest"))
+        .first(),
+    ).toBeVisible();
     await expect(page.getByTestId("web-search-toggle")).toHaveCount(0);
   });
 

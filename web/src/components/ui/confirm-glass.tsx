@@ -32,11 +32,16 @@ function confirmWidth(phone: boolean): number {
   return Math.min(300, window.innerWidth - 32);
 }
 
-function anchorAlign(phone: boolean): "start" | "end" {
+function anchorAlign(
+  phone: boolean,
+  anchor: Element | null | undefined,
+): "start" | "end" {
   if (typeof document === "undefined") return "start";
-  const trigger = document.querySelector(
-    '[data-slot="confirm-trigger"][aria-expanded="true"]',
-  );
+  const trigger =
+    anchor ??
+    document.querySelector(
+      '[data-slot="confirm-trigger"][aria-expanded="true"]',
+    );
   if (!(trigger instanceof HTMLElement)) return "start";
   const box = trigger.getBoundingClientRect();
   const mid = phone ? 0.5 : 0.55;
@@ -82,6 +87,7 @@ export function ConfirmGlassContent({
   cancel = "Cancel",
   safe = false,
   onConfirm,
+  anchor,
   children,
   ...props
 }: MenuPrimitive.Popup.Props & {
@@ -91,6 +97,8 @@ export function ConfirmGlassContent({
   cancel?: string;
   safe?: boolean;
   onConfirm?: () => void;
+  // The element to hang from, in place of the trigger.
+  anchor?: HTMLElement | null;
   children?: ReactNode;
 }) {
   const layout = useLayout();
@@ -99,7 +107,7 @@ export function ConfirmGlassContent({
   const phone = layout.mode === "phone";
   const radius = confirmRadius(layout.mode, layout.input);
   const width = confirmWidth(phone);
-  const align = anchorAlign(phone);
+  const align = anchorAlign(phone, anchor);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const actionRef = useRef<HTMLButtonElement | null>(null);
@@ -107,6 +115,9 @@ export function ConfirmGlassContent({
   const [popupNode, setPopupNode] = useState<HTMLDivElement | null>(null);
 
   const setRefs = (node: HTMLDivElement | null) => {
+    // The phone plate is measured as it binds, so mark the anchor first.
+    if (node) anchor?.setAttribute("data-confirm-anchor", "");
+    else anchor?.removeAttribute("data-confirm-anchor");
     rootRef.current = node;
     bindNode(node);
     setPopupNode(node);
@@ -214,6 +225,7 @@ export function ConfirmGlassContent({
       <MenuPrimitive.Positioner
         className={cn("isolate", phone && "g-menu-phone-host")}
         style={{ zIndex: "var(--z-menu)" }}
+        anchor={anchor ?? undefined}
         sideOffset={6}
         collisionPadding={12}
         align={align}

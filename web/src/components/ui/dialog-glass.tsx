@@ -18,6 +18,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { Glass } from "@/components/glass/glass";
+import { ButtonGlass } from "@/components/ui/button-glass";
 import {
   GlassMotionProvider,
   driveSheetSpring,
@@ -104,6 +105,8 @@ export function DialogGlass({
   const motion = useGlassMotionController(asSheet ? "sheet" : "dialog", asSheet);
   const forwardedActions = useForwardedActionsRef(motion.actionsRef, actionsRef);
 
+  const [, setRefused] = useState(0);
+
   const setOpen = (next: boolean) => {
     if (openProp === undefined) setUncontrolledOpen(next);
   };
@@ -126,9 +129,17 @@ export function DialogGlass({
         open={open}
         actionsRef={forwardedActions}
         onOpenChange={(next, details) => {
+          // The caller hears first, so details.cancel() refuses a close
+          // before it starts to animate.
+          onOpenChange?.(next, details);
+          if (details.isCanceled) {
+            // A refused browser Back has already dropped the history entry.
+            // This render puts it back.
+            setRefused((count) => count + 1);
+            return;
+          }
           motion.onOpenChange(next, details);
           setOpen(next);
-          onOpenChange?.(next, details);
         }}
         {...props}
       />
@@ -242,10 +253,16 @@ export function DialogGlassContent({
   const headerBack = pagesBack
     ? `Back to ${pages?.previousTitle ?? ""}`
     : back;
-  const headerOnBack = pagesBack ? pages?.pop : onBack;
+  const headerOnBack = (event: { nativeEvent: Event }) => {
+    if (pagesBack) pages?.back(event.nativeEvent);
+    else onBack?.();
+  };
   const headerDone = pages?.done ?? done;
   const headerDoneDisabled = pages?.doneDisabled ?? doneDisabled;
   const headerOnDone = pages?.onDone ?? onDone;
+  const pageAction = pages?.action;
+  // Wide layouts put a form page's Cancel and Save at the bottom right.
+  const footer = !asSheet && Boolean(pages?.done);
   const dragRef = useRef<{
     y0: number;
     pointer: number;
@@ -314,7 +331,7 @@ export function DialogGlassContent({
       if (event.key === "Escape" && pages && pages.depth > 1) {
         event.preventDefault();
         event.stopPropagation();
-        pages.pop();
+        pages.back(event);
         return;
       }
       trapTab(event, popupNode);
@@ -441,7 +458,10 @@ export function DialogGlassContent({
     const H = viewHeight();
     const onlyLarge = motion.sheet.onlyLarge();
     if (onlyLarge ? p > l + H * 0.28 : p > m + (H - m) * 0.42) {
-      closeRef.current?.click();
+      // A pushed page has no Close button, so ask the dialog itself. A
+      // refused close leaves the sheet to spring back to where it rests.
+      motion.actionsRef.current?.close();
+      if (!motion.sheet.closing()) spring.to(sheetTop(node), velocity);
       return;
     }
     const next = onlyLarge || p < (m + l) / 2 ? "l" : "m";
@@ -545,6 +565,8 @@ export function DialogGlassContent({
                     aria-label={
                       typeof headerBack === "string" ? headerBack : "Back"
                     }
+                    data-testid={pages?.backTestId}
+                    data-leave="back"
                     onClick={headerOnBack}
                   >
                     <ChevronLeft aria-hidden="true" size={20} />
@@ -554,6 +576,7 @@ export function DialogGlassContent({
                     ref={closeRef}
                     className={cn("g-hb", !showClose && "sr-only")}
                     aria-label="Close"
+                    data-leave="close"
                     aria-hidden={!showClose ? true : undefined}
                     tabIndex={!showClose ? -1 : undefined}
                   >
@@ -567,6 +590,8 @@ export function DialogGlassContent({
                   aria-label={
                     typeof headerBack === "string" ? headerBack : "Back"
                   }
+                  data-testid={footer ? undefined : pages?.backTestId}
+                  data-leave="back"
                   onClick={headerOnBack}
                 >
                   <ChevronLeft aria-hidden="true" size={18} />
@@ -578,11 +603,23 @@ export function DialogGlassContent({
                   {pages.title}
                 </DialogPrimitive.Title>
               ) : null}
+              {!asSheet && pageAction ? (
+                <button
+                  type="button"
+                  className="g-hb"
+                  aria-label={pageAction.label}
+                  data-testid={pageAction.testId}
+                  onClick={pageAction.onClick}
+                >
+                  {pageAction.icon}
+                </button>
+              ) : null}
               {!asSheet ? (
                 <DialogPrimitive.Close
                   ref={closeRef}
                   className={cn("g-hb", !showClose && "sr-only")}
                   aria-label="Close"
+                  data-leave="close"
                   aria-hidden={!showClose ? true : undefined}
                   tabIndex={!showClose ? -1 : undefined}
                 >
@@ -593,10 +630,21 @@ export function DialogGlassContent({
                   type="button"
                   className="g-hb pri"
                   aria-label={headerDone}
+                  data-testid={pages?.doneTestId}
                   disabled={headerDoneDisabled}
                   onClick={headerOnDone}
                 >
                   <Check aria-hidden="true" size={20} />
+                </button>
+              ) : pageAction ? (
+                <button
+                  type="button"
+                  className="g-hb"
+                  aria-label={pageAction.label}
+                  data-testid={pageAction.testId}
+                  onClick={pageAction.onClick}
+                >
+                  {pageAction.icon}
                 </button>
               ) : actionLabel ? (
                 <button
@@ -618,6 +666,31 @@ export function DialogGlassContent({
             >
               {children}
             </div>
+            {footer ? (
+              <div className="g-shf">
+                {pagesBack ? (
+                  <ButtonGlass
+                    type="button"
+                    size="sm"
+                    data-testid={pages?.backTestId}
+                    data-leave="cancel"
+                    onClick={(event) => pages?.back(event.nativeEvent)}
+                  >
+                    Cancel
+                  </ButtonGlass>
+                ) : null}
+                <ButtonGlass
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  data-testid={pages?.doneTestId}
+                  disabled={pages?.doneDisabled}
+                  onClick={pages?.onDone}
+                >
+                  {pages?.done}
+                </ButtonGlass>
+              </div>
+            ) : null}
           </Glass>
           </SheetPagesHostContext.Provider>
         </TitleHostContext.Provider>

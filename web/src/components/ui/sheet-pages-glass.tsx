@@ -20,22 +20,38 @@ import { Spring } from "@/lib/use-spring";
 import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 
-export interface SheetGlassPageProps {
-  title: string;
+export interface SheetPageHeader {
   done?: string;
   doneDisabled?: boolean;
   onDone?: () => void;
+  doneTestId?: string;
+  backTestId?: string;
+  action?: {
+    label: string;
+    icon: ReactNode;
+    onClick: () => void;
+    testId?: string;
+  };
+  // Asked before Back, Escape, a side swipe or the browser's Back leaves a
+  // pushed page. Call `leave` to go, now or after asking the reader. `anchor`
+  // is the header button to ask from; pass it to ConfirmGlassContent.
+  onLeaveRequest?: (leave: () => void, anchor: HTMLElement | null) => void;
+}
+
+export interface SheetGlassPageProps extends SheetPageHeader {
+  title: string;
   children?: ReactNode;
 }
 
-export interface SheetPagesHandle {
+export interface SheetPagesHandle
+  extends Omit<SheetPageHeader, "onLeaveRequest"> {
   title: string;
   previousTitle: string | null;
   depth: number;
-  done?: string;
-  doneDisabled?: boolean;
-  onDone?: () => void;
+  // Leaves at once, for a page that has finished its own work.
   pop: () => void;
+  // Leaves the way the reader does, through the page's onLeaveRequest.
+  back: (event?: Event) => void;
   push: (page: ReactElement<SheetGlassPageProps>) => void;
 }
 
@@ -44,6 +60,41 @@ export const SheetPagesHostContext = createContext<{
 } | null>(null);
 
 const SheetPagesContext = createContext<SheetPagesHandle | null>(null);
+
+const PageHeaderContext = createContext<{
+  publish: (key: number, header: SheetPageHeader) => void;
+  remove: (key: number) => void;
+} | null>(null);
+const PageKeyContext = createContext(0);
+
+// Lets a page's content keep its own header current. Call it from inside a
+// SheetGlassPage; each property passed replaces the page's own. Returns false
+// outside SheetGlassPages, where nothing draws the header and the content has
+// to show its own Back and Save.
+export function useSheetGlassPageHeader(header: SheetPageHeader): boolean {
+  const headers = useContext(PageHeaderContext);
+  const key = useContext(PageKeyContext);
+  useLayoutEffect(() => {
+    headers?.publish(key, header);
+  });
+  useLayoutEffect(() => () => headers?.remove(key), [headers, key]);
+  return headers !== null;
+}
+
+// What the header draws. A change to anything else, such as a new callback,
+// needs no render.
+function headerSignature(header: SheetPageHeader): string {
+  return JSON.stringify([
+    Object.keys(header).sort(),
+    header.done,
+    header.doneDisabled,
+    header.doneTestId,
+    header.backTestId,
+    header.action?.label,
+    header.action?.testId,
+    Boolean(header.onDone),
+  ]);
+}
 
 export function SheetGlassPage(props: SheetGlassPageProps) {
   void props;
@@ -54,6 +105,30 @@ function isPage(
   node: ReactNode,
 ): node is ReactElement<SheetGlassPageProps> {
   return isValidElement(node) && node.type === SheetGlassPage;
+}
+
+// A page's pane key is fixed when it enters the stack, so a title change
+// never remounts its content.
+interface StackEntry {
+  key: number;
+  page: ReactElement<SheetGlassPageProps>;
+}
+
+// The header button a question about leaving hangs from: the one pressed, else
+// Back, else Close. A dialog's onOpenChange passes details.event.
+export function glassLeaveAnchor(event?: Event): HTMLElement | null {
+  const dialogs = document.querySelectorAll('[data-slot="dialog-content"]');
+  const dialog = dialogs[dialogs.length - 1];
+  const pressed =
+    event?.target instanceof Element
+      ? event.target.closest<HTMLElement>("[data-leave]")
+      : null;
+  return (
+    pressed ??
+    dialog?.querySelector<HTMLElement>('[data-leave="back"]') ??
+    dialog?.querySelector<HTMLElement>('[data-leave="close"]') ??
+    null
+  );
 }
 
 function slidePages(panes: HTMLElement[], n: number): void {
@@ -85,22 +160,64 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
   const layout = useLayout();
   const phone = layout.mode === "phone";
   const historyId = useId();
-  const roots = Children.toArray(children).filter(isPage);
-  const [stack, setStack] = useState<ReactElement<SheetGlassPageProps>[]>(
-    roots.slice(0, 1),
+  // The root page is read from the children on every render so its header
+  // follows the parent. Pushed pages keep the element they were pushed with.
+  const root = Children.toArray(children).find(isPage);
+  const [pushed, setPushed] = useState<StackEntry[]>([]);
+  const [leaving, setLeaving] = useState<StackEntry | null>(null);
+  const stack = root ? [{ key: 0, page: root }, ...pushed] : pushed;
+  const lastKeyRef = useRef(0);
+  const latestRef = useRef(new Map<number, SheetPageHeader>());
+  const [published, setPublished] = useState(
+    new Map<number, { signature: string; header: SheetPageHeader }>(),
   );
-  const [leaving, setLeaving] =
-    useState<ReactElement<SheetGlassPageProps> | null>(null);
+  const [, setStayed] = useState(0);
+  const headerStore = useMemo(
+    () => ({
+      publish(key: number, header: SheetPageHeader) {
+        latestRef.current.set(key, header);
+        const signature = headerSignature(header);
+        const latest = () => latestRef.current.get(key);
+        // Callbacks go through the latest publish, so they never go stale.
+        const shown: SheetPageHeader = { ...header };
+        if (header.onDone) shown.onDone = () => latest()?.onDone?.();
+        if (header.action) {
+          shown.action = {
+            ...header.action,
+            onClick: () => latest()?.action?.onClick(),
+          };
+        }
+        setPublished((map) =>
+          map.get(key)?.signature === signature
+            ? map
+            : new Map(map).set(key, { signature, header: shown }),
+        );
+      },
+      remove(key: number) {
+        latestRef.current.delete(key);
+        setPublished((map) => {
+          if (!map.has(key)) return map;
+          const next = new Map(map);
+          next.delete(key);
+          return next;
+        });
+      },
+    }),
+    [],
+  );
   const panesRef = useRef<HTMLDivElement | null>(null);
   const springRef = useRef<Spring | null>(null);
   const nRef = useRef(0);
   const stackRef = useRef(stack);
   useLayoutEffect(() => {
     stackRef.current = stack;
-  }, [stack]);
+  });
 
-  const current = stack[stack.length - 1];
-  const previous = stack[stack.length - 2];
+  const top = stack[stack.length - 1];
+  const current = top
+    ? { ...top.page.props, ...published.get(top.key)?.header }
+    : undefined;
+  const previousTitle = stack[stack.length - 2]?.page.props.title ?? null;
 
   const focusSheet = () => {
     panesRef.current
@@ -115,7 +232,7 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
     const next = pages.slice(0, -1);
     const from = pages.length - 1;
     setLeaving(gone ?? null);
-    setStack(next);
+    setPushed((list) => list.slice(0, next.length - 1));
     queueMicrotask(() => {
       const panes = panesRef.current
         ? [...panesRef.current.querySelectorAll<HTMLElement>(".g-pane")]
@@ -141,12 +258,35 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
     });
   }, []);
 
+  const leaveGuard = useCallback((entry: StackEntry) => {
+    const latest = latestRef.current.get(entry.key);
+    return latest && "onLeaveRequest" in latest
+      ? latest.onLeaveRequest
+      : entry.page.props.onLeaveRequest;
+  }, []);
+
+  const back = useCallback((event?: Event) => {
+    const pages = stackRef.current;
+    const entry = pages[pages.length - 1];
+    if (pages.length < 2 || !entry) return;
+    const guard = leaveGuard(entry);
+    if (!guard) {
+      pop();
+      return;
+    }
+    guard(() => {
+      const now = stackRef.current;
+      if (now[now.length - 1]?.key === entry.key) pop();
+    }, glassLeaveAnchor(event));
+  }, [leaveGuard, pop]);
+
   const push = useCallback(
     (page: ReactElement<SheetGlassPageProps>) => {
       setLeaving(null);
-      setStack((pages) => {
-        const next = [...pages, page];
-        const from = pages.length - 1;
+      const key = ++lastKeyRef.current;
+      setPushed((list) => {
+        const next = [...list, { key, page }];
+        const from = list.length;
         queueMicrotask(() => {
           const panes = panesRef.current
             ? [...panesRef.current.querySelectorAll<HTMLElement>(".g-pane")]
@@ -168,18 +308,42 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
     [],
   );
 
+  const title = current?.title ?? "";
+  const done = current?.done;
+  const doneDisabled = current?.doneDisabled;
+  const onDone = current?.onDone;
+  const doneTestId = current?.doneTestId;
+  const backTestId = current?.backTestId;
+  const action = current?.action;
   const handle = useMemo<SheetPagesHandle>(
     () => ({
-      title: current?.props.title ?? "",
-      previousTitle: previous?.props.title ?? null,
+      title,
+      previousTitle,
       depth: stack.length,
-      done: current?.props.done,
-      doneDisabled: current?.props.doneDisabled,
-      onDone: current?.props.onDone,
+      done,
+      doneDisabled,
+      onDone,
+      doneTestId,
+      backTestId,
+      action,
       pop,
+      back,
       push,
     }),
-    [current, pop, previous, push, stack.length],
+    [
+      action,
+      back,
+      backTestId,
+      done,
+      doneDisabled,
+      doneTestId,
+      onDone,
+      pop,
+      previousTitle,
+      push,
+      stack.length,
+      title,
+    ],
   );
 
   useOverlayHistory({
@@ -187,7 +351,11 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
     open: stack.length > 1,
     enabled: true,
     setOpen: (open) => {
-      if (!open) pop();
+      if (open) return;
+      // Back has already dropped the history entry. If the page stays, this
+      // render puts it back, so the next Back asks again.
+      setStayed((count) => count + 1);
+      back();
     },
   });
 
@@ -274,7 +442,10 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
       const n = stack.length - 1;
       void event;
       if (nRef.current - (vx / window.innerWidth) * 0.18 < n - 0.5) {
-        pop();
+        const entry = stackRef.current[stackRef.current.length - 1];
+        // A guarded page springs back while the reader is asked.
+        if (entry && leaveGuard(entry)) springRef.current?.to(n);
+        back();
         return;
       }
       springRef.current?.to(n);
@@ -289,23 +460,27 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
       root.removeEventListener("pointerup", onUp);
       root.removeEventListener("pointercancel", onUp);
     };
-  }, [phone, pop, stack.length]);
+  }, [back, leaveGuard, phone, stack.length]);
 
   return (
     <SheetPagesContext.Provider value={handle}>
+      <PageHeaderContext.Provider value={headerStore}>
       <div className="g-panes" ref={panesRef}>
-        {(leaving ? [...stack, leaving] : stack).map((page, index) => (
+        {(leaving ? [...stack, leaving] : stack).map(({ key, page }, index) => (
           <div
             className="g-pane"
-            key={`${page.props.title}-${index}`}
+            key={key}
             data-current={
               !leaving && index === stack.length - 1 ? "true" : "false"
             }
           >
-            {page.props.children}
+            <PageKeyContext.Provider value={key}>
+              {page.props.children}
+            </PageKeyContext.Provider>
           </div>
         ))}
       </div>
+      </PageHeaderContext.Provider>
     </SheetPagesContext.Provider>
   );
 }

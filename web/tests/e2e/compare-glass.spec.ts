@@ -246,14 +246,17 @@ test.describe("glass compare", () => {
       { timeout: 15_000 },
     );
     await expect(columns.nth(0).getByTestId("assistant-answer")).toContainText("help with that.");
+    // textContent, as toHaveText below reads it: the chat's answer holds a
+    // hidden link that innerText leaves out.
     const kept = await columns
       .nth(0)
       .getByTestId("assistant-answer")
-      .innerText();
+      .textContent();
+    expect(kept).not.toBeNull();
 
     await pickWideTier(page, 0, "Smart");
     await expect(page.getByText("It starts a new comparison.")).toBeVisible();
-    await expect(columns.nth(0).getByTestId("assistant-answer")).toHaveText(kept);
+    await expect(columns.nth(0).getByTestId("assistant-answer")).toHaveText(kept!);
   });
 
   test("several questions stay on screen", async ({ page }) => {
@@ -321,6 +324,8 @@ test.describe("glass compare", () => {
     await expect(smartColumn.getByText("Smart can't search the web.")).toBeVisible({
       timeout: 15_000,
     });
+    // A bootstrap request may still be in the route when the test ends.
+    await page.unrouteAll({ behavior: "wait" });
   });
 
   test("one side can fail while the other continues", async ({ page }) => {
@@ -727,6 +732,8 @@ test.describe("glass compare follows the design", () => {
     const smart = page.getByRole("menuitemradio", { name: /^Smart/ });
     await expect(smart).toBeVisible();
     await expect(smart).not.toContainText("Can't search");
+    // A bootstrap request may still be in the route when the test ends.
+    await page.unrouteAll({ behavior: "wait" });
   });
 
   test("a side that can't search says so above its model name", async ({
@@ -748,6 +755,8 @@ test.describe("glass compare follows the design", () => {
     expect((await box(note)).y).toBeLessThan(
       (await box(column.locator(".g-compare-foot"))).y,
     );
+    // A bootstrap request may still be in the route when the test ends.
+    await page.unrouteAll({ behavior: "wait" });
   });
 
   test("Change Models insets its cards 24 px and closes from the header", async ({

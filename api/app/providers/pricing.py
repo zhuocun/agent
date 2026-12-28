@@ -385,4 +385,9 @@ def build_attribution(
         # The injected fact ids ride alongside the count; empty ⇒ None so the
         # wire shape is unchanged for memory-off turns.
         memory_fact_ids=(list(memory_fact_ids) if memory_fact_ids else None),
+        model_id=binding.model_id if binding.picked is not None else None,
+        effort=binding.picked.effort if binding.picked is not None else None,
+        requested_model_id=(
+            binding.picked.requested_model_id if binding.picked is not None else None
+        ),
     )

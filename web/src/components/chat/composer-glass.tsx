@@ -56,6 +56,8 @@ const FIELD_NAME = "Message Glassbell";
 
 export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & {
   resetToolsAfterSend?: boolean;
+  // The Compare composer has no plus; the globe takes its place.
+  compare?: boolean;
   usualCostUsd?: number | null;
   webSearchDefault?: boolean;
   // The conversation that goes out with the next message.
@@ -79,6 +81,7 @@ export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & 
 
 interface ComposerGlassLive {
   composerSearch: ComposerSearchState | undefined;
+  compare?: boolean;
   searchEnabled: boolean;
   onToggleSearch: ((next: boolean) => void) | undefined;
   jsonModeEnabled: boolean;
@@ -362,6 +365,7 @@ function syncComposerChrome(): void {
   card.dataset.expanded = expanded ? "true" : "false";
   // The rest layout leaves a one-line height behind. Fit before it paints.
   if (expanded && wasRest) fitTextareaHeight(field);
+  card.dataset.compare = liveState.compare ? "true" : "false";
   const globe = searchView(liveState, expanded, phoneLayout);
   card.dataset.globeRest = !expanded && globe ? "true" : "false";
   if (liveState.expanded !== expanded) {
@@ -468,6 +472,9 @@ function ComposerGlassTools() {
           className={`g-composer-tool gl${globe.on ? " on" : ""}${globe.word ? "" : " bare"}`}
           data-testid="composer-search-toggle"
           aria-label={globe.name}
+          // Keep focus in the field: losing it collapses the phone composer,
+          // which removes the globe before the press lands.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (globe.kind === "provider") {
               const card = liveCard();
@@ -486,10 +493,15 @@ function ComposerGlassTools() {
                 '[data-testid="composer-search-toggle"]',
               );
               if (still) return;
-              const plus = document.querySelector(
-                '[data-testid="composer-more-actions"]',
-              );
-              if (plus instanceof HTMLElement) plus.focus();
+              // Compare has no plus, so focus goes to the model button.
+              const card = liveCard();
+              const next =
+                live.compare && card
+                  ? visiblePicker(card)
+                  : document.querySelector(
+                      '[data-testid="composer-more-actions"]',
+                    );
+              if (next instanceof HTMLElement) next.focus();
             });
           }}
         >
@@ -738,7 +750,7 @@ function ComposerGlassDictation({
       </button>
       <span className="g-composer-heard" role="status">
         <bdi className={heard ? undefined : "waiting"}>
-          {heard || "Listening on this device"}
+          {heard || "Listening…"}
         </bdi>
       </span>
       <span className="g-composer-wave" aria-hidden="true">
@@ -929,6 +941,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
   function ComposerGlass(
     {
       resetToolsAfterSend: _resetToolsAfterSend,
+      compare = false,
       usualCostUsd = null,
       webSearchDefault,
       history,
@@ -975,6 +988,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
     useLayoutEffect(() => {
       publishLive({
         composerSearch,
+        compare,
         searchEnabled,
         onToggleSearch,
         jsonModeEnabled,
@@ -996,6 +1010,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       syncComposerChrome();
     }, [
       composerSearch,
+      compare,
       searchEnabled,
       onToggleSearch,
       jsonModeEnabled,

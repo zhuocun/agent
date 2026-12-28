@@ -90,6 +90,22 @@ html[data-glass] .g-composer-card[data-expanded="false"][data-globe-rest="true"]
   width: calc(100% - var(--g-composer-pill, 96px) - 134px);
 }
 
+/* Compare has no plus: the globe takes its place, and without one at rest the
+   text starts at the card's edge. */
+html[data-glass] .g-composer-card[data-compare="true"] [data-composer-part="more"] {
+  display: none;
+}
+
+html[data-glass] .g-composer-card[data-compare="true"][data-expanded="false"] .g-composer-field {
+  left: 16px;
+  width: calc(100% - var(--g-composer-pill, 96px) - 64px);
+}
+
+html[data-glass] .g-composer-card[data-compare="true"][data-expanded="false"][data-globe-rest="true"] .g-composer-field {
+  left: 48px;
+  width: calc(100% - var(--g-composer-pill, 96px) - 96px);
+}
+
 html[data-glass] .g-composer-row {
   display: flex;
   align-items: center;

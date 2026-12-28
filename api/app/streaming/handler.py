@@ -85,6 +85,7 @@ from app.messages.continue_in_place import (
 )
 from app.prompt_assembly import build_system_prefix, build_user_turn
 from app.providers.factory import build_provider
+from app.providers.models import unavailable_envelope
 from app.providers.pricing import build_attribution, compute_cost_breakdown
 from app.providers.protocol import (
     AnswerDelta,
@@ -1470,7 +1471,7 @@ async def stream_and_persist(
     def _tool_definitions_for(
         allowed_tools: Collection[str] | None = None,
     ) -> list[ToolDefinition] | None:
-        if not tools_active:
+        if not tools_active or not binding.supports_tools:
             return None
         specs = advertised_tool_specs(allowed_names=allowed_tools)
         if not specs:
@@ -2194,8 +2195,14 @@ async def stream_and_persist(
                     orch_user_text = resume_seed.resume_user_text
                 orch_resume_result = _settled_as_tool_result(resume_seed)
                 orch_approved_ids = set()
+            # A single-mode run's one call writes the answer, so a model request
+            # keeps the chosen effort on it.
             return run_orchestrator(
-                make_stream_for=_agentic_internal_make_stream,
+                make_stream_for=(
+                    _agentic_make_stream
+                    if agentic_mode == "single" and binding.picked is not None
+                    else _agentic_internal_make_stream
+                ),
                 answer_make_stream_for=_agentic_make_stream,
                 verifier_make_stream_for=_agentic_fresh_make_stream,
                 settings=handler_settings,
@@ -3944,7 +3951,15 @@ async def stream_and_persist(
         # already captured in `exc`; the pump forwards via the queue and never
         # re-raises on await, so no real exception is hidden here.
         await turn_lifecycle.cancel_registered()
-        if isinstance(exc, AppError):
+        if binding.picked is not None and isinstance(exc, AppError) and _is_retryable(exc):
+            envelope = unavailable_envelope(
+                binding.model_id,
+                handler_settings,
+                # A temporary chat stores nothing.
+                saved=not is_temporary,
+                retry_after_ms=exc.envelope.retry_after_ms,
+            )
+        elif isinstance(exc, AppError):
             # Provider raised a typed error (e.g. RATE_LIMITED with
             # retryAfterMs); surface its envelope verbatim.
             envelope = exc.envelope

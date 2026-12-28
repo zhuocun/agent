@@ -15,6 +15,7 @@ from app.errors import ErrorEnvelope
 from app.schemas.common import (
     CamelModel,
     CostConfidence,
+    EffortId,
     Feedback,
     MessageRole,
     ModelTierId,
@@ -248,6 +249,12 @@ class ModelAttribution(CamelModel):
     # used here" chip back to the exact ledger rows. Omitted (None) for
     # memory-off turns so the wire shape is unchanged.
     memory_fact_ids: list[str] | None = None
+    # Recorded only for a request that named a model: the model that answered,
+    # the effort it ran at, and, when Deep Research used another model, the one
+    # chosen.
+    model_id: str | None = None
+    effort: EffortId | None = None
+    requested_model_id: str | None = None
     # Present after Continue when the message total covers more than one
     # provider call. Each entry is that call's own receipt. Omitted on a
     # single-call turn so the wire shape stays unchanged.

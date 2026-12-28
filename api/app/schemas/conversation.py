@@ -6,8 +6,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app.schemas.common import CamelModel, ModelTierId, ReasoningEffortId
+from app.schemas.common import CamelModel, EffortId, ModelTierId, ReasoningEffortId
 from app.schemas.message import AttachmentPart, ChatMessage
+
+ModelIdField = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
 class ToolApprovalDecision(CamelModel):
@@ -56,6 +58,9 @@ class Conversation(CamelModel):
     title: str
     messages: list[ChatMessage]
     selected_tier_id: ModelTierId
+    selected_model_id: str
+    # The effort the chat's stored tier implies; None once one is chosen.
+    held_effort: EffortId | None = None
     is_temporary: bool
     # Per-conversation retention override in days. `None` = inherit the
     # user's global `preferences.retention_days`. Surfaced so the FE can show
@@ -115,9 +120,10 @@ class ConversationSearchResult(ConversationSummary):
 
 
 class CreateConversationRequest(CamelModel):
-    """Body for POST /api/conversations."""
+    """Body for POST /api/conversations. Names a tier or a model, not both."""
 
-    selected_tier_id: ModelTierId
+    selected_tier_id: ModelTierId | None = None
+    selected_model_id: ModelIdField | None = None
     is_temporary: bool = False
     provider_id: str | None = None
     # Optional Project/Space to file the new conversation under. When the
@@ -131,6 +137,12 @@ class CreateConversationRequest(CamelModel):
     is_ephemeral: bool = False
     # User-designated sensitivity flag, persisted on create.
     is_sensitive: bool = False
+
+    @model_validator(mode="after")
+    def _one_choice(self) -> CreateConversationRequest:
+        if (self.selected_tier_id is None) == (self.selected_model_id is None):
+            raise ValueError("send one of selectedTierId or selectedModelId")
+        return self
 
 
 class BranchConversationRequest(CamelModel):
@@ -157,6 +169,8 @@ class PatchConversationRequest(CamelModel):
         | None
     ) = None
     pinned: bool | None = None
+    # The chat's model. Omitted or null leaves it unchanged.
+    selected_model_id: ModelIdField | None = None
     # Per-conversation retention override in days. THREE-VALUED on the
     # wire: omitted = leave unchanged; an integer 1..3650 = set the override;
     # explicit `null` = CLEAR the override (inherit the global retention). The
@@ -226,7 +240,12 @@ class SendMessageRequest(CamelModel):
     """
 
     client_message_id: str
-    tier_id: ModelTierId
+    # A send names a tier or a model, not both.
+    tier_id: ModelTierId | None = None
+    model_id: ModelIdField | None = None
+    # With `modelId`: the effort for this answer. None uses the person's own.
+    # It never changes what is saved. Ignored on a tier request.
+    effort: EffortId | None = None
     provider_id: str | None = None
     # Bounded so a single submission can't ship an unbounded prompt (the text is
     # persisted AND replayed to the provider every turn). 32k chars is generous
@@ -284,3 +303,9 @@ class SendMessageRequest(CamelModel):
     agentic_mode: Literal["single", "deep_research"] | None = Field(
         default=None, alias="agenticMode"
     )
+
+    @model_validator(mode="after")
+    def _one_choice(self) -> SendMessageRequest:
+        if (self.tier_id is None) == (self.model_id is None):
+            raise ValueError("send one of tierId or modelId")
+        return self

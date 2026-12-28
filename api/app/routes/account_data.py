@@ -63,7 +63,9 @@ from app.schemas.account import (
 )
 from app.schemas.conversation import Conversation as ConversationSchema
 from app.schemas.memory import MemoryFact as MemoryFactSchema
+from app.schemas.preferences import ModelDefaults
 from app.schemas.project import Project as ProjectSchema
+from app.schemas.project import project_choice
 from app.schemas.prompt_template import PromptTemplate as PromptTemplateSchema
 from app.schemas.tag import Tag as TagSchema
 
@@ -152,6 +154,7 @@ async def export_account(
             is_anonymous=user.is_anonymous,
         ),
         preferences=prefs,
+        model_defaults=ModelDefaults.of(prefs),
         usage=budget,
         usage_credit_ledger=credit_ledger,
         usage_rollups=[
@@ -210,7 +213,9 @@ async def export_account(
                 id=str(row.id),
                 name=row.name,
                 custom_instructions=row.custom_instructions,
-                default_tier_id=row.default_tier_id,
+                **project_choice(
+                    row.default_tier_id, effort_chosen=prefs.default_effort is not None
+                ),
                 retention_days=row.retention_days,
                 per_conversation_budget_usd=row.per_conversation_budget_usd,
                 created_at=_iso(row.created_at),

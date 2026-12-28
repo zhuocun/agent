@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from app.schemas.common import CamelModel, CostHint, ModelTierId, SpeedHint
+from app.schemas.common import CamelModel, CostHint, EffortId, ModelTierId, SpeedHint
 
 
 class ProviderDataPolicy(CamelModel):
@@ -103,3 +103,31 @@ class PromptSuggestion(CamelModel):
     icon: Literal["code", "explain", "write", "analyze", "brainstorm", "debug"]
     title: str
     prompt: str
+
+
+class ModelOption(CamelModel):
+    """One model a person can pick, as bootstrap lists it."""
+
+    id: str
+    provider_id: str
+    provider_label: str
+    name: str
+    short_name: str
+    requires_account: bool
+    requires_own_key: bool
+    # Whether the caller can call it now: the platform key for DeepSeek, their
+    # own key otherwise.
+    available: bool
+    # Empty when the model has no effort setting.
+    efforts: list[EffortId]
+    supports_web_search: bool
+    supports_attachments: bool
+    supports_vision: bool
+    # Per million tokens, at the price in force now.
+    price_in_per_m: float
+    price_out_per_m: float
+    cache_read_per_m: float | None = None
+    is_peak_price: bool = False
+    # ISO instant of the next peak or off-peak change; None for a flat price.
+    price_changes_at: str | None = None
+    data_policy: ProviderDataPolicy | None = None

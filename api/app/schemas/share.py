@@ -37,6 +37,7 @@ from pydantic import Field
 
 from app.schemas.common import (
     CamelModel,
+    EffortId,
     MessageRole,
     ModelTierId,
     StreamStatus,
@@ -64,6 +65,9 @@ class PublicAttribution(CamelModel):
     provider_label: str | None = None
     is_byok: bool
     substitution: Substitution | None = None
+    model_id: str | None = None
+    effort: EffortId | None = None
+    requested_model_id: str | None = None
 
 
 class PublicSubagentPart(CamelModel):

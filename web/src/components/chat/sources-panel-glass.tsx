@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  createContext,
   forwardRef,
-  useEffect,
+  useContext,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -17,14 +19,13 @@ import type {
   SourcesPanelProps,
 } from "@/components/chat/sources-panel";
 import type { SubagentSection } from "@/components/chat/subagent-panel";
+import { subscribeToolbarTitle } from "@/lib/glass-chrome";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import type { RunCostState } from "@/lib/stream-client";
 import type { ToolGroup, WebSearchGroup } from "@/lib/tool-groups";
 import type { MessagePart, SourceItem } from "@/lib/types";
 
 import "@/styles/glass-area-d.css";
-
-export type ResearchPaneKind = "empty" | "sources" | "research";
 
 export type ResearchLiveToolPart = Extract<
   MessagePart,
@@ -37,11 +38,7 @@ export type ResearchToolDecision = (d: {
   editedInput?: Record<string, unknown>;
 }) => void;
 
-export interface ResearchPaneState {
-  kind: ResearchPaneKind;
-  ownerKey: string;
-  sources: SourceItem[];
-  highlightId: number | null;
+export interface ResearchData {
   sections: SubagentSection[];
   runCost: RunCostState | null;
   panelWebSearchGroups: WebSearchGroup[];
@@ -53,30 +50,36 @@ export interface ResearchPaneState {
   onToolDecision?: ResearchToolDecision;
 }
 
-const EMPTY_MAP_SEARCH: ReadonlyMap<string, WebSearchGroup[]> = new Map();
-const EMPTY_MAP_TOOLS: ReadonlyMap<string, ToolGroup[]> = new Map();
-const EMPTY_MAP_LIVE: ReadonlyMap<string, ResearchLiveToolPart[]> = new Map();
+// The details pane belongs to one answer. Everything it lists comes from the
+// parts that answer has mounted, so another answer or chat cannot leak into it.
+export interface ResearchPaneState {
+  owner: string | null;
+  chat: string;
+  sources: SourceItem[];
+  research: ResearchData | null;
+  highlightId: number | null;
+  // Bumps on every open, so choosing the same citation focuses it again.
+  request: number;
+}
+
+type AnswerPart = { sources?: SourceItem[]; research?: ResearchData };
 
 const EMPTY_PANE: ResearchPaneState = {
-  kind: "empty",
-  ownerKey: "",
+  owner: null,
+  chat: "",
   sources: [],
+  research: null,
   highlightId: null,
-  sections: [],
-  runCost: null,
-  panelWebSearchGroups: [],
-  webSearchBySubagentId: EMPTY_MAP_SEARCH,
-  panelToolGroups: [],
-  toolGroupsBySubagentId: EMPTY_MAP_TOOLS,
-  panelLiveToolParts: [],
-  liveToolPartsBySubagentId: EMPTY_MAP_LIVE,
+  request: 0,
 };
 
+export const AnswerScopeContext = createContext<string | null>(null);
+
+const answers = new Map<string, Map<string, AnswerPart>>();
 let paneState: ResearchPaneState = EMPTY_PANE;
 const paneListeners = new Set<() => void>();
 let paneOpener: HTMLElement | null = null;
-let shareCitation: HTMLElement | null = null;
-let latestAnswerSources: SourceItem[] = [];
+let stopOwnerWatch: (() => void) | null = null;
 
 export function rememberPaneOpener(): void {
   const active = document.activeElement;
@@ -89,53 +92,100 @@ export function restorePaneOpener(): void {
   if (opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
-export function rememberShareCitation(): void {
-  const active = document.activeElement;
-  shareCitation = active instanceof HTMLElement ? active : null;
-}
-
-export function restoreShareCitation(): void {
-  const citation = shareCitation;
-  if (citation?.isConnected) citation.focus({ preventScroll: true });
-}
-
-export function rememberAnswerSources(items: SourceItem[]): void {
-  latestAnswerSources = items;
-}
-
-export function readAnswerSources(): SourceItem[] {
-  return latestAnswerSources;
-}
-
-export function readOpenChatKey(): string {
-  if (typeof document === "undefined") return "";
+function readOpenChatKey(): string {
   if (document.querySelector('[data-glass-mount="welcome-screen-glass"]')) {
     return "welcome";
   }
   const current = document.querySelector('[aria-current="page"]');
   const row = current?.closest("[data-conversation-id]");
-  const id = row?.getAttribute("data-conversation-id") ?? "";
-  if (id) return id;
-  const assistants = document.querySelectorAll(
-    '[data-testid="assistant-message"]',
-  ).length;
-  return assistants === 0 ? "empty" : "thread";
+  return row?.getAttribute("data-conversation-id") ?? "";
 }
 
-function emitPane(): void {
+// A long chat unmounts rows that scroll far away. The list keeps spacers for
+// them, so an owner that is merely off screen can be told from one that left.
+function listIsVirtualized(): boolean {
+  const list = document.querySelector(
+    '[data-testid="message-list-row"]',
+  )?.parentElement;
+  return Boolean(list?.querySelector(":scope > li[aria-hidden]"));
+}
+
+function publishPane(next: ResearchPaneState): void {
+  paneState = next;
   for (const listener of paneListeners) listener();
 }
 
-export function publishResearchPane(next: ResearchPaneState): void {
-  paneState = next;
-  emitPane();
+function contentOf(
+  owner: string,
+): Pick<ResearchPaneState, "sources" | "research"> {
+  const sources = new Map<number, SourceItem>();
+  let research: ResearchData | null = null;
+  for (const part of answers.get(owner)?.values() ?? []) {
+    for (const item of part.sources ?? []) sources.set(item.id, item);
+    research = part.research ?? research;
+  }
+  return { sources: [...sources.values()], research };
 }
 
-export function readResearchPane(): ResearchPaneState {
-  return paneState;
+function settleOwner(): void {
+  const { owner, chat } = paneState;
+  const offScreen =
+    owner !== null &&
+    !answers.has(owner) &&
+    readOpenChatKey() === chat &&
+    listIsVirtualized();
+  if (offScreen) {
+    stopOwnerWatch ??= subscribeToolbarTitle(settleOwner);
+    return;
+  }
+  stopOwnerWatch?.();
+  stopOwnerWatch = null;
+  if (owner !== null && !answers.has(owner)) publishPane(EMPTY_PANE);
 }
 
-export function subscribeResearchPane(listener: () => void): () => void {
+export function useAnswerId(): string {
+  const scoped = useContext(AnswerScopeContext);
+  const own = useId();
+  return scoped ?? own;
+}
+
+export function useAnswerPart(owner: string, part: AnswerPart | null): void {
+  const token = useId();
+  useLayoutEffect(() => {
+    if (!part) return;
+    let parts = answers.get(owner);
+    if (!parts) answers.set(owner, (parts = new Map()));
+    parts.set(token, part);
+    if (paneState.owner === owner) {
+      publishPane({ ...paneState, ...contentOf(owner) });
+    }
+  });
+  useLayoutEffect(
+    () => () => {
+      const parts = answers.get(owner);
+      parts?.delete(token);
+      if (parts?.size === 0) answers.delete(owner);
+      // A remount in the same commit registers again before this runs.
+      queueMicrotask(settleOwner);
+    },
+    [owner, token],
+  );
+}
+
+export function openPane(
+  owner: string,
+  highlightId: number | null = null,
+): void {
+  publishPane({
+    owner,
+    chat: readOpenChatKey(),
+    ...contentOf(owner),
+    highlightId,
+    request: paneState.request + 1,
+  });
+}
+
+function subscribeResearchPane(listener: () => void): () => void {
   paneListeners.add(listener);
   return () => {
     paneListeners.delete(listener);
@@ -143,78 +193,19 @@ export function subscribeResearchPane(listener: () => void): () => void {
 }
 
 export function useResearchPane(): ResearchPaneState {
-  return useSyncExternalStore(subscribeResearchPane, readResearchPane, () => EMPTY_PANE);
+  return useSyncExternalStore(
+    subscribeResearchPane,
+    () => paneState,
+    () => EMPTY_PANE,
+  );
 }
 
-export function clearResearchPane(): void {
-  if (paneState.kind === "empty" && paneState.sources.length === 0) return;
-  publishResearchPane(EMPTY_PANE);
-}
-
-function paneBase(): Omit<ResearchPaneState, "kind" | "sources" | "highlightId" | "sections" | "runCost"> {
-  return {
-    ownerKey: readOpenChatKey(),
-    panelWebSearchGroups: [],
-    webSearchBySubagentId: EMPTY_MAP_SEARCH,
-    panelToolGroups: [],
-    toolGroupsBySubagentId: EMPTY_MAP_TOOLS,
-    panelLiveToolParts: [],
-    liveToolPartsBySubagentId: EMPTY_MAP_LIVE,
-  };
-}
-
-export function openSourcesPane(
-  sources: SourceItem[],
-  highlightId: number | null = null,
-): void {
-  publishResearchPane({
-    ...paneBase(),
-    kind: "sources",
-    sources,
-    highlightId,
-    sections: [],
-    runCost: null,
-  });
-}
-
-export function openResearchPane(
-  sections: SubagentSection[],
-  runCost: RunCostState | null,
-  sources: SourceItem[] = [],
-  detail: Partial<
-    Pick<
-      ResearchPaneState,
-      | "panelWebSearchGroups"
-      | "webSearchBySubagentId"
-      | "panelToolGroups"
-      | "toolGroupsBySubagentId"
-      | "panelLiveToolParts"
-      | "liveToolPartsBySubagentId"
-      | "onToolDecision"
-    >
-  > = {},
-): void {
-  publishResearchPane({
-    ...paneBase(),
-    kind: "research",
-    sources: sources.length > 0 ? sources : latestAnswerSources,
-    highlightId: null,
-    sections,
-    runCost,
-    panelWebSearchGroups: detail.panelWebSearchGroups ?? [],
-    webSearchBySubagentId: detail.webSearchBySubagentId ?? EMPTY_MAP_SEARCH,
-    panelToolGroups: detail.panelToolGroups ?? [],
-    toolGroupsBySubagentId: detail.toolGroupsBySubagentId ?? EMPTY_MAP_TOOLS,
-    panelLiveToolParts: detail.panelLiveToolParts ?? [],
-    liveToolPartsBySubagentId:
-      detail.liveToolPartsBySubagentId ?? EMPTY_MAP_LIVE,
-    onToolDecision: detail.onToolDecision,
-  });
-}
-
-export function highlightResearchSource(id: number): void {
-  if (paneState.kind === "empty") return;
-  publishResearchPane({ ...paneState, highlightId: id });
+export function useOwnsPane(owner: string): boolean {
+  return useSyncExternalStore(
+    subscribeResearchPane,
+    () => paneState.owner === owner,
+    () => false,
+  );
 }
 
 export function isHttpUrl(url: string): boolean {
@@ -356,8 +347,8 @@ function SourceEntry({
   );
 }
 
-function focusSourceCard(id: number): void {
-  const card = document.querySelector(
+export function focusSourceCard(root: ParentNode | null, id: number): void {
+  const card = root?.querySelector(
     `[data-testid="source-card"][data-source-id="${id}"]`,
   );
   if (card instanceof HTMLElement) {
@@ -374,45 +365,44 @@ export const SourcesPanelGlass = forwardRef<
 >(function SourcesPanelGlass({ current: Current, items }, ref) {
   void Current;
   const shell = useGlassShell();
+  const owner = useAnswerId();
+  const ownsPane = useOwnsPane(owner);
   const [shareOpen, setShareOpen] = useState(false);
-  const [shareHighlight, setShareHighlight] = useState<number | null>(null);
+  // A new object per citation press, so the same source can be focused again.
+  const [shareRequest, setShareRequest] = useState<{ id: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const citationRef = useRef<HTMLElement | null>(null);
   const inShell = shell !== null;
-  const pendingShareFocus = useRef<number | null>(null);
 
-  useEffect(() => {
-    rememberAnswerSources(items);
-  }, [items]);
+  useAnswerPart(owner, inShell ? { sources: items } : null);
 
   useImperativeHandle(
     ref,
     () => ({
       revealSource(id: number) {
-        if (!inShell) {
-          rememberShareCitation();
-          pendingShareFocus.current = id;
-          setShareHighlight(id);
+        if (!shell) {
+          const active = document.activeElement;
+          citationRef.current = active instanceof HTMLElement ? active : null;
           setShareOpen(true);
+          setShareRequest({ id });
           return;
         }
-        rememberPaneOpener();
-        openSourcesPane(items, id);
-        highlightResearchSource(id);
+        if (!shell.detailsOpen) rememberPaneOpener();
+        openPane(owner, id);
         shell.setDetailsOpen(true);
-        requestAnimationFrame(() => {
-          focusSourceCard(id);
-        });
       },
     }),
-    [inShell, items, shell],
+    [owner, shell],
   );
 
   useLayoutEffect(() => {
-    if (inShell || !shareOpen) return;
-    const id = pendingShareFocus.current;
-    if (id === null) return;
-    pendingShareFocus.current = null;
-    focusSourceCard(id);
-  }, [inShell, shareOpen, shareHighlight]);
+    if (shareRequest) focusSourceCard(rootRef.current, shareRequest.id);
+  }, [shareRequest]);
+
+  const returnToCitation = () => {
+    const citation = citationRef.current;
+    if (citation?.isConnected) citation.focus({ preventScroll: true });
+  };
 
   if (items.length === 0) return null;
 
@@ -421,7 +411,7 @@ export const SourcesPanelGlass = forwardRef<
 
   if (!inShell) {
     return (
-      <div data-testid="sources-panel">
+      <div data-testid="sources-panel" ref={rootRef}>
         <span hidden data-glass-mount="sources-panel-glass" />
         <button
           type="button"
@@ -436,9 +426,9 @@ export const SourcesPanelGlass = forwardRef<
           <div className="g-d-share-src">
             <SourceRows
               items={items}
-              highlightId={shareHighlight}
+              highlightId={shareRequest?.id ?? null}
               layout="rows"
-              onReturnFocus={restoreShareCitation}
+              onReturnFocus={returnToCitation}
             />
           </div>
         ) : null}
@@ -446,21 +436,23 @@ export const SourcesPanelGlass = forwardRef<
     );
   }
 
+  const expanded = shell.detailsOpen && ownsPane;
+
   return (
     <div data-testid="sources-panel">
       <span hidden data-glass-mount="sources-panel-glass" />
       <button
         type="button"
         className="g-d-srcs"
-        aria-expanded={shell.detailsOpen}
+        aria-expanded={expanded}
         aria-label={label}
         onClick={() => {
-          if (shell.detailsOpen) {
+          if (expanded) {
             shell.setDetailsOpen(false);
             return;
           }
-          rememberPaneOpener();
-          openSourcesPane(items);
+          if (!shell.detailsOpen) rememberPaneOpener();
+          openPane(owner);
           shell.setDetailsOpen(true);
         }}
       >

@@ -25,6 +25,7 @@ html[data-glass] .g-d-lead {
 html[data-glass] .g-d-plan {
   margin: 12px 0 16px;
   padding-left: 1.5em;
+  list-style: decimal;
   display: grid;
   gap: 9px;
   font-size: var(--co, var(--sh));
@@ -55,7 +56,10 @@ html[data-glass] .g-d-clar label {
   margin-top: 14px;
 }
 html[data-glass] .g-d-clar textarea.g-field {
+  display: block;
   margin-top: 6px;
+  resize: none;
+  overflow: hidden;
 }
 html[data-glass] .g-d-clar .g-d-btns { margin-top: 16px; }
 
@@ -101,7 +105,12 @@ html[data-glass] .g-d-cost {
   line-height: var(--fn-l, 16px);
   color: var(--label2);
 }
-html[data-glass] .g-d-run { display: grid; margin-top: 6px; }
+html[data-glass] .g-d-run {
+  display: grid;
+  margin-top: 6px;
+  font-size: var(--sh);
+  line-height: var(--sh-l, 20px);
+}
 html[data-glass] .g-d-w {
   display: flex;
   gap: 11px;
@@ -133,10 +142,6 @@ html[data-glass] .g-d-w-model {
   line-height: var(--fn-l, 16px);
   color: var(--label2);
 }
-html[data-glass] [data-testid="assistant-message"] > p[data-testid="partial-synthesis-warning"] {
-  display: none;
-}
-
 html[data-glass] .g-d-srcs {
   display: flex;
   align-items: center;
@@ -315,6 +320,15 @@ html[data-glass] .g-d-fail { color: var(--orange); }
 
 html[data-glass] .g-d-share-src { margin-top: 4px; }
 
+/* Mouse layout: the same query the shared glass controls use. */
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-d-btns .g-btn { min-height: 38px; border-radius: 19px; }
+  html[data-glass] .g-d-stp,
+  html[data-glass] .g-d-srcs { min-height: 34px; }
+  html[data-glass] .g-d-sc:not([aria-current]):hover { background: var(--lg-fill); }
+  html[data-glass] .g-d-cite { min-width: 20px; height: 20px; font-size: 11px; }
+}
+
 @media (forced-colors: active) {
   html[data-glass] .g-d-block,
   html[data-glass] .g-d-cells,
@@ -327,5 +341,15 @@ html[data-glass] .g-d-share-src { margin-top: 4px; }
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
+  }
+  html[data-glass] .g-d-sc[aria-current] *,
+  html[data-glass] .g-d-cell[aria-current] * {
+    color: inherit !important;
+    background-color: transparent !important;
+  }
+  html[data-glass] .g-d-cite { border: 1px solid CanvasText; }
+  html[data-glass] .g-d-meter > i {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
 }

@@ -8,8 +8,15 @@ import {
   type ReactNode,
 } from "react";
 
-import { SourcesPanelGlass } from "@/components/chat/sources-panel-glass";
-import { SubagentPanelGlass } from "@/components/chat/subagent-panel-glass";
+import type { ResearchAnswerSlot } from "@/components/chat/assistant-message-slotted";
+import {
+  AnswerScopeContext,
+  SourcesPanelGlass,
+} from "@/components/chat/sources-panel-glass";
+import {
+  ResearchPartialNote,
+  SubagentPanelGlass,
+} from "@/components/chat/subagent-panel-glass";
 import { ToolGroupPanelGlass } from "@/components/chat/tool-group-panel-glass";
 import { ToolPartViewGlass } from "@/components/chat/tool-part-glass";
 import { WebSearchPanelGlass } from "@/components/chat/web-search-panel-glass";
@@ -59,6 +66,16 @@ function SubagentSlot(props: ComponentProps<typeof SubagentPanel>) {
   if (!currents) return <></>;
   return <SubagentPanelGlass current={currents.subagentPanel} {...props} />;
 }
+
+const researchAnswer: ResearchAnswerSlot = {
+  Scope: ({ id, children }) => (
+    <AnswerScopeContext.Provider value={id}>
+      {children}
+    </AnswerScopeContext.Provider>
+  ),
+  PartialNote: ResearchPartialNote,
+};
+SubagentSlot.researchAnswer = researchAnswer;
 
 function ToolGroupSlot(props: ComponentProps<typeof ToolGroupPanel>) {
   const currents = useContext(ResearchCurrentsContext);

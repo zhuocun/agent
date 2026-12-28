@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ComponentType,
+  type ReactNode,
 } from "react";
 import Link from "next/link";
 import {
@@ -91,6 +92,17 @@ export const assistantAnswerCurrents = {
   toolPartView: ToolPartView,
   webSearchPanel: WebSearchPanel,
 };
+
+// Only the glass research panel carries this. It scopes the details pane to one
+// answer and places the partial note after the answer text.
+export interface ResearchAnswerSlot {
+  Scope: ComponentType<{ id: string; children: ReactNode }>;
+  PartialNote: ComponentType<{
+    summary: ReturnType<typeof deriveAgenticRunSummary>;
+    status: string;
+    hasResearch: boolean;
+  }>;
+}
 
 export interface AssistantMessageProps {
   message: ChatMessage;
@@ -272,6 +284,9 @@ export function AssistantMessageSlotted({
   const ToolPartViewSlot = ToolPartViewComponent;
   const SourcesView = SourcesPanelComponent;
   const SubagentView = SubagentPanelComponent;
+  const research = (
+    SubagentPanelComponent as { researchAnswer?: ResearchAnswerSlot }
+  ).researchAnswer;
   // Agentic mode: per-subagent sections for the SubagentPanel. Live activity
   // (the streaming bubble) wins — it carries accurate running/done status;
   // otherwise derive from the persisted layout (`subagent` marker opens a
@@ -395,7 +410,24 @@ export function AssistantMessageSlotted({
     setActive((v) => !v);
   }, []);
 
-  return (
+  // The glass note follows the answer text, outside the research card.
+  const withPartialNote = (parts: ReactNode[]) => {
+    if (!research) return parts;
+    const text = renderedParts.findLastIndex((part) => part.type === "text");
+    const at = text === -1 ? parts.length : text + 1;
+    return [
+      ...parts.slice(0, at),
+      <research.PartialNote
+        key="partial-note"
+        summary={partialSummary}
+        status={status}
+        hasResearch={subagentSections.length > 0}
+      />,
+      ...parts.slice(at),
+    ];
+  };
+
+  const article = (
     <div
       className="group/msg space-y-3 break-words text-foreground"
       role="article"
@@ -422,7 +454,7 @@ export function AssistantMessageSlotted({
         </p>
       ) : null}
 
-      {partialSummary ? (
+      {!research && partialSummary ? (
         <p
           role="status"
           data-testid="partial-synthesis-warning"
@@ -439,7 +471,7 @@ export function AssistantMessageSlotted({
         </p>
       ) : null}
 
-      {renderedParts.map((part, idx) => {
+      {withPartialNote(renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroupCb(part)) return null;
           return (
@@ -574,7 +606,7 @@ export function AssistantMessageSlotted({
           return null;
         }
         return null;
-      })}
+      }))}
 
       {isDone && hasToolOrSubagentActivityOnTurn && !effectiveAnswerText.trim() ? (
         // Layer 5 last resort: a turn settled with tool/subagent activity but no
@@ -670,6 +702,9 @@ export function AssistantMessageSlotted({
       ) : null}
     </div>
   );
+
+  if (!research) return article;
+  return <research.Scope id={message.id}>{article}</research.Scope>;
 }
 
 /** BE keeps the same label for active/done; the FE renders finished wording. */

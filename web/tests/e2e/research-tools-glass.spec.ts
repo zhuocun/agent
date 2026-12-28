@@ -12,6 +12,74 @@ import {
   waitForBootstrap,
 } from "./helpers";
 
+// The pane is named after what it shows.
+const DETAILS = /Sources?$|^Research Details$/;
+const NOTE = '[data-testid="partial-synthesis-warning"]';
+
+async function setToggle(page: Page, testId: string, on: boolean): Promise<void> {
+  await modelModeTrigger(page).click();
+  const toggle = page.getByTestId(testId);
+  if (!(await toggle.isVisible())) {
+    await page.getByTestId("picker-advanced").click();
+  }
+  await expect(toggle).toBeVisible({ timeout: 5_000 });
+  if ((await toggle.getAttribute("aria-checked")) !== String(on)) {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute("aria-checked", String(on));
+  await page.keyboard.press("Escape");
+}
+
+async function start(page: Page, width = 1280, height = 800): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await signInAsNewAccount(page);
+}
+
+async function answerDone(page: Page, count: number): Promise<void> {
+  const answers = page.getByTestId("assistant-message");
+  await expect(answers).toHaveCount(count);
+  await expect(answers.last()).toHaveAttribute("data-status", "done", {
+    timeout: 30_000,
+  });
+}
+
+async function newChat(page: Page): Promise<void> {
+  await page.getByTestId("sidebar-new-chat").click();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+}
+
+// The list is newest first. Titles are written by the fake model.
+async function openChat(page: Page, index: number): Promise<void> {
+  await page.getByTestId("sidebar-conversation-link").nth(index).click();
+  await expect(page.getByTestId("assistant-message").first()).toBeVisible();
+}
+
+async function currentChatId(page: Page): Promise<string> {
+  const row = page.locator("[data-conversation-id]").first();
+  await expect(row).toBeVisible();
+  return (await row.getAttribute("data-conversation-id"))!;
+}
+
+async function sharePage(page: Page): Promise<void> {
+  const id = await currentChatId(page);
+  const response = await page.request.post(
+    `${BE_URL}/api/conversations/${id}/share`,
+  );
+  expect(response.ok()).toBe(true);
+  const { sharePath } = (await response.json()) as { sharePath: string };
+  await page.goto(`${sharePath}?glass=1`);
+}
+
+// Two research answers in this file share one shape: plan, approve, done.
+async function research(page: Page, count: number): Promise<void> {
+  await pauseOnPlan(page);
+  await page.getByTestId("tool-approve").click();
+  // The paused plan stays as its own row, so a finished run adds two.
+  await answerDone(page, count);
+}
+
 async function enableWebSearch(page: Page): Promise<void> {
   await modelModeTrigger(page).click();
   await page.getByTestId("picker-advanced").click();
@@ -101,7 +169,7 @@ test.describe("area D glass research, tools and sources", () => {
     await waitDone(page);
 
     await page.getByTestId("sources-panel").getByRole("button").click();
-    const details = page.getByRole("complementary", { name: "Details" });
+    const details = page.getByRole("complementary", { name: DETAILS });
     await expect(details).toBeVisible();
     await expect(details.getByRole("heading", { name: /Sources/ })).toBeVisible();
     const card = details.getByTestId("source-card").first();
@@ -124,7 +192,7 @@ test.describe("area D glass research, tools and sources", () => {
     await send(page, "What is the latest on Playwright?");
     await waitDone(page);
     await page.getByTestId("sources-panel").getByRole("button").click();
-    await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: DETAILS })).toBeVisible();
 
     await expect(page.locator('[data-glass-mount="research-area-glass"]')).toHaveCount(
       2,
@@ -223,7 +291,7 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await trigger.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const details = page.getByRole("complementary", { name: "Details" });
+    const details = page.getByRole("complementary", { name: DETAILS });
     await expect(details.getByRole("heading", { name: "Research Details" })).toBeVisible();
     await expect(details.getByTestId("subagent-row").first()).toBeVisible();
     await expect(details.getByTestId("run-cost-meter")).toBeVisible();
@@ -284,7 +352,7 @@ test.describe("area D glass research, tools and sources", () => {
       .last()
       .getByTestId("subagent-panel-trigger")
       .click();
-    const details = page.getByRole("complementary", { name: "Details" });
+    const details = page.getByRole("complementary", { name: DETAILS });
     await expect(details.getByTestId("subagent-outcome-failed")).toHaveCount(1);
   });
 
@@ -300,7 +368,7 @@ test.describe("area D glass research, tools and sources", () => {
     await waitDone(page);
 
     await page.getByTestId("sources-panel").getByRole("button").click();
-    const details = page.getByRole("complementary", { name: "Details" });
+    const details = page.getByRole("complementary", { name: DETAILS });
     await expect(details.getByTestId("source-card").first()).toBeVisible();
     const previousTitle = await details
       .getByTestId("source-card")
@@ -309,7 +377,7 @@ test.describe("area D glass research, tools and sources", () => {
 
     await page.getByTestId("sidebar-new-chat").click();
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "Details" })).toBeHidden();
+    await expect(page.getByRole("complementary", { name: DETAILS })).toBeHidden();
     await expect(page.getByText(previousTitle)).toHaveCount(0);
     await expect(page.getByTestId("source-card")).toHaveCount(0);
   });
@@ -328,11 +396,11 @@ test.describe("area D glass research, tools and sources", () => {
       .last()
       .getByTestId("subagent-panel-trigger")
       .click();
-    const details = page.getByRole("complementary", { name: "Details" });
+    const details = page.getByRole("complementary", { name: DETAILS });
     await expect(details.getByRole("heading", { name: "Research Details" })).toBeVisible();
 
     await page.getByTestId("sidebar-new-chat").click();
-    await expect(page.getByRole("complementary", { name: "Details" })).toBeHidden();
+    await expect(page.getByRole("complementary", { name: DETAILS })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Research Details" })).toHaveCount(
       0,
     );
@@ -356,7 +424,7 @@ test.describe("area D glass research, tools and sources", () => {
       .last()
       .getByTestId("subagent-panel-trigger")
       .click();
-    const details = page.getByRole("complementary", { name: "Details" });
+    const details = page.getByRole("complementary", { name: DETAILS });
     await expect(details.getByRole("heading", { name: "Research Details" })).toBeVisible();
     await expect(details.getByTestId("subagent-served-model").first()).toBeVisible();
     await expect(details.getByTestId("subagent-row-web-search").first()).toBeVisible();
@@ -486,5 +554,269 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(
       live.locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
     ).toHaveText("Partial answer. You stopped the run.");
+  });
+
+  test("a paused plan or question is not called a stopped run", async ({
+    page,
+  }) => {
+    await start(page);
+    await enableDeepResearch(page);
+    await pauseOnPlan(page);
+    await expect(page.locator(NOTE)).toHaveCount(0);
+    await page.getByTestId("tool-approve").click();
+    await answerDone(page, 2);
+    await expect(page.locator(NOTE)).toHaveCount(0);
+    await reloadIntoConversation(page, await currentChatId(page));
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+    await expect(page.locator(NOTE)).toHaveCount(0);
+  });
+
+  test("clarifying questions take answers before the plan", async ({ page }) => {
+    await start(page);
+    await enableDeepResearch(page);
+    await send(
+      page,
+      "CLARIFY: Who will use this? | Which platforms? DEEP_RESEARCH: alpha topic | beta topic",
+    );
+    const card = page.getByRole("group", {
+      name: "A few questions before the research",
+    });
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(NOTE)).toHaveCount(0);
+    const answer = card.getByTestId("plan-clarify-answer-0");
+    await expect(answer).toBeFocused();
+    const oneLine = (await answer.boundingBox())!.height;
+    await answer.fill("Field engineers\nwho are offline for days\non iOS");
+    expect((await answer.boundingBox())!.height).toBeGreaterThan(oneLine);
+    await card.getByTestId("tool-approve").click();
+    await expect(page.getByTestId("plan-approval-detail")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator(NOTE)).toHaveCount(0);
+  });
+
+  test("the partial note follows the answer, outside the card", async ({
+    page,
+  }) => {
+    await start(page);
+    await enableDeepResearch(page);
+    await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
+    await page.getByTestId("tool-approve").click();
+    await answerDone(page, 2);
+    const finished = page.getByTestId("assistant-message").last();
+    const note = finished.locator(NOTE);
+    await expect(note).toHaveCount(1);
+    await expect(finished.getByTestId("subagent-panel").locator(NOTE)).toHaveCount(
+      0,
+    );
+    const noteTop = (await note.boundingBox())!.y;
+    const text = (await finished.getByTestId("assistant-answer").boundingBox())!;
+    expect(noteTop).toBeGreaterThanOrEqual(text.y + text.height);
+  });
+
+  test("leaving a chat reopened from the list closes its details", async ({
+    page,
+  }) => {
+    await start(page, 1440, 900);
+    await send(page, "A chat without sources");
+    await answerDone(page, 1);
+    await newChat(page);
+    await enableWebSearch(page);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await newChat(page);
+    const details = page.getByRole("complementary", { name: DETAILS });
+    const sources = page.getByTestId("sources-panel").getByRole("button");
+
+    await openChat(page, 0);
+    await sources.click();
+    await expect(details.getByTestId("source-card").first()).toBeVisible();
+    await newChat(page);
+    await expect(details).toHaveCount(0);
+    await expect(page.getByTestId("source-card")).toHaveCount(0);
+
+    await openChat(page, 0);
+    await sources.click();
+    await expect(details).toBeVisible();
+    await openChat(page, 1);
+    await expect(page.locator("aside.g-shell-details")).toHaveCount(0);
+  });
+
+  test("leaving a reopened research chat closes Research Details", async ({
+    page,
+  }) => {
+    await start(page);
+    await enableDeepResearch(page);
+    await research(page, 2);
+    await newChat(page);
+    await openChat(page, 0);
+    await page.getByTestId("subagent-panel-trigger").last().click();
+    const details = page.getByRole("complementary", { name: DETAILS });
+    await expect(details.getByTestId("subagent-row").first()).toBeVisible();
+    await newChat(page);
+    await expect(details).toHaveCount(0);
+    await expect(page.getByTestId("subagent-row")).toHaveCount(0);
+  });
+
+  test("research in a new chat does not list the last chat's sources", async ({
+    page,
+  }) => {
+    await start(page, 1440, 900);
+    await enableWebSearch(page);
+    await send(page, "SECRET-CHAT-A question");
+    await answerDone(page, 1);
+    await newChat(page);
+    await setToggle(page, "web-search-toggle", false);
+    await enableDeepResearch(page);
+    await research(page, 2);
+    await page.getByTestId("subagent-panel-trigger").last().click();
+    const details = page.getByRole("complementary", { name: DETAILS });
+    await expect(details.getByTestId("subagent-row").first()).toBeVisible();
+    await expect(details).not.toContainText("SECRET-CHAT-A");
+  });
+
+  test("an older research answer keeps its own sources", async ({ page }) => {
+    await start(page, 1440, 900);
+    await enableDeepResearch(page);
+    await research(page, 2);
+    const trigger = page.getByTestId("subagent-panel-trigger").last();
+    const details = page.getByRole("complementary", { name: DETAILS });
+    const cards = details.getByTestId("source-card");
+    await trigger.click();
+    await expect(cards.first()).toBeVisible();
+    const own = await cards.allInnerTexts();
+    await trigger.click();
+    await expect(details).toHaveCount(0);
+
+    await setToggle(page, "deep-research-toggle", false);
+    await enableWebSearch(page);
+    await send(page, "What is the latest on Kubernetes?");
+    await answerDone(page, 3);
+    await trigger.click();
+    await expect(details.getByTestId("subagent-row").first()).toBeVisible();
+    await expect(cards).toHaveText(own, { useInnerText: true });
+  });
+
+  test("the panel switches between answers and only its owner is expanded", async ({
+    page,
+  }) => {
+    await start(page);
+    await enableWebSearch(page);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await send(page, "What is the latest on Kubernetes?");
+    await answerDone(page, 2);
+    const first = page.getByTestId("sources-panel").first().getByRole("button");
+    const second = page.getByTestId("sources-panel").last().getByRole("button");
+    const details = page.getByRole("complementary", { name: DETAILS });
+
+    await second.click();
+    await expect(details).toContainText("Kubernetes");
+    await expect(second).toHaveAttribute("aria-expanded", "true");
+    await expect(first).toHaveAttribute("aria-expanded", "false");
+    await first.click();
+    await expect(details).toContainText("Playwright");
+    await expect(details).not.toContainText("Kubernetes");
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await expect(second).toHaveAttribute("aria-expanded", "false");
+    await first.click();
+    await expect(details).toHaveCount(0);
+  });
+
+  test("a citation keeps Research Details and selects the source", async ({
+    page,
+  }) => {
+    await start(page);
+    await enableWebSearch(page);
+    await enableDeepResearch(page);
+    await research(page, 2);
+    // The fake synthesis cites nothing, so add a citation to the saved answer.
+    const id = await currentChatId(page);
+    await page.route(`**/api/conversations/${id}`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        messages: Array<{ parts: Array<{ type: string; text?: string }> }>;
+      };
+      const texts = body.messages
+        .at(-1)!
+        .parts.filter((part) => part.type === "text");
+      texts.at(-1)!.text += " See [2].";
+      await route.fulfill({ response, json: body });
+    });
+    await reloadIntoConversation(page, id);
+    const finished = page.getByTestId("assistant-message").last();
+    await finished.getByTestId("subagent-panel-trigger").click();
+    const details = page.getByRole("complementary", { name: DETAILS });
+    await expect(details.getByTestId("subagent-row").first()).toBeVisible();
+    const citation = finished.getByTestId("citation-marker").first();
+    const card = details.locator('[data-source-id="2"]');
+    for (let press = 0; press < 2; press += 1) {
+      await citation.focus();
+      await page.keyboard.press("Enter");
+      await expect(card).toBeFocused();
+      await expect(card).toHaveAttribute("aria-current", "true");
+      await expect(details.getByTestId("subagent-row").first()).toBeVisible();
+    }
+  });
+
+  test("a running research card collapses and stays collapsed", async ({
+    page,
+  }) => {
+    await start(page);
+    await enableDeepResearch(page);
+    await pauseOnPlan(
+      page,
+      "DEEP_RESEARCH: HOLD_WORKER alpha topic | HOLD_WORKER beta topic",
+    );
+    await page.getByTestId("tool-approve").click();
+    const trigger = page.getByTestId("subagent-panel-trigger").last();
+    await expect(trigger).toContainText("running", { timeout: 15_000 });
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("subagent-row")).toHaveCount(0);
+    await page.getByRole("button", { name: "Stop generating" }).click();
+  });
+
+  test("share citations focus their own answer's source every time", async ({
+    page,
+  }) => {
+    await start(page, 1440, 900);
+    await enableWebSearch(page);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await send(page, "What is the latest on Kubernetes?");
+    await answerDone(page, 2);
+    await sharePage(page);
+
+    const answers = page.getByTestId("public-assistant-message");
+    const markers = page.getByTestId("citation-marker");
+    await expect(markers.first()).toBeVisible();
+    for (const [index, topic] of [
+      [0, "Playwright"],
+      [1, "Kubernetes"],
+    ] as const) {
+      const citation = answers.nth(index).getByTestId("citation-marker").first();
+      for (let press = 0; press < 2; press += 1) {
+        await citation.focus();
+        await page.keyboard.press("Enter");
+        const focused = page.locator('[data-testid="source-card"]:focus');
+        await expect(focused).toContainText(topic);
+        await page.keyboard.press("Escape");
+        await expect(citation).toBeFocused();
+      }
+    }
+  });
+
+  test("phone sheet is titled with its source count", async ({ page }) => {
+    await start(page, 390, 844);
+    await enableWebSearch(page);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await page.getByTestId("sources-panel").getByRole("button").click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toHaveAccessibleName(/^\d+ Sources$/);
+    await expect(sheet.getByRole("heading", { name: /Sources/ })).toHaveCount(1);
   });
 });

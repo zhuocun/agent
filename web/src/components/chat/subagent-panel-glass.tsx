@@ -11,11 +11,13 @@ import {
 } from "lucide-react";
 
 import {
-  openResearchPane,
-  readAnswerSources,
+  openPane,
   rememberPaneOpener,
+  useAnswerId,
+  useAnswerPart,
+  useOwnsPane,
+  type ResearchData,
   type ResearchLiveToolPart,
-  type ResearchPaneState,
   type ResearchToolDecision,
 } from "@/components/chat/sources-panel-glass";
 import type { SubagentPanel, SubagentSection } from "@/components/chat/subagent-panel";
@@ -24,7 +26,10 @@ import { ToolPartViewGlass } from "@/components/chat/tool-part-glass";
 import { WebSearchPanelGlass } from "@/components/chat/web-search-panel-glass";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import { formatUsdMeter } from "@/lib/money";
-import { panelAnswerForSection } from "@/lib/agentic-layout";
+import {
+  panelAnswerForSection,
+  type deriveAgenticRunSummary,
+} from "@/lib/agentic-layout";
 import { stripToolMarkup } from "@/lib/strip-tool-markup";
 import type { RunCostState } from "@/lib/stream-client";
 import type { ToolGroup, WebSearchGroup } from "@/lib/tool-groups";
@@ -77,34 +82,36 @@ function outcomeWord(
   }
 }
 
-export function glassPartialCopy(
-  runCost: RunCostState | null,
-  sections: SubagentSection[],
-): string | null {
-  if (runCost?.budgetHalted) {
-    return "Partial answer. Stopped early to stay within the run budget.";
-  }
-  const failedWorkers =
-    runCost?.failedWorkerCount ??
-    sections.filter((s) => s.role === "worker" && s.outcome === "failed").length;
-  if (failedWorkers > 0) {
-    return `Partial answer. ${failedWorkers} worker${
-      failedWorkers === 1 ? "" : "s"
+export function ResearchPartialNote({
+  summary,
+  status,
+  hasResearch,
+}: {
+  summary: ReturnType<typeof deriveAgenticRunSummary>;
+  status?: string | null;
+  hasResearch: boolean;
+}) {
+  let copy: string | null = null;
+  if (summary?.budgetHalted) {
+    copy = "Partial answer. Stopped early to stay within the run budget.";
+  } else if (summary && summary.failedWorkers > 0) {
+    copy = `Partial answer. ${summary.failedWorkers} worker${
+      summary.failedWorkers === 1 ? "" : "s"
     } failed.`;
+  } else if (status === "stopped" && hasResearch) {
+    // Only the answer's own status says a person stopped it. A paused planner
+    // also reports a stopped outcome.
+    copy = "Partial answer. You stopped the run.";
+  } else if (summary) {
+    copy = "Partial answer. Some research steps did not finish.";
   }
-  const stopped = sections.some((s) => {
-    const outcome = s.outcome;
-    return (
-      outcome === "stopped" ||
-      outcome === "cancelled" ||
-      outcome === "budget_cancelled"
-    );
-  });
-  if (stopped) return "Partial answer. You stopped the run.";
-  if (runCost?.partial) {
-    return "Partial answer. Some research steps did not finish.";
-  }
-  return null;
+  if (!copy) return null;
+  return (
+    <p role="status" data-testid="partial-synthesis-warning" className="g-d-note">
+      <AlertTriangle aria-hidden className="size-5" />
+      <span>{copy}</span>
+    </p>
+  );
 }
 
 export function ResearchWorkerList({
@@ -209,22 +216,22 @@ export function ResearchWorkerList({
   );
 }
 
-export function ResearchPaneBody({ pane }: { pane: ResearchPaneState }) {
+export function ResearchPaneBody({ research }: { research: ResearchData }) {
   return (
     <>
-      {pane.runCost ? <RunCostMeterGlass runCost={pane.runCost} /> : null}
-      {pane.panelWebSearchGroups.map((group, idx) => (
+      {research.runCost ? <RunCostMeterGlass runCost={research.runCost} /> : null}
+      {research.panelWebSearchGroups.map((group, idx) => (
         <WebSearchPanelGlass key={`panel-web-search-${idx}`} group={group} />
       ))}
-      {pane.panelToolGroups.map((group, idx) => (
+      {research.panelToolGroups.map((group, idx) => (
         <ToolGroupPanelGlass
           key={`panel-tools-${idx}`}
           group={group}
-          onDecision={pane.onToolDecision}
+          onDecision={research.onToolDecision}
           embedded
         />
       ))}
-      {pane.panelLiveToolParts.map((part, idx) => (
+      {research.panelLiveToolParts.map((part, idx) => (
         <ToolPartViewGlass
           key={
             part.type === "tool_call"
@@ -232,16 +239,16 @@ export function ResearchPaneBody({ pane }: { pane: ResearchPaneState }) {
               : `result-${part.toolCallId}-${idx}`
           }
           part={part}
-          onDecision={pane.onToolDecision}
+          onDecision={research.onToolDecision}
           embedded
         />
       ))}
       <ResearchWorkerList
-        sections={pane.sections}
-        webSearchBySubagentId={pane.webSearchBySubagentId}
-        toolGroupsBySubagentId={pane.toolGroupsBySubagentId}
-        liveToolPartsBySubagentId={pane.liveToolPartsBySubagentId}
-        onToolDecision={pane.onToolDecision}
+        sections={research.sections}
+        webSearchBySubagentId={research.webSearchBySubagentId}
+        toolGroupsBySubagentId={research.toolGroupsBySubagentId}
+        liveToolPartsBySubagentId={research.liveToolPartsBySubagentId}
+        onToolDecision={research.onToolDecision}
         showDetail
       />
     </>
@@ -278,7 +285,7 @@ function OutcomeIcon({
     return (
       <Loader2
         aria-hidden
-        className="size-4 motion-safe:animate-spin"
+        className="size-[18px] motion-safe:animate-spin"
       />
     );
   }
@@ -289,7 +296,7 @@ function OutcomeIcon({
         <XCircle
           aria-hidden
           data-testid="subagent-outcome-failed"
-          className="size-4"
+          className="size-5"
         />
       );
     case "cancelled":
@@ -299,7 +306,7 @@ function OutcomeIcon({
         <CircleMinus
           aria-hidden
           data-testid="subagent-outcome-cancelled"
-          className="size-4"
+          className="size-5"
         />
       );
     case "succeeded":
@@ -307,7 +314,7 @@ function OutcomeIcon({
         <CheckCircle2
           aria-hidden
           data-testid="subagent-outcome-succeeded"
-          className="size-4"
+          className="size-5"
         />
       );
     default: {
@@ -375,39 +382,38 @@ export function SubagentPanelGlass({
   const running = sections.some((s) => s.status === "running");
   const finished = sections.length > 0 && !running;
   const wideFinished = finished && layout.mode === "wide" && shell !== null;
-  const [phoneOpen, setPhoneOpen] = useState(running);
+  // Follows the run until the person opens or closes it themselves.
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const owner = useAnswerId();
+  const ownsPane = useOwnsPane(owner);
+  const research: ResearchData = {
+    sections,
+    runCost,
+    panelWebSearchGroups,
+    webSearchBySubagentId: webSearchBySubagentId ?? new Map(),
+    panelToolGroups,
+    toolGroupsBySubagentId: toolGroupsBySubagentId ?? new Map(),
+    panelLiveToolParts,
+    liveToolPartsBySubagentId: liveToolPartsBySubagentId ?? new Map(),
+    onToolDecision,
+  };
+  useAnswerPart(
+    owner,
+    shell && sections.length > 0 ? { research } : null,
+  );
   if (sections.length === 0) return null;
 
   const workers = workerCount(sections);
   const workerLabel = running
     ? `${sections.filter((s) => s.status === "running").length} running`
     : `${workers} worker${workers === 1 ? "" : "s"}`;
-  const expanded = wideFinished ? Boolean(shell?.detailsOpen) : phoneOpen || running;
-
-  const paneDetail = {
-    panelWebSearchGroups,
-    webSearchBySubagentId,
-    panelToolGroups,
-    toolGroupsBySubagentId,
-    panelLiveToolParts,
-    liveToolPartsBySubagentId,
-    onToolDecision,
-  };
-  const partialNote = shell ? glassPartialCopy(runCost, sections) : null;
+  const expanded = wideFinished
+    ? Boolean(shell?.detailsOpen) && ownsPane
+    : (toggled ?? running);
 
   return (
     <div data-testid="subagent-panel" className="g-d-block">
       <span hidden data-glass-mount="subagent-panel-glass" />
-      {partialNote ? (
-        <p
-          role="status"
-          data-testid="partial-synthesis-warning"
-          className="g-d-note"
-        >
-          <AlertTriangle aria-hidden className="size-5" />
-          <span>{partialNote}</span>
-        </p>
-      ) : null}
       <button
         type="button"
         className="g-d-stp"
@@ -415,16 +421,16 @@ export function SubagentPanelGlass({
         aria-expanded={expanded}
         onClick={() => {
           if (wideFinished && shell) {
-            if (shell.detailsOpen) {
+            if (expanded) {
               shell.setDetailsOpen(false);
               return;
             }
-            rememberPaneOpener();
-            openResearchPane(sections, runCost, readAnswerSources(), paneDetail);
+            if (!shell.detailsOpen) rememberPaneOpener();
+            openPane(owner);
             shell.setDetailsOpen(true);
             return;
           }
-          setPhoneOpen((open) => !open);
+          setToggled(!expanded);
         }}
       >
         <span className="sb" style={{ fontWeight: 600 }}>
@@ -435,20 +441,7 @@ export function SubagentPanelGlass({
       </button>
       {runCost ? <RunCostMeterGlass runCost={runCost} /> : null}
       {expanded && !wideFinished ? (
-        <ResearchPaneBody
-          pane={{
-            kind: "research",
-            ownerKey: "",
-            sources: [],
-            highlightId: null,
-            sections,
-            runCost: null,
-            ...paneDetail,
-            webSearchBySubagentId: webSearchBySubagentId ?? new Map(),
-            toolGroupsBySubagentId: toolGroupsBySubagentId ?? new Map(),
-            liveToolPartsBySubagentId: liveToolPartsBySubagentId ?? new Map(),
-          }}
-        />
+        <ResearchPaneBody research={{ ...research, runCost: null }} />
       ) : null}
     </div>
   );

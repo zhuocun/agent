@@ -399,8 +399,11 @@ function PlanClarifyForm({
               const next = [...answers];
               next[idx] = e.target.value.slice(0, maxAnswerChars);
               setAnswers(next);
+              const field = e.target;
+              field.style.height = "auto";
+              field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
             }}
-            rows={2}
+            rows={1}
             maxLength={maxAnswerChars}
             placeholder="Optional"
           />

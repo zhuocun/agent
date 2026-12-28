@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, type ComponentProps } from "react";
-import { AlertTriangle } from "lucide-react";
+import { useMemo, type ComponentProps, type ReactNode } from "react";
 
 import { AgenticAssistantParts } from "@/components/chat/agentic-assistant-parts";
 import { SourcesPanelGlass } from "@/components/chat/sources-panel-glass";
-import { SubagentPanelGlass } from "@/components/chat/subagent-panel-glass";
+import {
+  ResearchPartialNote,
+  SubagentPanelGlass,
+} from "@/components/chat/subagent-panel-glass";
 import { ToolGroupPanelGlass } from "@/components/chat/tool-group-panel-glass";
 import { ToolPartViewGlass } from "@/components/chat/tool-part-glass";
 import { WebSearchPanelGlass } from "@/components/chat/web-search-panel-glass";
@@ -30,27 +32,6 @@ import { EMPTY_REPLY_FALLBACK_COPY } from "@/lib/empty-reply";
 import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 
 import "@/styles/glass-area-d.css";
-
-function partialCopy(
-  summary: {
-    budgetHalted: boolean;
-    failedWorkers: number;
-  },
-  status?: string | null,
-): string {
-  if (summary.budgetHalted) {
-    return "Partial answer. Stopped early to stay within the run budget.";
-  }
-  if (summary.failedWorkers > 0) {
-    return `Partial answer. ${summary.failedWorkers} worker${
-      summary.failedWorkers === 1 ? "" : "s"
-    } failed.`;
-  }
-  if (status === "stopped") {
-    return "Partial answer. You stopped the run.";
-  }
-  return "Partial answer. Some research steps did not finish.";
-}
 
 export function AgenticAssistantPartsGlass(
   props: ComponentProps<typeof AgenticAssistantParts>,
@@ -79,30 +60,29 @@ export function AgenticAssistantPartsGlass(
     () => resolveMainBubbleText(parts),
     [parts],
   );
+  // The note follows the answer text, outside the research card.
+  const textAt = renderedParts.findLastIndex((part) => part.type === "text");
+  const noteAt = textAt === -1 ? renderedParts.length : textAt + 1;
   const showEmptyReplyFallback =
     showEmptyFallback &&
     hasToolOrSubagentActivity(parts) &&
     !effectiveAnswerText.trim();
 
+  const withPartialNote = (rows: ReactNode[]) => [
+    ...rows.slice(0, noteAt),
+    <ResearchPartialNote
+      key="partial-note"
+      summary={partialSummary}
+      status={status}
+      hasResearch={subagentSections.length > 0}
+    />,
+    ...rows.slice(noteAt),
+  ];
+
   return (
     <>
       <span hidden data-glass-mount="agentic-assistant-parts-glass" />
-      {partialSummary ||
-      (status === "stopped" && subagentSections.length > 0) ? (
-        <p
-          role="status"
-          data-testid="partial-synthesis-warning"
-          className="g-d-note"
-        >
-          <AlertTriangle aria-hidden className="size-5" />
-          <span>
-            {partialSummary
-              ? partialCopy(partialSummary, status)
-              : "Partial answer. You stopped the run."}
-          </span>
-        </p>
-      ) : null}
-      {renderedParts.map((part, idx) => {
+      {withPartialNote(renderedParts.map((part, idx) => {
         if (part.type === "web_search_group") {
           if (isNestedWebSearchGroup(part, nestInPanel)) return null;
           return (
@@ -195,7 +175,7 @@ export function AgenticAssistantPartsGlass(
           return null;
         }
         return null;
-      })}
+      }))}
       {showEmptyReplyFallback ? (
         <p
           className="g-d-lead"

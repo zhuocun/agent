@@ -227,3 +227,180 @@ test.describe("glass chat list and search", () => {
     await expect(hit).toContainText("Glass filter");
   });
 });
+
+// Holds the scripts whose URL contains `name`. The returned release lets them
+// through and waits until one has arrived and had time to take effect.
+async function holdScript(
+  page: Page,
+  name: string,
+): Promise<() => Promise<void>> {
+  const isScript = (url: string) => url.includes(name) && !url.includes(".css");
+  let open: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  await page.route(
+    (url) => isScript(url.href),
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  return async () => {
+    const arrived = page.waitForResponse((response) => isScript(response.url()));
+    open();
+    await (await arrived).finished();
+    await page.waitForTimeout(1000);
+  };
+}
+
+test.describe("glass sidebar arriving while the current one is in use", () => {
+  for (const width of [1280, 390] as const) {
+    test(`an open menu stays, works, and then the sidebar swaps at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "sidebar-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      const glass = page.locator('[data-glass-mount="sidebar-glass"]');
+      if (width < 768) {
+        await page.getByRole("button", { name: "Open sidebar" }).click();
+      }
+      await page.getByRole("button", { name: "Account menu" }).click();
+      const settings = page.getByRole("menuitem", { name: "Settings" });
+      await expect(settings).toBeVisible();
+      await release();
+      await expect(settings).toBeVisible();
+      await expect(glass).toHaveCount(0);
+
+      await settings.click();
+      await expect(page.getByTestId("open-memory-button")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(glass).toBeAttached();
+    });
+
+    test(`a multi-select survives until it is cancelled at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "sidebar-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await page.getByTestId("composer-textarea").fill("Select this chat");
+      await page.getByTestId("composer-send").click();
+      await expect(page.getByTestId("assistant-message")).toHaveAttribute(
+        "data-status",
+        "done",
+        { timeout: 20_000 },
+      );
+      if (width < 768) {
+        await page.getByRole("button", { name: "Open sidebar" }).click();
+        await page.getByRole("button", { name: "Account menu" }).click();
+        await page.getByTestId("sidebar-select-mobile").click();
+      } else {
+        await page.getByTestId("sidebar-select-toggle").click();
+      }
+      const bar = page.getByTestId("sidebar-bulk-bar");
+      await expect(bar).toBeVisible();
+      await release();
+      await expect(bar).toBeVisible();
+
+      await page.getByTestId("sidebar-bulk-cancel").click();
+      await expect(
+        page.locator('[data-glass-mount="sidebar-glass"]'),
+      ).toBeAttached();
+    });
+  }
+
+  test("a rename in progress is finished before the sidebar swaps", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const release = await holdScript(page, "sidebar-glass");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await seedChat(page, "Rename across the swap");
+    const glass = page.locator('[data-glass-mount="sidebar-glass"]');
+    await page.getByRole("button", { name: "Conversation actions" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    const field = page.getByTestId("sidebar-conversation-rename-input");
+    await field.fill("Half typed");
+    await release();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("Half typed");
+
+    await field.press("Enter");
+    await expect(glass).toBeAttached();
+    await expect(page.getByTestId("sidebar-conversation-title")).toHaveText(
+      "Half typed",
+    );
+  });
+
+  test("search text keeps the current sidebar until it is cleared", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const release = await holdScript(page, "sidebar-glass");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    const glass = page.locator('[data-glass-mount="sidebar-glass"]');
+    const search = page.getByRole("searchbox", { name: "Search conversations" });
+    await search.fill("hello");
+    await release();
+    await expect(search).toBeFocused();
+    await search.blur();
+    await page.waitForTimeout(1000);
+    await expect(search).toHaveValue("hello");
+    await expect(glass).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await page.getByTestId("composer-textarea").click();
+    await expect(glass).toBeAttached();
+  });
+
+  test("a press and a menu still loading both survive the sidebar arriving", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const release = await holdScript(page, "sidebar-glass");
+    const releaseMenu = await holdScript(page, "dropdown-menu-impl");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    const glass = page.locator('[data-glass-mount="sidebar-glass"]');
+    await page.getByRole("button", { name: "Account menu" }).hover();
+    await page.mouse.down();
+    await release();
+    await expect(glass).toHaveCount(0);
+    await page.mouse.up();
+    await page.waitForTimeout(1000);
+    await expect(glass).toHaveCount(0);
+
+    await releaseMenu();
+    await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(glass).toBeAttached();
+  });
+
+  test("a dialog asked for from a row menu opens before the sidebar swaps", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const release = await holdScript(page, "sidebar-glass");
+    const releaseDialog = await holdScript(page, "dialog-impl");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await seedChat(page, "Organize across the swap");
+    const glass = page.locator('[data-glass-mount="sidebar-glass"]');
+    await page.getByRole("button", { name: "Conversation actions" }).click();
+    await page.getByTestId("sidebar-conversation-organize").click();
+    await release();
+    await expect(glass).toHaveCount(0);
+
+    await releaseDialog();
+    const heading = page.getByRole("heading", { name: "Organize conversation" });
+    await expect(heading).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(glass).toBeAttached();
+  });
+});

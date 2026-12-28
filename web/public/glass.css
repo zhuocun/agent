@@ -853,6 +853,7 @@ html[data-glass] .chunk-recovery-glass .g-mini {
 /* Scroll space after a full-height surface, so its end clears the banner. */
 html[data-glass][data-recovery-space="page"] body::after,
 html[data-glass][data-recovery-space] .g-shell-list-screen .g-list-scroll::after,
+html[data-glass][data-recovery-space] .g-shell-list-screen [data-slot="scroll-area-viewport"]::after,
 html[data-glass][data-recovery-space] .g-sheet.large .g-pane::after {
   content: ""; display: block; flex: none; height: var(--recovery-space);
 }

@@ -42,7 +42,13 @@ function placeInGlass(
   const styles = { bottom: "", left: "", right: "", top: "", width: "" };
   Object.assign(wrapper.style, styles);
   let bottom = surface;
-  let bar = sheet ? null : find(".g-shell-list-screen .g-phone-search");
+  // The second is the footer of the first sidebar, which stays on screen when
+  // the glass one fails to load.
+  let bar = sheet
+    ? null
+    : (find(".g-shell-list-screen .g-phone-search") ??
+      find(".g-shell-list-screen [data-sidebar-account]")?.parentElement ??
+      null);
   if (main) {
     const box = main.getBoundingClientRect();
     Object.assign(wrapper.style, {

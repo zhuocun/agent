@@ -143,7 +143,7 @@ async function holdDeferredScripts(page: Page): Promise<() => void> {
 async function gateScript(
   page: Page,
   name: RegExp,
-  mode: "hold" | "abort",
+  mode: "hold" | "abort" | "hold-then-abort",
 ): Promise<() => void> {
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => {
@@ -157,7 +157,8 @@ async function gateScript(
         return;
       }
       await held;
-      await route.continue();
+      if (mode === "hold-then-abort") await route.abort("failed");
+      else await route.continue();
     },
   );
   return release;
@@ -304,50 +305,70 @@ test.describe("on-demand script recovery", () => {
     });
   }
 
-  test("glass: on the phone Chats screen the banner covers no control", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.addInitScript(() => localStorage.setItem("olune.glass", "1"));
-    await gateScript(page, /checkbox-impl/, "abort");
-    await page.goto("/");
-    await waitForBootstrap(page);
-    await expect(page.getByTestId("chunk-recovery-banner")).toBeVisible();
-    await page.getByRole("button", { name: "Open sidebar" }).click();
-    const chats = page.getByRole("dialog", { name: "Chats" });
-    const controls = [
-      chats.getByRole("button", { name: "Filter chats" }),
-      chats.getByRole("button", { name: "More", exact: true }),
-      chats.getByRole("button", { name: /Account menu/ }),
-      chats.getByRole("searchbox", { name: "Search conversations" }),
-      chats.getByTestId("sidebar-new-chat"),
-    ];
-    // Polls: the screen slides in and the banner moves with it.
-    const expectReachable = async () => {
-      for (const control of controls) {
-        await expect
-          .poll(() =>
-            control.evaluate((element) => {
-              const box = element.getBoundingClientRect();
-              const hit = document.elementFromPoint(
-                box.x + box.width / 2,
-                box.y + box.height / 2,
-              );
-              return element.contains(hit);
-            }),
-          )
-          .toBe(true);
+  for (const sidebar of ["glass", "first"] as const) {
+    test(`glass: on the phone Chats screen with the ${sidebar} sidebar the banner covers no control`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => localStorage.setItem("olune.glass", "1"));
+      // The first sidebar stays when the glass one fails to load.
+      if (sidebar === "first") {
+        await gateScript(page, /sidebar-glass/, "abort");
       }
-    };
-    await expect(page.getByTestId("chunk-recovery-banner")).toBeInViewport({
-      ratio: 1,
+      // Fail a script only once the glass UI is in: failing it during the load
+      // can take glass chunks with it.
+      const drop = await gateScript(page, /checkbox-impl/, "hold-then-abort");
+      await page.goto("/");
+      await waitForBootstrap(page);
+      await expect(
+        page.locator('[data-glass-mount="composer-glass"]'),
+      ).toHaveCount(1);
+      if (sidebar === "glass") {
+        await expect(
+          page.locator('[data-glass-mount="sidebar-glass"]'),
+        ).not.toHaveCount(0);
+      }
+      drop();
+      const banner = page.getByTestId("chunk-recovery-banner");
+      await expect(banner).toBeVisible();
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+      const chats = page.getByRole("dialog", { name: "Chats" });
+      const controls = [
+        chats.getByRole("button", { name: /Account menu/ }),
+        chats.getByRole("searchbox", { name: "Search conversations" }),
+        chats.getByTestId("sidebar-new-chat"),
+        ...(sidebar === "glass"
+          ? [
+              chats.getByRole("button", { name: "Filter chats" }),
+              chats.getByRole("button", { name: "More", exact: true }),
+            ]
+          : []),
+      ];
+      // Polls: the screen slides in and the banner moves with it.
+      const expectReachable = async () => {
+        for (const control of controls) {
+          await expect
+            .poll(() =>
+              control.evaluate((element) => {
+                const box = element.getBoundingClientRect();
+                const hit = document.elementFromPoint(
+                  box.x + box.width / 2,
+                  box.y + box.height / 2,
+                );
+                return element.contains(hit);
+              }),
+            )
+            .toBe(true);
+        }
+      };
+      await expect(banner).toBeInViewport({ ratio: 1 });
+      await expectReachable();
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      await expectReachable();
     });
-    await expectReachable();
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = "200%";
-    });
-    await expectReachable();
-  });
+  }
 
   test("sign-in chosen before its script arrives opens when it lands", async ({
     page,

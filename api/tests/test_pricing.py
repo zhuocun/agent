@@ -515,7 +515,7 @@ def test_subtotal_usd_is_the_total_for_both_surcharge_shapes(
 
     from app.providers.tiers import PricingBand, SessionMultiplierPricing
 
-    smart = get_binding("smart")
+    smart = get_binding("pro")
     assert smart is not None
     assert (smart.list_price_in_per_m, smart.list_price_out_per_m) == (0.15, 0.60)
     usage = UsageUpdate(input_tokens=300_000, output_tokens=1_000)

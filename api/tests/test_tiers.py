@@ -140,7 +140,7 @@ def test_deepseek_per_tier_thinking_and_effort_config() -> None:
     by_id = {b.tier.id: b for b in TIER_BINDINGS}
     assert by_id["auto"].model_id == "deepseek-flash"
     assert by_id["fast"].model_id == "deepseek-flash"
-    assert by_id["smart"].model_id == "deepseek-flash"
+    assert by_id["smart"].model_id == "deepseek-v4-pro"
     assert by_id["pro"].model_id == "deepseek-flash"
     assert by_id["auto"].thinking is True
     assert by_id["auto"].reasoning_effort == "high"
@@ -151,7 +151,7 @@ def test_deepseek_per_tier_thinking_and_effort_config() -> None:
     assert by_id["pro"].thinking is True
     assert by_id["pro"].reasoning_effort == "max"
     assert by_id["fast"].model_label == "DeepSeek V4.1 Flash"
-    assert by_id["smart"].model_label == "DeepSeek V4.1 Flash"
+    assert by_id["smart"].model_label == "DeepSeek V4 Pro"
     assert by_id["pro"].model_label == "DeepSeek V4.1 Flash"
     assert by_id["auto"].model_label == ""
 
@@ -195,9 +195,11 @@ def test_list_tiers_carries_list_prices_for_estimate() -> None:
         t.id: t
         for t in list_tiers(Settings(provider_backend="deepseek", deepseek_api_key="k"))
     }
-    # Concrete tiers echo the canonical DeepSeek V4 prices.
+    # Concrete tiers echo the canonical DeepSeek prices.
     assert tiers["fast"].list_price_in_per_m == pytest.approx(0.15)
     assert tiers["fast"].list_price_out_per_m == pytest.approx(0.60)
+    assert tiers["smart"].list_price_in_per_m == pytest.approx(0.66)
+    assert tiers["smart"].list_price_out_per_m == pytest.approx(1.98)
     assert tiers["pro"].list_price_in_per_m == pytest.approx(0.15)
     assert tiers["pro"].list_price_out_per_m == pytest.approx(0.60)
     # auto stays 0.0 (varies per request).

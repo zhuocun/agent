@@ -302,6 +302,9 @@ export function MessageListGlass({
   // Where the reader was at the last size the list saw, for a resize to keep.
   const sizeRef = useRef("");
   const heldPlaceRef = useRef<"question" | "end" | null>(null);
+  // The question already pinned: its place in the thread and the local ids then.
+  // A swap to server ids brings no new local id, so it does not pin again.
+  const pinnedRef = useRef<{ index: number; locals: Set<string> } | null>(null);
   const restoreRef = useRef<HeldScroll | null>(heldScroll);
   const jumpTillRef = useRef(0);
   const jumpTimerRef = useRef<number>(0);
@@ -434,11 +437,11 @@ export function MessageListGlass({
 
   const scrollPinnedQuestion = useCallback(() => {
     const el = scrollRef.current;
-    if (!el || !pinnedQuestionId) return;
+    if (!el || !pinnedQuestionId) return false;
     const row = el.querySelector<HTMLElement>(
       `[data-message-id="${CSS.escape(pinnedQuestionId)}"]`,
     );
-    if (!row) return;
+    if (!row) return false;
     syncPinLead();
     const rowTop = restingTopPx(row);
     const scrollerTop = el.getBoundingClientRect().top;
@@ -446,6 +449,7 @@ export function MessageListGlass({
     atBottomRef.current = false;
     atAbsoluteBottomRef.current = false;
     refreshVirtualViewport();
+    return true;
   }, [pinnedQuestionId, refreshVirtualViewport, syncPinLead]);
 
   const pinScrollForContent = useCallback(() => {
@@ -466,10 +470,8 @@ export function MessageListGlass({
       }
       return;
     }
-    if (pinQuestion) {
-      window.requestAnimationFrame(scrollPinnedQuestion);
-      return;
-    }
+    // The pin effect places the question.
+    if (pinQuestion) return;
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToLatest(false);
@@ -482,7 +484,6 @@ export function MessageListGlass({
     applyHeldScroll,
     pinQuestion,
     refreshVirtualViewport,
-    scrollPinnedQuestion,
     scrollToLatest,
     syncPinLead,
   ]);
@@ -694,11 +695,37 @@ export function MessageListGlass({
   ]);
 
   useEffect(() => {
-    if (!pinQuestion || !pinnedQuestionId) return;
+    if (!pinQuestion || !pinnedQuestionId) {
+      pinnedRef.current = null;
+      return;
+    }
     syncPinLead();
-    if (restoreRef.current || holdRestoreRef.current) return;
-    window.requestAnimationFrame(scrollPinnedQuestion);
-  }, [pinQuestion, pinnedQuestionId, idsKey, scrollPinnedQuestion, syncPinLead]);
+    const current = idsKey.split("\n");
+    const index = current.indexOf(pinnedQuestionId);
+    if (index < 0) return;
+    const locals = current.filter((id) => id.startsWith("local-"));
+    const placed = { index, locals: new Set(locals) };
+    // A restored list already shows the question where the reader left it.
+    if (restoreRef.current || holdRestoreRef.current) {
+      pinnedRef.current = placed;
+      return;
+    }
+    const last = pinnedRef.current;
+    if (last?.index === index && locals.every((id) => last.locals.has(id))) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      if (scrollPinnedQuestion()) pinnedRef.current = placed;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    pinQuestion,
+    pinnedQuestionId,
+    idsKey,
+    scrollerNode,
+    scrollPinnedQuestion,
+    syncPinLead,
+  ]);
 
   useEffect(() => {
     syncJump(false);

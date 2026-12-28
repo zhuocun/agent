@@ -218,6 +218,41 @@ test.describe("glass message list", () => {
     });
   }
 
+  test("a reader at the end stays put when the answer finishes", async ({
+    page,
+  }) => {
+    // Short enough that the streaming answer runs past the screen.
+    await page.setViewportSize({ width: 390, height: 420 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await page.getByTestId("composer-textarea").fill("SLOW: write a long answer");
+    await page.getByTestId("composer-send").click();
+    const answer = page.getByTestId("assistant-message");
+    await expect(answer).toContainText("part 12 ", { timeout: 15_000 });
+    const scroller = page.getByRole("region", { name: "Messages" });
+    const resting = await userRowTop(page);
+    const end = await scroller.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+      return node.scrollTop;
+    });
+    expect(end).toBeGreaterThan(20);
+    await expect(answer).toHaveAttribute("data-status", "streaming");
+    await expect(answer).toHaveAttribute("data-status", "done", {
+      timeout: 20_000,
+    });
+    await page.waitForTimeout(500);
+    expect(await scroller.evaluate((node) => node.scrollTop)).toBe(end);
+
+    // A new answer to the same question still brings the question back up.
+    await answer.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Regenerate", exact: true }).click();
+    await expect
+      .poll(async () => Math.abs((await userRowTop(page)) - resting))
+      .toBeLessThan(2);
+  });
+
   test("the Messages scroller keeps its node and scroll when the glass list arrives", async ({
     page,
   }) => {

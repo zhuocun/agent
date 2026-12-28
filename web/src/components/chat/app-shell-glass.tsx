@@ -56,12 +56,14 @@ export function GlassShellChrome({
   listRef,
   mainRef,
   listPaneHost,
+  detailsPaneHost,
   edgeHost,
   onLayout,
   onApi,
 }: GlassShellChromeProps) {
   const [listFloated, setListFloated] = useState(false);
   const [detailsFromArea, setDetailsFromArea] = useState(false);
+  const [detailsTitle, setDetailsTitleState] = useState("Details");
   const [compareFromArea, setCompareFromArea] = useState(false);
   const [underTop, setUnderTop] = useState(false);
   const [listScreenHeld, setListScreenHeld] = useState(false);
@@ -74,8 +76,13 @@ export function GlassShellChrome({
   const compareOpen = compareOpenProp || compareFromArea;
   const closeDetails = useCallback(() => {
     setDetailsFromArea(false);
+    setDetailsTitleState("Details");
     onDetailsOpenChange?.(false);
   }, [onDetailsOpenChange]);
+  const setDetailsTitle = useCallback((title: string) => {
+    const next = title.trim();
+    setDetailsTitleState(next || "Details");
+  }, []);
   const closeCompare = useCallback(() => {
     setCompareFromArea(false);
     onCompareOpenChange?.(false);
@@ -197,6 +204,7 @@ export function GlassShellChrome({
       closeFloat,
       detailsOpen,
       compareOpen,
+      detailsTitle,
       setDetailsOpen: (open: boolean) => {
         if (open) {
           setDetailsFromArea(true);
@@ -213,6 +221,7 @@ export function GlassShellChrome({
         }
         closeCompare();
       },
+      setDetailsTitle,
     }),
     [
       closeCompare,
@@ -220,10 +229,12 @@ export function GlassShellChrome({
       closeFloat,
       compareOpen,
       detailsOpen,
+      detailsTitle,
       floatList,
       listFloated,
       onCompareOpenChange,
       onDetailsOpenChange,
+      setDetailsTitle,
     ],
   );
 
@@ -648,20 +659,24 @@ export function GlassShellChrome({
           {compare}
         </div>
       ) : null}
-      {detailsDocked ? (
-        <aside aria-label="Details" className="g-shell-details">
-          <Glass level="opaque" radius={20} style={{ height: "100%" }}>
-            {details}
-          </Glass>
-        </aside>
-      ) : null}
-      {detailsFloating ? (
-        <aside aria-label="Details" className="g-shell-details-float">
-          <Glass level="opaque" radius={20} style={{ height: "100%" }}>
-            {details}
-          </Glass>
-        </aside>
-      ) : null}
+      {detailsPaneHost && (detailsDocked || detailsFloating)
+        ? createPortal(
+            detailsDocked ? (
+              <aside aria-label={detailsTitle} className="g-shell-details">
+                <Glass level="opaque" radius={20} style={{ height: "100%" }}>
+                  {details}
+                </Glass>
+              </aside>
+            ) : (
+              <aside aria-label={detailsTitle} className="g-shell-details-float">
+                <Glass level="opaque" radius={20} style={{ height: "100%" }}>
+                  {details}
+                </Glass>
+              </aside>
+            ),
+            detailsPaneHost,
+          )
+        : null}
       <SheetGlass
         open={detailsSheet}
         onOpenChange={(open) => {
@@ -669,7 +684,7 @@ export function GlassShellChrome({
         }}
       >
         <SheetGlassContent>
-          <SheetGlassTitle>Details</SheetGlassTitle>
+          <SheetGlassTitle>{detailsTitle}</SheetGlassTitle>
           {details}
         </SheetGlassContent>
       </SheetGlass>
@@ -705,6 +720,7 @@ export function AppShellGlass({
   );
   const [listFloated, setListFloated] = useState(false);
   const [detailsFromArea, setDetailsFromArea] = useState(false);
+  const [detailsTitle, setDetailsTitleState] = useState("Details");
   const [compareFromArea, setCompareFromArea] = useState(false);
   const [underTop, setUnderTop] = useState(false);
   const [listScreenHeld, setListScreenHeld] = useState(false);
@@ -720,8 +736,13 @@ export function AppShellGlass({
   const compareOpen = compareOpenProp || compareFromArea;
   const closeDetails = useCallback(() => {
     setDetailsFromArea(false);
+    setDetailsTitleState("Details");
     onDetailsOpenChange?.(false);
   }, [onDetailsOpenChange]);
+  const setDetailsTitle = useCallback((title: string) => {
+    const next = title.trim();
+    setDetailsTitleState(next || "Details");
+  }, []);
   const closeCompare = useCallback(() => {
     setCompareFromArea(false);
     onCompareOpenChange?.(false);
@@ -1128,6 +1149,7 @@ export function AppShellGlass({
       closeFloat,
       detailsOpen,
       compareOpen,
+      detailsTitle,
       setDetailsOpen: (open: boolean) => {
         if (open) {
           setDetailsFromArea(true);
@@ -1144,6 +1166,7 @@ export function AppShellGlass({
         }
         closeCompare();
       },
+      setDetailsTitle,
     }),
     [
       closeCompare,
@@ -1151,10 +1174,12 @@ export function AppShellGlass({
       closeFloat,
       compareOpen,
       detailsOpen,
+      detailsTitle,
       floatList,
       listFloated,
       onCompareOpenChange,
       onDetailsOpenChange,
+      setDetailsTitle,
     ],
   );
 
@@ -1260,14 +1285,14 @@ export function AppShellGlass({
           {mainNode}
         </main>
         {detailsDocked ? (
-          <aside aria-label="Details" className="g-shell-details">
+          <aside aria-label={detailsTitle} className="g-shell-details">
             <Glass level="opaque" radius={20} style={{ height: "100%" }}>
               {details}
             </Glass>
           </aside>
         ) : null}
         {detailsFloating ? (
-          <aside aria-label="Details" className="g-shell-details-float">
+          <aside aria-label={detailsTitle} className="g-shell-details-float">
             <Glass level="opaque" radius={20} style={{ height: "100%" }}>
               {details}
             </Glass>
@@ -1280,7 +1305,7 @@ export function AppShellGlass({
           }}
         >
           <SheetGlassContent>
-            <SheetGlassTitle>Details</SheetGlassTitle>
+            <SheetGlassTitle>{detailsTitle}</SheetGlassTitle>
             {details}
           </SheetGlassContent>
         </SheetGlass>

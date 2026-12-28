@@ -1,0 +1,27 @@
+{
+  "name": "ui-library-choice",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3456",
+    "build": "next build",
+    "start": "next start --port 3456"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "next": "16.2.6",
+    "radix-ui": "1.10.0",
+    "react": "19.2.4",
+    "react-aria-components": "1.23.0",
+    "react-dom": "19.2.4",
+    "vaul": "1.1.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "playwright": "1.60.0",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

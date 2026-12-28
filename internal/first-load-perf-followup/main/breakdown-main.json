@@ -1,0 +1,136 @@
+{
+  "first": [
+    {
+      "total": 345,
+      "clickMs": 335,
+      "waitMs": 10,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_3b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 323,
+      "clickMs": 314,
+      "waitMs": 9,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_3b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 544,
+      "clickMs": 530,
+      "waitMs": 14,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_3b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 365,
+      "clickMs": 354,
+      "waitMs": 11,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_3b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 349,
+      "clickMs": 337,
+      "waitMs": 12,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_3b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    }
+  ],
+  "later": [
+    {
+      "total": 437,
+      "clickMs": 429,
+      "waitMs": 8,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_7b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 373,
+      "clickMs": 365,
+      "waitMs": 8,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_7b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 369,
+      "clickMs": 354,
+      "waitMs": 15,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_7b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 418,
+      "clickMs": 411,
+      "waitMs": 7,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_7b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    },
+    {
+      "total": 402,
+      "clickMs": 394,
+      "waitMs": 8,
+      "dialogCount": 2,
+      "settingsNodes": 277,
+      "tabPanels": 1,
+      "tabPanelLabels": [
+        "base-ui-_r_7b_"
+      ],
+      "generalForm": false,
+      "scripts": 18
+    }
+  ]
+}

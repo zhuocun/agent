@@ -1,0 +1,19 @@
+{
+  "path": "/cursor/stores/bc-01a2ad7e-aad7-7990-8e3b-6d0e1125d2fa/internal/web-performance-baseline/results/bundles.json",
+  "local": {
+    "jsRaw": 1198188,
+    "jsGzip": 361444,
+    "jsBrotli": 313494,
+    "cssRaw": 164735,
+    "cssGzip": 26749,
+    "cssBrotli": 20930,
+    "jsCount": 19,
+    "cssCount": 2
+  },
+  "ciGzip": 172199,
+  "live": {
+    "jsTransfer": 576251,
+    "cssTransfer": 26997,
+    "fontTransfer": 0
+  }
+}

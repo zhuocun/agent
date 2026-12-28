@@ -1,0 +1,40 @@
+{
+  "engine": "webkit",
+  "title": "Olune — multi-model AI chat",
+  "applicationName": "Olune",
+  "appleTitle": "Olune",
+  "iconHref": "/icon.png?icon.0j_s~t82b1mn4.png",
+  "appleHref": "/apple-icon.png?apple-icon.03nnv0hjokbsi.png",
+  "iconSha": "4b3052aec0f199b054a18a4f3e8b8eae236f50f4e12a8ff5dfdbe8cc7910e04c",
+  "appleSha": "82672363885e5dc4ce1f476f3978001241a5f3642a752fe18480f119a54f4f70",
+  "icon192Sha": "88736d236b918c1e02a732dfb737853b061b0e621bc5b165eae0efae0cd5705a",
+  "manifestName": "Olune — multi-model AI chat",
+  "manifestShort": "Olune",
+  "manifestIcons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "displayModeStandalone": false,
+  "sw": {
+    "supported": true,
+    "timeout": true,
+    "keys": [],
+    "cacheDump": {}
+  }
+}

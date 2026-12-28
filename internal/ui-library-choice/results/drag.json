@@ -1,0 +1,188 @@
+{
+  "setup": {
+    "base": "http://127.0.0.1:3456",
+    "browser": "Playwright Chromium",
+    "touch": "CDP Input.dispatchTouchEvent",
+    "date": "2026-12-26T11:32:37.948Z"
+  },
+  "rest": {
+    "open": true,
+    "top": 416,
+    "offset": "393.3px",
+    "swipe": "0px",
+    "paneScroll": 0
+  },
+  "mouseSlowDown160": {
+    "mid": {
+      "open": true,
+      "top": 563,
+      "offset": "393.3px",
+      "swipe": "146.667px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": false
+    }
+  },
+  "touchSlowDown160": {
+    "mid": {
+      "open": true,
+      "top": 550,
+      "offset": "393.3px",
+      "swipe": "133.333px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  },
+  "mouseDragUp120": {
+    "mid": {
+      "open": true,
+      "top": 308,
+      "offset": "393.3px",
+      "swipe": "-108px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  },
+  "touchDragUp120": {
+    "mid": {
+      "open": true,
+      "top": 320,
+      "offset": "393.3px",
+      "swipe": "-96px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  },
+  "mouseFlickDown": {
+    "mid": {
+      "open": true,
+      "top": 476,
+      "offset": "393.3px",
+      "swipe": "60px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": false
+    }
+  },
+  "touchFlickDown": {
+    "mid": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  },
+  "catchMidOpenMouse": {
+    "early": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    },
+    "caught": {
+      "open": true,
+      "top": 446,
+      "offset": "393.3px",
+      "swipe": "30px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  },
+  "catchMidOpenTouch": {
+    "early": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    },
+    "mid": {
+      "open": true,
+      "top": 436,
+      "offset": "393.3px",
+      "swipe": "20px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  },
+  "beforeContentDrag": {
+    "open": true,
+    "top": 23,
+    "offset": "0px",
+    "swipe": "0px",
+    "paneScroll": 0
+  },
+  "mouseContentDrag": {
+    "mid": {
+      "open": true,
+      "top": 131,
+      "offset": "0px",
+      "swipe": "108px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  },
+  "touchContentDrag": {
+    "mid": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0
+    },
+    "after": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0
+    }
+  }
+}

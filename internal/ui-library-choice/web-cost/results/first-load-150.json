@@ -1,0 +1,99 @@
+{
+  "route": "/",
+  "firstLoadUncompressedJsBytes": 1775579,
+  "raw": 1775579,
+  "gzip": 523037,
+  "chunks": 18,
+  "perFile": [
+    {
+      "file": "static/chunks/0ja~wxc275-l_.js",
+      "raw": 9868,
+      "gzip": 3636
+    },
+    {
+      "file": "static/chunks/01n1yostcu20k.js",
+      "raw": 27372,
+      "gzip": 8543
+    },
+    {
+      "file": "static/chunks/0ub67nr2kuqfr.js",
+      "raw": 25121,
+      "gzip": 9159
+    },
+    {
+      "file": "static/chunks/0hnr7a7ps1oju.js",
+      "raw": 56938,
+      "gzip": 19187
+    },
+    {
+      "file": "static/chunks/08v83edinsng_.js",
+      "raw": 55327,
+      "gzip": 19004
+    },
+    {
+      "file": "static/chunks/0av05fn6.aawr.js",
+      "raw": 54770,
+      "gzip": 12939
+    },
+    {
+      "file": "static/chunks/0pcfea8a20gy2.js",
+      "raw": 5856,
+      "gzip": 2516
+    },
+    {
+      "file": "static/chunks/14_kniu9pvr-4.js",
+      "raw": 22507,
+      "gzip": 7924
+    },
+    {
+      "file": "static/chunks/0yjnk626ou.dp.js",
+      "raw": 71124,
+      "gzip": 21118
+    },
+    {
+      "file": "static/chunks/082~vfjb25xun.js",
+      "raw": 52945,
+      "gzip": 18764
+    },
+    {
+      "file": "static/chunks/0t6on5rxgria0.js",
+      "raw": 450389,
+      "gzip": 120194
+    },
+    {
+      "file": "static/chunks/0yet9k0~q9qmf.js",
+      "raw": 417700,
+      "gzip": 126286
+    },
+    {
+      "file": "static/chunks/04le_rqse1bk7.js",
+      "raw": 68388,
+      "gzip": 21195
+    },
+    {
+      "file": "static/chunks/0whcvssnlnno6.js",
+      "raw": 23017,
+      "gzip": 7737
+    },
+    {
+      "file": "static/chunks/14nl8epvql4w9.js",
+      "raw": 50805,
+      "gzip": 10608
+    },
+    {
+      "file": "static/chunks/024ly.7f73fh~.js",
+      "raw": 226472,
+      "gzip": 70793
+    },
+    {
+      "file": "static/chunks/070q9hy2x21~7.js",
+      "raw": 146399,
+      "gzip": 39281
+    },
+    {
+      "file": "static/chunks/turbopack-0gxcof14ux3tf.js",
+      "raw": 10581,
+      "gzip": 4153
+    }
+  ]
+}

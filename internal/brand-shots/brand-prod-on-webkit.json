@@ -1,0 +1,58 @@
+{
+  "engine": "webkit",
+  "title": "Page not found · Glassbell",
+  "applicationName": "Glassbell",
+  "appleTitle": "Glassbell",
+  "iconHrefs": [
+    "/favicon.ico?favicon.0kb3z~do~~ks-.ico",
+    "/icon.svg?icon.0chzyn_23dbi3.svg"
+  ],
+  "appleHref": "/apple-icon.png?apple-icon.10tdy56g8uucc.png",
+  "ogImage": "https://olune-agent.vercel.app/opengraph-image.png?opengraph-image.0s6e2xiatdin-.png",
+  "svgSha": "846431eaaabcbd6ac4b3dd9a19609cfce5685f5309e770c01c5309d27566d375",
+  "appleSha": "6b31e2db54a6e3c1b79633ac3f78766108e99be5c3b6e05daa4a1a7ee37d714e",
+  "icon192Sha": "a261be90893d26a4c924b83ffd0e48bfda43bf91f88dffc8f19c6fd84a0de466",
+  "manifestName": "Glassbell — multi-model AI chat",
+  "manifestShort": "Glassbell",
+  "manifestIcons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-512-monochrome.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "monochrome"
+    }
+  ],
+  "brandHomeRequests": [
+    "http://localhost:3000/brand/lockup-light.svg",
+    "http://localhost:3000/brand/lockup-dark.svg",
+    "http://localhost:3000/brand/lockup-light.svg",
+    "http://localhost:3000/brand/lockup-dark.svg",
+    "http://localhost:3000/brand/lockup-light.svg",
+    "http://localhost:3000/brand/lockup-dark.svg"
+  ],
+  "installability": null,
+  "sw": {
+    "scope": "http://localhost:3000/",
+    "keys": [
+      "olune-shell-v6"
+    ]
+  }
+}

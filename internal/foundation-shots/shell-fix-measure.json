@@ -1,0 +1,490 @@
+[
+  {
+    "name": "shell-fix-app-390-light.png",
+    "gTop": "max(0px, 10px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate left lens",
+        "top": 10,
+        "left": 16,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "Open sidebar",
+            "top": 10,
+            "left": 18,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Search and commands",
+            "top": 10,
+            "left": 62,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      },
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 10,
+        "left": 282,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "New chat",
+            "top": 10,
+            "left": 284,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Chat menu",
+            "top": 10,
+            "left": 328,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "shell-fix-app-390-dark.png",
+    "gTop": "max(0px, 10px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate left lens",
+        "top": 10,
+        "left": 16,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "Open sidebar",
+            "top": 10,
+            "left": 18,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Search and commands",
+            "top": 10,
+            "left": 62,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      },
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 10,
+        "left": 282,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "New chat",
+            "top": 10,
+            "left": 284,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Chat menu",
+            "top": 10,
+            "left": 328,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "shell-fix-app-768-light.png",
+    "gTop": "max(0px, 12px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 12,
+        "left": 716,
+        "w": 36,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Chat menu",
+            "top": 12,
+            "left": 716,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "shell-fix-app-768-dark.png",
+    "gTop": "max(0px, 12px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 12,
+        "left": 716,
+        "w": 36,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Chat menu",
+            "top": 12,
+            "left": 716,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "shell-fix-app-1024-light.png",
+    "gTop": "max(0px, 12px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 12,
+        "left": 972,
+        "w": 36,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Chat menu",
+            "top": 12,
+            "left": 972,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "shell-fix-app-1024-dark.png",
+    "gTop": "max(0px, 12px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 12,
+        "left": 972,
+        "w": 36,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Chat menu",
+            "top": 12,
+            "left": 972,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "shell-fix-app-1280-light.png",
+    "gTop": "max(0px, 12px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 12,
+        "left": 1228,
+        "w": 36,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Chat menu",
+            "top": 12,
+            "left": 1228,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "shell-fix-app-1280-dark.png",
+    "gTop": "max(0px, 12px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 12,
+        "left": 1228,
+        "w": 36,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Chat menu",
+            "top": 12,
+            "left": 1228,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "toast",
+    "gTop": "max(0px, 10px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate left lens",
+        "top": 10,
+        "left": 16,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "Open sidebar",
+            "top": 10,
+            "left": 18,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Search and commands",
+            "top": 10,
+            "left": 62,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      },
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 10,
+        "left": 282,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "New chat",
+            "top": 10,
+            "left": 284,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Chat menu",
+            "top": 10,
+            "left": 328,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": false,
+    "titleOverflow": null
+  },
+  {
+    "name": "degraded",
+    "gTop": "max(0px, 10px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate left lens",
+        "top": 10,
+        "left": 16,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "Open sidebar",
+            "top": 10,
+            "left": 18,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Search and commands",
+            "top": 10,
+            "left": 62,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      },
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 10,
+        "left": 282,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "New chat",
+            "top": 10,
+            "left": 284,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Chat menu",
+            "top": 10,
+            "left": 328,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      }
+    ],
+    "notice": {
+      "w": 340,
+      "h": 46,
+      "top": 60
+    },
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "usage",
+    "gTop": "max(0px, 10px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate left lens",
+        "top": 10,
+        "left": 16,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "Open sidebar",
+            "top": 10,
+            "left": 18,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Search and commands",
+            "top": 10,
+            "left": 62,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      },
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 10,
+        "left": 282,
+        "w": 92,
+        "h": 44,
+        "buttons": [
+          {
+            "label": "New chat",
+            "top": 10,
+            "left": 284,
+            "w": 44,
+            "h": 44
+          },
+          {
+            "label": "Chat menu",
+            "top": 10,
+            "left": 328,
+            "w": 44,
+            "h": 44
+          }
+        ]
+      }
+    ],
+    "notice": {
+      "w": 358,
+      "h": 127,
+      "top": 60
+    },
+    "toastOverlap": null,
+    "titleOverflow": null
+  },
+  {
+    "name": "list-hidden",
+    "gTop": "max(0px, 12px)",
+    "plates": [
+      {
+        "cls": "lg g-tb-plate left lens",
+        "top": 12,
+        "left": 16,
+        "w": 114,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Open sidebar",
+            "top": 12,
+            "left": 19,
+            "w": 36,
+            "h": 36
+          },
+          {
+            "label": "Search and commands",
+            "top": 12,
+            "left": 55,
+            "w": 36,
+            "h": 36
+          },
+          {
+            "label": "New chat",
+            "top": 12,
+            "left": 91,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      },
+      {
+        "cls": "lg g-tb-plate right lens",
+        "top": 12,
+        "left": 1228,
+        "w": 36,
+        "h": 36,
+        "buttons": [
+          {
+            "label": "Chat menu",
+            "top": 12,
+            "left": 1228,
+            "w": 36,
+            "h": 36
+          }
+        ]
+      }
+    ],
+    "notice": null,
+    "toastOverlap": null,
+    "titleOverflow": null
+  }
+]

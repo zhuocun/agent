@@ -1,0 +1,36 @@
+{
+  "nativeJsGzip": 149789,
+  "keyboard": {
+    "activeRole": "BUTTON",
+    "activeText": "•••",
+    "popoverOpen": true
+  },
+  "arrow": "•••",
+  "afterEscape": {
+    "popoverOpen": false,
+    "roleMenuCount": 1
+  },
+  "afterEscapeVisible": [],
+  "afterSequenceCount": 2,
+  "afterSequenceVisible": [
+    {
+      "grow": false,
+      "ctx": true,
+      "popoverOpen": null,
+      "text": "PinRenameDelete"
+    }
+  ],
+  "isolatedDuringHold": {
+    "ctx": true,
+    "growOpen": false
+  },
+  "isolatedCount": 2,
+  "isolatedVisible": [
+    {
+      "grow": false,
+      "ctx": true,
+      "popoverOpen": null,
+      "text": "PinRenameDelete"
+    }
+  ]
+}

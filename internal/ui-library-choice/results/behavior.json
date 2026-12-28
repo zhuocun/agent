@@ -1,0 +1,404 @@
+{
+  "chromium": {
+    "base-ui": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "dialog",
+        "modal": null,
+        "label": "base-ui-_r_1_",
+        "top": 416,
+        "height": 874
+      },
+      "focusInSheet": true,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 27,
+        "y": 23.29998779296875,
+        "width": 386,
+        "height": 874
+      },
+      "afterMouseDrag": {
+        "open": true,
+        "top": 23,
+        "moved": 0
+      },
+      "escapeClosedSheet": true,
+      "menu": {
+        "role": "menu",
+        "items": 3,
+        "width": 259,
+        "height": 169
+      },
+      "menuKeyboard": "menu",
+      "menuArrow": "Temporary Chat",
+      "longPressMenuMouse": 0,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    },
+    "aria": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "div",
+        "modal": null,
+        "label": "×ModelReasoningProvider DeepSeek",
+        "top": 417,
+        "height": 874
+      },
+      "focusInSheet": true,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 27,
+        "y": 417,
+        "width": 386,
+        "height": 874
+      },
+      "afterMouseDrag": {
+        "open": true,
+        "top": 417,
+        "moved": 0
+      },
+      "escapeClosedSheet": true,
+      "menu": {
+        "role": null,
+        "items": 3,
+        "width": 259,
+        "height": 168
+      },
+      "menuKeyboard": "menu",
+      "menuArrow": "Temporary Chat",
+      "longPressMenuMouse": 0,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    },
+    "native": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "dialog",
+        "modal": null,
+        "label": "×ModelReasoningProvider DeepSeek",
+        "top": 385,
+        "height": 904
+      },
+      "focusInSheet": true,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 8,
+        "y": 385.296875,
+        "width": 402,
+        "height": 904
+      },
+      "afterMouseDrag": {
+        "open": true,
+        "top": 0,
+        "moved": -385
+      },
+      "escapeClosedSheet": true,
+      "menu": {
+        "role": "menu",
+        "items": 3,
+        "width": 259,
+        "height": 168
+      },
+      "menuKeyboard": "BUTTON",
+      "menuArrow": "•••",
+      "longPressMenuMouse": 2,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    },
+    "radix": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "dialog",
+        "modal": null,
+        "label": "radix-_R_8lfivb_",
+        "top": 416,
+        "height": 874
+      },
+      "focusInSheet": false,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 27,
+        "y": 416.29998779296875,
+        "width": 386,
+        "height": 874.0000610351562
+      },
+      "afterMouseDrag": {
+        "open": true,
+        "top": 894,
+        "moved": 478
+      },
+      "escapeClosedSheet": true,
+      "menu": {
+        "role": "menu",
+        "items": 3,
+        "width": 259,
+        "height": 168
+      },
+      "menuKeyboard": "menu",
+      "menuArrow": "Temporary Chat",
+      "longPressMenuMouse": 0,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    }
+  },
+  "webkit": {
+    "base-ui": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "dialog",
+        "modal": null,
+        "label": "base-ui-_r_1_",
+        "top": 416,
+        "height": 874
+      },
+      "focusInSheet": true,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 27,
+        "y": 416.29998779296875,
+        "width": 386,
+        "height": 874.0000610351562
+      },
+      "afterMouseDrag": {
+        "open": false
+      },
+      "escapeClosedSheet": true,
+      "menu": {
+        "role": "menu",
+        "items": 3,
+        "width": 260,
+        "height": 169
+      },
+      "menuKeyboard": "menu",
+      "menuArrow": "Temporary Chat",
+      "longPressMenuMouse": 0,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    },
+    "aria": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "div",
+        "modal": null,
+        "label": "×ModelReasoningProvider DeepSeek",
+        "top": 417,
+        "height": 874
+      },
+      "focusInSheet": true,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 27,
+        "y": 417,
+        "width": 386,
+        "height": 874
+      },
+      "afterMouseDrag": {
+        "open": true,
+        "top": 417,
+        "moved": 0
+      },
+      "escapeClosedSheet": false,
+      "menu": {
+        "role": null,
+        "items": 3,
+        "width": 259,
+        "height": 169
+      },
+      "menuKeyboard": "menu",
+      "menuArrow": "Temporary Chat",
+      "longPressMenuMouse": 0,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    },
+    "native": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "dialog",
+        "modal": null,
+        "label": "×ModelReasoningProvider DeepSeek",
+        "top": 385,
+        "height": 904
+      },
+      "focusInSheet": true,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 8,
+        "y": 385.296875,
+        "width": 402,
+        "height": 904
+      },
+      "afterMouseDrag": {
+        "open": true,
+        "top": 0,
+        "moved": -385
+      },
+      "escapeClosedSheet": true,
+      "menu": {
+        "role": "menu",
+        "items": 3,
+        "width": 259,
+        "height": 168
+      },
+      "menuKeyboard": "BUTTON",
+      "menuArrow": "•••",
+      "longPressMenuMouse": 2,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    },
+    "radix": {
+      "errors": [],
+      "roles": {
+        "composer": true,
+        "radiogroup": true,
+        "radios": 2,
+        "pressed": 0
+      },
+      "sheet": {
+        "role": "dialog",
+        "modal": null,
+        "label": "radix-_R_8lfivb_",
+        "top": 416,
+        "height": 874
+      },
+      "focusInSheet": false,
+      "nestedTitle": true,
+      "sheetBox": {
+        "x": 27,
+        "y": 416.29998779296875,
+        "width": 386,
+        "height": 874.0000610351562
+      },
+      "afterMouseDrag": {
+        "open": true,
+        "top": 897,
+        "moved": 480
+      },
+      "escapeClosedSheet": true,
+      "menu": {
+        "role": "menu",
+        "items": 3,
+        "width": 259,
+        "height": 169
+      },
+      "menuKeyboard": "menu",
+      "menuArrow": "Temporary Chat",
+      "longPressMenuMouse": 0,
+      "reduceMotion": true,
+      "reduceMotionMenuVisible": true,
+      "rtl": "rtl",
+      "rtlMenuBtn": {
+        "x": 361,
+        "y": 85,
+        "width": 44,
+        "height": 44
+      },
+      "tabFocus": "Fast",
+      "composerType": "hello"
+    }
+  }
+}

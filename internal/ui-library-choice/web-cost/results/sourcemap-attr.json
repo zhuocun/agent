@@ -1,0 +1,439 @@
+{
+  "route": "/",
+  "missingMaps": [],
+  "mappedBytes": 1758678,
+  "unmappedBytes": 6030,
+  "packages": [
+    {
+      "pkg": "next",
+      "gzip": 148152
+    },
+    {
+      "pkg": "app-src",
+      "gzip": 126845
+    },
+    {
+      "pkg": "@base-ui/react",
+      "gzip": 76915
+    },
+    {
+      "pkg": "parse5",
+      "gzip": 38983
+    },
+    {
+      "pkg": "streamdown",
+      "gzip": 20844
+    },
+    {
+      "pkg": "marked",
+      "gzip": 12470
+    },
+    {
+      "pkg": "micromark-core-commonmark",
+      "gzip": 9134
+    },
+    {
+      "pkg": "tailwind-merge",
+      "gzip": 8410
+    },
+    {
+      "pkg": "property-information",
+      "gzip": 6418
+    },
+    {
+      "pkg": "lucide-react",
+      "gzip": 6388
+    },
+    {
+      "pkg": "entities",
+      "gzip": 6367
+    },
+    {
+      "pkg": "@base-ui/utils",
+      "gzip": 5325
+    },
+    {
+      "pkg": "other",
+      "gzip": 4054
+    },
+    {
+      "pkg": "remend",
+      "gzip": 3430
+    },
+    {
+      "pkg": "mdast-util-to-hast",
+      "gzip": 3282
+    },
+    {
+      "pkg": "mdast-util-from-markdown",
+      "gzip": 3035
+    },
+    {
+      "pkg": "@floating-ui/dom",
+      "gzip": 2920
+    },
+    {
+      "pkg": "micromark",
+      "gzip": 2855
+    },
+    {
+      "pkg": "@floating-ui/core",
+      "gzip": 2677
+    },
+    {
+      "pkg": "unknown",
+      "gzip": 1907
+    },
+    {
+      "pkg": "micromark-extension-gfm-table",
+      "gzip": 1828
+    },
+    {
+      "pkg": "hast-util-to-jsx-runtime",
+      "gzip": 1827
+    },
+    {
+      "pkg": "hast-util-raw",
+      "gzip": 1745
+    },
+    {
+      "pkg": "@floating-ui/utils",
+      "gzip": 1536
+    },
+    {
+      "pkg": "hast-util-sanitize",
+      "gzip": 1525
+    },
+    {
+      "pkg": "vfile",
+      "gzip": 1525
+    },
+    {
+      "pkg": "unified",
+      "gzip": 1344
+    },
+    {
+      "pkg": "micromark-extension-gfm-autolink-literal",
+      "gzip": 1292
+    },
+    {
+      "pkg": "micromark-extension-gfm-footnote",
+      "gzip": 1288
+    },
+    {
+      "pkg": "next-themes",
+      "gzip": 1131
+    },
+    {
+      "pkg": "rehype-harden",
+      "gzip": 1072
+    },
+    {
+      "pkg": "micromark-util-subtokenize",
+      "gzip": 1047
+    },
+    {
+      "pkg": "hastscript",
+      "gzip": 950
+    },
+    {
+      "pkg": "@floating-ui/react-dom",
+      "gzip": 941
+    },
+    {
+      "pkg": "@ungap/structured-clone",
+      "gzip": 844
+    },
+    {
+      "pkg": "hast-util-from-parse5",
+      "gzip": 704
+    },
+    {
+      "pkg": "mdast-util-gfm-autolink-literal",
+      "gzip": 669
+    },
+    {
+      "pkg": "hast-util-to-parse5",
+      "gzip": 633
+    },
+    {
+      "pkg": "mdast-util-gfm-table",
+      "gzip": 558
+    },
+    {
+      "pkg": "use-sync-external-store",
+      "gzip": 551
+    },
+    {
+      "pkg": "inline-style-parser",
+      "gzip": 515
+    },
+    {
+      "pkg": "mdast-util-gfm-footnote",
+      "gzip": 514
+    },
+    {
+      "pkg": "markdown-table",
+      "gzip": 479
+    },
+    {
+      "pkg": "micromark-extension-gfm-strikethrough",
+      "gzip": 472
+    },
+    {
+      "pkg": "mdast-util-to-markdown",
+      "gzip": 432
+    },
+    {
+      "pkg": "vfile-message",
+      "gzip": 421
+    },
+    {
+      "pkg": "mdast-util-find-and-replace",
+      "gzip": 367
+    },
+    {
+      "pkg": "extend",
+      "gzip": 360
+    },
+    {
+      "pkg": "mdast-util-gfm-task-list-item",
+      "gzip": 355
+    },
+    {
+      "pkg": "micromark-factory-destination",
+      "gzip": 308
+    },
+    {
+      "pkg": "unist-util-visit-parents",
+      "gzip": 299
+    },
+    {
+      "pkg": "micromark-extension-gfm-task-list-item",
+      "gzip": 274
+    },
+    {
+      "pkg": "@swc/helpers",
+      "gzip": 263
+    },
+    {
+      "pkg": "micromark-util-character",
+      "gzip": 252
+    },
+    {
+      "pkg": "unist-util-is",
+      "gzip": 250
+    },
+    {
+      "pkg": "class-variance-authority",
+      "gzip": 237
+    },
+    {
+      "pkg": "trough",
+      "gzip": 227
+    },
+    {
+      "pkg": "micromark-factory-label",
+      "gzip": 217
+    },
+    {
+      "pkg": "style-to-js",
+      "gzip": 208
+    },
+    {
+      "pkg": "micromark-factory-title",
+      "gzip": 205
+    },
+    {
+      "pkg": "vfile-location",
+      "gzip": 197
+    },
+    {
+      "pkg": "mdast-util-gfm-strikethrough",
+      "gzip": 173
+    },
+    {
+      "pkg": "micromark-util-sanitize-uri",
+      "gzip": 164
+    },
+    {
+      "pkg": "micromark-util-html-tag-name",
+      "gzip": 163
+    },
+    {
+      "pkg": "mdast-util-to-string",
+      "gzip": 145
+    },
+    {
+      "pkg": "shared",
+      "gzip": 131
+    },
+    {
+      "pkg": "trim-lines",
+      "gzip": 124
+    },
+    {
+      "pkg": "zwitch",
+      "gzip": 121
+    },
+    {
+      "pkg": "comma-separated-tokens",
+      "gzip": 117
+    },
+    {
+      "pkg": "clsx",
+      "gzip": 114
+    },
+    {
+      "pkg": "hast-util-parse-selector",
+      "gzip": 113
+    },
+    {
+      "pkg": "micromark-util-combine-extensions",
+      "gzip": 113
+    },
+    {
+      "pkg": "style-to-object",
+      "gzip": 109
+    },
+    {
+      "pkg": "unist-util-position",
+      "gzip": 107
+    },
+    {
+      "pkg": "web-namespaces",
+      "gzip": 100
+    },
+    {
+      "pkg": "unist-util-stringify-position",
+      "gzip": 96
+    },
+    {
+      "pkg": "html-url-attributes",
+      "gzip": 94
+    },
+    {
+      "pkg": "micromark-factory-space",
+      "gzip": 93
+    },
+    {
+      "pkg": "micromark-util-chunked",
+      "gzip": 93
+    },
+    {
+      "pkg": "micromark-util-decode-numeric-character-reference",
+      "gzip": 82
+    },
+    {
+      "pkg": "unist-util-visit",
+      "gzip": 81
+    },
+    {
+      "pkg": "longest-streak",
+      "gzip": 78
+    },
+    {
+      "pkg": "hast-util-whitespace",
+      "gzip": 76
+    },
+    {
+      "pkg": "remark-gfm",
+      "gzip": 75
+    },
+    {
+      "pkg": "html-void-elements",
+      "gzip": 73
+    },
+    {
+      "pkg": "micromark-factory-whitespace",
+      "gzip": 71
+    },
+    {
+      "pkg": "mdast-util-phrasing",
+      "gzip": 69
+    },
+    {
+      "pkg": "is-plain-obj",
+      "gzip": 66
+    },
+    {
+      "pkg": "ccount",
+      "gzip": 62
+    },
+    {
+      "pkg": "remark-parse",
+      "gzip": 62
+    },
+    {
+      "pkg": "space-separated-tokens",
+      "gzip": 61
+    },
+    {
+      "pkg": "estree-util-is-identifier-name",
+      "gzip": 57
+    },
+    {
+      "pkg": "decode-named-character-reference",
+      "gzip": 55
+    },
+    {
+      "pkg": "micromark-util-decode-string",
+      "gzip": 52
+    },
+    {
+      "pkg": "remark-rehype",
+      "gzip": 45
+    },
+    {
+      "pkg": "micromark-util-classify-character",
+      "gzip": 43
+    },
+    {
+      "pkg": "escape-string-regexp",
+      "gzip": 41
+    },
+    {
+      "pkg": "micromark-util-resolve-all",
+      "gzip": 39
+    },
+    {
+      "pkg": "micromark-util-normalize-identifier",
+      "gzip": 31
+    },
+    {
+      "pkg": "rehype-raw",
+      "gzip": 20
+    },
+    {
+      "pkg": "devlop",
+      "gzip": 17
+    },
+    {
+      "pkg": "rehype-sanitize",
+      "gzip": 17
+    },
+    {
+      "pkg": "bail",
+      "gzip": 9
+    },
+    {
+      "pkg": "mdast-util-gfm",
+      "gzip": 6
+    },
+    {
+      "pkg": "micromark-extension-gfm",
+      "gzip": 2
+    }
+  ],
+  "baseUiGzip": 82240,
+  "baseUi": [
+    {
+      "pkg": "@base-ui/react",
+      "gzip": 76915
+    },
+    {
+      "pkg": "@base-ui/utils",
+      "gzip": 5325
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-26T11:54:07.400Z",
+  "catchTouch80": {
+    "early": {
+      "open": true,
+      "top": 416,
+      "swipe": "0px"
+    },
+    "drag": {
+      "mid": {
+        "open": true,
+        "top": 512,
+        "swipe": "96px"
+      },
+      "after": {
+        "open": true,
+        "top": 416,
+        "swipe": "0px"
+      }
+    }
+  },
+  "nativeJsGzip": 149937,
+  "nativeKeyboard": {
+    "activeRole": "menuitem",
+    "activeText": "Temporary Chat",
+    "popoverOpen": true
+  },
+  "nativeArrow": "Copy Conversation",
+  "nativeEscape": {
+    "popoverOpen": false,
+    "active": "Chat menu"
+  },
+  "nativeLongPressVisible": [
+    {
+      "grow": false,
+      "ctx": true,
+      "text": "PinRenameDelete"
+    }
+  ],
+  "hybridItems": [
+    "Temporary chat",
+    "Copy conversation",
+    "Download Markdown",
+    "Download Word (.docx)",
+    "Save as PDF",
+    "Share chat"
+  ],
+  "hybridFirst": "Temporary chat",
+  "hybridArrow": "Copy conversation",
+  "hybridEscape": {
+    "menu": false,
+    "active": "Chat menu"
+  }
+}

@@ -1,0 +1,244 @@
+@import "tailwindcss";
+
+:root {
+  --font: -apple-system, "SF Pro Text", "PingFang SC", "Inter", system-ui, sans-serif;
+  --ease: cubic-bezier(.32, .72, 0, 1);
+  --bg: #f3f4f8;
+  --label: #000;
+  --label2: #5c5c62;
+  --label3: #8a8a90;
+  --sep: rgba(60, 60, 67, .2);
+  --fill: rgba(118, 118, 128, .13);
+  --tint: #1b4b8f;
+  --on-tint: #fff;
+  --bubble: #dde6f4;
+  --scrim: rgba(0, 0, 0, .22);
+  --thumb: #fff;
+  --lg-sat: 2;
+  --lg-lum: contrast(.66) brightness(1.17);
+  --lg-tint: rgba(255, 255, 255, .26);
+  --lg-tint-thick: rgba(249, 249, 252, .6);
+  --lg-blur-fallback: 6px;
+  --lg-blur-fallback-thick: 18px;
+  --lg-bezel: blur(.6px) saturate(2.4) brightness(1.04);
+  --lg-bezel-tint: rgba(255, 255, 255, .2);
+  --lg-rim-a: #fff;
+  --lg-rim-b: rgba(255, 255, 255, .5);
+  --lg-rim-w: 1.25px;
+  --lg-edge: rgba(16, 26, 56, .2);
+  --lg-inner: inset 0 0 7px 1px rgba(32, 48, 92, .17), inset 0 9px 10px -8px rgba(255, 255, 255, .95), inset 0 -10px 12px -9px rgba(255, 255, 255, .95), inset 0 -2px 4px -1px rgba(32, 48, 92, .12);
+  --lg-shadow: 0 1px 2px rgba(10, 16, 34, .08), 0 8px 24px rgba(10, 16, 34, .14);
+  --lg-shadow-thick: 0 2px 6px rgba(10, 16, 34, .08), 0 18px 56px rgba(10, 16, 34, .24);
+  --lg-glow: rgba(255, 255, 255, .85);
+  --lg-fill: rgba(60, 60, 80, .10);
+  --lg-fill2: rgba(60, 60, 80, .17);
+  --lg-label2: #3c3c43;
+  --elev: #f2f2f7;
+}
+
+.dark {
+  --bg: #000;
+  --label: #fff;
+  --label2: #aeaeb6;
+  --label3: #7c7c84;
+  --sep: rgba(120, 120, 132, .4);
+  --fill: rgba(120, 120, 128, .26);
+  --tint: #f2dfa7;
+  --on-tint: #1c1707;
+  --bubble: #25282f;
+  --scrim: rgba(0, 0, 0, .5);
+  --thumb: #5d5f68;
+  --lg-lum: contrast(.74) brightness(.84);
+  --lg-tint: rgba(44, 46, 56, .36);
+  --lg-tint-thick: rgba(36, 37, 44, .64);
+  --lg-bezel: blur(.6px) saturate(2.2) brightness(1.25);
+  --lg-bezel-tint: rgba(90, 94, 112, .2);
+  --lg-rim-a: rgba(255, 255, 255, .72);
+  --lg-rim-b: rgba(255, 255, 255, .16);
+  --lg-edge: rgba(0, 0, 0, .55);
+  --lg-inner: inset 0 0 8px 1px rgba(205, 215, 255, .13), inset 0 9px 11px -8px rgba(255, 255, 255, .3), inset 0 -10px 12px -9px rgba(255, 255, 255, .2);
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 24px rgba(0, 0, 0, .5);
+  --lg-shadow-thick: 0 2px 8px rgba(0, 0, 0, .4), 0 20px 60px rgba(0, 0, 0, .7);
+  --lg-glow: rgba(255, 255, 255, .26);
+  --lg-fill: rgba(200, 204, 225, .13);
+  --lg-fill2: rgba(200, 204, 225, .21);
+  --lg-label2: #dcdce4;
+  --elev: #1c1c1e;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font);
+  background: #d9dbe0;
+  color: var(--label);
+  overflow: hidden;
+}
+button, input, textarea { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; }
+button { cursor: pointer; }
+:focus { outline: none; }
+:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; }
+
+.slice-chrome {
+  position: absolute; top: 12px; left: 12px; z-index: 20; display: flex; gap: 8px;
+}
+.slice-chrome button {
+  min-height: 32px; padding: 0 10px; border-radius: 16px; background: var(--fill); font-size: 13px;
+}
+#portal { position: absolute; inset: 0; pointer-events: none; z-index: 50; }
+#portal > * { pointer-events: auto; }
+.react-aria-ModalOverlay, .react-aria-SheetOverlay {
+  position: absolute; inset: 0; z-index: 30;
+}
+.react-aria-Sheet {
+  position: absolute; left: 8px; right: 8px; bottom: 0;
+}
+[data-drawer-popup], .sheet[data-sheet] {
+  transform: translateY(calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px)));
+}
+.DrawerViewport, [data-base-ui-drawer-viewport] {
+  position: absolute; inset: 0;
+}
+
+#stage { position: fixed; inset: 0; display: grid; place-items: center; }
+#phone {
+  position: relative;
+  width: 402px;
+  height: 874px;
+  background: var(--bg);
+  color: var(--label);
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 44px;
+  box-shadow: 0 0 0 2px #5b5e66, 0 0 0 11px #0b0c0f, 0 40px 90px rgba(20, 24, 40, .35);
+}
+
+.lg { position: absolute; --r: 22px; border-radius: var(--r); }
+.lg .fx { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.lg .fx i { position: absolute; inset: 0; border-radius: inherit; }
+.fx .s { box-shadow: var(--lg-shadow), 0 0 0 .5px var(--lg-edge); }
+.fx .a { background: var(--lg-tint); -webkit-backdrop-filter: blur(var(--lg-blur-fallback)) saturate(var(--lg-sat)) var(--lg-lum); backdrop-filter: blur(var(--lg-blur-fallback)) saturate(var(--lg-sat)) var(--lg-lum); }
+.fx .e { display: block; padding: 5px; background: var(--lg-bezel-tint); -webkit-backdrop-filter: var(--lg-bezel); backdrop-filter: var(--lg-bezel);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.fx .a { inset: 4.5px; border-radius: calc(var(--r) - 4.5px); }
+.fx .n { box-shadow: var(--lg-inner); }
+.fx .r { padding: var(--lg-rim-w); background: linear-gradient(135deg, var(--lg-rim-a) 0%, var(--lg-rim-b) 32%, var(--lg-rim-b) 66%, var(--lg-rim-a) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.lg.thick .fx .s { box-shadow: var(--lg-shadow-thick), 0 0 0 .5px var(--lg-edge); }
+.lg.thick .fx .a { background: var(--lg-tint-thick); -webkit-backdrop-filter: blur(var(--lg-blur-fallback-thick)) saturate(var(--lg-sat)) var(--lg-lum); backdrop-filter: blur(var(--lg-blur-fallback-thick)) saturate(var(--lg-sat)) var(--lg-lum); }
+
+.layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; }
+.tbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; }
+
+.scroll { position: absolute; inset: 0; overflow-y: auto; padding: 118px 18px 120px; }
+.turn { padding: 10px 0; }
+.u { display: flex; justify-content: flex-end; }
+.bb { background: var(--bubble); border-radius: 22px; padding: 10px 15px; max-width: 86%; }
+.a { padding-top: 10px; font-size: 17px; line-height: 26px; }
+.row { display: flex; width: 100%; min-height: 62px; padding: 10px 4px; text-align: left; border-bottom: .5px solid var(--sep); background: var(--bg); }
+.row .m { flex: 1; }
+.row small { display: block; color: var(--label2); font-size: 13px; }
+
+.seg { position: relative; display: flex; background: var(--fill); border-radius: 22px; padding: 3px; height: 44px; }
+.seg button, .seg [role="radio"], .seg [role="button"] {
+  flex: 1; position: relative; z-index: 1; border-radius: 19px; font-size: 14px; font-weight: 500; text-align: center; min-height: 38px;
+}
+.seg .thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 3px; border-radius: 19px; background: var(--thumb);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .14); transition: left .38s var(--ease); pointer-events: none;
+}
+
+#composer {
+  left: 16px; right: 16px; bottom: 26px; height: 52px; width: auto;
+}
+#composer textarea {
+  position: absolute; left: 48px; right: 48px; top: 14px; height: 24px; font-size: 17px; resize: none;
+}
+#plus, #send { position: absolute; bottom: 4px; width: 44px; height: 44px; display: grid; place-items: center; }
+#plus { left: 4px; }
+#send { right: 4px; }
+
+.sheet {
+  position: absolute; left: 8px; right: 8px; bottom: 0; width: auto; height: 874px;
+  color: var(--label); overflow: hidden;
+}
+.sheet.large { left: 0; right: 0; }
+.grab { position: absolute; top: 0; left: 50%; width: 88px; height: 44px; margin-left: -44px; z-index: 3; }
+.grab::after { content: ""; position: absolute; top: 6px; left: 26px; width: 36px; height: 5px; border-radius: 3px; background: var(--label3); }
+.shh { position: absolute; top: 0; left: 0; right: 0; height: 72px; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 0; }
+.shh .ti { position: absolute; left: 66px; right: 66px; top: 12px; height: 60px; display: grid; place-items: center; font-size: 17px; font-weight: 600; pointer-events: none; }
+.hb { min-width: 44px; height: 44px; border-radius: 22px; background: var(--lg-fill); display: grid; place-items: center; }
+.pane { position: absolute; inset: 0; overflow-y: auto; padding: 74px 0 40px; }
+.cells { margin: 0 16px; border-radius: 26px; overflow: hidden; background: rgba(255,255,255,.55); }
+.dark .cells { background: rgba(200,204,225,.13); }
+.cl { display: flex; align-items: center; width: 100%; min-height: 52px; padding: 10px 16px; text-align: left; }
+.cl + .cl { border-top: .5px solid var(--sep); }
+
+.menu {
+  position: absolute; overflow: hidden; color: var(--label);
+}
+.mi { display: flex; align-items: center; width: 100%; min-height: 46px; padding: 9px 20px; font-size: 17px; text-align: left; }
+.mi:active, .mi[data-highlighted], .mi[data-focused] { background: var(--lg-fill); }
+
+.mdim { position: absolute; inset: 0; background: var(--scrim); pointer-events: none; }
+.lifted { position: absolute !important; pointer-events: none; background: var(--bg); border-radius: 26px; }
+
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .seg .thumb { transition: none; }
+}
+
+[data-base-ui-portal] { position: absolute; inset: 0; }
+.drawer-viewport { position: absolute; inset: 0; overflow: hidden; }
+[popover] { inset: auto; margin: 0; border: 0; background: transparent; }
+.react-aria-Sheet.sheet {
+  position: relative; left: auto; right: auto; width: 100%; height: auto; max-height: 100%;
+}
+dialog.sheet {
+  position: absolute; left: 8px; right: 8px; bottom: auto; width: calc(100% - 16px); height: calc(100% - 16px); max-height: none;
+  margin: 0; padding: 0; border: 0;
+}
+dialog.sheet::backdrop { background: var(--scrim); }
+
+.react-aria-SheetOverlay {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: clip !important;
+}
+.react-aria-SheetOverlay > div:nth-child(2) {
+  width: 100% !important;
+  height: 200% !important;
+}
+.react-aria-SheetOverlay > div:nth-child(2) > div {
+  width: 100% !important;
+  height: 50% !important;
+}
+[data-sheet][data-position] {
+  position: relative !important;
+  left: auto !important;
+  right: auto !important;
+  width: calc(100% - 16px) !important;
+  max-width: calc(100% - 16px) !important;
+  min-width: calc(100% - 16px) !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  align-self: center;
+}
+.lg .fx { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.lg .fx i { position: absolute; inset: 0; border-radius: inherit; }
+[data-grow-menu] { width: 258px; min-width: 258px; }
+dialog.sheet {
+  background: transparent;
+  color: var(--label);
+}
+dialog.sheet .pane, dialog.sheet .shh { color: var(--label); }
+
+.seg-opt { flex: 1; position: relative; z-index: 1; border-radius: 19px; font-size: 14px; font-weight: 500; text-align: center; min-height: 38px; display: grid; place-items: center; }
+
+.lg .mi, .lg .layer, .lg .pane { z-index: 1; }
+.lg .shh, .lg .grab, .lg .hb { z-index: 2; }
+.lg .mi { position: relative; }

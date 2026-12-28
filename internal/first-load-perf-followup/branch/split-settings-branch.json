@@ -1,0 +1,110 @@
+{
+  "later": [
+    {
+      "sidebarMs": 99,
+      "accountClickMs": 475,
+      "menuVisibleMs": 6,
+      "clickMs": 370,
+      "waitMs": 30,
+      "officialMs": 400
+    },
+    {
+      "sidebarMs": 107,
+      "accountClickMs": 415,
+      "menuVisibleMs": 51,
+      "clickMs": 368,
+      "waitMs": 8,
+      "officialMs": 376
+    },
+    {
+      "sidebarMs": 103,
+      "accountClickMs": 483,
+      "menuVisibleMs": 5,
+      "clickMs": 347,
+      "waitMs": 10,
+      "officialMs": 357
+    },
+    {
+      "sidebarMs": 107,
+      "accountClickMs": 475,
+      "menuVisibleMs": 21,
+      "clickMs": 396,
+      "waitMs": 7,
+      "officialMs": 403
+    },
+    {
+      "sidebarMs": 100,
+      "accountClickMs": 486,
+      "menuVisibleMs": 10,
+      "clickMs": 328,
+      "waitMs": 7,
+      "officialMs": 335
+    },
+    {
+      "sidebarMs": 103,
+      "accountClickMs": 453,
+      "menuVisibleMs": 23,
+      "clickMs": 364,
+      "waitMs": 9,
+      "officialMs": 373
+    },
+    {
+      "sidebarMs": 101,
+      "accountClickMs": 492,
+      "menuVisibleMs": 8,
+      "clickMs": 371,
+      "waitMs": 10,
+      "officialMs": 381
+    }
+  ],
+  "summary": {
+    "sidebarMs": {
+      "n": 7,
+      "min": 99,
+      "median": 103,
+      "p75": 105,
+      "max": 107,
+      "spread": 8
+    },
+    "accountClickMs": {
+      "n": 7,
+      "min": 415,
+      "median": 475,
+      "p75": 484.5,
+      "max": 492,
+      "spread": 77
+    },
+    "menuVisibleMs": {
+      "n": 7,
+      "min": 5,
+      "median": 10,
+      "p75": 22,
+      "max": 51,
+      "spread": 46
+    },
+    "clickMs": {
+      "n": 7,
+      "min": 328,
+      "median": 368,
+      "p75": 370.5,
+      "max": 396,
+      "spread": 68
+    },
+    "waitMs": {
+      "n": 7,
+      "min": 7,
+      "median": 9,
+      "p75": 10,
+      "max": 30,
+      "spread": 23
+    },
+    "officialMs": {
+      "n": 7,
+      "min": 335,
+      "median": 376,
+      "p75": 390.5,
+      "max": 403,
+      "spread": 68
+    }
+  }
+}

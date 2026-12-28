@@ -1,0 +1,837 @@
+{
+  "setup": {
+    "base": "http://127.0.0.1:3456",
+    "runs": 7,
+    "cpu": "4x during interaction, Chromium CDP",
+    "browser": "Playwright Chromium",
+    "viewport": "402x874",
+    "date": "2026-12-26T11:24:28.764Z"
+  },
+  "routes": {
+    "baseline": {
+      "firstLoadJsGzip": {
+        "n": 7,
+        "min": 145813,
+        "median": 145813,
+        "max": 145813,
+        "spread": 0,
+        "values": [
+          145813,
+          145813,
+          145813,
+          145813,
+          145813,
+          145813,
+          145813
+        ]
+      },
+      "firstLoadCssGzip": {
+        "n": 7,
+        "min": 4642,
+        "median": 4642,
+        "max": 4642,
+        "spread": 0,
+        "values": [
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642
+        ]
+      },
+      "hydrationWallMs": {
+        "n": 7,
+        "min": 69,
+        "median": 77,
+        "max": 86,
+        "spread": 17,
+        "values": [
+          69,
+          76,
+          77,
+          77,
+          82,
+          82,
+          86
+        ]
+      },
+      "hydrationHydratedAt": {
+        "n": 7,
+        "min": 63,
+        "median": 68.80000000004657,
+        "max": 71.10000000009313,
+        "spread": 8.100000000093132,
+        "values": [
+          63,
+          66.5,
+          67.69999999995343,
+          68.80000000004657,
+          68.9000000001397,
+          69,
+          71.10000000009313
+        ]
+      },
+      "interaction": null,
+      "stream": null,
+      "files": [
+        {
+          "url": "/_next/static/chunks/14~0dx5uhd8hv.css",
+          "type": "stylesheet",
+          "gzip": 4642
+        },
+        {
+          "url": "/_next/static/chunks/0_.eo.iyfen~y.js",
+          "type": "script",
+          "gzip": 7129
+        },
+        {
+          "url": "/_next/static/chunks/10~h-vuj2vga~.js",
+          "type": "script",
+          "gzip": 257
+        },
+        {
+          "url": "/_next/static/chunks/turbopack-11m.ykhrw.-h8.js",
+          "type": "script",
+          "gzip": 4132
+        },
+        {
+          "url": "/_next/static/chunks/0-ueylp5djd8e.js",
+          "type": "script",
+          "gzip": 13840
+        },
+        {
+          "url": "/_next/static/chunks/04n2cs-l620p8.js",
+          "type": "script",
+          "gzip": 49447
+        },
+        {
+          "url": "/_next/static/chunks/02e64b5c4gp32.js",
+          "type": "script",
+          "gzip": 71008
+        }
+      ],
+      "manifest": null,
+      "addedJsGzipMedian": 0,
+      "addedCssGzipMedian": 0
+    },
+    "base-ui": {
+      "firstLoadJsGzip": {
+        "n": 7,
+        "min": 229863,
+        "median": 229863,
+        "max": 229863,
+        "spread": 0,
+        "values": [
+          229863,
+          229863,
+          229863,
+          229863,
+          229863,
+          229863,
+          229863
+        ]
+      },
+      "firstLoadCssGzip": {
+        "n": 7,
+        "min": 4642,
+        "median": 4642,
+        "max": 4642,
+        "spread": 0,
+        "values": [
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642
+        ]
+      },
+      "hydrationWallMs": {
+        "n": 7,
+        "min": 124,
+        "median": 129,
+        "max": 138,
+        "spread": 14,
+        "values": [
+          124,
+          124,
+          128,
+          129,
+          133,
+          133,
+          138
+        ]
+      },
+      "hydrationHydratedAt": {
+        "n": 7,
+        "min": 113.5,
+        "median": 119.5999999998603,
+        "max": 126.30000000004657,
+        "spread": 12.800000000046566,
+        "values": [
+          113.5,
+          113.80000000004657,
+          116.89999999990687,
+          119.5999999998603,
+          121.30000000004657,
+          122.89999999990687,
+          126.30000000004657
+        ]
+      },
+      "interaction": {
+        "menu": {
+          "n": 7,
+          "min": 208,
+          "median": 223,
+          "max": 273,
+          "spread": 65,
+          "values": [
+            208,
+            214,
+            219,
+            223,
+            226,
+            231,
+            273
+          ]
+        },
+        "sheet": {
+          "n": 7,
+          "min": 107,
+          "median": 111,
+          "max": 125,
+          "spread": 18,
+          "values": [
+            107,
+            107,
+            108,
+            111,
+            116,
+            121,
+            125
+          ]
+        },
+        "segment": {
+          "n": 7,
+          "min": 90,
+          "median": 100,
+          "max": 105,
+          "spread": 15,
+          "values": [
+            90,
+            92,
+            98,
+            100,
+            102,
+            104,
+            105
+          ]
+        }
+      },
+      "stream": {
+        "before": {
+          "chrome": {
+            "chrome": 2,
+            "composer": 2
+          },
+          "stream": 2
+        },
+        "after": {
+          "chrome": {
+            "chrome": 2,
+            "composer": 2
+          },
+          "stream": 111,
+          "textLen": 217
+        }
+      },
+      "files": [
+        {
+          "url": "/_next/static/chunks/14~0dx5uhd8hv.css",
+          "type": "stylesheet",
+          "gzip": 4642
+        },
+        {
+          "url": "/_next/static/chunks/0_.eo.iyfen~y.js",
+          "type": "script",
+          "gzip": 7129
+        },
+        {
+          "url": "/_next/static/chunks/turbopack-11m.ykhrw.-h8.js",
+          "type": "script",
+          "gzip": 4132
+        },
+        {
+          "url": "/_next/static/chunks/11rw~fah.s2ki.js",
+          "type": "script",
+          "gzip": 2958
+        },
+        {
+          "url": "/_next/static/chunks/0-ueylp5djd8e.js",
+          "type": "script",
+          "gzip": 13840
+        },
+        {
+          "url": "/_next/static/chunks/04n2cs-l620p8.js",
+          "type": "script",
+          "gzip": 49447
+        },
+        {
+          "url": "/_next/static/chunks/0sdqx0to..fjl.js",
+          "type": "script",
+          "gzip": 9809
+        },
+        {
+          "url": "/_next/static/chunks/0h3e5zi~vkftv.js",
+          "type": "script",
+          "gzip": 71540
+        },
+        {
+          "url": "/_next/static/chunks/02e64b5c4gp32.js",
+          "type": "script",
+          "gzip": 71008
+        }
+      ],
+      "manifest": null,
+      "addedJsGzipMedian": 84050,
+      "addedCssGzipMedian": 0
+    },
+    "aria": {
+      "firstLoadJsGzip": {
+        "n": 7,
+        "min": 203209,
+        "median": 203209,
+        "max": 203209,
+        "spread": 0,
+        "values": [
+          203209,
+          203209,
+          203209,
+          203209,
+          203209,
+          203209,
+          203209
+        ]
+      },
+      "firstLoadCssGzip": {
+        "n": 7,
+        "min": 4642,
+        "median": 4642,
+        "max": 4642,
+        "spread": 0,
+        "values": [
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642
+        ]
+      },
+      "hydrationWallMs": {
+        "n": 7,
+        "min": 115,
+        "median": 126,
+        "max": 131,
+        "spread": 16,
+        "values": [
+          115,
+          117,
+          123,
+          126,
+          127,
+          128,
+          131
+        ]
+      },
+      "hydrationHydratedAt": {
+        "n": 7,
+        "min": 99.69999999995343,
+        "median": 109.29999999981374,
+        "max": 112.19999999995343,
+        "spread": 12.5,
+        "values": [
+          99.69999999995343,
+          102.30000000004657,
+          109.20000000018626,
+          109.29999999981374,
+          110,
+          110.69999999995343,
+          112.19999999995343
+        ]
+      },
+      "interaction": {
+        "menu": {
+          "n": 7,
+          "min": 193,
+          "median": 214,
+          "max": 223,
+          "spread": 30,
+          "values": [
+            193,
+            205,
+            210,
+            214,
+            214,
+            215,
+            223
+          ]
+        },
+        "sheet": {
+          "n": 7,
+          "min": 128,
+          "median": 139,
+          "max": 153,
+          "spread": 25,
+          "values": [
+            128,
+            131,
+            132,
+            139,
+            141,
+            142,
+            153
+          ]
+        },
+        "segment": {
+          "n": 7,
+          "min": 99,
+          "median": 106,
+          "max": 119,
+          "spread": 20,
+          "values": [
+            99,
+            103,
+            104,
+            106,
+            107,
+            115,
+            119
+          ]
+        }
+      },
+      "stream": {
+        "before": {
+          "chrome": {
+            "chrome": 2,
+            "composer": 0
+          },
+          "stream": 2
+        },
+        "after": {
+          "chrome": {
+            "chrome": 2,
+            "composer": 0
+          },
+          "stream": 111,
+          "textLen": 217
+        }
+      },
+      "files": [
+        {
+          "url": "/_next/static/chunks/14~0dx5uhd8hv.css",
+          "type": "stylesheet",
+          "gzip": 4642
+        },
+        {
+          "url": "/_next/static/chunks/0_.eo.iyfen~y.js",
+          "type": "script",
+          "gzip": 7129
+        },
+        {
+          "url": "/_next/static/chunks/turbopack-11m.ykhrw.-h8.js",
+          "type": "script",
+          "gzip": 4132
+        },
+        {
+          "url": "/_next/static/chunks/11rw~fah.s2ki.js",
+          "type": "script",
+          "gzip": 2958
+        },
+        {
+          "url": "/_next/static/chunks/0-ueylp5djd8e.js",
+          "type": "script",
+          "gzip": 13840
+        },
+        {
+          "url": "/_next/static/chunks/143d77nv3_5x1.js",
+          "type": "script",
+          "gzip": 54695
+        },
+        {
+          "url": "/_next/static/chunks/04n2cs-l620p8.js",
+          "type": "script",
+          "gzip": 49447
+        },
+        {
+          "url": "/_next/static/chunks/02e64b5c4gp32.js",
+          "type": "script",
+          "gzip": 71008
+        }
+      ],
+      "manifest": null,
+      "addedJsGzipMedian": 57396,
+      "addedCssGzipMedian": 0
+    },
+    "native": {
+      "firstLoadJsGzip": {
+        "n": 7,
+        "min": 149789,
+        "median": 149789,
+        "max": 149789,
+        "spread": 0,
+        "values": [
+          149789,
+          149789,
+          149789,
+          149789,
+          149789,
+          149789,
+          149789
+        ]
+      },
+      "firstLoadCssGzip": {
+        "n": 7,
+        "min": 4642,
+        "median": 4642,
+        "max": 4642,
+        "spread": 0,
+        "values": [
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642
+        ]
+      },
+      "hydrationWallMs": {
+        "n": 7,
+        "min": 84,
+        "median": 88,
+        "max": 109,
+        "spread": 25,
+        "values": [
+          84,
+          86,
+          86,
+          88,
+          91,
+          105,
+          109
+        ]
+      },
+      "hydrationHydratedAt": {
+        "n": 7,
+        "min": 74.20000000018626,
+        "median": 80.4000000001397,
+        "max": 94.30000000004657,
+        "spread": 20.0999999998603,
+        "values": [
+          74.20000000018626,
+          74.5,
+          78.69999999995343,
+          80.4000000001397,
+          84.79999999981374,
+          89.9000000001397,
+          94.30000000004657
+        ]
+      },
+      "interaction": {
+        "menu": {
+          "n": 7,
+          "min": 102,
+          "median": 116,
+          "max": 132,
+          "spread": 30,
+          "values": [
+            102,
+            111,
+            111,
+            116,
+            121,
+            127,
+            132
+          ]
+        },
+        "sheet": {
+          "n": 7,
+          "min": 65,
+          "median": 80,
+          "max": 82,
+          "spread": 17,
+          "values": [
+            65,
+            72,
+            78,
+            80,
+            81,
+            81,
+            82
+          ]
+        },
+        "segment": {
+          "n": 7,
+          "min": 94,
+          "median": 104,
+          "max": 114,
+          "spread": 20,
+          "values": [
+            94,
+            99,
+            102,
+            104,
+            105,
+            113,
+            114
+          ]
+        }
+      },
+      "stream": {
+        "before": {
+          "chrome": {
+            "chrome": 1,
+            "composer": 0
+          },
+          "stream": 1
+        },
+        "after": {
+          "chrome": {
+            "chrome": 1,
+            "composer": 0
+          },
+          "stream": 110,
+          "textLen": 217
+        }
+      },
+      "files": [
+        {
+          "url": "/_next/static/chunks/14~0dx5uhd8hv.css",
+          "type": "stylesheet",
+          "gzip": 4642
+        },
+        {
+          "url": "/_next/static/chunks/0_.eo.iyfen~y.js",
+          "type": "script",
+          "gzip": 7129
+        },
+        {
+          "url": "/_next/static/chunks/turbopack-11m.ykhrw.-h8.js",
+          "type": "script",
+          "gzip": 4132
+        },
+        {
+          "url": "/_next/static/chunks/0hluj03ia22pk.js",
+          "type": "script",
+          "gzip": 4233
+        },
+        {
+          "url": "/_next/static/chunks/0-ueylp5djd8e.js",
+          "type": "script",
+          "gzip": 13840
+        },
+        {
+          "url": "/_next/static/chunks/04n2cs-l620p8.js",
+          "type": "script",
+          "gzip": 49447
+        },
+        {
+          "url": "/_next/static/chunks/02e64b5c4gp32.js",
+          "type": "script",
+          "gzip": 71008
+        }
+      ],
+      "manifest": null,
+      "addedJsGzipMedian": 3976,
+      "addedCssGzipMedian": 0
+    },
+    "radix": {
+      "firstLoadJsGzip": {
+        "n": 7,
+        "min": 198341,
+        "median": 198341,
+        "max": 198341,
+        "spread": 0,
+        "values": [
+          198341,
+          198341,
+          198341,
+          198341,
+          198341,
+          198341,
+          198341
+        ]
+      },
+      "firstLoadCssGzip": {
+        "n": 7,
+        "min": 4642,
+        "median": 4642,
+        "max": 4642,
+        "spread": 0,
+        "values": [
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642,
+          4642
+        ]
+      },
+      "hydrationWallMs": {
+        "n": 7,
+        "min": 98,
+        "median": 105,
+        "max": 113,
+        "spread": 15,
+        "values": [
+          98,
+          100,
+          104,
+          105,
+          105,
+          109,
+          113
+        ]
+      },
+      "hydrationHydratedAt": {
+        "n": 7,
+        "min": 89.79999999981374,
+        "median": 93.29999999981374,
+        "max": 97.5,
+        "spread": 7.7000000001862645,
+        "values": [
+          89.79999999981374,
+          92.0999999998603,
+          93.19999999995343,
+          93.29999999981374,
+          94.30000000004657,
+          96.0999999998603,
+          97.5
+        ]
+      },
+      "interaction": {
+        "menu": {
+          "n": 7,
+          "min": 184,
+          "median": 189,
+          "max": 222,
+          "spread": 38,
+          "values": [
+            184,
+            185,
+            186,
+            189,
+            196,
+            215,
+            222
+          ]
+        },
+        "sheet": {
+          "n": 7,
+          "min": 95,
+          "median": 108,
+          "max": 117,
+          "spread": 22,
+          "values": [
+            95,
+            99,
+            107,
+            108,
+            109,
+            116,
+            117
+          ]
+        },
+        "segment": {
+          "n": 7,
+          "min": 440,
+          "median": 449,
+          "max": 461,
+          "spread": 21,
+          "values": [
+            440,
+            445,
+            448,
+            449,
+            455,
+            456,
+            461
+          ]
+        }
+      },
+      "stream": {
+        "before": {
+          "chrome": {
+            "chrome": 2,
+            "composer": 0
+          },
+          "stream": 2
+        },
+        "after": {
+          "chrome": {
+            "chrome": 2,
+            "composer": 0
+          },
+          "stream": 111,
+          "textLen": 217
+        }
+      },
+      "files": [
+        {
+          "url": "/_next/static/chunks/14~0dx5uhd8hv.css",
+          "type": "stylesheet",
+          "gzip": 4642
+        },
+        {
+          "url": "/_next/static/chunks/0_.eo.iyfen~y.js",
+          "type": "script",
+          "gzip": 7129
+        },
+        {
+          "url": "/_next/static/chunks/turbopack-11m.ykhrw.-h8.js",
+          "type": "script",
+          "gzip": 4132
+        },
+        {
+          "url": "/_next/static/chunks/04con9j7o26k1.js",
+          "type": "script",
+          "gzip": 2648
+        },
+        {
+          "url": "/_next/static/chunks/0-ueylp5djd8e.js",
+          "type": "script",
+          "gzip": 13840
+        },
+        {
+          "url": "/_next/static/chunks/04n2cs-l620p8.js",
+          "type": "script",
+          "gzip": 49447
+        },
+        {
+          "url": "/_next/static/chunks/0-4bhb1ya~jbz.js",
+          "type": "script",
+          "gzip": 9821
+        },
+        {
+          "url": "/_next/static/chunks/02e64b5c4gp32.js",
+          "type": "script",
+          "gzip": 71008
+        },
+        {
+          "url": "/_next/static/chunks/09~~e7g6m19ge.js",
+          "type": "script",
+          "gzip": 40316
+        }
+      ],
+      "manifest": null,
+      "addedJsGzipMedian": 52528,
+      "addedCssGzipMedian": 0
+    }
+  }
+}

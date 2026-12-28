@@ -1,0 +1,54 @@
+{
+  "measuredAt": "2026-12-26T15:49:26.162Z",
+  "profile": "chromium 390x844 4x CPU Slow 4G",
+  "runs": 7,
+  "order": "main, then 43c9bb3, then current branch, repeated",
+  "main": {
+    "n": 7,
+    "min": 350,
+    "median": 376,
+    "max": 546,
+    "spread": 196,
+    "raw": [
+      376,
+      350,
+      461,
+      546,
+      388,
+      372,
+      353
+    ]
+  },
+  "reviewed": {
+    "n": 7,
+    "min": 319,
+    "median": 421,
+    "max": 526,
+    "spread": 207,
+    "raw": [
+      514,
+      319,
+      395,
+      526,
+      421,
+      354,
+      467
+    ]
+  },
+  "branch": {
+    "n": 7,
+    "min": 447,
+    "median": 483,
+    "max": 594,
+    "spread": 147,
+    "raw": [
+      578,
+      472,
+      483,
+      594,
+      552,
+      481,
+      447
+    ]
+  }
+}

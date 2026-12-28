@@ -1,0 +1,42 @@
+[
+  {
+    "name": "home-1280-light",
+    "title": "Olune — multi-model AI chat",
+    "glass": false,
+    "olune": 2,
+    "glassbell": 0,
+    "file": "/opt/cursor/artifacts/brand-bell/before-home-1280-light.png"
+  },
+  {
+    "name": "home-390-light",
+    "title": "Olune — multi-model AI chat",
+    "glass": false,
+    "olune": 2,
+    "glassbell": 0,
+    "file": "/opt/cursor/artifacts/brand-bell/before-home-390-light.png"
+  },
+  {
+    "name": "home-1280-dark",
+    "title": "Olune — multi-model AI chat",
+    "glass": false,
+    "olune": 2,
+    "glassbell": 0,
+    "file": "/opt/cursor/artifacts/brand-bell/before-home-1280-dark.png"
+  },
+  {
+    "name": "status-1280-light",
+    "title": "Platform status · Olune",
+    "glass": false,
+    "olune": 1,
+    "glassbell": 0,
+    "file": "/opt/cursor/artifacts/brand-bell/before-status-1280-light.png"
+  },
+  {
+    "name": "notfound-1280-light",
+    "title": "Page not found · Olune",
+    "glass": false,
+    "olune": 1,
+    "glassbell": 0,
+    "file": "/opt/cursor/artifacts/brand-bell/before-notfound-1280-light.png"
+  }
+]

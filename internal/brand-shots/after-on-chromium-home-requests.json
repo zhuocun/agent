@@ -1,0 +1,7 @@
+{
+  "brandOrIcon": [
+    "http://localhost:3000/brand/lockup-light.svg",
+    "http://localhost:3000/brand/lockup-dark.svg"
+  ],
+  "total": 61
+}

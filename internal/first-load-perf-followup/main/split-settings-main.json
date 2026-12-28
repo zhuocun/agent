@@ -1,0 +1,110 @@
+{
+  "later": [
+    {
+      "sidebarMs": 110,
+      "accountClickMs": 493,
+      "menuVisibleMs": 7,
+      "clickMs": 381,
+      "waitMs": 9,
+      "officialMs": 390
+    },
+    {
+      "sidebarMs": 101,
+      "accountClickMs": 455,
+      "menuVisibleMs": 53,
+      "clickMs": 387,
+      "waitMs": 9,
+      "officialMs": 396
+    },
+    {
+      "sidebarMs": 105,
+      "accountClickMs": 492,
+      "menuVisibleMs": 7,
+      "clickMs": 318,
+      "waitMs": 10,
+      "officialMs": 328
+    },
+    {
+      "sidebarMs": 103,
+      "accountClickMs": 489,
+      "menuVisibleMs": 6,
+      "clickMs": 401,
+      "waitMs": 10,
+      "officialMs": 411
+    },
+    {
+      "sidebarMs": 85,
+      "accountClickMs": 484,
+      "menuVisibleMs": 9,
+      "clickMs": 374,
+      "waitMs": 9,
+      "officialMs": 383
+    },
+    {
+      "sidebarMs": 101,
+      "accountClickMs": 483,
+      "menuVisibleMs": 11,
+      "clickMs": 390,
+      "waitMs": 8,
+      "officialMs": 398
+    },
+    {
+      "sidebarMs": 113,
+      "accountClickMs": 501,
+      "menuVisibleMs": 6,
+      "clickMs": 319,
+      "waitMs": 12,
+      "officialMs": 331
+    }
+  ],
+  "summary": {
+    "sidebarMs": {
+      "n": 7,
+      "min": 85,
+      "median": 103,
+      "p75": 107.5,
+      "max": 113,
+      "spread": 28
+    },
+    "accountClickMs": {
+      "n": 7,
+      "min": 455,
+      "median": 489,
+      "p75": 492.5,
+      "max": 501,
+      "spread": 46
+    },
+    "menuVisibleMs": {
+      "n": 7,
+      "min": 6,
+      "median": 7,
+      "p75": 10,
+      "max": 53,
+      "spread": 47
+    },
+    "clickMs": {
+      "n": 7,
+      "min": 318,
+      "median": 381,
+      "p75": 388.5,
+      "max": 401,
+      "spread": 83
+    },
+    "waitMs": {
+      "n": 7,
+      "min": 8,
+      "median": 9,
+      "p75": 10,
+      "max": 12,
+      "spread": 4
+    },
+    "officialMs": {
+      "n": 7,
+      "min": 328,
+      "median": 390,
+      "p75": 397,
+      "max": 411,
+      "spread": 83
+    }
+  }
+}

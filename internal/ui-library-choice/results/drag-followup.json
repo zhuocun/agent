@@ -1,0 +1,443 @@
+{
+  "setup": {
+    "date": "2026-12-26T11:33:24.007Z"
+  },
+  "openTrace": [
+    {
+      "t": 0,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 20,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 40,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 60,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 80,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 100,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 120,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 140,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 160,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 180,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 200,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 220,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 240,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 260,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 280,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 300,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 320,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 340,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 360,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    {
+      "t": 380,
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    }
+  ],
+  "mouseDragUp220": {
+    "mid": {
+      "open": true,
+      "top": 212,
+      "offset": "393.3px",
+      "swipe": "-204.286px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    }
+  },
+  "touchDragUp220": {
+    "mid": {
+      "open": true,
+      "top": 212,
+      "offset": "393.3px",
+      "swipe": "-204.286px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    }
+  },
+  "mouseDragDown240": {
+    "mid": {
+      "open": true,
+      "top": 639,
+      "offset": "393.3px",
+      "swipe": "222.857px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": false
+    }
+  },
+  "touchDragDown240": {
+    "mid": {
+      "open": true,
+      "top": 639,
+      "offset": "393.3px",
+      "swipe": "222.857px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    }
+  },
+  "touchFlickStepped": {
+    "mid": {
+      "open": true,
+      "top": 484,
+      "offset": "393.3px",
+      "swipe": "67.5px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": false
+    }
+  },
+  "catch80": {
+    "early": {
+      "open": true,
+      "top": 416,
+      "offset": "393.3px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "mouse": {
+      "mid": {
+        "open": true,
+        "top": 454,
+        "offset": "393.3px",
+        "swipe": "37.5px",
+        "paneScroll": 0,
+        "paneOverflow": 0,
+        "hit": "BUTTON.cl",
+        "inContent": true
+      },
+      "after": {
+        "open": false
+      }
+    }
+  },
+  "expanded": {
+    "open": true,
+    "top": 23,
+    "offset": "0px",
+    "swipe": "0px",
+    "paneScroll": 0,
+    "paneOverflow": 1143,
+    "hit": "BUTTON.cl",
+    "inContent": true
+  },
+  "contentPoint": {
+    "x": 220,
+    "y": 71,
+    "hit": "DIV.shh",
+    "inContent": false,
+    "overflow": 1143
+  },
+  "mouseContentDragDown": {
+    "mid": {
+      "open": true,
+      "top": 131,
+      "offset": "0px",
+      "swipe": "108px",
+      "paneScroll": 0,
+      "paneOverflow": 1143,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 1143,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    }
+  },
+  "touchContentScrollUp": {
+    "mid": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 1143,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 1143,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    }
+  },
+  "afterTouchScroll": {
+    "open": true,
+    "top": 23,
+    "offset": "0px",
+    "swipe": "0px",
+    "paneScroll": 0,
+    "paneOverflow": 1143,
+    "hit": "BUTTON.cl",
+    "inContent": true
+  },
+  "touchContentDragDownAtTop": {
+    "mid": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 1143,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "after": {
+      "open": true,
+      "top": 23,
+      "offset": "0px",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 1143,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    }
+  }
+}

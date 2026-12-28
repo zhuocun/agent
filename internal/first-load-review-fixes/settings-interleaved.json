@@ -1,0 +1,76 @@
+{
+  "measuredAt": "2026-12-26T15:36:15.670Z",
+  "profile": "chromium 390x844 4x CPU Slow 4G",
+  "runs": 7,
+  "order": "main then branch, repeated",
+  "firstProtocol": "fresh context, composer visible, Settings menuitem click to Settings dialog",
+  "laterProtocol": "fresh context, two discarded Settings opens with 2s idle after the first, then the third open",
+  "main": {
+    "first": {
+      "n": 7,
+      "min": 345,
+      "median": 378,
+      "max": 525,
+      "spread": 180,
+      "raw": [
+        378,
+        525,
+        366,
+        378,
+        345,
+        492,
+        360
+      ]
+    },
+    "later": {
+      "n": 7,
+      "min": 314,
+      "median": 344,
+      "max": 442,
+      "spread": 128,
+      "raw": [
+        405,
+        442,
+        436,
+        314,
+        344,
+        318,
+        317
+      ]
+    }
+  },
+  "branch": {
+    "first": {
+      "n": 7,
+      "min": 401,
+      "median": 498,
+      "max": 581,
+      "spread": 180,
+      "raw": [
+        528,
+        482,
+        401,
+        498,
+        426,
+        581,
+        541
+      ]
+    },
+    "later": {
+      "n": 7,
+      "min": 325,
+      "median": 389,
+      "max": 512,
+      "spread": 187,
+      "raw": [
+        409,
+        325,
+        381,
+        419,
+        512,
+        389,
+        345
+      ]
+    }
+  }
+}

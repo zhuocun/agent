@@ -1,0 +1,392 @@
+{
+  "setup": {
+    "date": "2026-12-26T11:34:21.116Z"
+  },
+  "openFrames": [
+    {
+      "t": 0,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 16,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 32,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 48,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 64,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 80,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 96,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 112,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 128,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 144,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 160,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    {
+      "t": 176,
+      "open": true,
+      "top": 416,
+      "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    }
+  ],
+  "baseUi": {
+    "mouseSlow160": {
+      "mid": {
+        "open": true,
+        "top": 566,
+        "transform": "matrix(1, 0, 0, 1, 0, 543.3)",
+        "swipe": "150px",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": false
+      }
+    },
+    "touchSlow160": {
+      "mid": {
+        "open": true,
+        "top": 556,
+        "transform": "matrix(1, 0, 0, 1, 0, 533.3)",
+        "swipe": "140px",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": true,
+        "top": 416,
+        "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+        "swipe": "0px",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      }
+    },
+    "mouseFast240": {
+      "mid": {
+        "open": true,
+        "top": 596,
+        "transform": "matrix(1, 0, 0, 1, 0, 573.3)",
+        "swipe": "180px",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": false
+      }
+    },
+    "touchFast240": {
+      "mid": {
+        "open": true,
+        "top": 596,
+        "transform": "matrix(1, 0, 0, 1, 0, 573.3)",
+        "swipe": "180px",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": false
+      }
+    },
+    "touchSlow240": {
+      "mid": {
+        "open": true,
+        "top": 626,
+        "transform": "matrix(1, 0, 0, 1, 0, 603.3)",
+        "swipe": "210px",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": true,
+        "top": 416,
+        "transform": "matrix(1, 0, 0, 1, 0, 393.3)",
+        "swipe": "0px",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      }
+    },
+    "expanded": {
+      "open": true,
+      "top": 23,
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "swipe": "0px",
+      "paneScroll": 0,
+      "paneOverflow": 1143
+    },
+    "panePoint": {
+      "x": 220,
+      "y": 143,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "mousePaneDragDown": {
+      "mid": {
+        "open": true,
+        "top": 23,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "0px",
+        "paneScroll": 0,
+        "paneOverflow": 1143
+      },
+      "after": {
+        "open": true,
+        "top": 23,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "0px",
+        "paneScroll": 0,
+        "paneOverflow": 1143
+      }
+    },
+    "touchPaneScrollUp": {
+      "mid": {
+        "open": true,
+        "top": 23,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "0px",
+        "paneScroll": 150,
+        "paneOverflow": 1143
+      },
+      "after": {
+        "open": true,
+        "top": 23,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "0px",
+        "paneScroll": 165,
+        "paneOverflow": 1143
+      }
+    },
+    "beforeScrolledDown": {
+      "open": true,
+      "top": 23,
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "swipe": "0px",
+      "paneScroll": 80,
+      "paneOverflow": 1143
+    },
+    "touchPaneDragDownWhileScrolled": {
+      "mid": {
+        "open": true,
+        "top": 23,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "0px",
+        "paneScroll": 0,
+        "paneOverflow": 1143
+      },
+      "after": {
+        "open": true,
+        "top": 23,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "0px",
+        "paneScroll": 0,
+        "paneOverflow": 1143
+      }
+    },
+    "touchPaneDragDownAtTop": {
+      "mid": {
+        "open": true,
+        "top": 163,
+        "transform": "matrix(1, 0, 0, 1, 0, 140)",
+        "swipe": "140px",
+        "paneScroll": 0,
+        "paneOverflow": 1143
+      },
+      "after": {
+        "open": true,
+        "top": 23,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "0px",
+        "paneScroll": 0,
+        "paneOverflow": 1143
+      }
+    }
+  },
+  "native": {
+    "rest": {
+      "open": true,
+      "top": 385,
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "swipe": "",
+      "paneScroll": 0,
+      "paneOverflow": 0
+    },
+    "mouseSlow160": {
+      "mid": {
+        "open": true,
+        "top": 535,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": true,
+        "top": 0,
+        "transform": "none",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      }
+    },
+    "touchSlow160": {
+      "mid": {
+        "open": true,
+        "top": 525,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": true,
+        "top": 385,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      }
+    },
+    "mouseDragUp220": {
+      "mid": {
+        "open": true,
+        "top": 181,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": true,
+        "top": 16,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      }
+    },
+    "touchFlick": {
+      "mid": {
+        "open": true,
+        "top": 445,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      },
+      "after": {
+        "open": true,
+        "top": 385,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 0
+      }
+    },
+    "panePoint": {
+      "x": 209,
+      "y": 505.296875,
+      "hit": "BUTTON.cl",
+      "inContent": true
+    },
+    "touchPaneScrollUp": {
+      "mid": {
+        "open": true,
+        "top": 235,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 1113
+      },
+      "after": {
+        "open": true,
+        "top": 16,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "swipe": "",
+        "paneScroll": 0,
+        "paneOverflow": 1113
+      }
+    }
+  }
+}

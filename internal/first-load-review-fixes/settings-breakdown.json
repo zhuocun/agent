@@ -1,0 +1,264 @@
+{
+  "measuredAt": "2026-12-26T15:37:18.071Z",
+  "runs": 5,
+  "main": {
+    "official": {
+      "n": 5,
+      "min": 315,
+      "median": 395,
+      "max": 442,
+      "spread": 127,
+      "raw": [
+        442,
+        395,
+        354,
+        399,
+        315
+      ]
+    },
+    "settingsClick": {
+      "n": 5,
+      "min": 305,
+      "median": 384,
+      "max": 432,
+      "spread": 127,
+      "raw": [
+        432,
+        384,
+        337,
+        388,
+        305
+      ]
+    },
+    "dialogWait": {
+      "n": 5,
+      "min": 10,
+      "median": 11,
+      "max": 17,
+      "spread": 7,
+      "raw": [
+        10,
+        11,
+        17,
+        11,
+        10
+      ]
+    },
+    "accountMenu": {
+      "n": 5,
+      "min": 459,
+      "median": 489,
+      "max": 571,
+      "spread": 112,
+      "raw": [
+        537,
+        489,
+        460,
+        459,
+        571
+      ]
+    },
+    "composer": {
+      "n": 5,
+      "min": 3945,
+      "median": 3957,
+      "max": 4060,
+      "spread": 115,
+      "raw": [
+        4060,
+        3945,
+        3951,
+        3957,
+        3973
+      ]
+    }
+  },
+  "branch": {
+    "official": {
+      "n": 5,
+      "min": 331,
+      "median": 509,
+      "max": 621,
+      "spread": 290,
+      "raw": [
+        501,
+        331,
+        621,
+        509,
+        550
+      ]
+    },
+    "settingsClick": {
+      "n": 5,
+      "min": 321,
+      "median": 490,
+      "max": 602,
+      "spread": 281,
+      "raw": [
+        490,
+        321,
+        602,
+        480,
+        531
+      ]
+    },
+    "dialogWait": {
+      "n": 5,
+      "min": 10,
+      "median": 19,
+      "max": 29,
+      "spread": 19,
+      "raw": [
+        11,
+        10,
+        19,
+        29,
+        19
+      ]
+    },
+    "accountMenu": {
+      "n": 5,
+      "min": 446,
+      "median": 492,
+      "max": 553,
+      "spread": 107,
+      "raw": [
+        553,
+        477,
+        492,
+        552,
+        446
+      ]
+    },
+    "composer": {
+      "n": 5,
+      "min": 2961,
+      "median": 2990,
+      "max": 3147,
+      "spread": 186,
+      "raw": [
+        3147,
+        3014,
+        2961,
+        2970,
+        2990
+      ]
+    }
+  },
+  "raw": {
+    "main": [
+      {
+        "composerMs": 4060,
+        "sidebarMs": 287,
+        "accountClickMs": 527,
+        "accountMenuMs": 537,
+        "settingsClickMs": 432,
+        "dialogWaitMs": 10,
+        "officialMs": 442,
+        "scriptsAtComposer": 18,
+        "scriptsTotal": 18
+      },
+      {
+        "composerMs": 3945,
+        "sidebarMs": 220,
+        "accountClickMs": 384,
+        "accountMenuMs": 489,
+        "settingsClickMs": 384,
+        "dialogWaitMs": 11,
+        "officialMs": 395,
+        "scriptsAtComposer": 18,
+        "scriptsTotal": 18
+      },
+      {
+        "composerMs": 3951,
+        "sidebarMs": 253,
+        "accountClickMs": 450,
+        "accountMenuMs": 460,
+        "settingsClickMs": 337,
+        "dialogWaitMs": 17,
+        "officialMs": 354,
+        "scriptsAtComposer": 18,
+        "scriptsTotal": 18
+      },
+      {
+        "composerMs": 3957,
+        "sidebarMs": 207,
+        "accountClickMs": 448,
+        "accountMenuMs": 459,
+        "settingsClickMs": 388,
+        "dialogWaitMs": 11,
+        "officialMs": 399,
+        "scriptsAtComposer": 18,
+        "scriptsTotal": 18
+      },
+      {
+        "composerMs": 3973,
+        "sidebarMs": 193,
+        "accountClickMs": 563,
+        "accountMenuMs": 571,
+        "settingsClickMs": 305,
+        "dialogWaitMs": 10,
+        "officialMs": 315,
+        "scriptsAtComposer": 18,
+        "scriptsTotal": 18
+      }
+    ],
+    "branch": [
+      {
+        "composerMs": 3147,
+        "sidebarMs": 213,
+        "accountClickMs": 542,
+        "accountMenuMs": 553,
+        "settingsClickMs": 490,
+        "dialogWaitMs": 11,
+        "officialMs": 501,
+        "scriptsAtComposer": 38,
+        "scriptsTotal": 40
+      },
+      {
+        "composerMs": 3014,
+        "sidebarMs": 242,
+        "accountClickMs": 465,
+        "accountMenuMs": 477,
+        "settingsClickMs": 321,
+        "dialogWaitMs": 10,
+        "officialMs": 331,
+        "scriptsAtComposer": 38,
+        "scriptsTotal": 40
+      },
+      {
+        "composerMs": 2961,
+        "sidebarMs": 217,
+        "accountClickMs": 484,
+        "accountMenuMs": 492,
+        "settingsClickMs": 602,
+        "dialogWaitMs": 19,
+        "officialMs": 621,
+        "scriptsAtComposer": 38,
+        "scriptsTotal": 40
+      },
+      {
+        "composerMs": 2970,
+        "sidebarMs": 185,
+        "accountClickMs": 543,
+        "accountMenuMs": 552,
+        "settingsClickMs": 480,
+        "dialogWaitMs": 29,
+        "officialMs": 509,
+        "scriptsAtComposer": 38,
+        "scriptsTotal": 40
+      },
+      {
+        "composerMs": 2990,
+        "sidebarMs": 222,
+        "accountClickMs": 437,
+        "accountMenuMs": 446,
+        "settingsClickMs": 531,
+        "dialogWaitMs": 19,
+        "officialMs": 550,
+        "scriptsAtComposer": 38,
+        "scriptsTotal": 40
+      }
+    ]
+  }
+}

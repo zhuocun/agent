@@ -1,0 +1,338 @@
+{
+  "measuredAt": "2026-12-26T14:38:19.580Z",
+  "origin": "http://127.0.0.1:3000",
+  "profiles": {
+    "mobile": {
+      "load": [
+        {
+          "htmlReady": 972,
+          "composerReady": 4015,
+          "ttfb": 10,
+          "fcp": 972,
+          "lcp": 3780,
+          "cls": 0,
+          "bootstrapMs": 162.5,
+          "longTaskMs": 587
+        },
+        {
+          "htmlReady": 943,
+          "composerReady": 3986,
+          "ttfb": 8.599999999627471,
+          "fcp": 948,
+          "lcp": 3784,
+          "cls": 0,
+          "bootstrapMs": 160.90000000037253,
+          "longTaskMs": 556
+        },
+        {
+          "htmlReady": 936,
+          "composerReady": 4018,
+          "ttfb": 9.199999999254942,
+          "fcp": 944,
+          "lcp": 3800,
+          "cls": 0,
+          "bootstrapMs": 162.59999999962747,
+          "longTaskMs": 612
+        },
+        {
+          "htmlReady": 934,
+          "composerReady": 3959,
+          "ttfb": 8.900000000372529,
+          "fcp": 980,
+          "lcp": 3788,
+          "cls": 0,
+          "bootstrapMs": 165.7000000011176,
+          "longTaskMs": 535
+        },
+        {
+          "htmlReady": 957,
+          "composerReady": 3982,
+          "ttfb": 7.799999998882413,
+          "fcp": 960,
+          "lcp": 3780,
+          "cls": 0,
+          "bootstrapMs": 164.40000000037253,
+          "longTaskMs": 587
+        },
+        {
+          "htmlReady": 936,
+          "composerReady": 3974,
+          "ttfb": 9.099999999627471,
+          "fcp": 936,
+          "lcp": 3824,
+          "cls": 0,
+          "bootstrapMs": 162.40000000037253,
+          "longTaskMs": 582
+        },
+        {
+          "htmlReady": 961,
+          "composerReady": 3990,
+          "ttfb": 8.699999999254942,
+          "fcp": 960,
+          "lcp": 3832,
+          "cls": 0,
+          "bootstrapMs": 164.2999999988824,
+          "longTaskMs": 589
+        }
+      ],
+      "loadSummary": {
+        "ttfb": {
+          "n": 7,
+          "min": 7.799999998882413,
+          "median": 8.900000000372529,
+          "p75": 9.149999999441206,
+          "max": 10,
+          "spread": 2.200000001117587
+        },
+        "fcp": {
+          "n": 7,
+          "min": 936,
+          "median": 960,
+          "p75": 966,
+          "max": 980,
+          "spread": 44
+        },
+        "lcp": {
+          "n": 7,
+          "min": 3780,
+          "median": 3788,
+          "p75": 3812,
+          "max": 3832,
+          "spread": 52
+        },
+        "cls": {
+          "n": 7,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "max": 0,
+          "spread": 0
+        },
+        "composerReady": {
+          "n": 7,
+          "min": 3959,
+          "median": 3986,
+          "p75": 4002.5,
+          "max": 4018,
+          "spread": 59
+        },
+        "bootstrapMs": {
+          "n": 7,
+          "min": 160.90000000037253,
+          "median": 162.59999999962747,
+          "p75": 164.34999999962747,
+          "max": 165.7000000011176,
+          "spread": 4.800000000745058
+        },
+        "longTaskMs": {
+          "n": 7,
+          "min": 535,
+          "median": 587,
+          "p75": 588,
+          "max": 612,
+          "spread": 77
+        }
+      },
+      "interactions": {
+        "raw": {
+          "settings": [
+            454,
+            420,
+            480,
+            325,
+            429
+          ],
+          "menus": [
+            112,
+            108,
+            102,
+            103,
+            121
+          ]
+        },
+        "settings": {
+          "n": 5,
+          "min": 325,
+          "median": 429,
+          "p75": 454,
+          "max": 480,
+          "spread": 155
+        },
+        "menus": {
+          "n": 5,
+          "min": 102,
+          "median": 108,
+          "p75": 112,
+          "max": 121,
+          "spread": 19
+        }
+      }
+    },
+    "desktop": {
+      "load": [
+        {
+          "htmlReady": 28,
+          "composerReady": 252,
+          "ttfb": 8,
+          "fcp": 44,
+          "lcp": 280,
+          "cls": 0,
+          "bootstrapMs": 17.700000001117587,
+          "longTaskMs": 56
+        },
+        {
+          "htmlReady": 33,
+          "composerReady": 255,
+          "ttfb": 8.799999998882413,
+          "fcp": 44,
+          "lcp": 276,
+          "cls": 0,
+          "bootstrapMs": 17.59999999962747,
+          "longTaskMs": 54
+        },
+        {
+          "htmlReady": 28,
+          "composerReady": 262,
+          "ttfb": 7.400000000372529,
+          "fcp": 32,
+          "lcp": 276,
+          "cls": 0,
+          "bootstrapMs": 24.90000000037253,
+          "longTaskMs": 57
+        },
+        {
+          "htmlReady": 44,
+          "composerReady": 260,
+          "ttfb": 8.300000000745058,
+          "fcp": 64,
+          "lcp": 292,
+          "cls": 0,
+          "bootstrapMs": 17.399999998509884,
+          "longTaskMs": 56
+        },
+        {
+          "htmlReady": 25,
+          "composerReady": 231,
+          "ttfb": 7.700000001117587,
+          "fcp": 40,
+          "lcp": 256,
+          "cls": 0,
+          "bootstrapMs": 16.699999999254942,
+          "longTaskMs": 55
+        },
+        {
+          "htmlReady": 30,
+          "composerReady": 246,
+          "ttfb": 6.800000000745058,
+          "fcp": 48,
+          "lcp": 268,
+          "cls": 0,
+          "bootstrapMs": 17.800000000745058,
+          "longTaskMs": 60
+        },
+        {
+          "htmlReady": 31,
+          "composerReady": 261,
+          "ttfb": 8.400000000372529,
+          "fcp": 44,
+          "lcp": 276,
+          "cls": 0,
+          "bootstrapMs": 18.799999998882413,
+          "longTaskMs": 109
+        }
+      ],
+      "loadSummary": {
+        "ttfb": {
+          "n": 7,
+          "min": 6.800000000745058,
+          "median": 8,
+          "p75": 8.350000000558794,
+          "max": 8.799999998882413,
+          "spread": 1.9999999981373549
+        },
+        "fcp": {
+          "n": 7,
+          "min": 32,
+          "median": 44,
+          "p75": 46,
+          "max": 64,
+          "spread": 32
+        },
+        "lcp": {
+          "n": 7,
+          "min": 256,
+          "median": 276,
+          "p75": 278,
+          "max": 292,
+          "spread": 36
+        },
+        "cls": {
+          "n": 7,
+          "min": 0,
+          "median": 0,
+          "p75": 0,
+          "max": 0,
+          "spread": 0
+        },
+        "composerReady": {
+          "n": 7,
+          "min": 231,
+          "median": 255,
+          "p75": 260.5,
+          "max": 262,
+          "spread": 31
+        },
+        "bootstrapMs": {
+          "n": 7,
+          "min": 16.699999999254942,
+          "median": 17.700000001117587,
+          "p75": 18.299999999813735,
+          "max": 24.90000000037253,
+          "spread": 8.200000001117587
+        },
+        "longTaskMs": {
+          "n": 7,
+          "min": 54,
+          "median": 56,
+          "p75": 58.5,
+          "max": 109,
+          "spread": 55
+        }
+      },
+      "interactions": {
+        "raw": {
+          "settings": [
+            347,
+            306,
+            301,
+            306,
+            299
+          ],
+          "menus": [
+            55,
+            53,
+            42,
+            57,
+            40
+          ]
+        },
+        "settings": {
+          "n": 5,
+          "min": 299,
+          "median": 306,
+          "p75": 306,
+          "max": 347,
+          "spread": 48
+        },
+        "menus": {
+          "n": 5,
+          "min": 40,
+          "median": 53,
+          "p75": 55,
+          "max": 57,
+          "spread": 17
+        }
+      }
+    }
+  }
+}

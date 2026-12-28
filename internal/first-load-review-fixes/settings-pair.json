@@ -1,0 +1,36 @@
+{
+  "measuredAt": "2026-12-26T15:50:41.410Z",
+  "order": "43c9bb3 then current branch, repeated",
+  "reviewed": {
+    "n": 7,
+    "min": 349,
+    "median": 362,
+    "max": 701,
+    "spread": 352,
+    "raw": [
+      362,
+      701,
+      675,
+      349,
+      352,
+      359,
+      365
+    ]
+  },
+  "branch": {
+    "n": 7,
+    "min": 413,
+    "median": 464,
+    "max": 520,
+    "spread": 107,
+    "raw": [
+      455,
+      519,
+      503,
+      413,
+      520,
+      464,
+      414
+    ]
+  }
+}

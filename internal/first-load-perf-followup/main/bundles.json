@@ -1,0 +1,225 @@
+{
+  "local": {
+    "scripts": [
+      {
+        "src": "/_next/static/chunks/14nl8epvql4w9.js",
+        "file": "14nl8epvql4w9.js",
+        "raw": 50805,
+        "gzip": 10608,
+        "brotli": 9085,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/024ly.7f73fh~.js",
+        "file": "024ly.7f73fh~.js",
+        "raw": 226472,
+        "gzip": 70793,
+        "brotli": 60500,
+        "hits": [
+          "react-dom"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/070q9hy2x21~7.js",
+        "file": "070q9hy2x21~7.js",
+        "raw": 146399,
+        "gzip": 39281,
+        "brotli": 33552,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/turbopack-0gxcof14ux3tf.js",
+        "file": "turbopack-0gxcof14ux3tf.js",
+        "raw": 10581,
+        "gzip": 4153,
+        "brotli": 3739,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/0ja~wxc275-l_.js",
+        "file": "0ja~wxc275-l_.js",
+        "raw": 9868,
+        "gzip": 3636,
+        "brotli": 3196,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/01n1yostcu20k.js",
+        "file": "01n1yostcu20k.js",
+        "raw": 27372,
+        "gzip": 8543,
+        "brotli": 7405,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/0ub67nr2kuqfr.js",
+        "file": "0ub67nr2kuqfr.js",
+        "raw": 25121,
+        "gzip": 9159,
+        "brotli": 8267,
+        "hits": [
+          "base-ui"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/0hnr7a7ps1oju.js",
+        "file": "0hnr7a7ps1oju.js",
+        "raw": 56938,
+        "gzip": 19187,
+        "brotli": 17076,
+        "hits": [
+          "base-ui",
+          "lucide"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/08v83edinsng_.js",
+        "file": "08v83edinsng_.js",
+        "raw": 55327,
+        "gzip": 19004,
+        "brotli": 16831,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/0av05fn6.aawr.js",
+        "file": "0av05fn6.aawr.js",
+        "raw": 54770,
+        "gzip": 12939,
+        "brotli": 11277,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/14_kniu9pvr-4.js",
+        "file": "14_kniu9pvr-4.js",
+        "raw": 22507,
+        "gzip": 7924,
+        "brotli": 7117,
+        "hits": [
+          "base-ui"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/0u6mo1g0xvagx.js",
+        "file": "0u6mo1g0xvagx.js",
+        "raw": 71626,
+        "gzip": 21121,
+        "brotli": 18556,
+        "hits": [
+          "streamdown",
+          "mermaid",
+          "shiki",
+          "katex",
+          "MarkdownRenderer"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/082~vfjb25xun.js",
+        "file": "082~vfjb25xun.js",
+        "raw": 52945,
+        "gzip": 18764,
+        "brotli": 16811,
+        "hits": [
+          "base-ui"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/08i8fupf0cyzb.js",
+        "file": "08i8fupf0cyzb.js",
+        "raw": 452273,
+        "gzip": 120658,
+        "brotli": 95709,
+        "hits": [
+          "ChatThread",
+          "composer-textarea",
+          "MarkdownRenderer",
+          "base-ui"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/0yet9k0~q9qmf.js",
+        "file": "0yet9k0~q9qmf.js",
+        "raw": 417700,
+        "gzip": 126286,
+        "brotli": 104347,
+        "hits": [
+          "streamdown",
+          "mermaid",
+          "shiki",
+          "katex"
+        ]
+      },
+      {
+        "src": "/_next/static/chunks/0hnlnwto0h04c.js",
+        "file": "0hnlnwto0h04c.js",
+        "raw": 68397,
+        "gzip": 21205,
+        "brotli": 18634,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/0pcfea8a20gy2.js",
+        "file": "0pcfea8a20gy2.js",
+        "raw": 5856,
+        "gzip": 2516,
+        "brotli": 2207,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/03~yq9q893hmn.js",
+        "file": "03~yq9q893hmn.js",
+        "raw": 112594,
+        "gzip": 39627,
+        "brotli": 35158,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/0whcvssnlnno6.js",
+        "file": "0whcvssnlnno6.js",
+        "raw": 23017,
+        "gzip": 7737,
+        "brotli": 6793,
+        "hits": [
+          "react-dom"
+        ]
+      }
+    ],
+    "css": [
+      {
+        "src": "/_next/static/chunks/074mfkj.wwv02.css",
+        "file": "074mfkj.wwv02.css",
+        "raw": 1097,
+        "gzip": 525,
+        "brotli": 442,
+        "hits": []
+      },
+      {
+        "src": "/_next/static/chunks/015t-a2_7o6yu.css",
+        "file": "015t-a2_7o6yu.css",
+        "raw": 163672,
+        "gzip": 26231,
+        "brotli": 20486,
+        "hits": [
+          "streamdown",
+          "shiki",
+          "katex",
+          "composer-textarea"
+        ]
+      }
+    ],
+    "totals": {
+      "htmlBytes": 17464,
+      "jsCount": 19,
+      "cssCount": 2,
+      "jsRaw": 1890568,
+      "jsGzip": 563141,
+      "jsBrotli": 476260,
+      "cssRaw": 164769,
+      "cssGzip": 26756,
+      "cssBrotli": 20928,
+      "streamdown": [
+        "0u6mo1g0xvagx.js",
+        "0yet9k0~q9qmf.js"
+      ]
+    }
+  }
+}

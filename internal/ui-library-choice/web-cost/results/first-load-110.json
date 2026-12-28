@@ -1,0 +1,328 @@
+{
+  "route": "/",
+  "firstLoadUncompressedJsBytes": 1792619,
+  "raw": 1792619,
+  "gzip": 528952,
+  "chunks": 17,
+  "baseUiMarkedChunks": [
+    {
+      "file": "static/chunks/0i-_sgds1.9xw.js",
+      "gzip": 11551,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/0uc_kxdkb832k.js",
+      "gzip": 20274,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/0x4uv9-kgi0m5.js",
+      "gzip": 17772,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0_z0j06n2znm0.js",
+      "gzip": 8708,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/03tmwhdqv-956.js",
+      "gzip": 21021,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0xwtvvxd8tnmp.js",
+      "gzip": 18242,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": false,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0u5075ax.8mx5.js",
+      "gzip": 118879,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/16w4vmddnlrzi.js",
+      "gzip": 29649,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": true
+      }
+    }
+  ],
+  "perFile": [
+    {
+      "file": "static/chunks/0i-_sgds1.9xw.js",
+      "raw": 32376,
+      "gzip": 11551,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/01n1yostcu20k.js",
+      "raw": 27372,
+      "gzip": 8543,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0av05fn6.aawr.js",
+      "raw": 54770,
+      "gzip": 12939,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0uc_kxdkb832k.js",
+      "raw": 60328,
+      "gzip": 20274,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/0x4uv9-kgi0m5.js",
+      "raw": 49673,
+      "gzip": 17772,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0pcfea8a20gy2.js",
+      "raw": 5856,
+      "gzip": 2516,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0_z0j06n2znm0.js",
+      "raw": 24005,
+      "gzip": 8708,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/03tmwhdqv-956.js",
+      "raw": 70643,
+      "gzip": 21021,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0xwtvvxd8tnmp.js",
+      "raw": 50316,
+      "gzip": 18242,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": false,
+        "data-base-ui": true,
+        "useRender": true,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0u5075ax.8mx5.js",
+      "raw": 444944,
+      "gzip": 118879,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/0yet9k0~q9qmf.js",
+      "raw": 417700,
+      "gzip": 126286,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/16w4vmddnlrzi.js",
+      "raw": 97360,
+      "gzip": 29649,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": true,
+        "BaseUI": true,
+        "data-base-ui": false,
+        "useRender": true,
+        "mergeProps": true
+      }
+    },
+    {
+      "file": "static/chunks/0whcvssnlnno6.js",
+      "raw": 23017,
+      "gzip": 7737,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/14nl8epvql4w9.js",
+      "raw": 50805,
+      "gzip": 10608,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/024ly.7f73fh~.js",
+      "raw": 226472,
+      "gzip": 70793,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/0f_at--wkfhj3.js",
+      "raw": 146401,
+      "gzip": 39283,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    },
+    {
+      "file": "static/chunks/turbopack-0ztl43sr8d6rx.js",
+      "raw": 10581,
+      "gzip": 4151,
+      "hits": {
+        "@base-ui": false,
+        "base-ui": false,
+        "BaseUI": false,
+        "data-base-ui": false,
+        "useRender": false,
+        "mergeProps": false
+      }
+    }
+  ]
+}

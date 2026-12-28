@@ -1,0 +1,16 @@
+{
+  "measuredAt": "2026-12-26T14:41:05.030Z",
+  "origin": "http://127.0.0.1:3001",
+  "nextDir": "/agent/repos/agent/web/.next",
+  "totals": {
+    "jsRaw": 1200234,
+    "jsGzip": 361805,
+    "jsBrotli": 313897,
+    "cssRaw": 164769,
+    "cssGzip": 26756,
+    "cssBrotli": 20928,
+    "jsCount": 19,
+    "cssCount": 2
+  },
+  "streamdownHits": []
+}

@@ -1,0 +1,57 @@
+[
+  {
+    "name": "home-1280-light",
+    "title": "Olune — multi-model AI chat",
+    "glass": false,
+    "olune": 2,
+    "glassbell": 0,
+    "brandHits": [],
+    "beforeHash": "83bb19881b280ff60cded32141727ff12416c97e980aa728c7e09ff9e8a36903",
+    "afterHash": "83bb19881b280ff60cded32141727ff12416c97e980aa728c7e09ff9e8a36903",
+    "samePixels": true
+  },
+  {
+    "name": "home-390-light",
+    "title": "Olune — multi-model AI chat",
+    "glass": false,
+    "olune": 2,
+    "glassbell": 0,
+    "brandHits": [],
+    "beforeHash": "018e16e83e2efde198753a3e333c6028ca3018da9881220b6b2f9a3d205e842c",
+    "afterHash": "018e16e83e2efde198753a3e333c6028ca3018da9881220b6b2f9a3d205e842c",
+    "samePixels": true
+  },
+  {
+    "name": "home-1280-dark",
+    "title": "Olune — multi-model AI chat",
+    "glass": false,
+    "olune": 2,
+    "glassbell": 0,
+    "brandHits": [],
+    "beforeHash": "8b7d7aed0802cf523e68c5ae8fe12a489c8c3d5cb0b5b523aa6654ea9c029eba",
+    "afterHash": "8b7d7aed0802cf523e68c5ae8fe12a489c8c3d5cb0b5b523aa6654ea9c029eba",
+    "samePixels": true
+  },
+  {
+    "name": "status-1280-light",
+    "title": "Platform status · Olune",
+    "glass": false,
+    "olune": 1,
+    "glassbell": 0,
+    "brandHits": [],
+    "beforeHash": "572389bf818cd5d49cf09aebfe4d56a85b4fa5d9fb6729a0435f80aa571e4086",
+    "afterHash": "2b1d5c1a277d217b4e29610e13eaa2aec02315fb66286e28ee3f8714f7fd8bfb",
+    "samePixels": false
+  },
+  {
+    "name": "notfound-1280-light",
+    "title": "Page not found · Olune",
+    "glass": false,
+    "olune": 1,
+    "glassbell": 0,
+    "brandHits": [],
+    "beforeHash": "0ba6b2b232a573fd245d519da9d0d99fa505be500a9db4f655acaaf41190efbd",
+    "afterHash": "0ba6b2b232a573fd245d519da9d0d99fa505be500a9db4f655acaaf41190efbd",
+    "samePixels": true
+  }
+]

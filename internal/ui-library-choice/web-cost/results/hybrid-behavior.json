@@ -1,0 +1,36 @@
+{
+  "hybridMenu": {
+    "keyboard": {
+      "activeRole": "menuitemcheckbox",
+      "activeText": "Temporary chat"
+    },
+    "afterArrow": "Temporary chat",
+    "afterEscape": {
+      "menu": false,
+      "active": "Chat menu"
+    },
+    "coldMenu": {
+      "n": 7,
+      "min": 40,
+      "median": 58,
+      "max": 71,
+      "values": [
+        40,
+        44,
+        52,
+        58,
+        58,
+        63,
+        71
+      ]
+    }
+  },
+  "nativeSliceFixed": {
+    "nativeKeyboard": {
+      "activeRole": "menuitem",
+      "activeText": "Temporary Chat"
+    },
+    "nativeArrow": "Copy Conversation",
+    "longPressMenus": 2
+  }
+}

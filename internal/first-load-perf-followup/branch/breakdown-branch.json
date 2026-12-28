@@ -1,0 +1,116 @@
+{
+  "first": [
+    {
+      "total": 389,
+      "clickMs": 378,
+      "waitMs": 11,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 337,
+      "clickMs": 328,
+      "waitMs": 9,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 381,
+      "clickMs": 369,
+      "waitMs": 12,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 377,
+      "clickMs": 364,
+      "waitMs": 13,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 338,
+      "clickMs": 327,
+      "waitMs": 11,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    }
+  ],
+  "later": [
+    {
+      "total": 363,
+      "clickMs": 354,
+      "waitMs": 9,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 392,
+      "clickMs": 381,
+      "waitMs": 11,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 354,
+      "clickMs": 336,
+      "waitMs": 18,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 406,
+      "clickMs": 377,
+      "waitMs": 29,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    },
+    {
+      "total": 363,
+      "clickMs": 353,
+      "waitMs": 10,
+      "dialogCount": 2,
+      "settingsNodes": 77,
+      "tabPanels": 0,
+      "tabPanelLabels": [],
+      "generalForm": false,
+      "scripts": 39
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Letter G, Glassbell's reserve mark</title>
+<style>
+/* Page */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#eef0f4;color:#14161d;font:16px/1.5 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1000px;margin:0 auto;padding:56px 32px 72px}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.035em}
+h2{font-size:24px;letter-spacing:-.02em;margin:48px 0 16px}
+.lead{max-width:620px;margin-top:14px;font-size:18px;color:#3b404d}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{display:flex;align-items:center;justify-content:center;min-height:168px;padding:28px;border-radius:24px;background:#fff}
+.card.tint{background:#dde1ea}
+.card.night{background:#0d0f15;color:#f2f4fa}
+.card.black{background:#000}
+.lock{display:inline-flex;align-items:center;gap:14px}
+.lock svg{display:block;height:33.30px;width:auto}
+table{border-collapse:collapse;width:100%;background:#fff;border-radius:16px;overflow:hidden}
+td,th{text-align:left;padding:10px 16px;border-top:1px solid #e6e9f0;font-weight:400;vertical-align:top}
+tr:first-child>*{border-top:0}
+th{font-weight:600;width:40%}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+@media (max-width:640px){main{padding:36px 18px 48px}.two{grid-template-columns:minmax(0,1fr)}}
+
+/* The mark. --s is the tile size; every length is a hundredth of it. */
+.g{--u:calc(var(--s)/100);position:relative;display:inline-block;flex:none;width:var(--s);height:var(--s);max-width:100%;border-radius:calc(var(--u)*22.4);overflow:hidden;isolation:isolate;background:var(--tile);
+  --tile:linear-gradient(#fff,#e2e8f5);
+  --half:linear-gradient(200deg,#3f79ff,#1a3de0 55%,#2f5df5);
+  --quarter:linear-gradient(200deg,#a5dbff,#4b9bff);
+  --shadow:rgba(0,14,90,.38);--edge:rgba(255,255,255,.55);--edge-top:#fff}
+.g.dark{
+  --tile:linear-gradient(#1a2140,#060812);
+  --half:linear-gradient(200deg,#5b8cff,#2547ea 55%,#3d69f8);
+  --quarter:linear-gradient(200deg,#c6e7ff,#74b6ff);
+  --shadow:rgba(0,0,0,.6);--edge:rgba(255,255,255,.1);--edge-top:rgba(255,255,255,.34)}
+.g::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:9;pointer-events:none;
+  box-shadow:inset 0 0 0 calc(var(--u)*.45) var(--edge),inset 0 calc(var(--u)*.9) calc(var(--u)*1) calc(var(--u)*-.5) var(--edge-top)}
+.g b{position:absolute;display:block;overflow:hidden;box-shadow:0 calc(var(--u)*2.8) calc(var(--u)*6.5) calc(var(--u)*-1) var(--shadow)}
+.g .half{left:calc(var(--u)*11);top:calc(var(--u)*14);width:calc(var(--u)*39);height:calc(var(--u)*72);
+  border-radius:calc(var(--u)*36) calc(var(--u)*3) calc(var(--u)*3) calc(var(--u)*36);background:var(--half);--lip:rgba(170,200,255,.65)}
+.g .quarter{left:calc(var(--u)*54);top:calc(var(--u)*51);width:calc(var(--u)*35);height:calc(var(--u)*35);
+  border-radius:calc(var(--u)*3) calc(var(--u)*3) calc(var(--u)*32) calc(var(--u)*3);background:var(--quarter);--lip:rgba(255,255,255,.6)}
+/* bright rim */
+.g b::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:3;padding:calc(var(--u)*.9);
+  background:linear-gradient(150deg,rgba(255,255,255,.95),rgba(255,255,255,.25) 40%,rgba(255,255,255,.2) 60%,rgba(255,255,255,.85));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+/* light inside the glass */
+.g b::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:2;
+  box-shadow:inset 0 calc(var(--u)*-7) calc(var(--u)*9) calc(var(--u)*-6) var(--lip),inset calc(var(--u)*2) calc(var(--u)*3) calc(var(--u)*6) calc(var(--u)*-2) rgba(255,255,255,.4)}
+/* without the tile, beside the name */
+.g.free{background:none;overflow:visible;border-radius:0}
+.g.free::after{display:none}
+.g.free.on-dark{--half:linear-gradient(200deg,#5b8cff,#2547ea 55%,#3d69f8)}
+/* one colour */
+.g.flat{--ink:#000;background:none;border-radius:0}
+.g.flat.white{--ink:#fff}
+.g.flat b{background:var(--ink);box-shadow:none}
+.g.flat::after,.g.flat b::before,.g.flat b::after{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Letter G</h1>
+<p class="lead">Glassbell's reserve mark, kept for future use. The logo in use is Swing, in Pearl.</p>
+
+<h2>Icon</h2>
+<div class="two"><div class="card tint"><i class="g " style="--s:240px" role="img" aria-label="Letter G, light"><b class="half"></b><b class="quarter"></b></i></div><div class="card night"><i class="g dark" style="--s:240px" role="img" aria-label="Letter G, dark"><b class="half"></b><b class="quarter"></b></i></div></div>
+
+<h2>With the name</h2>
+<div class="two"><div class="card"><span class="lock"><i class="g free" style="--s:62px" role="img" aria-label="Letter G"><b class="half"></b><b class="quarter"></b></i><svg viewBox="0 0 578.76 115.84" role="img" aria-label="Glassbell"><path fill="currentColor" d="M58.49 115.84Q41.37 115.84 28.16 108.4Q14.96 100.96 7.48 87.92Q0 74.88 0 58Q0 40.96 7.48 27.92Q14.96 14.88 28.16 7.44Q41.37 0 58.49 0Q68.46 0 77.06 3.04Q85.66 6.09 92.41 11.38Q99.16 16.66 103.56 23.55L87.07 33.92Q84.21 29.39 79.61 25.9Q75 22.4 69.53 20.45Q64.05 18.51 58.49 18.51Q47.46 18.51 38.92 23.55Q30.39 28.6 25.5 37.46Q20.62 46.32 20.62 58Q20.62 69.44 25.42 78.38Q30.22 87.32 38.88 92.41Q47.54 97.5 58.9 97.5Q67.54 97.5 74.35 94.1Q81.16 90.71 85.21 84.63Q89.25 78.55 89.67 70.57H63.32V54.46H109.14V67.52Q108.9 82.68 102.33 93.51Q95.77 104.35 84.45 110.09Q73.13 115.84 58.49 115.84ZM115.75 113.92V1.92H135.24V113.92ZM172.91 115.84Q158.56 115.84 150.64 109.43Q142.72 103.02 142.72 91.36Q142.72 78.7 151.19 72.2Q159.66 65.71 174.97 65.71H194.53Q193.48 57.58 189.71 53.31Q185.94 49.04 178.77 49.04Q173.36 49.04 169.09 51.37Q164.83 53.7 161.91 58.55L144.75 52.51Q147.15 47.3 151.46 42.59Q155.77 37.88 162.49 34.94Q169.21 32 178.77 32Q190.73 32 198.66 36.59Q206.59 41.19 210.46 49.62Q214.32 58.06 214.18 69.8L213.77 113.92H195.63L195.24 104.37Q192.11 109.92 186.51 112.88Q180.91 115.84 172.91 115.84ZM175.85 99.49Q181.33 99.49 185.68 96.99Q190.03 94.48 192.5 90.33Q194.97 86.17 194.97 81.33V80.42H181.47Q170.91 80.42 166.77 83.15Q162.62 85.88 162.62 90.81Q162.62 94.87 166.1 97.18Q169.59 99.49 175.85 99.49ZM253.92 115.84Q246.04 115.84 239.34 113.46Q232.64 111.09 227.67 106.7Q222.7 102.31 220 96.16L236.74 88.56Q239.19 92.7 243.61 95.61Q248.03 98.53 253.67 98.53Q259.41 98.53 262.72 96.72Q266.03 94.92 266.03 91.54Q266.03 88.25 263.42 86.56Q260.82 84.87 256.19 83.73L248.76 81.79Q237.35 78.77 230.83 72.29Q224.3 65.81 224.3 57.42Q224.3 45.28 232.13 38.64Q239.96 32 254.54 32Q261.97 32 268.31 34.21Q274.66 36.41 279.2 40.37Q283.73 44.32 285.52 49.58L269.32 56.97Q268 53.34 263.59 51.26Q259.18 49.18 254.34 49.18Q249.43 49.18 246.74 51.27Q244.06 53.36 244.06 57.03Q244.06 59.32 246.54 60.97Q249.02 62.63 253.7 63.74L263.6 66.19Q271.44 68.11 276.27 72.26Q281.11 76.41 283.38 81.53Q285.65 86.65 285.65 91.7Q285.65 98.9 281.49 104.38Q277.33 109.85 270.19 112.85Q263.04 115.84 253.92 115.84ZM321.12 115.84Q313.24 115.84 306.54 113.46Q299.84 111.09 294.87 106.7Q289.9 102.31 287.2 96.16L303.94 88.56Q306.39 92.7 310.81 95.61Q315.23 98.53 320.87 98.53Q326.61 98.53 329.92 96.72Q333.23 94.92 333.23 91.54Q333.23 88.25 330.62 86.56Q328.02 84.87 323.39 83.73L315.96 81.79Q304.55 78.77 298.03 72.29Q291.5 65.81 291.5 57.42Q291.5 45.28 299.33 38.64Q307.16 32 321.74 32Q329.17 32 335.51 34.21Q341.86 36.41 346.4 40.37Q350.93 44.32 352.72 49.58L336.52 56.97Q335.2 53.34 330.79 51.26Q326.38 49.18 321.54 49.18Q316.63 49.18 313.94 51.27Q311.26 53.36 311.26 57.03Q311.26 59.32 313.74 60.97Q316.22 62.63 320.9 63.74L330.8 66.19Q338.64 68.11 343.47 72.26Q348.31 76.41 350.58 81.53Q352.85 86.65 352.85 91.7Q352.85 98.9 348.69 104.38Q344.53 109.85 337.39 112.85Q330.24 115.84 321.12 115.84ZM403.13 115.84Q394.92 115.84 388.63 112.26Q382.33 108.69 378.19 102.16L377.46 113.92H358.95V1.92H378.44V45.27Q382.58 38.9 388.79 35.45Q395 32 403.13 32Q414.11 32 422.23 37.15Q430.34 42.31 434.82 51.71Q439.29 61.11 439.29 73.92Q439.29 86.57 434.82 96.05Q430.34 105.53 422.23 110.69Q414.11 115.84 403.13 115.84ZM398.25 97.97Q404.33 97.97 409.01 94.89Q413.68 91.8 416.42 86.38Q419.15 80.95 419.15 73.92Q419.15 66.88 416.51 61.47Q413.88 56.05 409.19 53Q404.5 49.95 398.41 49.95Q392.6 49.95 388.06 53.01Q383.52 56.06 380.98 61.48Q378.44 66.9 378.44 73.93Q378.44 80.96 380.97 86.4Q383.51 91.84 387.98 94.91Q392.45 97.97 398.25 97.97ZM482.72 115.84Q470.93 115.84 461.84 110.48Q452.75 105.12 447.58 95.68Q442.4 86.24 442.4 73.92Q442.4 61.6 447.7 52.16Q453.01 42.72 462.28 37.36Q471.55 32 483.57 32Q494.24 32 502.99 37.52Q511.73 43.04 516.92 53.54Q522.11 64.05 522.11 78.89H462.69Q463.49 87.91 469.85 93.15Q476.22 98.39 484.64 98.39Q491.59 98.39 496.08 95.34Q500.57 92.29 503.01 87.42L520.35 94.44Q517.03 101.05 511.74 105.89Q506.45 110.72 499.2 113.28Q491.96 115.84 482.72 115.84ZM463.79 64.18H501Q500.52 58.83 497.73 55.42Q494.94 52.01 491.01 50.32Q487.08 48.63 483.02 48.63Q479.12 48.63 474.87 50.25Q470.62 51.87 467.52 55.29Q464.43 58.72 463.79 64.18ZM527.91 113.92V1.92H547.4V113.92ZM559.27 113.92V1.92H578.76V113.92Z"/></svg></span></div><div class="card night"><span class="lock"><i class="g free on-dark" style="--s:62px" role="img" aria-label="Letter G"><b class="half"></b><b class="quarter"></b></i><svg viewBox="0 0 578.76 115.84" role="img" aria-label="Glassbell"><path fill="currentColor" d="M58.49 115.84Q41.37 115.84 28.16 108.4Q14.96 100.96 7.48 87.92Q0 74.88 0 58Q0 40.96 7.48 27.92Q14.96 14.88 28.16 7.44Q41.37 0 58.49 0Q68.46 0 77.06 3.04Q85.66 6.09 92.41 11.38Q99.16 16.66 103.56 23.55L87.07 33.92Q84.21 29.39 79.61 25.9Q75 22.4 69.53 20.45Q64.05 18.51 58.49 18.51Q47.46 18.51 38.92 23.55Q30.39 28.6 25.5 37.46Q20.62 46.32 20.62 58Q20.62 69.44 25.42 78.38Q30.22 87.32 38.88 92.41Q47.54 97.5 58.9 97.5Q67.54 97.5 74.35 94.1Q81.16 90.71 85.21 84.63Q89.25 78.55 89.67 70.57H63.32V54.46H109.14V67.52Q108.9 82.68 102.33 93.51Q95.77 104.35 84.45 110.09Q73.13 115.84 58.49 115.84ZM115.75 113.92V1.92H135.24V113.92ZM172.91 115.84Q158.56 115.84 150.64 109.43Q142.72 103.02 142.72 91.36Q142.72 78.7 151.19 72.2Q159.66 65.71 174.97 65.71H194.53Q193.48 57.58 189.71 53.31Q185.94 49.04 178.77 49.04Q173.36 49.04 169.09 51.37Q164.83 53.7 161.91 58.55L144.75 52.51Q147.15 47.3 151.46 42.59Q155.77 37.88 162.49 34.94Q169.21 32 178.77 32Q190.73 32 198.66 36.59Q206.59 41.19 210.46 49.62Q214.32 58.06 214.18 69.8L213.77 113.92H195.63L195.24 104.37Q192.11 109.92 186.51 112.88Q180.91 115.84 172.91 115.84ZM175.85 99.49Q181.33 99.49 185.68 96.99Q190.03 94.48 192.5 90.33Q194.97 86.17 194.97 81.33V80.42H181.47Q170.91 80.42 166.77 83.15Q162.62 85.88 162.62 90.81Q162.62 94.87 166.1 97.18Q169.59 99.49 175.85 99.49ZM253.92 115.84Q246.04 115.84 239.34 113.46Q232.64 111.09 227.67 106.7Q222.7 102.31 220 96.16L236.74 88.56Q239.19 92.7 243.61 95.61Q248.03 98.53 253.67 98.53Q259.41 98.53 262.72 96.72Q266.03 94.92 266.03 91.54Q266.03 88.25 263.42 86.56Q260.82 84.87 256.19 83.73L248.76 81.79Q237.35 78.77 230.83 72.29Q224.3 65.81 224.3 57.42Q224.3 45.28 232.13 38.64Q239.96 32 254.54 32Q261.97 32 268.31 34.21Q274.66 36.41 279.2 40.37Q283.73 44.32 285.52 49.58L269.32 56.97Q268 53.34 263.59 51.26Q259.18 49.18 254.34 49.18Q249.43 49.18 246.74 51.27Q244.06 53.36 244.06 57.03Q244.06 59.32 246.54 60.97Q249.02 62.63 253.7 63.74L263.6 66.19Q271.44 68.11 276.27 72.26Q281.11 76.41 283.38 81.53Q285.65 86.65 285.65 91.7Q285.65 98.9 281.49 104.38Q277.33 109.85 270.19 112.85Q263.04 115.84 253.92 115.84ZM321.12 115.84Q313.24 115.84 306.54 113.46Q299.84 111.09 294.87 106.7Q289.9 102.31 287.2 96.16L303.94 88.56Q306.39 92.7 310.81 95.61Q315.23 98.53 320.87 98.53Q326.61 98.53 329.92 96.72Q333.23 94.92 333.23 91.54Q333.23 88.25 330.62 86.56Q328.02 84.87 323.39 83.73L315.96 81.79Q304.55 78.77 298.03 72.29Q291.5 65.81 291.5 57.42Q291.5 45.28 299.33 38.64Q307.16 32 321.74 32Q329.17 32 335.51 34.21Q341.86 36.41 346.4 40.37Q350.93 44.32 352.72 49.58L336.52 56.97Q335.2 53.34 330.79 51.26Q326.38 49.18 321.54 49.18Q316.63 49.18 313.94 51.27Q311.26 53.36 311.26 57.03Q311.26 59.32 313.74 60.97Q316.22 62.63 320.9 63.74L330.8 66.19Q338.64 68.11 343.47 72.26Q348.31 76.41 350.58 81.53Q352.85 86.65 352.85 91.7Q352.85 98.9 348.69 104.38Q344.53 109.85 337.39 112.85Q330.24 115.84 321.12 115.84ZM403.13 115.84Q394.92 115.84 388.63 112.26Q382.33 108.69 378.19 102.16L377.46 113.92H358.95V1.92H378.44V45.27Q382.58 38.9 388.79 35.45Q395 32 403.13 32Q414.11 32 422.23 37.15Q430.34 42.31 434.82 51.71Q439.29 61.11 439.29 73.92Q439.29 86.57 434.82 96.05Q430.34 105.53 422.23 110.69Q414.11 115.84 403.13 115.84ZM398.25 97.97Q404.33 97.97 409.01 94.89Q413.68 91.8 416.42 86.38Q419.15 80.95 419.15 73.92Q419.15 66.88 416.51 61.47Q413.88 56.05 409.19 53Q404.5 49.95 398.41 49.95Q392.6 49.95 388.06 53.01Q383.52 56.06 380.98 61.48Q378.44 66.9 378.44 73.93Q378.44 80.96 380.97 86.4Q383.51 91.84 387.98 94.91Q392.45 97.97 398.25 97.97ZM482.72 115.84Q470.93 115.84 461.84 110.48Q452.75 105.12 447.58 95.68Q442.4 86.24 442.4 73.92Q442.4 61.6 447.7 52.16Q453.01 42.72 462.28 37.36Q471.55 32 483.57 32Q494.24 32 502.99 37.52Q511.73 43.04 516.92 53.54Q522.11 64.05 522.11 78.89H462.69Q463.49 87.91 469.85 93.15Q476.22 98.39 484.64 98.39Q491.59 98.39 496.08 95.34Q500.57 92.29 503.01 87.42L520.35 94.44Q517.03 101.05 511.74 105.89Q506.45 110.72 499.2 113.28Q491.96 115.84 482.72 115.84ZM463.79 64.18H501Q500.52 58.83 497.73 55.42Q494.94 52.01 491.01 50.32Q487.08 48.63 483.02 48.63Q479.12 48.63 474.87 50.25Q470.62 51.87 467.52 55.29Q464.43 58.72 463.79 64.18ZM527.91 113.92V1.92H547.4V113.92ZM559.27 113.92V1.92H578.76V113.92Z"/></svg></span></div></div>
+
+<h2>One colour</h2>
+<div class="two"><div class="card"><i class="g flat" style="--s:132px" role="img" aria-label="Letter G, black"><b class="half"></b><b class="quarter"></b></i></div><div class="card black"><i class="g flat white" style="--s:132px" role="img" aria-label="Letter G, white"><b class="half"></b><b class="quarter"></b></i></div></div>
+
+<h2>Before using it</h2>
+<p>GlobalFoundries, a chip maker, builds its lowercase g from the same two shapes in a different order. Get a trademark check first.</p>
+
+<h2>Shapes</h2>
+<p>The tile is 100 × 100, measured from its top left. The half is 39 × 72 at (11, 14), with left corners of radius 36 and right corners of radius 3. The quarter is 35 × 35 at (54, 51), with a lower right corner of radius 32 and the rest 3.</p>
+
+<h2>Files in this folder</h2>
+<table>
+<tr><th><code>icon-light.svg</code>, <code>icon-dark.svg</code></th><td>Icon with its tile, vector</td></tr>
+<tr><th><code>icon-light-1024.png</code>, <code>icon-dark-1024.png</code></th><td>The same icons at 1024 px, with transparent corners</td></tr>
+<tr><th><code>symbol-black.svg</code>, <code>symbol-white.svg</code></th><td>One colour, no tile</td></tr>
+<tr><th><code>lockup-light.svg</code>, <code>lockup-dark.svg</code></th><td>Mark with the name, for light and dark backgrounds</td></tr>
+<tr><th><code>concept-2-letter-g.png</code></th><td>The concept as first shown</td></tr>
+</table>
+</main>
+</body>
+</html>

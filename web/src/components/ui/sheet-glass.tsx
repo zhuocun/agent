@@ -11,5 +11,6 @@ export {
 export {
   SheetGlassPage,
   SheetGlassPages,
+  useSheetGlassPageHeader,
   useSheetGlassPages,
 } from "@/components/ui/sheet-pages-glass";

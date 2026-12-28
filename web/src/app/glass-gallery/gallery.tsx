@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ActivityGlass } from "@/components/glass/activity-glass";
@@ -57,6 +57,7 @@ import {
   SheetGlassPage,
   SheetGlassPages,
   SheetGlassTrigger,
+  useSheetGlassPageHeader,
   useSheetGlassPages,
 } from "@/components/ui/sheet-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
@@ -74,6 +75,75 @@ import { useLayout } from "@/lib/use-layout";
 import { TYPE_STEPS, type TypeStep } from "@/lib/glass-type";
 import { SPRING, useSpring } from "@/lib/use-spring";
 
+// A form page that asks before it loses text, and the list page that opens it.
+function FactProbe() {
+  const pages = useSheetGlassPages();
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const leaveRef = useRef<() => void>(() => {});
+  useSheetGlassPageHeader({
+    doneDisabled: !text,
+    onDone: pages.pop,
+    onLeaveRequest: text
+      ? (leave) => {
+          leaveRef.current = leave;
+          setAsking(true);
+        }
+      : undefined,
+  });
+  return (
+    <>
+      <input
+        aria-label="Fact"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <ConfirmGlass open={asking} onOpenChange={setAsking}>
+        <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
+        <ConfirmGlassContent
+          title="Discard Changes?"
+          action="Discard Changes"
+          cancel="Keep Editing"
+          onConfirm={() => leaveRef.current()}
+        />
+      </ConfirmGlass>
+    </>
+  );
+}
+
+function MemoryProbe() {
+  const pages = useSheetGlassPages();
+  const [on, setOn] = useState(true);
+  useSheetGlassPageHeader({
+    action: on
+      ? {
+          label: "Add a fact",
+          icon: <Plus aria-hidden="true" size={20} />,
+          testId: "memory-add-button",
+          onClick: () =>
+            pages.push(
+              <SheetGlassPage
+                title="New Fact"
+                done="Save"
+                doneTestId="memory-edit-save"
+                backTestId="memory-edit-cancel"
+              >
+                <FactProbe />
+              </SheetGlassPage>,
+            ),
+        }
+      : undefined,
+  });
+  return (
+    <CardGlass>
+      <CardRowGlass>
+        Use Memory
+        <SwitchGlass checked={on} onCheckedChange={setOn} aria-label="Use Memory" />
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
 function PagedSheetRoot({ onRename }: { onRename: () => void }) {
   const pages = useSheetGlassPages();
   return (
@@ -81,6 +151,18 @@ function PagedSheetRoot({ onRename }: { onRename: () => void }) {
       <input aria-label="Sheet note" />
       <CardRowGlass as="button" onClick={onRename}>
         Rename sheet
+      </CardRowGlass>
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Memory">
+              <MemoryProbe />
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Memory
       </CardRowGlass>
       <CardRowGlass
         as="button"

@@ -18,6 +18,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { Glass } from "@/components/glass/glass";
+import { ButtonGlass } from "@/components/ui/button-glass";
 import {
   GlassMotionProvider,
   driveSheetSpring,
@@ -242,10 +243,13 @@ export function DialogGlassContent({
   const headerBack = pagesBack
     ? `Back to ${pages?.previousTitle ?? ""}`
     : back;
-  const headerOnBack = pagesBack ? pages?.pop : onBack;
+  const headerOnBack = pagesBack ? pages?.back : onBack;
   const headerDone = pages?.done ?? done;
   const headerDoneDisabled = pages?.doneDisabled ?? doneDisabled;
   const headerOnDone = pages?.onDone ?? onDone;
+  const pageAction = pages?.action;
+  // Wide layouts put a form page's Cancel and Save at the bottom right.
+  const footer = !asSheet && Boolean(pages?.done);
   const dragRef = useRef<{
     y0: number;
     pointer: number;
@@ -314,7 +318,7 @@ export function DialogGlassContent({
       if (event.key === "Escape" && pages && pages.depth > 1) {
         event.preventDefault();
         event.stopPropagation();
-        pages.pop();
+        pages.back();
         return;
       }
       trapTab(event, popupNode);
@@ -545,6 +549,7 @@ export function DialogGlassContent({
                     aria-label={
                       typeof headerBack === "string" ? headerBack : "Back"
                     }
+                    data-testid={pages?.backTestId}
                     onClick={headerOnBack}
                   >
                     <ChevronLeft aria-hidden="true" size={20} />
@@ -567,6 +572,7 @@ export function DialogGlassContent({
                   aria-label={
                     typeof headerBack === "string" ? headerBack : "Back"
                   }
+                  data-testid={footer ? undefined : pages?.backTestId}
                   onClick={headerOnBack}
                 >
                   <ChevronLeft aria-hidden="true" size={18} />
@@ -577,6 +583,17 @@ export function DialogGlassContent({
                 <DialogPrimitive.Title data-slot="dialog-title" className="g-ti">
                   {pages.title}
                 </DialogPrimitive.Title>
+              ) : null}
+              {!asSheet && pageAction ? (
+                <button
+                  type="button"
+                  className="g-hb"
+                  aria-label={pageAction.label}
+                  data-testid={pageAction.testId}
+                  onClick={pageAction.onClick}
+                >
+                  {pageAction.icon}
+                </button>
               ) : null}
               {!asSheet ? (
                 <DialogPrimitive.Close
@@ -593,10 +610,21 @@ export function DialogGlassContent({
                   type="button"
                   className="g-hb pri"
                   aria-label={headerDone}
+                  data-testid={pages?.doneTestId}
                   disabled={headerDoneDisabled}
                   onClick={headerOnDone}
                 >
                   <Check aria-hidden="true" size={20} />
+                </button>
+              ) : pageAction ? (
+                <button
+                  type="button"
+                  className="g-hb"
+                  aria-label={pageAction.label}
+                  data-testid={pageAction.testId}
+                  onClick={pageAction.onClick}
+                >
+                  {pageAction.icon}
                 </button>
               ) : actionLabel ? (
                 <button
@@ -618,6 +646,30 @@ export function DialogGlassContent({
             >
               {children}
             </div>
+            {footer ? (
+              <div className="g-shf">
+                {pagesBack ? (
+                  <ButtonGlass
+                    type="button"
+                    size="sm"
+                    data-testid={pages?.backTestId}
+                    onClick={pages?.back}
+                  >
+                    Cancel
+                  </ButtonGlass>
+                ) : null}
+                <ButtonGlass
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  data-testid={pages?.doneTestId}
+                  disabled={pages?.doneDisabled}
+                  onClick={pages?.onDone}
+                >
+                  {pages?.done}
+                </ButtonGlass>
+              </div>
+            ) : null}
           </Glass>
           </SheetPagesHostContext.Provider>
         </TitleHostContext.Provider>

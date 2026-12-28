@@ -238,6 +238,21 @@ async function settledBox(target: Locator) {
   return (await target.boundingBox())!;
 }
 
+// Paths of the requests that start or continue a chat.
+function capturePosts(page: Page): string[] {
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      request.method() === "POST" &&
+      path.startsWith("/api/conversations")
+    ) {
+      posts.push(path);
+    }
+  });
+  return posts;
+}
+
 test.describe("composer with the flag off", () => {
   test("a hyphenated slash word sends as typed", async ({ page }) => {
     await page.goto("/");
@@ -1036,10 +1051,17 @@ test.describe("glass composer", () => {
     page,
     context,
   }) => {
+    const posts = capturePosts(page);
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     const field = page.getByTestId("composer-textarea");
     const send = page.getByTestId("composer-send");
+    await page.getByTestId("composer-file-input").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("notes"),
+    });
+    await toggleFromPlus(page, "json-mode-toggle");
     await field.fill("Keep this draft");
     await expect(send).toBeEnabled();
     await context.setOffline(true);
@@ -1047,8 +1069,48 @@ test.describe("glass composer", () => {
     await field.press("Enter");
     await expect(field).toHaveValue("Keep this draft");
     await expect(page.getByTestId("user-message-text")).toHaveCount(0);
+    await field.press("ControlOrMeta+Enter");
+    // Long enough for a send to leave and fail.
+    await page.waitForTimeout(1_000);
+    expect(posts).toEqual([]);
+    await expect(field).toHaveValue("Keep this draft");
+    await expect(page.getByText("Request only")).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: /JSON Output on for this message/ }),
+    ).toBeVisible();
+    await expect(page.getByText("Couldn't create conversation")).toHaveCount(0);
     await context.setOffline(false);
     await expect(send).toBeEnabled();
+    await field.press("Enter");
+    await expect(page.getByTestId("user-message-text")).toHaveText(
+      "Keep this draft",
+    );
+    expect(posts.filter((path) => path === "/api/conversations")).toHaveLength(1);
+  });
+
+  test("offline, the send chord keeps the draft when Enter adds a line", async ({
+    page,
+    context,
+  }) => {
+    const posts = capturePosts(page);
+    await stubBootstrap(page, (body) => {
+      body.preferences.sendOnEnter = false;
+    });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("Keep this draft");
+    await context.setOffline(true);
+    await expect(page.getByTestId("composer-send")).toBeDisabled();
+    await field.press("ControlOrMeta+Enter");
+    await page.waitForTimeout(1_000);
+    expect(posts).toEqual([]);
+    await expect(field).toHaveValue("Keep this draft");
+    await context.setOffline(false);
+    await field.press("ControlOrMeta+Enter");
+    await expect(page.getByTestId("user-message-text")).toHaveText(
+      "Keep this draft",
+    );
   });
 
   test("the composer sits 14px up on the phone and 16px when wide", async ({

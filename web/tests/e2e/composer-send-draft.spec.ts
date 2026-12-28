@@ -264,6 +264,48 @@ test.describe("composer send uses the text visible at gesture start", () => {
     }
   });
 
+  // Keys only: glass gives an aria-disabled Send no pointer events, so a
+  // mouse press cannot start a held send while the draft waits to join.
+  for (const gesture of ["enter", "shortcut"] as const) {
+    test(`glass: going offline during a held ${gesture} sends nothing`, async ({
+      page,
+      context,
+    }) => {
+      const posts = captureMessagePosts(page);
+      await saveAccountDraft(page);
+      await page.evaluate(() => localStorage.setItem("olune.glass", "1"));
+      await prepareGesture(page, gesture);
+      const release = await holdBootstrap(page);
+      await page.reload({ waitUntil: "commit" });
+      // Type once the glass composer is in: text typed before it can be lost
+      // on load, which is not what this test is about.
+      await expect(
+        page.locator('[data-glass-mount="composer-glass"]'),
+      ).toHaveCount(1);
+      await typeEarly(page);
+      const field = page.getByTestId("composer-textarea");
+      // aria-disabled stays true until the join, so read the property.
+      await expect(page.getByTestId("composer-send")).toHaveJSProperty(
+        "disabled",
+        false,
+      );
+      await startGesture(page, gesture);
+      release();
+      await waitForBootstrap(page);
+      await expect(field).toHaveValue(TYPED);
+      await context.setOffline(true);
+      await finishGesture(page, gesture);
+      // The saved draft joins, as after any press that sends nothing.
+      await expect(field).toHaveValue(COMBINED);
+      await page.waitForTimeout(1_000);
+      expect(posts).toEqual([]);
+      await expect(field).toHaveValue(COMBINED);
+      await context.setOffline(false);
+      await field.press("ControlOrMeta+Enter");
+      await expect.poll(() => posts).toEqual([COMBINED]);
+    });
+  }
+
   test("Send stays unavailable until the combined draft is on screen", async ({
     page,
   }) => {

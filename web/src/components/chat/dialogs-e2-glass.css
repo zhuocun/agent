@@ -1,0 +1,327 @@
+/* Current Settings still uses z-50. ConfirmGlass sits at --z-menu (45), so a
+   nested confirm paints behind that dialog. Raise the token while these
+   bodies are on screen. */
+:root[data-glass]:has([data-glass-mount="memory-dialog-glass"]),
+:root[data-glass]:has([data-glass-mount="template-library-dialog-glass"]) {
+  --z-menu: 60;
+}
+
+:root[data-glass] .e2-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  color: var(--label);
+}
+
+/* The body scrolls, so nothing in it gives up height. */
+:root[data-glass] .e2-body > * {
+  flex-shrink: 0;
+}
+
+:root[data-glass] .e2-title {
+  margin: 0 0 12px;
+  font-size: var(--t3);
+  line-height: var(--t3-l);
+  font-weight: 650;
+}
+
+:root[data-glass] .e2-lead,
+:root[data-glass] .e2-foot,
+:root[data-glass] .e2-note {
+  margin: 0 0 16px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+:root[data-glass] .e2-foot {
+  margin: 8px 16px 20px;
+  font-size: var(--fn);
+  line-height: calc(var(--fn) * 1.42);
+}
+
+:root[data-glass] .e2-group {
+  margin: 0 0 20px;
+}
+
+:root[data-glass] .e2-group > h3 {
+  margin: 0;
+  padding: 0 16px 8px;
+  font-size: var(--hl);
+  line-height: var(--hl-l);
+  font-weight: 600;
+}
+
+:root[data-glass] .e2-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 16px;
+  color: var(--red);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+:root[data-glass] .e2-conf-error {
+  margin: 12px 0 0;
+}
+
+:root[data-glass] .e2-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+:root[data-glass] .e2-empty h2 {
+  margin: 0;
+  font-size: var(--t3);
+  line-height: var(--t3-l);
+  font-weight: 650;
+}
+
+:root[data-glass] .e2-empty p {
+  margin: 0;
+  max-width: 300px;
+  color: var(--label2);
+  font-size: var(--sh);
+  line-height: var(--sh-l);
+}
+
+:root[data-glass] .e2-auth {
+  width: min(400px, calc(100% - 32px));
+}
+
+:root[data-glass] .e2-share-copy {
+  margin: 2px 16px 16px;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+}
+
+:root[data-glass] .e2-share-create {
+  padding: 0 0 8px;
+}
+
+:root[data-glass] .e2-share-create .g-btn {
+  width: 100%;
+}
+
+:root[data-glass] .e2-measure {
+  display: flow-root;
+}
+
+:root[data-glass] .e2-submit {
+  padding: 0 0 8px;
+}
+
+:root[data-glass] .e2-submit .g-btn {
+  width: 100%;
+}
+
+:root[data-glass] .e2-pass {
+  position: relative;
+}
+
+:root[data-glass] .e2-pass.e2-field-cell .g-field {
+  padding-right: 44px;
+}
+
+:root[data-glass] .e2-eye {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+}
+
+:root[data-glass] .e2-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-glass] .e2-row-main .e2-sub {
+  display: block;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+
+/* Each row sits in its own list item, which hides it from .g-row + .g-row. */
+:root[data-glass] .e2-body li + li > .g-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 0.5px;
+  background: var(--sep);
+}
+
+:root[data-glass] .e2-chev {
+  flex: none;
+  color: var(--label3);
+}
+
+:root[data-glass] .e2-row-value {
+  max-width: 55%;
+  min-width: 0;
+  color: var(--label2);
+  text-align: right;
+}
+
+:root[data-glass] .e2-act {
+  color: var(--tint);
+  font-weight: 500;
+}
+
+:root[data-glass] .e2-act.e2-red {
+  color: var(--red);
+}
+
+:root[data-glass] .e2-field-cell {
+  display: block;
+}
+
+/* Inside a card the cell is the field, so the input draws no box. */
+:root[data-glass] .e2-field-cell .g-field,
+:root[data-glass] .e2-row-main .g-field.e2-link {
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: max(16px, var(--bd));
+  line-height: var(--bd-l);
+}
+
+:root[data-glass] .e2-row-main .g-field.e2-link {
+  min-height: 0;
+}
+
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .e2-field-cell .g-field {
+    min-height: 26px;
+  }
+}
+
+:root[data-glass] .e2-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+
+:root[data-glass] .e2-cap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-height: 32px;
+  min-width: 56px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: var(--fn);
+  line-height: 1.2;
+}
+
+:root[data-glass] .e2-cap[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--tint);
+}
+
+:root[data-glass] .e2-kc {
+  font: 500 var(--fn) / 1.2 var(--font);
+  color: var(--label);
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+:root[data-glass] .e2-cap-error {
+  display: block;
+  color: var(--orange);
+  font-size: var(--fn);
+  line-height: var(--fn-l);
+}
+
+:root[data-glass] .e2-kc-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The shared page brings its own screen-high frame. */
+:root[data-glass] .e2-shared .fp-page,
+:root[data-glass] .e2-shared .fp-scroll {
+  min-height: 0;
+  z-index: auto;
+  background: transparent;
+}
+
+:root[data-glass] .e2-shared .fp-col {
+  padding: 0 2px 16px;
+}
+
+:root[data-glass] .e2-own {
+  display: flex;
+  width: 100%;
+}
+
+:root[data-glass].ax .e2-body .g-row:has(.e2-cap, .e2-row-value) {
+  flex-wrap: wrap;
+}
+
+:root[data-glass].ax .e2-body .g-row:has(.e2-cap, .e2-row-value) > .e2-row-main {
+  flex-basis: 100%;
+}
+
+:root[data-glass].ax .e2-body .e2-row-main,
+:root[data-glass].ax .e2-body .e2-row-value,
+:root[data-glass].ax .e2-body .e2-cap {
+  overflow-wrap: anywhere;
+}
+
+:root[data-glass].ax .e2-body .e2-row-value {
+  max-width: 100%;
+  text-align: left;
+}
+
+:root[data-glass].ax .e2-body .e2-cap {
+  max-width: 100%;
+}
+
+:root[data-glass].ax .e2-body .e2-kc-row {
+  flex-wrap: wrap;
+}
+
+:root[data-glass].ax .e2-body .e2-kc {
+  white-space: normal;
+}
+
+:root[data-glass] .e2-skel {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--fill);
+}
+
+:root[data-glass] .e2-back {
+  margin: 0 0 12px;
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .e2-body li + li > .g-row::before {
+    height: 1px;
+    background: CanvasText;
+  }
+
+  :root[data-glass] .e2-cap,
+  :root[data-glass] .e2-skel {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

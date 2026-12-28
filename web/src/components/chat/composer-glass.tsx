@@ -4,7 +4,6 @@ import "./composer-glass.css";
 
 import {
   forwardRef,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -973,10 +972,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       [counted],
     );
 
-    // Publish after paint. A store update from a layout effect makes React run
-    // every pending effect before the frame, and the message list then pins a
-    // new question while its rows still have their placeholder heights.
-    useEffect(() => {
+    useLayoutEffect(() => {
       publishLive({
         composerSearch,
         searchEnabled,

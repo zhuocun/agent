@@ -399,7 +399,10 @@ export function MessageListGlass({
       `[data-message-id="${CSS.escape(pinnedQuestionId)}"]`,
     );
     if (!row) return;
-    const rowTop = row.getBoundingClientRect().top;
+    // A new row is still rising into place, so take its translateY off and pin
+    // where it comes to rest.
+    const rise = new DOMMatrixReadOnly(getComputedStyle(row).transform).m42;
+    const rowTop = row.getBoundingClientRect().top - rise;
     const scrollerTop = el.getBoundingClientRect().top;
     el.scrollTop += rowTop - scrollerTop - pinInsetPx(el);
     atBottomRef.current = false;

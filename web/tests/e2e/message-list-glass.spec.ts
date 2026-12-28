@@ -70,6 +70,49 @@ test.describe("glass message list", () => {
     expect(gap).toBeGreaterThan(8);
   });
 
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`a second question pins where the first one sat at ${viewport.width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+
+      const questionOffset = () =>
+        page.getByRole("region", { name: "Messages" }).evaluate((node) => {
+          const rows = node.querySelectorAll('[data-message-role="user"]');
+          return (
+            rows[rows.length - 1]!.getBoundingClientRect().top -
+            node.getBoundingClientRect().top
+          );
+        });
+      // The first question needs no scroll, so it shows where a question rests.
+      let restingAt = 0;
+
+      for (const turn of [0, 1]) {
+        await page.getByTestId("composer-textarea").fill("SLOW: write a long answer");
+        await page.getByTestId("composer-send").click();
+        const answer = page.getByTestId("assistant-message").nth(turn);
+        await expect(answer).toHaveAttribute("data-status", "streaming", {
+          timeout: 15_000,
+        });
+        // Past the entrance animation, while the answer is still streaming.
+        await page.waitForTimeout(500);
+        if (turn === 0) restingAt = await questionOffset();
+        else expect(Math.abs((await questionOffset()) - restingAt)).toBeLessThan(2);
+        await expect(answer).toHaveAttribute("data-status", "streaming");
+        await expect(answer).toHaveAttribute("data-status", "done", {
+          timeout: 20_000,
+        });
+      }
+    });
+  }
+
   test("the Messages scroller keeps its node and scroll when the glass list arrives", async ({
     page,
   }) => {

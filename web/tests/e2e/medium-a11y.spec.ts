@@ -7,7 +7,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./coverage-fixture";
 
-import { BE_URL, waitForBootstrap } from "./helpers";
+import { BE_URL, renderedBox, waitForBootstrap } from "./helpers";
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -470,7 +470,7 @@ test.describe("code copy touch target", () => {
     const copy = assistant.locator('[data-streamdown="code-block-copy-button"]');
     await expect(copy).toBeVisible();
     const pre = assistant.locator('[data-streamdown="code-block-body"] pre');
-    const before = await pre.boundingBox();
+    const before = await renderedBox(pre);
     const readHit = () =>
       copy.evaluate((el) => {
         const r = el.getBoundingClientRect();
@@ -490,9 +490,9 @@ test.describe("code copy touch target", () => {
     // The visible control stays Streamdown's 24 px box; only the hit region grows.
     expect(hit.visualW).toBe(24);
     expect(hit.visualH).toBe(24);
-    const after = await pre.boundingBox();
-    expect(after?.width).toBe(before?.width);
-    expect(after?.height).toBe(before?.height);
+    const after = await renderedBox(pre);
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
   });
 });
 

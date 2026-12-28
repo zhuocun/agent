@@ -8,8 +8,14 @@ import {
   type ReactNode,
 } from "react";
 
-import { SourcesPanelGlass } from "@/components/chat/sources-panel-glass";
-import { SubagentPanelGlass } from "@/components/chat/subagent-panel-glass";
+import {
+  AnswerScopeContext,
+  SourcesPanelGlass,
+} from "@/components/chat/sources-panel-glass";
+import {
+  ResearchPartialNote,
+  SubagentPanelGlass,
+} from "@/components/chat/subagent-panel-glass";
 import { ToolGroupPanelGlass } from "@/components/chat/tool-group-panel-glass";
 import { ToolPartViewGlass } from "@/components/chat/tool-part-glass";
 import { WebSearchPanelGlass } from "@/components/chat/web-search-panel-glass";
@@ -60,6 +66,15 @@ function SubagentSlot(props: ComponentProps<typeof SubagentPanel>) {
   return <SubagentPanelGlass current={currents.subagentPanel} {...props} />;
 }
 
+// Scopes the details pane to one answer: everything inside shares it.
+function AnswerScope({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <AnswerScopeContext.Provider value={id}>
+      {children}
+    </AnswerScopeContext.Provider>
+  );
+}
+
 function ToolGroupSlot(props: ComponentProps<typeof ToolGroupPanel>) {
   const currents = useContext(ResearchCurrentsContext);
   if (!currents) return <></>;
@@ -86,4 +101,6 @@ export const ResearchAnswerParts = {
   ToolGroupPanel: ToolGroupSlot,
   ToolPartView: ToolPartSlot,
   WebSearchPanel: WebSearchSlot,
+  Scope: AnswerScope,
+  PartialNote: ResearchPartialNote,
 };

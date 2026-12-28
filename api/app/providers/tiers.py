@@ -430,10 +430,13 @@ def _tier(
 # bootstrap all reflect this table. Anthropic and OpenAI are alternate paths
 # selected by `PROVIDER_BACKEND` (see `_anthropic_binding` / `_openai_binding`).
 #
-# DeepSeek V4.1 Flash pricing, per api-docs.deepseek.com/quick_start/pricing.
-# Every DeepSeek tier calls `deepseek-flash` (served by DeepSeek-V4.1-Flash-1214).
-# List rates stored here are the OFF-PEAK card, per 1M tokens:
-#   input (cache miss) $0.15, output $0.60, input (cache hit) $0.003.
+# DeepSeek pricing, per api-docs.deepseek.com/quick_start/pricing.
+# Smart calls `deepseek-v4-pro` (served by DeepSeek-V4-Pro-0813). The other
+# tiers call `deepseek-flash` (served by DeepSeek-V4.1-Flash-1214), and so do
+# Smart turns that come from Auto or Deep Research (see `flash_binding`).
+# List rates stored here are the OFF-PEAK card, per 1M tokens
+# (input cache miss / output / input cache hit):
+#   V4 Pro $0.66 / $1.98 / $0.022; V4.1 Flash $0.15 / $0.60 / $0.003.
 # Peak hours bill exactly double. Peak is 01:00-04:00 and 06:00-10:00 UTC,
 # Monday-Friday, excluding Chinese public holidays. `compute_cost_breakdown`
 # applies the peak multiplier from the provider-call start instant.
@@ -489,21 +492,21 @@ TIER_BINDINGS: tuple[TierBinding, ...] = (
             "1M",
         ),
         provider_id="deepseek",
-        model_id="deepseek-flash",
-        list_price_in_per_m=0.15,
-        list_price_out_per_m=0.60,
+        model_id="deepseek-v4-pro",
+        list_price_in_per_m=0.66,
+        list_price_out_per_m=1.98,
         long_context_flat=True,
-        cache_read_per_m=0.003,
+        cache_read_per_m=0.022,
         thinking=True,
         reasoning_effort="high",
-        model_label="DeepSeek V4.1 Flash",
+        model_label="DeepSeek V4 Pro",
         supports_web_search=True,
     ),
     TierBinding(
         tier=_tier(
             "pro",
             "Pro",
-            "Same Flash model as Smart, with maximum thinking effort.",
+            "Flash model with maximum thinking effort.",
             "slow",
             "high",
             "1M",
@@ -758,6 +761,25 @@ _FAKE_SUPPORTS_VISION: dict[ModelTierId, bool] = {
     "auto": True,
     "pro": True,
 }
+
+
+def flash_binding(binding: TierBinding) -> TierBinding:
+    """Serve DeepSeek Smart on V4.1 Flash; any other binding is unchanged.
+
+    Auto stays on the cheaper model, and a Deep Research run on V4 Pro would
+    exceed the per-run budget cap.
+    """
+    if binding.model_id != "deepseek-v4-pro":
+        return binding
+    flash = next(b for b in TIER_BINDINGS if b.tier.id == "auto")
+    return replace(
+        binding,
+        model_id=flash.model_id,
+        list_price_in_per_m=flash.list_price_in_per_m,
+        list_price_out_per_m=flash.list_price_out_per_m,
+        cache_read_per_m=flash.cache_read_per_m,
+        model_label="DeepSeek V4.1 Flash",
+    )
 
 
 def _binding_for_provider(

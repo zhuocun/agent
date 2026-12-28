@@ -402,13 +402,18 @@ def test_session_multiplier_wins_when_both_pricing_modes_set() -> None:
     assert bd.long_context.tier_scope == "session"
 
 
-def test_active_promo_reprices_at_promo_rates() -> None:
+# Monday UTC: both DeepSeek peak windows and the off-peak gap between them.
+_promo_hours = pytest.mark.parametrize("hour, multiplier", [(2, 2), (5, 1), (7, 2)])
+
+
+@_promo_hours
+def test_active_promo_reprices_at_promo_rates(hour: int, multiplier: int) -> None:
     """T05: an active promo bills at the promo rates and flips `promo_applied`."""
     from datetime import UTC, datetime, timedelta
 
     from app.providers.tiers import PromoPricing
 
-    now = datetime.now(UTC)
+    now = datetime(2026, 12, 28, hour, tzinfo=UTC)
     binding = _flat_binding(
         promo=PromoPricing(
             promo_id="launch",
@@ -420,17 +425,18 @@ def test_active_promo_reprices_at_promo_rates() -> None:
     usage = UsageUpdate(input_tokens=1000, output_tokens=1000)
     bd = compute_cost_breakdown(usage=usage, binding=binding, now=now)
     assert bd.promo_applied is True
-    assert bd.subtotal_usd == pytest.approx((1000 * 0.5 + 1000 * 1.0) / 1_000_000)
-    assert bd.list_price_in_per_m == 0.5
+    assert bd.subtotal_usd == pytest.approx((1000 * 0.5 + 1000 * 1.0) * multiplier / 1_000_000)
+    assert bd.list_price_in_per_m == 0.5 * multiplier
 
 
-def test_lapsed_promo_is_inert() -> None:
+@_promo_hours
+def test_lapsed_promo_is_inert(hour: int, multiplier: int) -> None:
     """An expired promo reverts to list rates with no other change."""
     from datetime import UTC, datetime, timedelta
 
     from app.providers.tiers import PromoPricing
 
-    now = datetime.now(UTC)
+    now = datetime(2026, 12, 28, hour, tzinfo=UTC)
     binding = _flat_binding(
         promo=PromoPricing(
             promo_id="launch",
@@ -442,7 +448,7 @@ def test_lapsed_promo_is_inert() -> None:
     usage = UsageUpdate(input_tokens=1000, output_tokens=1000)
     bd = compute_cost_breakdown(usage=usage, binding=binding, now=now)
     assert bd.promo_applied is False
-    assert bd.subtotal_usd == pytest.approx((1000 * 1.0 + 1000 * 2.0) / 1_000_000)
+    assert bd.subtotal_usd == pytest.approx((1000 * 1.0 + 1000 * 2.0) * multiplier / 1_000_000)
 
 
 def test_image_token_formula_adds_input_tokens_only_when_present() -> None:

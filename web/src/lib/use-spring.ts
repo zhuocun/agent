@@ -32,7 +32,6 @@ type Listener = (value: number) => void;
 const live = new Set<Spring>();
 let ticking = false;
 let lastT = 0;
-let first = false;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -44,7 +43,7 @@ function hidden(): boolean {
 
 function startLoop(): void {
   if (ticking || hidden() || live.size === 0) return;
-  ticking = first = true;
+  ticking = true;
   lastT = performance.now();
   requestAnimationFrame(tick);
 }
@@ -54,9 +53,8 @@ function tick(now: number): void {
     ticking = false;
     return;
   }
-  const dt = clamp((now - lastT) / 1000, 0.001, first ? 0.034 : 0.3);
+  const dt = clamp((now - lastT) / 1000, 0.001, 0.3);
   lastT = now;
-  first = false;
   for (const spring of [...live]) spring.step(dt);
   if (live.size && !hidden()) requestAnimationFrame(tick);
   else ticking = false;
@@ -81,6 +79,7 @@ export class Spring {
   k = 0;
   c = 0;
   done?: () => void;
+  private starting = false;
 
   constructor(value: number, on: Listener, options: SpringOptions = {}) {
     this.v = value;
@@ -109,6 +108,7 @@ export class Spring {
       this.done?.();
       return;
     }
+    if (!live.has(this)) this.starting = true;
     live.add(this);
     startLoop();
   }
@@ -121,8 +121,12 @@ export class Spring {
   }
 
   step(dt: number): void {
-    const steps = Math.ceil(dt / 0.004);
-    const h = dt / steps;
+    // The loop is shared, so a new spring's first frame can span time from
+    // before it started. Cap it, or the spring jumps ahead.
+    const span = this.starting ? Math.min(dt, 0.034) : dt;
+    this.starting = false;
+    const steps = Math.ceil(span / 0.004);
+    const h = span / steps;
     for (let i = 0; i < steps; i += 1) {
       this.vel += (-this.k * (this.v - this.t) - this.c * this.vel) * h;
       this.v += this.vel * h;

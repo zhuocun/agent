@@ -20,9 +20,8 @@ import {
   type CompareSearchState,
 } from "@/components/chat/compare-column-glass";
 import type { CompareView } from "@/components/chat/compare-view";
-import { UserMessage } from "@/components/chat/user-message";
+import { UserMessageArea } from "@/components/chat/user-message-area";
 import { Glass } from "@/components/glass/glass";
-import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
 import {
   DialogGlass,
@@ -40,9 +39,8 @@ import { fetchBootstrap, type BootstrapResponse } from "@/lib/apiClient";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import { haptic } from "@/lib/use-haptic";
 import { useLayout } from "@/lib/use-layout";
+import { prefersReducedMotion } from "@/lib/motion";
 import type { ChatMessage, ModelTier, ModelTierId } from "@/lib/types";
-
-import type { CompareViewHandle } from "./compare-view";
 
 import "./compare-glass.css";
 
@@ -221,7 +219,10 @@ export function CompareViewGlass({
   handleRef,
   onStreamingChange,
   requireSearchRanForUngrounded = false,
+  searchWanted = false,
 }: ComponentProps<typeof CompareView> & {
+  // This chat's Web Search setting, which the next question is sent with.
+  searchWanted?: boolean;
   current: ComponentType<ComponentProps<typeof CompareView>>;
   layout?: "columns" | "single";
   onExit?: () => void;
@@ -248,17 +249,14 @@ export function CompareViewGlass({
   const pairKey = `${slotIds[0]}:${slotIds[1]}`;
 
   const [offeredTiers, setOfferedTiers] = useState<ModelTier[]>(pair);
-  const [searchWanted, setSearchWanted] = useState(false);
   const [history, setHistory] = useState<CompareTurnRecord[]>([]);
   const [seenTurnToken, setSeenTurnToken] = useState<number | null>(null);
   const [activeSlot, setActiveSlot] = useState("0");
   const [modelsOpen, setModelsOpen] = useState(false);
   const [slotHost, setSlotHost] = useState<HTMLElement | null>(null);
-  const [liveCopy, setLiveCopy] = useState(false);
   const [armedTokens, setArmedTokens] = useState<number[]>([]);
   const [liveMessage, setLiveMessage] = useState("");
-  const copyProbeRef = useRef<HTMLSpanElement | null>(null);
-  const unusedHandleRef = useRef<CompareViewHandle | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [searchByKey, setSearchByKey] = useState<
     Record<string, CompareSearchState>
   >({});
@@ -276,15 +274,11 @@ export function CompareViewGlass({
   useEffect(() => {
     let cancelled = false;
     const applyBootstrap = (bootstrap: BootstrapResponse) => {
-      const offered = canUseProFromAccount(bootstrap.account)
-        ? bootstrap.modelTiers
-        : bootstrap.modelTiers.filter((tier) => tier.id !== "pro");
-      setOfferedTiers(offered);
-      const guest = bootstrap.webSearchUnavailableReason === "guest";
-      setSearchWanted(
-        !guest &&
-          bootstrap.webSearchAvailable === true &&
-          bootstrap.preferences.webSearchDefault !== false,
+      const usePro = canUseProFromAccount(bootstrap.account);
+      setOfferedTiers(
+        bootstrap.modelTiers.filter(
+          (tier) => tier.id !== "auto" && (usePro || tier.id !== "pro"),
+        ),
       );
     };
     const load = () => {
@@ -323,17 +317,6 @@ export function CompareViewGlass({
       observer.disconnect();
     };
   }, [firstTier, pairKey, secondTier]);
-
-  useLayoutEffect(() => {
-    const node = copyProbeRef.current;
-    if (!node) return;
-    const screen = document.querySelector(".g-shell-compare-screen");
-    const duplicate =
-      Boolean(screen) &&
-      Boolean(node.closest("#glass-main")) &&
-      !screen?.contains(node);
-    setLiveCopy(!duplicate);
-  }, [phone]);
 
   useLayoutEffect(() => {
     const findSlot = () => {
@@ -377,16 +360,15 @@ export function CompareViewGlass({
   }, []);
 
   useImperativeHandle(
-    liveCopy ? handleRef : unusedHandleRef,
+    handleRef,
     () => ({
       stopAll: () => {
-        if (!liveCopy) return;
         for (const handle of columnHandlesRef.current.values()) {
           handle?.stop();
         }
       },
     }),
-    [liveCopy],
+    [],
   );
 
   if (turn && userMessage && turn.token !== seenTurnToken) {
@@ -421,6 +403,26 @@ export function CompareViewGlass({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [history]);
+
+  const newestToken = history[history.length - 1]?.token;
+  const followsEarlier = history.length > 1;
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const scroller = root?.parentElement;
+    if (!root || !scroller || newestToken === undefined) return;
+    const question = [...root.querySelectorAll(".g-compare-turn")].at(-1);
+    if (!question) return;
+    const top = followsEarlier
+      ? scroller.scrollTop +
+        question.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
+        Number.parseFloat(getComputedStyle(scroller).paddingTop)
+      : 0;
+    scroller.scrollTo({
+      top,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  }, [followsEarlier, newestToken]);
 
   const lastTurn = history[history.length - 1];
   const stale =
@@ -461,28 +463,13 @@ export function CompareViewGlass({
     />
   );
 
-  if (!liveCopy) {
-    return (
-      <div hidden>
-        <span
-          hidden
-          ref={copyProbeRef}
-          data-glass-mount="compare-view-glass"
-        />
-      </div>
-    );
-  }
-
   return (
     <div
       className={phone ? "g-compare g-compare-phone" : "g-compare"}
       data-testid="compare-view"
+      ref={rootRef}
     >
-      <span
-        hidden
-        ref={copyProbeRef}
-        data-glass-mount="compare-view-glass"
-      />
+      <span hidden data-glass-mount="compare-view-glass" />
       <div className="g-compare-live" aria-live="polite">
         {liveMessage}
       </div>
@@ -518,24 +505,20 @@ export function CompareViewGlass({
                       setActiveSlot(String(index));
                     }}
                     onKeyDown={(event) => {
-                      if (
-                        event.key === "ArrowRight" ||
-                        event.key === "ArrowDown"
-                      ) {
-                        event.preventDefault();
-                        const next = (index + 1) % shownTiers.length;
-                        setActiveSlot(String(next));
-                        return;
-                      }
-                      if (
-                        event.key === "ArrowLeft" ||
-                        event.key === "ArrowUp"
-                      ) {
-                        event.preventDefault();
-                        const next =
-                          (index - 1 + shownTiers.length) % shownTiers.length;
-                        setActiveSlot(String(next));
-                      }
+                      const step =
+                        event.key === "ArrowRight" || event.key === "ArrowDown"
+                          ? 1
+                          : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                            ? -1
+                            : 0;
+                      if (step === 0) return;
+                      event.preventDefault();
+                      const next =
+                        (index + step + shownTiers.length) % shownTiers.length;
+                      setActiveSlot(String(next));
+                      event.currentTarget.parentElement
+                        ?.querySelectorAll<HTMLElement>('[role="radio"]')
+                        [next]?.focus();
                     }}
                   >
                     {tier.label}
@@ -580,10 +563,19 @@ export function CompareViewGlass({
               comparison.
             </p>
           ) : null}
-          {history.map((record) => (
-            <div key={record.token} className="g-compare-turn">
+          {history.map((record, turnIndex) => (
+            <div
+              key={record.token}
+              // Room to bring a later question to the top before its answers
+              // are long enough to scroll there.
+              className={
+                turnIndex > 0 && turnIndex === history.length - 1
+                  ? "g-compare-turn g-compare-turn-newest"
+                  : "g-compare-turn"
+              }
+            >
               <div className="g-compare-q">
-                <UserMessage message={record.userMessage} />
+                <UserMessageArea message={record.userMessage} readOnly />
               </div>
               <div className="g-compare-cols">
                 {record.tiers.map((tier, index) => {
@@ -674,7 +666,7 @@ export function CompareViewGlass({
                 aria-label={slot === 0 ? "First" : "Second"}
                 data-testid={`compare-slot-${slot}`}
               >
-                <h3 className="t-fn">
+                <h3>
                   {slot === 0 ? "First Model" : "Second Model"}
                 </h3>
                 <CardGlass>
@@ -712,9 +704,6 @@ export function CompareViewGlass({
                 </CardGlass>
               </div>
             ))}
-          </div>
-          <div className="g-compare-models-done">
-            <ButtonGlass onClick={() => setModelsOpen(false)}>Done</ButtonGlass>
           </div>
         </DialogGlassContent>
       </DialogGlass>

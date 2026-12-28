@@ -83,8 +83,10 @@ export function MessageActionsGlass({
   regenerateOptions,
   onContinue,
   onFeedback,
+  copyOnly = false,
 }: ComponentProps<typeof MessageActions> & {
   current: ComponentType<ComponentProps<typeof MessageActions>>;
+  copyOnly?: boolean;
 }) {
   void _Current;
   const layout = useLayout();
@@ -149,7 +151,7 @@ export function MessageActionsGlass({
       <div
         role="toolbar"
         aria-label="Message actions"
-        className="g-foot"
+        className={copyOnly ? "g-compare-actions" : "g-foot"}
       >
         <span
           className="g-copy-status"
@@ -170,7 +172,7 @@ export function MessageActionsGlass({
         >
           <Copy size={20} aria-hidden="true" />
         </button>
-        {mouse ? (
+        {!copyOnly && mouse ? (
           <>
             <button
               type="button"
@@ -208,6 +210,7 @@ export function MessageActionsGlass({
             ) : null}
           </>
         ) : null}
+        {copyOnly ? null : (
         <MenuGlass open={menuOpen} onOpenChange={setMenuOpen}>
           <MenuGlassTrigger
             render={
@@ -332,6 +335,7 @@ export function MessageActionsGlass({
             </MenuGlassItem>
           </MenuGlassContent>
         </MenuGlass>
+        )}
       </div>
     </div>
   );

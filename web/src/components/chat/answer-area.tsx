@@ -1,12 +1,21 @@
 "use client";
 
-import type { ComponentProps, ComponentType } from "react";
+import type { ComponentProps, ComponentType, ReactNode } from "react";
 
 import { AssistantMessage } from "@/components/chat/assistant-message";
 import { useGlassArea } from "@/lib/glass-published-areas";
 
+// Set for a Compare column: nothing is saved, so the answer offers Copy alone.
+export interface CompareAnswerExtras {
+  // Under the answer for a turn that has no served model, such as a stopped one.
+  modelName: string;
+  // Sits between the answer and its model line.
+  notes: ReactNode;
+}
+
 export type AnswerAreaProps = ComponentProps<typeof AssistantMessage> & {
   requireSearchRanForUngrounded?: boolean;
+  compare?: CompareAnswerExtras;
 };
 
 export function AnswerArea(props: AnswerAreaProps) {

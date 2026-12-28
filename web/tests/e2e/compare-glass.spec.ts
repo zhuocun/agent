@@ -1,9 +1,47 @@
 // Glass Compare: phone switch, model swap, per-side search, stop, Try Again.
 
-import { expect, test, type Page } from "./coverage-fixture";
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { enableGlass, gotoWithGlass } from "./glass-helpers";
-import { signInAsNewAccount, waitForBootstrap } from "./helpers";
+import {
+  enableGlass,
+  gotoWithGlass,
+  hideNextDevOverlay,
+  setGlassToolToggle,
+} from "./glass-helpers";
+import {
+  modelModeTrigger,
+  signInAsNewAccount,
+  waitForBootstrap,
+} from "./helpers";
+import { BE_URL } from "./shared-config";
+
+async function withoutSmartSearch(page: Page): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      modelTiers?: Array<{
+        id: string;
+        supportsWebSearch: boolean;
+        providerOptions?: Array<{ supportsWebSearch: boolean }>;
+      }>;
+    };
+    if (body.modelTiers) {
+      body.modelTiers = body.modelTiers.map((tier) =>
+        tier.id === "smart"
+          ? {
+              ...tier,
+              supportsWebSearch: false,
+              providerOptions: tier.providerOptions?.map((option) => ({
+                ...option,
+                supportsWebSearch: false,
+              })),
+            }
+          : tier,
+      );
+    }
+    await route.fulfill({ response, json: body });
+  });
+}
 
 async function enableCompare(page: Page): Promise<void> {
   const phone = (page.viewportSize()?.width ?? 1280) < 768;
@@ -43,6 +81,63 @@ async function sendCompare(page: Page, text: string): Promise<void> {
   const field = page.getByTestId("composer-textarea");
   await field.fill(text);
   await field.press("Enter");
+}
+
+async function openCompare(
+  page: Page,
+  width: number,
+  options: { signedIn?: boolean } = {},
+): Promise<void> {
+  await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+  await enableGlass(page);
+  await hideNextDevOverlay(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  if (options.signedIn) await signInAsNewAccount(page);
+  await enableCompare(page);
+}
+
+async function expectDone(page: Page, count: number): Promise<void> {
+  await expect(
+    page.locator('[data-testid="assistant-message"][data-status="done"]'),
+  ).toHaveCount(count, { timeout: 15_000 });
+}
+
+async function grantPro(page: Page): Promise<void> {
+  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const upgrade = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
+    data: { email: `compare-pro-${unique}@example.com`, password: "pro-e2e-pass" },
+  });
+  expect(upgrade.ok()).toBe(true);
+  const checkout = await page.request.post(`${BE_URL}/api/billing/checkout`, {
+    data: { kind: "pro_subscription" },
+  });
+  expect(checkout.ok()).toBe(true);
+  const { url } = (await checkout.json()) as { url: string };
+  const userId = new URL(url, BE_URL).searchParams.get("user");
+  const webhook = await page.request.post(`${BE_URL}/api/billing/webhook`, {
+    data: {
+      id: `evt_compare_${unique}`,
+      type: "customer.subscription.created",
+      created: Math.floor(Date.now() / 1000),
+      data: {
+        object: {
+          id: `sub_compare_${unique}`,
+          customer: `cus_compare_${unique}`,
+          status: "active",
+          current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
+          metadata: { user_id: userId },
+        },
+      },
+    },
+  });
+  expect(webhook.ok()).toBe(true);
+}
+
+async function box(locator: Locator) {
+  const rect = await locator.boundingBox();
+  expect(rect).not.toBeNull();
+  return rect!;
 }
 
 test.describe("glass compare", () => {
@@ -178,31 +273,7 @@ test.describe("glass compare", () => {
   });
 
   test("each side searches on its own", async ({ page }) => {
-    await page.route("**/api/bootstrap", async (route) => {
-      const response = await route.fetch();
-      const body = (await response.json()) as {
-        modelTiers?: Array<{
-          id: string;
-          supportsWebSearch: boolean;
-          providerOptions?: Array<{ supportsWebSearch: boolean }>;
-        }>;
-      };
-      if (body.modelTiers) {
-        body.modelTiers = body.modelTiers.map((tier) =>
-          tier.id === "smart"
-            ? {
-                ...tier,
-                supportsWebSearch: false,
-                providerOptions: tier.providerOptions?.map((option) => ({
-                  ...option,
-                  supportsWebSearch: false,
-                })),
-              }
-            : tier,
-        );
-      }
-      await route.fulfill({ response, json: body });
-    });
+    await withoutSmartSearch(page);
 
     await enableGlass(page);
     await gotoWithGlass(page);
@@ -396,5 +467,324 @@ test.describe("glass compare", () => {
       (await stoppedAnswer.count()) > 0 ? await stoppedAnswer.innerText() : "";
     const finished = await finishedAnswer.innerText();
     expect(finished.length).toBeGreaterThan(stopped.length);
+  });
+});
+
+test.describe("glass compare follows the design", () => {
+  test("questions and answers are the chat's, with Copy alone", async ({
+    page,
+  }) => {
+    await openCompare(page, 390);
+    await sendCompare(page, "Draw it like a chat");
+    await expectDone(page, 2);
+
+    const view = page.getByTestId("compare-view");
+    await expect(
+      view.locator('[data-glass-mount="user-message-glass"]'),
+    ).toHaveCount(1);
+    await expect(
+      view.locator('[data-glass-mount="assistant-message-glass"]'),
+    ).toHaveCount(2);
+    const column = page.getByTestId("compare-column").first();
+    await expect(column.getByRole("button", { name: "Copy" })).toBeVisible();
+    await expect(
+      view.getByRole("button", {
+        name: /More actions|Helpful|Not helpful|Regenerate|Edit/,
+      }),
+    ).toHaveCount(0);
+
+    // One 18 px gutter, not the list's and the bubble's on top of each other.
+    const bubble = await box(view.getByTestId("user-message-text"));
+    expect(Math.round(bubble.x + bubble.width)).toBe(390 - 18);
+  });
+
+  test("Copy stays visible with a mouse, and the chat still hides its own", async ({
+    page,
+  }) => {
+    await openCompare(page, 1280);
+    await sendCompare(page, "Copy at rest");
+    await expectDone(page, 2);
+    await page.mouse.move(0, 0);
+    const opacity = (locator: Locator) =>
+      locator.evaluate((node) => {
+        let value = 1;
+        for (let el: Element | null = node; el; el = el.parentElement) {
+          value *= Number(getComputedStyle(el).opacity);
+        }
+        return value;
+      });
+    const copy = page.getByTestId("compare-column").first().getByTestId("copy");
+    await expect.poll(() => opacity(copy)).toBe(1);
+
+    await page.getByRole("button", { name: "Close Compare" }).click();
+    await sendCompare(page, "A normal chat answer");
+    await expectDone(page, 1);
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+    await expect.poll(() => opacity(page.getByTestId("copy"))).toBe(0);
+  });
+
+  test("the phone page sits under the toolbar and the scrim", async ({
+    page,
+  }) => {
+    await openCompare(page, 390);
+    const tabs = page.getByRole("radiogroup", { name: "Model to show" });
+    // Toolbar at 10 px plus its 44 px, then the switch's 6 px: 4 px above the
+    // prototype's 64, which has a taller top inset.
+    expect(Math.round((await box(tabs)).y)).toBe(60);
+    const title = await box(page.getByRole("heading", { name: "Compare" }));
+    expect(Math.abs(title.x + title.width / 2 - 195)).toBeLessThanOrEqual(1);
+
+    await page.getByRole("button", { name: "Change Models" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    // By selector: the open dialog hides the page from role queries.
+    const covered = await page.locator(".g-compare-phone-tools").evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        rect.left + rect.width / 4,
+        rect.top + rect.height / 2,
+      );
+      return !node.contains(hit);
+    });
+    expect(covered).toBe(true);
+  });
+
+  for (const width of [820, 1280]) {
+    test(`at ${width} px the title is Compare and each model sits over its column`, async ({
+      page,
+    }) => {
+      await openCompare(page, width);
+      await sendCompare(page, "Line the models up");
+      await expectDone(page, 2);
+
+      const headings = page.getByRole("heading", { level: 1 });
+      await expect(headings).toHaveCount(1);
+      await expect(headings).toHaveText("Compare");
+      expect((await box(headings)).width).toBeLessThanOrEqual(1);
+
+      const columns = page.getByTestId("compare-column");
+      const first = await box(columns.nth(0));
+      const second = await box(columns.nth(1));
+      const left = await box(page.locator(".g-compare-pill").nth(0));
+      const right = await box(page.locator(".g-compare-pill").nth(1));
+      // 10 px outside the column's text, unless the toolbar's left buttons
+      // are in the way.
+      const plate = page.locator(".g-tb-plate.left");
+      const clear = (await plate.count())
+        ? (await box(plate)).x + (await box(plate)).width + 8
+        : 0;
+      expect(Math.abs(left.x - Math.max(first.x - 10, clear))).toBeLessThanOrEqual(1);
+      expect(Math.abs(right.x - (second.x - 10))).toBeLessThanOrEqual(1);
+      expect(left.x + left.width).toBeLessThanOrEqual(first.x + first.width);
+
+      // Both columns are as wide as each other, whatever they say.
+      const answers = page.getByTestId("assistant-message");
+      for (const index of [0, 1]) {
+        expect(Math.round((await box(answers.nth(index))).width)).toBe(
+          Math.round((await box(columns.nth(index))).width),
+        );
+      }
+    });
+  }
+
+  test("a model button fills its frame and rounds with it", async ({ page }) => {
+    await openCompare(page, 1280);
+    const frame = page.locator(".g-compare-pill").first();
+    const button = page.getByRole("button", { name: "First model" });
+    const outer = await box(frame);
+    const inner = await box(button);
+    expect(Math.round(inner.width)).toBe(Math.round(outer.width));
+    expect(
+      await button.evaluate((node) =>
+        Number.parseFloat(getComputedStyle(node).borderRadius),
+      ),
+    ).toBeGreaterThanOrEqual(inner.height / 2);
+    await page.mouse.click(outer.x + outer.width - 4, outer.y + outer.height / 2);
+    await expect(page.getByRole("menu", { name: "First model" })).toBeVisible();
+  });
+
+  for (const width of [390, 1280]) {
+    test(`at ${width} px a second question goes to the top and stays`, async ({
+      page,
+    }) => {
+      await openCompare(page, width);
+      await sendCompare(page, "First question");
+      await expectDone(page, 2);
+      await sendCompare(page, "SLOW: second question");
+
+      const question = page.getByText("SLOW: second question");
+      const toolbar = page.locator(".g-toolbar");
+      const gap = async () => {
+        const bar = await box(toolbar);
+        return Math.round((await box(question)).y - (bar.y + bar.height));
+      };
+      // The bubble's own 18 px above, plus the wide page's 10 px.
+      const pinned = width < 768 ? 18 : 28;
+      await expect.poll(gap).toBe(pinned);
+      await expectDone(page, 4);
+      expect(await gap()).toBe(pinned);
+    });
+  }
+
+  test("Stop during a search leaves only the note and Try Again", async ({
+    page,
+  }) => {
+    await openCompare(page, 1280, { signedIn: true });
+    await sendCompare(page, "HOLD_SEARCH: stop while searching");
+    const column = page.getByTestId("compare-column").first();
+    // The held search, listed in the work line's steps.
+    await expect(column.getByTestId("web-search-run")).toContainText(
+      "searching",
+      { timeout: 15_000 },
+    );
+    await page.getByRole("button", { name: "Stop generating" }).click();
+
+    for (const stopped of await page.getByTestId("compare-column").all()) {
+      await expect(stopped.getByTestId("compare-column-retry")).toBeVisible();
+      await expect(stopped.getByText("You stopped this response.")).toBeVisible();
+      await expect(stopped.getByText(/search/i)).toHaveCount(0);
+      await expect(stopped.getByTestId("reasoning-panel")).toBeHidden();
+      await expect(stopped.getByTestId("copy")).toHaveCount(0);
+      await expect(stopped.locator(".g-foot")).toHaveCount(0);
+      // Try Again keeps its own width, at the left.
+      const retry = await box(stopped.getByTestId("compare-column-retry"));
+      const whole = await box(stopped);
+      expect(Math.round(retry.x)).toBe(Math.round(whole.x));
+      expect(retry.width).toBeLessThan(whole.width / 2);
+    }
+  });
+
+  test("Stop mid answer keeps the text, its model and Copy", async ({ page }) => {
+    await openCompare(page, 1280);
+    await sendCompare(page, "SLOW: stop mid answer");
+    const column = page.getByTestId("compare-column").first();
+    await expect(column.getByTestId("assistant-answer")).toContainText("part 1", {
+      timeout: 15_000,
+    });
+    await page.getByRole("button", { name: "Stop generating" }).click();
+    await expect(column.getByTestId("compare-column-retry")).toBeVisible();
+    await expect(column.getByText("You stopped this response.")).toHaveCount(1);
+    await expect(column.getByTestId("assistant-answer")).toContainText("part 1");
+    await expect(column.getByRole("button", { name: "Copy" })).toBeVisible();
+    await expect(column.locator(".g-compare-foot .g-attr")).toHaveText(/\S/);
+  });
+
+  test("Auto is not offered, and an Auto chat compares Fast first", async ({
+    page,
+  }) => {
+    await openCompare(page, 1280);
+    await expect(page.getByTestId("compare-slot-0")).toContainText("Fast");
+    await expect(page.getByTestId("compare-slot-1")).toContainText("Smart");
+    await page.getByRole("button", { name: "First model" }).click();
+    const options = page
+      .getByRole("menu", { name: "First model" })
+      .getByRole("menuitemradio");
+    await expect(options).toHaveCount(2);
+    await expect(options.filter({ hasText: "Auto" })).toHaveCount(0);
+  });
+
+  test("a chosen model goes first, against the best other one", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await grantPro(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await modelModeTrigger(page).click();
+    await page
+      .locator('[data-slot="dropdown-menu-item"]:visible', { hasText: "Smart" })
+      .first()
+      .click();
+    await enableCompare(page);
+    await expect(page.getByTestId("compare-slot-0")).toContainText("Smart");
+    await expect(page.getByTestId("compare-slot-1")).toContainText("Pro");
+  });
+
+  test("arrow keys move the phone switch and its focus", async ({ page }) => {
+    await openCompare(page, 390);
+    const tabs = page.getByTestId("compare-tab");
+    await tabs.nth(0).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(0)).toBeFocused();
+    await expect(tabs.nth(0)).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("Can't search follows this chat's Web Search setting", async ({
+    page,
+  }) => {
+    await withoutSmartSearch(page);
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await signInAsNewAccount(page);
+    await setGlassToolToggle(page, "web-search-toggle", false);
+    await enableCompare(page);
+    await page.getByRole("button", { name: "First model" }).click();
+    const smart = page.getByRole("menuitemradio", { name: /^Smart/ });
+    await expect(smart).toBeVisible();
+    await expect(smart).not.toContainText("Can't search");
+  });
+
+  test("a side that can't search says so above its model name", async ({
+    page,
+  }) => {
+    await withoutSmartSearch(page);
+    await openCompare(page, 1280, { signedIn: true });
+    await sendCompare(page, "One side without search");
+    await expectDone(page, 2);
+    const column = page.locator('[data-testid="compare-column"][data-tier="smart"]');
+    const note = column.getByText("Smart can't search the web.");
+    // Footnote size, the same as the model name under it.
+    await expect(note).toHaveCSS(
+      "font-size",
+      await column
+        .locator(".g-compare-foot .g-attr")
+        .evaluate((node) => getComputedStyle(node).fontSize),
+    );
+    expect((await box(note)).y).toBeLessThan(
+      (await box(column.locator(".g-compare-foot"))).y,
+    );
+  });
+
+  test("Change Models insets its cards 24 px and closes from the header", async ({
+    page,
+  }) => {
+    await openCompare(page, 390);
+    await page.getByRole("button", { name: "Change Models" }).click();
+    const dialog = page.getByRole("dialog");
+    const card = dialog.locator(".g-card").first();
+    await expect.poll(async () => Math.round((await box(card)).x)).toBe(24);
+    await expect(dialog.getByRole("button", { name: "Done" })).toHaveCount(0);
+  });
+
+  test("each question and side keeps its own sources", async ({ page }) => {
+    await openCompare(page, 1280, { signedIn: true });
+    await sendCompare(page, "first question");
+    await expectDone(page, 2);
+    await sendCompare(page, "Second question");
+    await expectDone(page, 4);
+
+    const columns = page.getByTestId("compare-column");
+    // Columns in order: first question Fast, Smart, then the second's.
+    for (const [index, side, asked] of [
+      [0, "Fast", /first question/],
+      [3, "Smart", /for Second question/],
+    ] as const) {
+      const button = columns.nth(index).getByRole("button", { name: /sources$/ });
+      await button.click();
+      const pane = page.getByRole("complementary", { name: `3 Sources · ${side}` });
+      await expect(pane).toBeVisible();
+      await expect(pane.getByTestId("source-card")).toHaveCount(3);
+      for (const card of await pane.getByTestId("source-card").all()) {
+        await expect(card).toContainText(asked);
+      }
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      await expect(
+        columns.locator('[aria-expanded="true"][aria-label$="sources"]'),
+      ).toHaveCount(1);
+    }
   });
 });

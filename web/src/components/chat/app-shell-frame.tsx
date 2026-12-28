@@ -74,7 +74,6 @@ export function AppShellFrame({
   detailsOpen,
   compareOpen,
   details,
-  compare,
   onDetailsOpenChange,
   onCompareOpenChange,
   children,
@@ -183,7 +182,6 @@ export function AppShellFrame({
             detailsOpen={detailsOpen}
             compareOpen={compareOpen}
             details={details}
-            compare={compare}
             onDetailsOpenChange={onDetailsOpenChange}
             onCompareOpenChange={onCompareOpenChange}
             listRef={listRef}

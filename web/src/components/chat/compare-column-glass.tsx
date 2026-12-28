@@ -10,12 +10,13 @@ import {
   type Ref,
 } from "react";
 
-import { AssistantMessage } from "@/components/chat/assistant-message";
+import { AnswerArea } from "@/components/chat/answer-area";
 import {
   compareSearchState,
   type CompareColumnHandle,
   type CompareSearchState,
 } from "@/components/chat/compare-column";
+import { AnswerSideContext } from "@/components/chat/sources-panel-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { useApiStream, type TerminalResult } from "@/lib/stream-client";
 import type { ApiStreamState } from "@/lib/stream-client";
@@ -68,6 +69,12 @@ function deriveMessage(
     terminal?.sourcesRequested ?? state.sourcesRequested;
   const sourcesSearched = terminal?.sourcesSearched ?? state.sourcesSearched;
   const toolParts = terminal?.toolParts ?? state.toolParts;
+  const status = terminal?.status ?? state.status;
+  const cutShort = status === "stopped" || status === "error";
+  // Stopped with nothing written shows the stop note alone.
+  if (status === "stopped" && !answer) {
+    return { id, role: "assistant", createdAt: "", status, parts };
+  }
 
   if (reasoning) {
     parts.push({
@@ -76,8 +83,8 @@ function deriveMessage(
       durationSec: reasoningDurationSec,
     });
   }
-  parts.push(...toolParts);
-  if (searchStatus) {
+  parts.push(...(cutShort ? finishedRuns(toolParts) : toolParts));
+  if (searchStatus && !(cutShort && searchStatus.state === "active")) {
     parts.push({
       type: "status",
       label: searchStatus.label,
@@ -85,7 +92,7 @@ function deriveMessage(
     });
   }
   if (answer) parts.push({ type: "text", text: answer });
-  if (sources.length > 0 || sourcesRequested) {
+  if (sources.length > 0 || (sourcesRequested && !cutShort)) {
     parts.push({
       type: "sources",
       items: sources,
@@ -99,21 +106,30 @@ function deriveMessage(
   return {
     id,
     role: "assistant",
-    createdAt: new Date().toISOString(),
-    status: terminal?.status ?? state.status,
+    createdAt: "",
+    status,
     attribution: terminal?.status === "done" ? terminal.attribution : undefined,
     parts,
   };
 }
 
-function answerText(message: ChatMessage): string {
-  return message.parts
-    .filter(
-      (part): part is Extract<MessagePart, { type: "text" }> =>
-        part.type === "text",
-    )
-    .map((part) => part.text)
-    .join("");
+// A search still in flight when the turn ended will never finish. Drop it, so
+// the work line neither spins nor counts it.
+function finishedRuns(
+  toolParts: ApiStreamState["toolParts"],
+): ApiStreamState["toolParts"] {
+  const answered = new Set(
+    toolParts.flatMap((part) =>
+      part.type === "tool_result" ? [part.toolCallId] : [],
+    ),
+  );
+  return toolParts.filter(
+    (part) =>
+      part.type !== "tool_call" ||
+      answered.has(part.id) ||
+      part.status === "succeeded" ||
+      part.status === "failed",
+  );
 }
 
 function searchingNow(state: ApiStreamState, streaming: boolean): boolean {
@@ -146,6 +162,8 @@ export function CompareColumnGlass({
   const [terminal, setTerminal] = useState<TerminalResult | null>(null);
   const lastStartRef = useRef<StartArgs | null>(null);
   const [questionSearch, setQuestionSearch] = useState(false);
+  // Names this request, so two questions never share a message id.
+  const [requestId, setRequestId] = useState("");
   const announcedSearchRef = useRef(false);
   const announcedFinishRef = useRef(false);
   const rootRef = useRef<HTMLElement | null>(null);
@@ -173,6 +191,7 @@ export function CompareColumnGlass({
         webSearch: nextWebSearch,
       };
       setQuestionSearch(nextQuestionSearch);
+      setRequestId(args.clientMessageId);
       setTerminal(null);
       announcedSearchRef.current = false;
       announcedFinishRef.current = false;
@@ -202,15 +221,15 @@ export function CompareColumnGlass({
   );
 
   const message = useMemo(
-    () => deriveMessage(`compare-${tier.id}`, state, terminal),
-    [tier.id, state, terminal],
+    () =>
+      deriveMessage(`compare-${tier.id}-${requestId}`, state, terminal),
+    [requestId, tier.id, state, terminal],
   );
 
   const hasStarted = state.status !== "idle";
   const streaming =
     state.status === "submitted" || state.status === "streaming";
   const columnStatus = message.status ?? state.status;
-  const answer = answerText(message);
   const canRetry =
     hasStarted &&
     !streaming &&
@@ -226,7 +245,6 @@ export function CompareColumnGlass({
     questionSearch &&
     !tier.supportsWebSearch &&
     otherSideSearched;
-  const emptyAnswer = !answer;
 
   useEffect(() => {
     if (startToken === undefined) return;
@@ -300,7 +318,6 @@ export function CompareColumnGlass({
       data-testid="compare-column"
       data-tier={tier.id}
       data-search-state={searchState}
-      data-empty={emptyAnswer ? "true" : undefined}
       data-status={hasStarted ? columnStatus : "idle"}
       tabIndex={-1}
       className="g-compare-col"
@@ -311,36 +328,43 @@ export function CompareColumnGlass({
       </span>
       <div className="g-compare-col-body">
         {hasStarted ? (
-          <AssistantMessage
-            message={message}
-            status={message.status ?? "submitted"}
-            reasoningStreaming={state.reasoningStreaming}
-            defaultReasoningOpen={defaultReasoningOpen}
-            requireSearchRanForUngrounded={requireSearchRanForUngrounded}
-            error={columnStatus === "error" ? terminal?.error : undefined}
-            onErrorRetry={null}
-          />
+          <AnswerSideContext.Provider value={tier.label}>
+            <AnswerArea
+              message={message}
+              status={message.status ?? "submitted"}
+              reasoningStreaming={!terminal && state.reasoningStreaming}
+              defaultReasoningOpen={defaultReasoningOpen}
+              requireSearchRanForUngrounded={requireSearchRanForUngrounded}
+              error={columnStatus === "error" ? terminal?.error : undefined}
+              onErrorRetry={null}
+              compare={{
+                modelName: tier.modelLabel ?? tier.label,
+                notes: (
+                  <>
+                    {canRetry ? (
+                      <ButtonGlass
+                        type="button"
+                        size="sm"
+                        className="g-compare-retry"
+                        onClick={retrySide}
+                        data-testid="compare-column-retry"
+                      >
+                        Try Again
+                      </ButtonGlass>
+                    ) : null}
+                    {showCantSearch ? (
+                      <p className="g-compare-note t-fn">
+                        {`${tier.label} can't search the web.`}
+                      </p>
+                    ) : null}
+                  </>
+                ),
+              }}
+            />
+          </AnswerSideContext.Provider>
         ) : (
           <p className="g-compare-wait">Waiting for your prompt…</p>
         )}
-        {columnStatus === "stopped" ? (
-          <p className="g-compare-note">You stopped this response.</p>
-        ) : null}
-        {showCantSearch ? (
-          <p className="g-compare-note">
-            {`${tier.label} can't search the web.`}
-          </p>
-        ) : null}
-        {canRetry ? (
-          <ButtonGlass
-            type="button"
-            size="sm"
-            onClick={retrySide}
-            data-testid="compare-column-retry"
-          >
-            Try Again
-          </ButtonGlass>
-        ) : null}
       </div>
     </section>
   );

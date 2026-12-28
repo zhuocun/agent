@@ -24,7 +24,7 @@ type CompareViewModule = Awaited<ReturnType<typeof loadCompareView>>;
 type CompareViewProps = ComponentProps<CompareViewModule["CompareView"]>;
 type CompareTierBarProps = ComponentProps<CompareViewModule["CompareTierBar"]>;
 
-function useFeatureModule<T>(loader: () => Promise<T>, needed: boolean): T | null {
+export function useFeatureModule<T>(loader: () => Promise<T>, needed: boolean): T | null {
   const mod = useLazyModule(loader, needed || overlaysAreRequested());
   useEffect(() => {
     if (needed) requestOverlays();

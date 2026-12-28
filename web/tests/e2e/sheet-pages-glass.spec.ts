@@ -11,16 +11,59 @@ async function openFact(page: Page, width: number): Promise<void> {
   await page.getByRole("button", { name: "Memory", exact: true }).click();
   await page.getByTestId("memory-add-button").click();
   await expect(page.getByRole("dialog", { name: "New Fact" })).toBeVisible();
+  await settled(page);
+}
+
+// A page cannot be typed in or swiped until it has finished sliding in.
+async function settled(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page
+        .locator('.g-pane[data-current="true"]')
+        .evaluate((pane) => {
+          const box = pane.getBoundingClientRect();
+          const host = pane.parentElement!.getBoundingClientRect();
+          return !(pane as HTMLElement).inert && Math.abs(box.x - host.x) < 0.5;
+        }),
+    )
+    .toBe(true);
+}
+
+// A mouse drag also ends in a click, which a finger does not send.
+async function touchDrag(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [from],
+  });
+  for (let step = 1; step <= 8; step += 1) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        {
+          x: from.x + ((to.x - from.x) * step) / 8,
+          y: from.y + ((to.y - from.y) * step) / 8,
+        },
+      ],
+    });
+    await page.waitForTimeout(16);
+  }
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await session.detach();
 }
 
 async function swipeBack(page: Page): Promise<void> {
   const box = await page.getByRole("dialog", { name: "New Fact" }).boundingBox();
   if (!box) throw new Error("missing sheet");
-  const y = box.y + box.height - 30;
-  await page.mouse.move(box.x + 20, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 20, y, { steps: 8 });
-  await page.mouse.up();
+  const y = box.y + 180;
+  await touchDrag(page, { x: box.x + 20, y }, { x: box.x + box.width - 20, y });
 }
 
 type Way = (page: Page) => Promise<unknown>;
@@ -114,9 +157,15 @@ test.describe("glass sheet pages", () => {
     const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
     await page.goBack();
     await expect(ask).toBeVisible();
-    await page.goBack();
-    await page.goBack();
-    await expect(ask).toHaveCount(1);
+    await expect.poll(() => historyDepth(page)).toBeGreaterThan(1);
+    const depth = await historyDepth(page);
+    // One press at a time, as a reader does: the entry is put back between.
+    for (let press = 0; press < 2; press += 1) {
+      await page.goBack();
+      await expect.poll(() => historyDepth(page)).toBe(depth);
+      await expect(ask).toHaveCount(1);
+      await expect(page.getByRole("dialog", { name: "New Fact" })).toBeVisible();
+    }
     await page.getByRole("button", { name: "Keep Editing" }).click();
     await expect(ask).toHaveCount(0);
     await expect(fact).toHaveValue("kept");
@@ -175,4 +224,165 @@ test.describe("glass sheet pages", () => {
       await expect(note).toHaveValue("kept");
     }
   });
+});
+
+// toBeVisible passes on a faded or off-screen dialog, so measure both.
+async function expectShown(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name });
+  // Long enough for a close that should not have started to show.
+  await page.waitForTimeout(700);
+  const seen = await dialog.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return {
+      opacity: Number(getComputedStyle(node).opacity),
+      top: box.top,
+      below: box.bottom - window.innerHeight,
+      height: box.height,
+    };
+  });
+  expect(seen.opacity).toBe(1);
+  expect(seen.top).toBeGreaterThanOrEqual(0);
+  expect(seen.below).toBeLessThanOrEqual(1);
+  expect(seen.height).toBeGreaterThan(150);
+}
+
+// How many overlay entries the current history entry records.
+async function historyDepth(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      (window.history.state?.oluneOverlays as string[] | undefined)?.length ?? 0,
+  );
+}
+
+async function scrim(page: Page): Promise<string> {
+  return page.locator(".g-scrim").evaluate((node) => {
+    const style = getComputedStyle(node);
+    return `${style.pointerEvents} ${Number(style.opacity).toFixed(2)}`;
+  });
+}
+
+// The backdrop once its opening fade has stopped.
+async function restingScrim(page: Page): Promise<string> {
+  let last = await scrim(page);
+  await expect
+    .poll(async () => {
+      const previous = last;
+      last = await scrim(page);
+      return last === previous;
+    }, { intervals: [200] })
+    .toBe(true);
+  return last;
+}
+
+async function openGuarded(page: Page, width: number): Promise<void> {
+  await enableGlass(page);
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto("/glass-gallery");
+  await expect(page.getByText("Flag on.")).toBeVisible();
+  await page.getByRole("button", { name: "Open guarded dialog" }).click();
+  await settled(page);
+  await page.getByRole("textbox", { name: "Guarded note" }).fill("kept");
+}
+
+async function dragDown(page: Page): Promise<void> {
+  const box = await page.getByRole("dialog").first().boundingBox();
+  if (!box) throw new Error("missing sheet");
+  const x = box.x + box.width / 2;
+  // The title, which a pushed page leaves without a Close button.
+  await touchDrag(page, { x, y: box.y + 40 }, { x, y: 840 });
+}
+
+const closeButton: Way = (page) =>
+  page.getByRole("button", { name: "Close", exact: true }).click();
+const outsideClick: Way = (page) => page.mouse.click(5, 5);
+
+const CLOSES: { width: number; page: string; ways: [string, Way][] }[] = [
+  {
+    width: 390,
+    page: "Guarded",
+    ways: [
+      ["the Close button", closeButton],
+      ["Escape", escape],
+      ["a click outside", outsideClick],
+      ["a drag down", dragDown],
+      ["the browser's Back", browserBack],
+    ],
+  },
+  {
+    width: 390,
+    page: "Deeper",
+    ways: [
+      ["a click outside", outsideClick],
+      ["a drag down", dragDown],
+    ],
+  },
+  {
+    width: 1280,
+    page: "Guarded",
+    ways: [
+      ["the Close button", closeButton],
+      ["Escape", escape],
+      ["a click outside", outsideClick],
+      ["the browser's Back", browserBack],
+    ],
+  },
+];
+
+test.describe("glass dialog refusing to close", () => {
+  for (const motion of ["no-preference", "reduce"] as const) {
+    for (const layout of CLOSES) {
+      for (const [name, close] of layout.ways) {
+        test(`${layout.width} ${layout.page}, ${motion}: ${name} can be refused`, async ({
+          page,
+        }) => {
+          await page.emulateMedia({ reducedMotion: motion });
+          await openGuarded(page, layout.width);
+          if (layout.page === "Deeper") {
+            await page.getByRole("button", { name: "Go deeper" }).click();
+            await settled(page);
+          }
+          const ask = page.getByRole("alertdialog", {
+            name: "Discard Changes?",
+          });
+
+          const depth = await historyDepth(page);
+          const backdrop = await restingScrim(page);
+          expect(backdrop).toMatch(/^auto /);
+          // Twice, so a refusal leaves the next close guarded.
+          for (let round = 0; round < 2; round += 1) {
+            await close(page);
+            await expect(ask).toBeVisible();
+            await page.getByRole("button", { name: "Keep Editing" }).click();
+            await expect(ask).toHaveCount(0);
+            await expectShown(page, layout.page);
+            expect(await historyDepth(page)).toBe(depth);
+            await expect.poll(() => scrim(page)).toBe(backdrop);
+            await expect
+              .poll(() =>
+                page.evaluate(() =>
+                  Boolean(
+                    document.activeElement?.closest(
+                      '[data-slot="dialog-content"]',
+                    ),
+                  ),
+                ),
+              )
+              .toBe(true);
+          }
+          await expect(
+            page.locator('[aria-label="Guarded note"]'),
+          ).toHaveValue("kept");
+
+          await close(page);
+          await page.getByRole("button", { name: "Discard Changes" }).click();
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+          // Closing from a pushed page leaves one spent entry behind, with or
+          // without a guard. The shared history hook owns that.
+          if (layout.page === "Guarded") {
+            await expect.poll(() => historyDepth(page)).toBe(0);
+          }
+        });
+      }
+    }
+  }
 });

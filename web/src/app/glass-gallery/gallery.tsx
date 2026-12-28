@@ -144,6 +144,89 @@ function MemoryProbe() {
   );
 }
 
+// A dialog that refuses to close while its field holds text.
+function GuardedDialog() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const actionsRef = useRef<{ close: () => void; unmount: () => void } | null>(
+    null,
+  );
+  const discardRef = useRef(false);
+  return (
+    <>
+      <DialogGlass
+        open={open}
+        actionsRef={actionsRef}
+        onOpenChange={(next, details) => {
+          if (!next && text && !discardRef.current) {
+            details.cancel();
+            setAsking(true);
+            return;
+          }
+          discardRef.current = false;
+          if (!next) setText("");
+          setOpen(next);
+        }}
+      >
+        <DialogGlassTrigger className="g-btn sm">
+          Open guarded dialog
+        </DialogGlassTrigger>
+        <DialogGlassContent>
+          <SheetGlassPages>
+            <SheetGlassPage title="Guarded">
+              <GuardedRoot text={text} onText={setText} />
+            </SheetGlassPage>
+          </SheetGlassPages>
+          <ConfirmGlass open={asking} onOpenChange={setAsking}>
+            <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
+            <ConfirmGlassContent
+              title="Discard Changes?"
+              action="Discard Changes"
+              cancel="Keep Editing"
+              onConfirm={() => {
+                discardRef.current = true;
+                actionsRef.current?.close();
+              }}
+            />
+          </ConfirmGlass>
+        </DialogGlassContent>
+      </DialogGlass>
+    </>
+  );
+}
+
+function GuardedRoot({
+  text,
+  onText,
+}: {
+  text: string;
+  onText: (text: string) => void;
+}) {
+  const pages = useSheetGlassPages();
+  return (
+    <CardGlass>
+      <input
+        aria-label="Guarded note"
+        value={text}
+        onChange={(event) => onText(event.target.value)}
+      />
+      <CardRowGlass
+        as="button"
+        onClick={() =>
+          pages.push(
+            <SheetGlassPage title="Deeper">
+              <p className="t-bd">A pushed page</p>
+            </SheetGlassPage>,
+          )
+        }
+      >
+        Go deeper
+      </CardRowGlass>
+    </CardGlass>
+  );
+}
+
 function PagedSheetRoot({ onRename }: { onRename: () => void }) {
   const pages = useSheetGlassPages();
   return (
@@ -664,6 +747,7 @@ export function GlassGallery() {
             <p className="t-bd">Add a fact.</p>
           </DialogGlassContent>
         </DialogGlass>
+        <GuardedDialog />
         <SheetGlass>
           <SheetGlassTrigger className="g-btn sm">
             Open paged sheet

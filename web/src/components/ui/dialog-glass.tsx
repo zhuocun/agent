@@ -105,6 +105,8 @@ export function DialogGlass({
   const motion = useGlassMotionController(asSheet ? "sheet" : "dialog", asSheet);
   const forwardedActions = useForwardedActionsRef(motion.actionsRef, actionsRef);
 
+  const [, setRefused] = useState(0);
+
   const setOpen = (next: boolean) => {
     if (openProp === undefined) setUncontrolledOpen(next);
   };
@@ -127,9 +129,17 @@ export function DialogGlass({
         open={open}
         actionsRef={forwardedActions}
         onOpenChange={(next, details) => {
+          // The caller hears first, so details.cancel() refuses a close
+          // before it starts to animate.
+          onOpenChange?.(next, details);
+          if (details.isCanceled) {
+            // A refused browser Back has already dropped the history entry.
+            // This render puts it back.
+            setRefused((count) => count + 1);
+            return;
+          }
           motion.onOpenChange(next, details);
           setOpen(next);
-          onOpenChange?.(next, details);
         }}
         {...props}
       />
@@ -445,7 +455,10 @@ export function DialogGlassContent({
     const H = viewHeight();
     const onlyLarge = motion.sheet.onlyLarge();
     if (onlyLarge ? p > l + H * 0.28 : p > m + (H - m) * 0.42) {
-      closeRef.current?.click();
+      // A pushed page has no Close button, so ask the dialog itself. A
+      // refused close leaves the sheet to spring back to where it rests.
+      motion.actionsRef.current?.close();
+      if (!motion.sheet.closing()) spring.to(sheetTop(node), velocity);
       return;
     }
     const next = onlyLarge || p < (m + l) / 2 ? "l" : "m";

@@ -1135,6 +1135,10 @@ html[data-glass] .g-panes {
 html[data-glass] .g-panes .g-pane {
   position: absolute; inset: 0;
 }
+/* A side swipe goes back a page, so the browser keeps only vertical panning. */
+html[data-glass] .g-sheet .g-panes .g-pane {
+  touch-action: pan-y pinch-zoom;
+}
 html[data-glass] .g-sheet .g-panes-host,
 html[data-glass] .g-dlg .g-panes-host {
   flex: 1; min-height: 0;

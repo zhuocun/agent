@@ -58,6 +58,7 @@ export interface GlassSheetHandle {
   setSize: (size: GlassSheetSize) => void;
   size: () => GlassSheetSize;
   onlyLarge: () => boolean;
+  closing: () => boolean;
   setDragging: (dragging: boolean) => void;
 }
 
@@ -897,6 +898,7 @@ export function useGlassMotionController(
       setDragging: (dragging) => {
         sheetDrag.current = dragging;
       },
+      closing: () => sheetClosing.current,
     }),
     [ensureSpring],
   );

@@ -225,6 +225,43 @@ test.describe("E2 glass dialogs", () => {
     await expect(page.getByTestId("share-create-link")).toBeVisible();
   });
 
+  test("a late Account glass chunk keeps the typed email", async ({ page }) => {
+    let releaseChunk: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      releaseChunk = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      if (route.request().url().includes("auth-dialog-glass")) {
+        await held;
+      }
+      await route.continue();
+    });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.locator('[data-glass-mount="auth-dialog-glass"]')).toHaveCount(
+      0,
+    );
+    await page.getByLabel("Email").fill("late@example.com");
+    const chunkArrived = page.waitForResponse((response) =>
+      response.url().includes("auth-dialog-glass"),
+    );
+    releaseChunk();
+    await chunkArrived;
+    await expect(page.getByLabel("Email")).toHaveValue("late@example.com");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.locator('[data-glass-mount="auth-dialog-glass"]')).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await openSignIn(page);
+    await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  });
+
   test("dirty Account Escape keeps the dialog and Keep Editing restores it", async ({
     page,
   }) => {

@@ -229,6 +229,86 @@ function useDraftPreview(): string | null {
   );
 }
 
+// The draft preview changes on each keystroke and on send. Only these two read
+// it, so those changes do not re-render the whole sidebar.
+function DraftRow({
+  active,
+  onOpen,
+  onDelete,
+}: {
+  active: boolean;
+  onOpen: () => void;
+  onDelete: (() => void) | undefined;
+}) {
+  const preview = useDraftPreview();
+  if (!preview) return null;
+  return (
+    <div role="list" aria-label="Drafts">
+      <div className="g-rowwrap" data-testid="sidebar-draft-row">
+        <div className="g-rowacts">
+          {onDelete ? (
+            <button
+              type="button"
+              style={{ background: "#b8001b" }}
+              aria-label="Delete draft"
+              data-testid="sidebar-draft-delete"
+              onClick={onDelete}
+            >
+              <Trash2 />
+            </button>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          className="g-row"
+          data-testid="sidebar-draft-link"
+          aria-current={active ? "page" : undefined}
+          aria-label={`New chat, draft: ${preview}`}
+          onClick={onOpen}
+        >
+          <span className="m">
+            <span className="t-bd g-clip">New Chat</span>
+            <span className="meta">
+              <b className="g-drf">Draft</b>
+              <span className="g-clip">{preview}</span>
+            </span>
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EmptyChats({
+  filter,
+  considerDraft,
+}: {
+  filter: ListFilter["type"];
+  considerDraft: boolean;
+}) {
+  const preview = useDraftPreview();
+  if (considerDraft && preview) return null;
+  return (
+    <div className="g-empty" data-sidebar-empty-chats="">
+      <MessageSquare aria-hidden className="size-6" />
+      <p className="g-empty-title">
+        {filter === "all"
+          ? "No Chats Yet"
+          : filter === "arch"
+            ? "Nothing Archived"
+            : "No Chats Here"}
+      </p>
+      <p>
+        {filter === "all"
+          ? "Your saved conversations will appear here."
+          : filter === "arch"
+            ? "Archived chats leave the list but stay searchable."
+            : "Add a chat from its menu, or start a new one here."}
+      </p>
+    </div>
+  );
+}
+
 function ListSkeleton({ phone }: { phone: boolean }) {
   return (
     <>
@@ -845,7 +925,6 @@ export function SidebarGlass({
   const phone = layout.mode === "phone";
   const mouse = layout.input === "mouse";
   const anonymous = isAnonymousAccount(account);
-  const draftPreview = useDraftPreview();
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -1469,59 +1548,18 @@ export function SidebarGlass({
             )
           ) : (
             <>
-              {showNewChatDraft && draftPreview ? (
-                <div role="list" aria-label="Drafts">
-                  <div className="g-rowwrap" data-testid="sidebar-draft-row">
-                    <div className="g-rowacts">
-                      {onDeleteNewChatDraft ? (
-                        <button
-                          type="button"
-                          style={{ background: "#b8001b" }}
-                          aria-label="Delete draft"
-                          data-testid="sidebar-draft-delete"
-                          onClick={onDeleteNewChatDraft}
-                        >
-                          <Trash2 />
-                        </button>
-                      ) : null}
-                    </div>
-                    <button
-                      type="button"
-                      className="g-row"
-                      data-testid="sidebar-draft-link"
-                      aria-current={newChatDraftActive ? "page" : undefined}
-                      aria-label={`New chat, draft: ${draftPreview}`}
-                      onClick={() => (onOpenNewChatDraft ?? onNewChat)()}
-                    >
-                      <span className="m">
-                        <span className="t-bd g-clip">New Chat</span>
-                        <span className="meta">
-                          <b className="g-drf">Draft</b>
-                          <span className="g-clip">{draftPreview}</span>
-                        </span>
-                      </span>
-                    </button>
-                  </div>
-                </div>
+              {showNewChatDraft ? (
+                <DraftRow
+                  active={newChatDraftActive}
+                  onOpen={() => (onOpenNewChatDraft ?? onNewChat)()}
+                  onDelete={onDeleteNewChatDraft}
+                />
               ) : null}
-              {visible.length === 0 && !(showNewChatDraft && draftPreview) ? (
-                <div className="g-empty" data-sidebar-empty-chats="">
-                  <MessageSquare aria-hidden className="size-6" />
-                  <p className="g-empty-title">
-                    {filter.type === "all"
-                      ? "No Chats Yet"
-                      : filter.type === "arch"
-                        ? "Nothing Archived"
-                        : "No Chats Here"}
-                  </p>
-                  <p>
-                    {filter.type === "all"
-                      ? "Your saved conversations will appear here."
-                      : filter.type === "arch"
-                        ? "Archived chats leave the list but stay searchable."
-                        : "Add a chat from its menu, or start a new one here."}
-                  </p>
-                </div>
+              {visible.length === 0 ? (
+                <EmptyChats
+                  filter={filter.type}
+                  considerDraft={showNewChatDraft}
+                />
               ) : (
                 GROUP_ORDER.map((key) => {
                   const items = groups?.get(key);

@@ -83,15 +83,18 @@
     margin: 0;
     padding: 0 0 26px;
   }
+  /* The hole keeps the empty composer's height, so a longer draft grows
+     downward into the space below and the greeting stays put. That space
+     only pushes the greeting up once the draft no longer fits. */
   :root[data-glass] .g-welcome-hole {
     display: block;
-    height: var(--ch, 104px);
+    height: 82px;
     flex: none;
   }
   :root[data-glass] .g-welcome-rest {
     display: block;
     flex: 6 0 0;
-    min-height: calc(max(0px, var(--ch, 104px) - 104px) + 20px);
+    min-height: calc(max(0px, var(--ch, 82px) - 82px) + 20px);
   }
 }
 

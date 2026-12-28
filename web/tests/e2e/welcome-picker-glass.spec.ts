@@ -134,6 +134,52 @@ test.describe("glass new chat and model picker", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   });
 
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`a long draft grows the composer downward at ${viewport.width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await waitForWelcomeGlass(page);
+      await expect(
+        page.locator('[data-glass-mount="composer-glass"]'),
+      ).toBeAttached();
+
+      const card = page.locator(".g-composer-card");
+      const heading = page.getByRole("heading", { level: 1 });
+      // The composer has docked into the welcome screen once it is fixed there.
+      await expect(page.locator('[data-home="true"]')).toBeAttached();
+      const restingCard = (await card.boundingBox())!;
+      const restingHeading = (await heading.boundingBox())!;
+
+      await page
+        .getByTestId("composer-textarea")
+        .fill(Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n"));
+      await expect
+        .poll(async () => (await card.boundingBox())!.height)
+        .toBeGreaterThan(restingCard.height + 200);
+
+      await expect
+        .poll(async () =>
+          Math.abs((await card.boundingBox())!.y - restingCard.y),
+        )
+        .toBeLessThan(2);
+      expect(
+        Math.abs((await heading.boundingBox())!.y - restingHeading.y),
+      ).toBeLessThan(2);
+      const grown = (await card.boundingBox())!;
+      const notice = (await page
+        .getByTestId("ai-interaction-disclosure")
+        .boundingBox())!;
+      expect(grown.y + grown.height).toBeLessThanOrEqual(notice.y);
+    });
+  }
+
   test("Send stays disabled until the app is ready", async ({ page }) => {
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {

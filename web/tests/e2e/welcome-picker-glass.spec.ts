@@ -192,6 +192,55 @@ test.describe("glass new chat and model picker", () => {
     await chooseSettingsTierWithClick(page);
   });
 
+  test("phone Settings stays put while the Model sheet is open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPhoneSettingsModelSheet(page);
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const back = page.locator('button[aria-label="Back to Settings"]');
+    await expect(back).toBeAttached();
+    const box = await back.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    const blocked = await page.evaluate(
+      ({ x, y }) => {
+        const node = document.elementFromPoint(x, y);
+        return Boolean(node?.closest(".g-scrim, .g-sheet"));
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(blocked).toBe(true);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await expect(settings.getByText("Default model")).toBeVisible();
+    await expect(settings.getByRole("button", { name: "General" })).toHaveCount(
+      0,
+    );
+
+    await settings.getByRole("button", { name: /Change model tier/ }).click();
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toBeVisible();
+    await page.locator(".g-sheet").getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
+    await expect(settings.getByText("Default model")).toBeVisible();
+
+    await settings.getByRole("button", { name: /Change model tier/ }).click();
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await expect(settings.getByText("Default model")).toBeVisible();
+
+    await settings.getByRole("button", { name: /Change model tier/ }).click();
+    const fast = page.getByRole("radio", { name: /^Fast/ });
+    await fast.scrollIntoViewIfNeeded();
+    await fast.click();
+    await expect(
+      settings.getByRole("button", { name: "Model: Fast. Change model tier." }),
+    ).toBeVisible();
+  });
+
   test("the wide picker shows the full word Extended", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enableGlass(page);
@@ -210,6 +259,27 @@ test.describe("glass new chat and model picker", () => {
     expect(clipped).toBe(false);
   });
 });
+
+async function openPhoneSettingsModelSheet(page: Page): Promise<void> {
+  await enableGlass(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await waitForWelcomeGlass(page);
+
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "General" }).click();
+  await expect(
+    page.locator('[data-glass-mount="tier-picker-glass"]'),
+  ).toBeAttached({ timeout: 15_000 });
+  const trigger = settings.getByRole("button", { name: /Change model tier/ });
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  await expect(page.getByRole("radiogroup", { name: "Model" })).toBeVisible();
+}
 
 async function chooseSettingsTierWithClick(page: Page): Promise<void> {
   await enableGlass(page);

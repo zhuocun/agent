@@ -222,7 +222,7 @@
 :root[data-glass] :has(> [data-slot="popover-content"] [data-tier-picker-pane]) {
   z-index: calc(var(--z-full) + 2) !important;
 }
-:root[data-glass] .g-scrim:has(+ .g-sheet-host [data-tier-picker-pane]) {
+:root[data-glass] .g-scrim:has(~ .g-sheet-host [data-tier-picker-pane]) {
   z-index: calc(var(--z-full) + 1) !important;
 }
 

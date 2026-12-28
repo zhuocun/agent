@@ -1,12 +1,17 @@
-import { expect, test, type Page } from "./coverage-fixture";
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { enableGlass } from "./glass-helpers";
+import { enableGlass, hideNextDevOverlay } from "./glass-helpers";
 
-async function openFact(page: Page, width: number): Promise<void> {
+async function openGallery(page: Page, width: number): Promise<void> {
   await enableGlass(page);
+  await hideNextDevOverlay(page);
   await page.setViewportSize({ width, height: 844 });
   await page.goto("/glass-gallery");
   await expect(page.getByText("Flag on.")).toBeVisible();
+}
+
+async function openFact(page: Page, width: number): Promise<void> {
+  await openGallery(page, width);
   await page.getByRole("button", { name: "Open paged sheet" }).click();
   await page.getByRole("button", { name: "Memory", exact: true }).click();
   await page.getByTestId("memory-add-button").click();
@@ -35,6 +40,16 @@ async function touchDrag(
   from: { x: number; y: number },
   to: { x: number; y: number },
 ): Promise<void> {
+  const onSheet = await page.evaluate(
+    ({ x, y }) =>
+      Boolean(
+        document
+          .elementFromPoint(x, y)
+          ?.closest('[data-slot="dialog-content"]'),
+      ),
+    from,
+  );
+  expect(onSheet, "the touch starts on the sheet").toBe(true);
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -59,9 +74,9 @@ async function touchDrag(
   await session.detach();
 }
 
+// A gesture aims at the sheet's box, so both wait for it to finish rising.
 async function swipeBack(page: Page): Promise<void> {
-  const box = await page.getByRole("dialog", { name: "New Fact" }).boundingBox();
-  if (!box) throw new Error("missing sheet");
+  const box = await restingBox(page.getByRole("dialog", { name: "New Fact" }));
   const y = box.y + 180;
   await touchDrag(page, { x: box.x + 20, y }, { x: box.x + box.width - 20, y });
 }
@@ -149,6 +164,23 @@ test.describe("glass sheet pages", () => {
       });
     }
   }
+
+  test("Escape asks from Back even while Cancel has focus", async ({
+    page,
+  }) => {
+    await openFact(page, 1280);
+    await page.getByRole("textbox", { name: "Fact" }).fill("kept");
+    const cancel = page.getByRole("button", { name: "Cancel" });
+    const keep = page.getByRole("button", { name: "Keep Editing" });
+    // Pressing a button with the keyboard is still pressing it.
+    await cancel.press("Enter");
+    await expectAskedAt(page, "cancel");
+    await keep.click();
+    await expect(keep).toHaveCount(0);
+    await cancel.focus();
+    await page.keyboard.press("Escape");
+    await expectAskedAt(page, "back");
+  });
 
   test("Back while the question is open asks once and stays", async ({
     page,
@@ -263,40 +295,67 @@ async function scrim(page: Page): Promise<string> {
   });
 }
 
+// The box once it has stopped moving for a few frames.
+async function restingBox(
+  locator: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const previous = last;
+        last = JSON.stringify(await locator.boundingBox());
+        return last === previous;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+  return JSON.parse(last);
+}
+
 // A question hangs from a header button, not from the corner of the screen.
+// Both are measured at rest: a sheet may still be springing back.
 async function expectAskedAt(page: Page, button: string): Promise<void> {
-  const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
-  const anchor = await page.locator(`[data-leave="${button}"]`).boundingBox();
-  if (!anchor) throw new Error(`missing ${button} button`);
+  const anchor = await restingBox(page.locator(`[data-leave="${button}"]`));
+  const box = await restingBox(
+    page.getByRole("alertdialog", { name: "Discard Changes?" }),
+  );
   // Beside the button or over it: the phone plate grows out of the button.
   const slack = 24;
-  await expect
-    .poll(async () => {
-      const box = await ask.boundingBox();
-      if (!box) return false;
-      return (
-        box.x <= anchor.x + anchor.width + slack &&
-        box.x + box.width >= anchor.x - slack &&
-        box.y <= anchor.y + anchor.height + slack &&
-        box.y + box.height >= anchor.y - slack
-      );
-    })
-    .toBe(true);
+  expect(box.x).toBeLessThanOrEqual(anchor.x + anchor.width + slack);
+  expect(box.x + box.width).toBeGreaterThanOrEqual(anchor.x - slack);
+  expect(box.y).toBeLessThanOrEqual(anchor.y + anchor.height + slack);
+  expect(box.y + box.height).toBeGreaterThanOrEqual(anchor.y - slack);
+}
+
+// Records how low the question reaches in any frame, to catch one that opens
+// where the dragged sheet was and then jumps.
+async function watchQuestion(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const seen = window as unknown as { lowest: number };
+    seen.lowest = 0;
+    const sample = () => {
+      const ask = document.querySelector('[role="alertdialog"]');
+      if (ask) {
+        seen.lowest = Math.max(seen.lowest, ask.getBoundingClientRect().bottom);
+      }
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { lowest: number }).lowest);
 }
 
 async function openGuarded(page: Page, width: number): Promise<void> {
-  await enableGlass(page);
-  await page.setViewportSize({ width, height: 844 });
-  await page.goto("/glass-gallery");
-  await expect(page.getByText("Flag on.")).toBeVisible();
+  await openGallery(page, width);
   await page.getByRole("button", { name: "Open guarded dialog" }).click();
   await settled(page);
   await page.getByRole("textbox", { name: "Guarded note" }).fill("kept");
 }
 
 async function dragDown(page: Page): Promise<void> {
-  const box = await page.getByRole("dialog").first().boundingBox();
-  if (!box) throw new Error("missing sheet");
+  const box = await restingBox(page.getByRole("dialog").first());
   const x = box.x + box.width / 2;
   // The title, which a pushed page leaves without a Close button.
   await touchDrag(page, { x, y: box.y + 40 }, { x, y: 840 });
@@ -361,12 +420,17 @@ test.describe("glass dialog refusing to close", () => {
           expect(events).toBe("auto");
           // Twice, so a refusal leaves the next close guarded.
           for (let round = 0; round < 2; round += 1) {
+            const lowest = await watchQuestion(page);
             await close(page);
             await expect(ask).toBeVisible();
-            await expectAskedAt(
-              page,
-              layout.page === "Deeper" ? "back" : "close",
-            );
+            const button = layout.page === "Deeper" ? "back" : "close";
+            await expectAskedAt(page, button);
+            if (name === "a drag down") {
+              const rest = await restingBox(ask);
+              expect(await lowest()).toBeLessThanOrEqual(
+                rest.y + rest.height + 24,
+              );
+            }
             await page.getByRole("button", { name: "Keep Editing" }).click();
             await expect(ask).toHaveCount(0);
             await expectShown(page, layout.page);

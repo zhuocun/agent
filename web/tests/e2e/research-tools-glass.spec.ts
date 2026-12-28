@@ -91,6 +91,10 @@ async function sharePage(page: Page): Promise<void> {
   expect(response.ok()).toBe(true);
   const { sharePath } = (await response.json()) as { sharePath: string };
   await page.goto(`${sharePath}?glass=1`);
+  // The current view paints first; wait for the glass one to replace it.
+  await expect(
+    page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+  ).toBeAttached();
 }
 
 // Two research answers in this file share one shape: plan, approve, done.
@@ -1089,5 +1093,30 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(page.getByTestId("subagent-panel-trigger").last()).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("chat citations focus their own answer's source", async ({ page }) => {
+    await start(page);
+    await setTool(page, "web-search-toggle", true);
+    await send(page, "What is the latest on Playwright?");
+    await answerDone(page, 1);
+    await send(page, "What is the latest on Kubernetes?");
+    await answerDone(page, 2);
+    const answers = page.getByTestId("assistant-message");
+    const first = answers.first().getByTestId("citation-marker").first();
+    const second = answers.last().getByTestId("citation-marker").first();
+    const focused = page.locator('[data-testid="source-card"]:focus');
+
+    // Both cite [1]. The first press must not decide where the second goes.
+    await first.click();
+    await expect(focused).toContainText("Playwright");
+    await second.click();
+    await expect(focused).toContainText("Kubernetes");
+    await page.keyboard.press("Escape");
+    await expect(second).toBeFocused();
+    await second.click();
+    await expect(focused).toContainText("Kubernetes");
+    await page.getByRole("button", { name: "Close details" }).click();
+    await expect(second).toBeFocused();
   });
 });

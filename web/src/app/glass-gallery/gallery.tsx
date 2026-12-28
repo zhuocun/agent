@@ -273,11 +273,13 @@ function KeyedSheet() {
         Open keyed sheet
       </DialogGlassTrigger>
       <DialogGlassContent>
-        <button type="button" onClick={() => setSection((n) => n + 1)}>
-          Next section
-        </button>
         <SheetGlassPages key={section}>
           <SheetGlassPage title={`Section ${section}`}>
+            <CardGlass>
+              <CardRowGlass as="button" onClick={() => setSection((n) => n + 1)}>
+                Next section
+              </CardRowGlass>
+            </CardGlass>
             <LongProbe />
           </SheetGlassPage>
         </SheetGlassPages>

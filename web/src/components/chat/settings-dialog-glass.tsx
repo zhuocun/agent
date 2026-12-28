@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -76,6 +77,7 @@ import {
   updateProject,
   updateTag,
   type BillingCheckoutKind,
+  type BootstrapResponse,
   type ProjectUpdateInput,
 } from "@/lib/apiClient";
 import { PRODUCT_NAME } from "@/lib/brand";
@@ -95,6 +97,8 @@ import { useSpeechSynthesis } from "@/lib/use-speech-synthesis";
 import { composerSearchSeed } from "@/lib/web-search-seed";
 
 import "@/components/chat/settings-glass.css";
+
+let settingsBootstrapCache: BootstrapResponse | null = null;
 
 const CUSTOM_INSTRUCTIONS_LIMIT = 4000;
 const MONTHLY_AMOUNTS = [5, 10, 20, 50];
@@ -140,6 +144,10 @@ type SettingsLive = {
   setProjectDraft: (value: string) => void;
   amountDraft: string;
   setAmountDraft: (value: string) => void;
+  nameDraft: string;
+  setNameDraft: (value: string) => void;
+  setHeaderSave: (save: (() => void) | null) => void;
+  runHeaderSave: () => void;
   projects: Project[];
   setProjects: (projects: Project[] | ((current: Project[]) => Project[])) => void;
   tags: Tag[];
@@ -241,6 +249,7 @@ function GoRow({
   value,
   subtitle,
   testId,
+  icon: Icon,
   onClick,
   destructive = false,
 }: {
@@ -248,6 +257,7 @@ function GoRow({
   value?: string;
   subtitle?: string;
   testId?: string;
+  icon?: typeof User;
   onClick: () => void;
   destructive?: boolean;
 }) {
@@ -258,6 +268,11 @@ function GoRow({
       className={destructive ? "g-row-red" : undefined}
       onClick={onClick}
     >
+      {Icon ? (
+        <span className="g-lead" aria-hidden="true">
+          <Icon size={20} />
+        </span>
+      ) : null}
       <span className="g-m">
         <span className="t-bd" style={{ display: "block" }}>
           {label}
@@ -376,12 +391,18 @@ function SettingsGlassBody(props: SettingsDialogProps) {
   const [customDraft, setCustomDraft] = useState(props.preferences.customInstructions);
   const [projectDraft, setProjectDraft] = useState("");
   const [amountDraft, setAmountDraft] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
   const [discardOpen, setDiscardOpen] = useState(false);
   const pendingLeave = useRef<(() => void) | null>(null);
+  const headerSaveRef = useRef<(() => void) | null>(null);
   const [projects, setProjects] = useState<Project[]>(props.projects ?? []);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [tiers, setTiers] = useState<ModelTier[]>(MODEL_TIERS);
-  const [agenticEnabled, setAgenticEnabled] = useState(false);
+  const [tiers, setTiers] = useState<ModelTier[]>(
+    () => settingsBootstrapCache?.modelTiers ?? MODEL_TIERS,
+  );
+  const [agenticEnabled, setAgenticEnabled] = useState(
+    () => settingsBootstrapCache?.agenticEnabled === true,
+  );
   const [billingBusy, setBillingBusy] = useState<"pro" | "credits" | "portal" | null>(null);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [status, setStatus] = useState<PlatformStatus | null>(null);
@@ -400,7 +421,8 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     (nested?.kind === "pinstr" &&
       projectDraft !==
         (projects.find((project) => project.id === nested.id)?.customInstructions ?? "")) ||
-    (nested?.kind === "amount" && amountDraft.trim() !== "");
+    (nested?.kind === "amount" && amountDraft.trim() !== "") ||
+    (nested?.kind === "name" && nameDraft !== nested.value);
 
   const requestLeave = (go: () => void) => {
     if (!dirty) {
@@ -418,6 +440,7 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     setCustomDraft(props.preferences.customInstructions);
     setProjectDraft("");
     setAmountDraft("");
+    setNameDraft("");
     setByokDirty(false);
     setMemoryDirty(false);
     setTemplatesDirty(false);
@@ -425,25 +448,28 @@ function SettingsGlassBody(props: SettingsDialogProps) {
   };
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchBootstrap(controller.signal)
+    let cancelled = false;
+    void fetchBootstrap()
       .then((bootstrap) => {
-        if (controller.signal.aborted) return;
+        settingsBootstrapCache = bootstrap;
+        if (cancelled) return;
         if (bootstrap.modelTiers.length > 0) setTiers(bootstrap.modelTiers);
         setAgenticEnabled(bootstrap.agenticEnabled === true);
       })
       .catch(() => undefined);
-    void fetchProjects(controller.signal)
+    void fetchProjects()
       .then((next) => {
-        if (!controller.signal.aborted) setProjects(next);
+        if (!cancelled) setProjects(next);
       })
       .catch(() => undefined);
-    void fetchTags(controller.signal)
+    void fetchTags()
       .then((next) => {
-        if (!controller.signal.aborted) setTags(next);
+        if (!cancelled) setTags(next);
       })
       .catch(() => undefined);
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -534,6 +560,14 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     setProjectDraft,
     amountDraft,
     setAmountDraft,
+    nameDraft,
+    setNameDraft,
+    setHeaderSave: (save) => {
+      headerSaveRef.current = save;
+    },
+    runHeaderSave: () => {
+      headerSaveRef.current?.();
+    },
     projects,
     setProjects,
     tags,
@@ -632,7 +666,11 @@ function SettingsGlassBody(props: SettingsDialogProps) {
             <div className="g-smain">
               <SettingsLiveContext.Provider value={liveValue}>
                 <SheetGlassPages>
-                  <SheetGlassPage title="Settings">
+                  <SheetGlassPage
+                    title={
+                      phone ? "Settings" : sectionTitle(section, nested)
+                    }
+                  >
                     <SettingsPages />
                   </SheetGlassPage>
                 </SheetGlassPages>
@@ -645,7 +683,6 @@ function SettingsGlassBody(props: SettingsDialogProps) {
         open={discardOpen}
         onOpenChange={(next) => {
           if (!next) {
-            pendingLeave.current = null;
             setDiscardOpen(false);
           }
         }}
@@ -728,24 +765,54 @@ function sectionTitle(section: SectionId, nested: NestedPage | null): string {
   return found?.label ?? "Settings";
 }
 
-function nestedPageChrome(page: NestedPage): {
+function nestedPageChrome(
+  page: NestedPage,
+  onDone: () => void,
+): {
   done?: string;
   onDone?: () => void;
 } {
   if (page.kind === "amount" || page.kind === "pinstr" || page.kind === "name") {
-    return { done: "Save", onDone: () => undefined };
+    return { done: "Save", onDone };
   }
   return {};
+}
+
+function sectionPageChrome(
+  section: SectionId,
+  onDone: () => void,
+): {
+  done?: string;
+  onDone?: () => void;
+} {
+  if (section === "instr") {
+    return { done: "Save", onDone };
+  }
+  return {};
+}
+
+function useHeaderSave(save: () => void) {
+  const { setHeaderSave } = useSettingsLive();
+  useLayoutEffect(() => {
+    setHeaderSave(save);
+  });
+  useLayoutEffect(() => {
+    return () => setHeaderSave(null);
+  }, [setHeaderSave]);
 }
 
 function LiveSectionBody({ section }: { section: SectionId }) {
   const args = useSettingsLive();
   const pages = useSheetGlassPages();
   const pushNested = (page: NestedPage) => {
+    if (page.kind === "name") args.setNameDraft(page.value);
     args.setNested(page);
     if (!args.phone) return;
     pages.push(
-      <SheetGlassPage title={sectionTitle(section, page)} {...nestedPageChrome(page)}>
+      <SheetGlassPage
+        title={sectionTitle(section, page)}
+        {...nestedPageChrome(page, args.runHeaderSave)}
+      >
         <LiveNestedBody nested={page} />
       </SheetGlassPage>,
     );
@@ -775,10 +842,14 @@ function SettingsPages() {
   } = args;
 
   const pushNested = (page: NestedPage) => {
+    if (page.kind === "name") args.setNameDraft(page.value);
     setNested(page);
     if (!phone) return;
     pages.push(
-      <SheetGlassPage title={sectionTitle(section, page)} {...nestedPageChrome(page)}>
+      <SheetGlassPage
+        title={sectionTitle(section, page)}
+        {...nestedPageChrome(page, args.runHeaderSave)}
+      >
         <LiveNestedBody nested={page} />
       </SheetGlassPage>,
     );
@@ -790,7 +861,10 @@ function SettingsPages() {
       return;
     }
     pages.push(
-      <SheetGlassPage title={sectionTitle(section, null)}>
+      <SheetGlassPage
+        title={sectionTitle(section, null)}
+        {...sectionPageChrome(section, args.runHeaderSave)}
+      >
         <LiveSectionBody section={section} />
       </SheetGlassPage>,
     );
@@ -803,7 +877,10 @@ function SettingsPages() {
       setSection(next);
       if (phone) {
         pages.push(
-          <SheetGlassPage title={sectionTitle(next, null)}>
+          <SheetGlassPage
+            title={sectionTitle(next, null)}
+            {...sectionPageChrome(next, args.runHeaderSave)}
+          >
             <LiveSectionBody section={next} />
           </SheetGlassPage>,
         );
@@ -893,32 +970,38 @@ function PhoneRoot({
           <ThemeToggleGlass asRow />
           <GoRow
             label="Chat Defaults"
+            icon={MessageSquareText}
             onClick={() => openSection("defaults")}
           />
           <GoRow
             label="Custom Instructions"
+            icon={PenLine}
             testId="custom-instructions-toggle"
             value={props.preferences.customInstructions ? "On" : "Off"}
             onClick={() => openSection("instr")}
           />
           <GoRow
             label="Memory"
+            icon={Brain}
             testId="open-memory-button"
             value={props.memoryEnabled ? "On" : "Off"}
             onClick={() => openSection("memory")}
           />
           <GoRow
             label="Prompt Templates"
+            icon={FileText}
             testId="open-templates-button"
             onClick={() => openSection("templates")}
           />
           <GoRow
             label="Projects and Tags"
+            icon={Folder}
             testId="project-defaults-toggle"
             onClick={() => openSection("collections")}
           />
           <GoRow
             label="Keyboard Shortcuts"
+            icon={Keyboard}
             testId="open-shortcuts-button"
             onClick={() => openSection("shortcuts")}
           />
@@ -929,26 +1012,34 @@ function PhoneRoot({
         <CardGlass>
           <GoRow
             label="Models and Data Policies"
+            icon={Database}
             testId="open-model-directory-button"
             onClick={() => openSection("models")}
           />
           <GoRow
             label="Your API Keys"
+            icon={KeyRound}
             testId="byok-section-toggle"
             value={anonymous ? "Sign in first" : undefined}
             onClick={() => openSection("keys")}
           />
           <GoRow
             label="Activity"
+            icon={Activity}
             testId="open-activity-button"
             onClick={() => openSection("activity")}
           />
           <GoRow
             label="Privacy and Data"
+            icon={Shield}
             testId="advanced-privacy-toggle"
             onClick={() => openSection("privacy")}
           />
-          <GoRow label="Platform Status" onClick={() => openSection("status")} />
+          <GoRow
+            label="Platform Status"
+            icon={Server}
+            onClick={() => openSection("status")}
+          />
         </CardGlass>
       </section>
       {installMode ? (
@@ -1066,6 +1157,7 @@ function NestedBody(
           draft={args.amountDraft}
           setDraft={args.setAmountDraft}
           target={nested.target}
+          phone={args.phone}
           onSave={(value) => {
             if (nested.target === "monthly") props.onSaveBudget(value);
             if (nested.target === "chat") {
@@ -1092,8 +1184,13 @@ function NestedBody(
           onOpenInstructions={() => {
             args.setProjectDraft(project.customInstructions ?? "");
             if (args.phone) {
+              args.setNested({ kind: "pinstr", id: project.id });
               pages.push(
-                <SheetGlassPage title="Project Instructions" done="Save">
+                <SheetGlassPage
+                  title="Project Instructions"
+                  done="Save"
+                  onDone={args.runHeaderSave}
+                >
                   <LiveNestedBody nested={{ kind: "pinstr", id: project.id }} />
                 </SheetGlassPage>,
               );
@@ -1109,9 +1206,15 @@ function NestedBody(
               value: project.name,
               onSave: (name) => args.saveProject(project.id, { name }),
             };
+            args.setNameDraft(project.name);
             if (args.phone) {
+              args.setNested(page);
               pages.push(
-                <SheetGlassPage title="Rename Project" done="Save">
+                <SheetGlassPage
+                  title="Rename Project"
+                  done="Save"
+                  onDone={args.runHeaderSave}
+                >
                   <LiveNestedBody nested={page} />
                 </SheetGlassPage>,
               );
@@ -1138,8 +1241,13 @@ function NestedBody(
               projectId: project.id,
             };
             if (args.phone) {
+              args.setNested(page);
               pages.push(
-                <SheetGlassPage title="Custom Amount" done="Save">
+                <SheetGlassPage
+                  title="Custom Amount"
+                  done="Save"
+                  onDone={args.runHeaderSave}
+                >
                   <LiveNestedBody nested={page} />
                 </SheetGlassPage>,
               );
@@ -1197,9 +1305,15 @@ function NestedBody(
                     });
                   },
                 };
+                args.setNameDraft(tag.name);
                 if (args.phone) {
+                  args.setNested(page);
                   pages.push(
-                    <SheetGlassPage title="Rename Tag" done="Save">
+                    <SheetGlassPage
+                      title="Rename Tag"
+                      done="Save"
+                      onDone={args.runHeaderSave}
+                    >
                       <LiveNestedBody nested={page} />
                     </SheetGlassPage>,
                   );
@@ -1237,14 +1351,14 @@ function NestedBody(
       return (
         <NamePage
           placeholder={nested.placeholder}
-          value={args.amountDraft || nested.value}
-          onChange={args.setAmountDraft}
+          value={args.nameDraft}
+          onChange={args.setNameDraft}
           phone={args.phone}
           onSave={() => {
-            const next = (args.amountDraft || nested.value).trim();
+            const next = args.nameDraft.trim();
             if (!next) return;
             nested.onSave(next);
-            args.setAmountDraft("");
+            args.setNameDraft("");
             if (args.phone) pages.pop();
             else args.setNested(null);
           }}
@@ -1408,72 +1522,68 @@ function UsagePage(
   const effectiveCap = props.usage.effectiveQuotaUsd ?? null;
   const showEnforced =
     effectiveCap != null && (userCap == null || effectiveCap < userCap);
-  return (
-    <>
-      {props.usage.isByok ? (
-        <section className="g-grp">
-          <CardGlass>
-            <CardRowGlass>
-              <span className="g-m">Used This Month</span>
-              <UsageMeterGlass usage={props.usage} />
-            </CardRowGlass>
-          </CardGlass>
-          <p className="g-ft">
-            Model token charges bill to your provider key. Platform credits
-            remain available if you remove the key.
-          </p>
-        </section>
-      ) : (
-        <section className="g-grp">
-          <h3>Budget</h3>
-          <CardGlass>
-            <CardRowGlass>
-              <span className="g-m">Used This Month</span>
-              <UsageMeterGlass usage={props.usage} />
-            </CardRowGlass>
-            <BudgetMenu
-              label="Monthly Budget"
-              value={props.preferences.monthlyBudgetUsd}
-              amounts={MONTHLY_AMOUNTS}
-              empty="No Limit"
-              onPick={(value) => props.onSaveBudget(value)}
-              onCustom={() => {
-                args.setAmountDraft(
-                  props.preferences.monthlyBudgetUsd != null
-                    ? String(props.preferences.monthlyBudgetUsd)
-                    : "",
-                );
-                args.pushNested({ kind: "amount", target: "monthly" });
-              }}
-            />
-            <BudgetMenu
-              label="Limit per Chat"
-              value={props.preferences.perConversationBudgetUsd}
-              amounts={CHAT_AMOUNTS}
-              empty="No Limit"
-              onPick={(value) =>
-                args.patchPreferences({ perConversationBudgetUsd: value })
-              }
-              onCustom={() => {
-                args.setAmountDraft(
-                  props.preferences.perConversationBudgetUsd != null
-                    ? String(props.preferences.perConversationBudgetUsd)
-                    : "",
-                );
-                args.pushNested({ kind: "amount", target: "chat" });
-              }}
-            />
-          </CardGlass>
-          <p className="g-ft">
-            {showEnforced
-              ? `Enforced cap: ${formatUsdCurrencyOrNa(effectiveCap)}. The platform cap is tighter than your setting.`
-              : "Glassbell warns you at 80% and stops platform-paid messages at the limit."}
-          </p>
-        </section>
-      )}
-      <SpendAnalyticsPanelGlass active />
-    </>
+  const budget = props.usage.isByok ? (
+    <section className="g-grp">
+      <CardGlass>
+        <CardRowGlass>
+          <span className="g-m">Used This Month</span>
+          <UsageMeterGlass usage={props.usage} />
+        </CardRowGlass>
+      </CardGlass>
+      <p className="g-ft">
+        Model token charges bill to your provider key. Platform credits
+        remain available if you remove the key.
+      </p>
+    </section>
+  ) : (
+    <section className="g-grp">
+      <h3>Budget</h3>
+      <CardGlass>
+        <CardRowGlass>
+          <span className="g-m">Used This Month</span>
+          <UsageMeterGlass usage={props.usage} />
+        </CardRowGlass>
+        <BudgetMenu
+          label="Monthly Budget"
+          value={props.preferences.monthlyBudgetUsd}
+          amounts={MONTHLY_AMOUNTS}
+          empty="No Limit"
+          onPick={(value) => props.onSaveBudget(value)}
+          onCustom={() => {
+            args.setAmountDraft(
+              props.preferences.monthlyBudgetUsd != null
+                ? String(props.preferences.monthlyBudgetUsd)
+                : "",
+            );
+            args.pushNested({ kind: "amount", target: "monthly" });
+          }}
+        />
+        <BudgetMenu
+          label="Limit per Chat"
+          value={props.preferences.perConversationBudgetUsd}
+          amounts={CHAT_AMOUNTS}
+          empty="No Limit"
+          onPick={(value) =>
+            args.patchPreferences({ perConversationBudgetUsd: value })
+          }
+          onCustom={() => {
+            args.setAmountDraft(
+              props.preferences.perConversationBudgetUsd != null
+                ? String(props.preferences.perConversationBudgetUsd)
+                : "",
+            );
+            args.pushNested({ kind: "amount", target: "chat" });
+          }}
+        />
+      </CardGlass>
+      <p className="g-ft">
+        {showEnforced
+          ? `Enforced cap: ${formatUsdCurrencyOrNa(effectiveCap)}. The platform cap is tighter than your setting.`
+          : "Glassbell warns you at 80% and stops platform-paid messages at the limit."}
+      </p>
+    </section>
   );
+  return <SpendAnalyticsPanelGlass active afterBreakdown={budget} />;
 }
 
 function BudgetMenu({
@@ -1523,11 +1633,13 @@ function AmountPage({
   draft,
   setDraft,
   target,
+  phone,
   onSave,
 }: {
   draft: string;
   setDraft: (value: string) => void;
   target: "monthly" | "chat" | "project";
+  phone: boolean;
   onSave: (value: number | null) => void;
 }) {
   const inputId =
@@ -1545,6 +1657,15 @@ function AmountPage({
   const parsed = Number(draft.trim());
   const valid =
     draft.trim() === "" || (Number.isFinite(parsed) && parsed >= 0);
+  const save = () => {
+    if (draft.trim() === "") {
+      onSave(null);
+      return;
+    }
+    if (!valid) return;
+    onSave(parsed);
+  };
+  useHeaderSave(save);
   return (
     <section className="g-grp">
       <CardGlass>
@@ -1562,24 +1683,29 @@ function AmountPage({
       <p className="g-ft">
         For example 7.50. An amount of 0 stops all platform-paid messages.
       </p>
-      <div className="g-form-actions">
-        <ButtonGlass
+      {phone ? (
+        <button
           type="button"
-          variant="primary"
+          className="sr-only"
           data-testid={saveId}
           disabled={!valid}
-          onClick={() => {
-            if (draft.trim() === "") {
-              onSave(null);
-              return;
-            }
-            if (!valid) return;
-            onSave(parsed);
-          }}
+          onClick={save}
         >
           Save
-        </ButtonGlass>
-      </div>
+        </button>
+      ) : (
+        <div className="g-form-actions">
+          <ButtonGlass
+            type="button"
+            variant="primary"
+            data-testid={saveId}
+            disabled={!valid}
+            onClick={save}
+          >
+            Save
+          </ButtonGlass>
+        </div>
+      )}
     </section>
   );
 }
@@ -1779,6 +1905,7 @@ function InstructionsEditor({
   onCancel: () => void;
 }) {
   const dirty = value !== saved;
+  useHeaderSave(onSave);
   return (
     <section className="g-grp">
       <CardGlass>
@@ -1818,17 +1945,15 @@ function InstructionsEditor({
           </ButtonGlass>
         </div>
       ) : (
-        <div className="g-form-actions">
-          <ButtonGlass
-            type="button"
-            variant="primary"
-            disabled={!dirty}
-            data-testid={saveId}
-            onClick={onSave}
-          >
-            Save
-          </ButtonGlass>
-        </div>
+        <button
+          type="button"
+          className="sr-only"
+          data-testid={saveId}
+          disabled={!dirty}
+          onClick={onSave}
+        >
+          Save
+        </button>
       )}
     </section>
   );
@@ -2017,6 +2142,7 @@ function NamePage({
   phone: boolean;
   onSave: () => void;
 }) {
+  useHeaderSave(onSave);
   return (
     <section className="g-grp">
       <CardGlass>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type JSX } from "react";
+import { useEffect, useMemo, useState, type JSX, type ReactNode } from "react";
 
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
@@ -76,8 +76,10 @@ function downloadBlob(filename: string, contents: string, mime: string): void {
 
 export function SpendAnalyticsPanelGlass({
   active = true,
+  afterBreakdown,
 }: {
   active?: boolean;
+  afterBreakdown?: ReactNode;
 }): JSX.Element {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<SpendAnalytics | null>(null);
@@ -170,7 +172,7 @@ export function SpendAnalyticsPanelGlass({
       {error ? (
         <div className="g-empty" role="alert">
           <h3 className="t-t3">Couldn&apos;t Load Usage</h3>
-          <p className="t-sh g-sec">Spend data could not be loaded.</p>
+          <p className="t-sh g-sec">Check your connection, then try again.</p>
           <ButtonGlass
             type="button"
             variant="primary"
@@ -453,6 +455,8 @@ export function SpendAnalyticsPanelGlass({
               </CardGlass>
             </section>
           ) : null}
+
+          {afterBreakdown}
 
           <section className="g-grp">
             <CardGlass>

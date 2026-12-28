@@ -33,8 +33,9 @@ export interface SheetPageHeader {
     testId?: string;
   };
   // Asked before Back, Escape, a side swipe or the browser's Back leaves a
-  // pushed page. Call `leave` to go, now or after asking the reader.
-  onLeaveRequest?: (leave: () => void) => void;
+  // pushed page. Call `leave` to go, now or after asking the reader. `anchor`
+  // is the header button to ask from; pass it to ConfirmGlassContent.
+  onLeaveRequest?: (leave: () => void, anchor: HTMLElement | null) => void;
 }
 
 export interface SheetGlassPageProps extends SheetPageHeader {
@@ -50,7 +51,7 @@ export interface SheetPagesHandle
   // Leaves at once, for a page that has finished its own work.
   pop: () => void;
   // Leaves the way the reader does, through the page's onLeaveRequest.
-  back: () => void;
+  back: (event?: Event) => void;
   push: (page: ReactElement<SheetGlassPageProps>) => void;
 }
 
@@ -111,6 +112,23 @@ function isPage(
 interface StackEntry {
   key: number;
   page: ReactElement<SheetGlassPageProps>;
+}
+
+// The header button a question about leaving hangs from: the one pressed, else
+// Back, else Close. A dialog's onOpenChange passes details.event.
+export function glassLeaveAnchor(event?: Event): HTMLElement | null {
+  const dialogs = document.querySelectorAll('[data-slot="dialog-content"]');
+  const dialog = dialogs[dialogs.length - 1];
+  const pressed =
+    event?.target instanceof Element
+      ? event.target.closest<HTMLElement>("[data-leave]")
+      : null;
+  return (
+    pressed ??
+    dialog?.querySelector<HTMLElement>('[data-leave="back"]') ??
+    dialog?.querySelector<HTMLElement>('[data-leave="close"]') ??
+    null
+  );
 }
 
 function slidePages(panes: HTMLElement[], n: number): void {
@@ -247,7 +265,7 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
       : entry.page.props.onLeaveRequest;
   }, []);
 
-  const back = useCallback(() => {
+  const back = useCallback((event?: Event) => {
     const pages = stackRef.current;
     const entry = pages[pages.length - 1];
     if (pages.length < 2 || !entry) return;
@@ -259,7 +277,7 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
     guard(() => {
       const now = stackRef.current;
       if (now[now.length - 1]?.key === entry.key) pop();
-    });
+    }, glassLeaveAnchor(event));
   }, [leaveGuard, pop]);
 
   const push = useCallback(

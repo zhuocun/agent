@@ -9,6 +9,7 @@ export {
   SheetGlassContent,
 } from "@/components/ui/dialog-glass";
 export {
+  glassLeaveAnchor,
   SheetGlassPage,
   SheetGlassPages,
   useSheetGlassPageHeader,

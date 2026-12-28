@@ -113,6 +113,8 @@ test.describe("glass sheet pages", () => {
         for (let round = 0; round < 2; round += 1) {
           await leave(page);
           await expect(ask).toBeVisible();
+          if (name === "Cancel") await expectAskedAt(page, "cancel");
+          else await expectAskedAt(page, "back");
           await page.getByRole("button", { name: "Keep Editing" }).click();
           await expect(ask).toHaveCount(0);
           await expect(
@@ -261,17 +263,25 @@ async function scrim(page: Page): Promise<string> {
   });
 }
 
-// The backdrop once its opening fade has stopped.
-async function restingScrim(page: Page): Promise<string> {
-  let last = await scrim(page);
+// A question hangs from a header button, not from the corner of the screen.
+async function expectAskedAt(page: Page, button: string): Promise<void> {
+  const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
+  const anchor = await page.locator(`[data-leave="${button}"]`).boundingBox();
+  if (!anchor) throw new Error(`missing ${button} button`);
+  // Beside the button or over it: the phone plate grows out of the button.
+  const slack = 24;
   await expect
     .poll(async () => {
-      const previous = last;
-      last = await scrim(page);
-      return last === previous;
-    }, { intervals: [200] })
+      const box = await ask.boundingBox();
+      if (!box) return false;
+      return (
+        box.x <= anchor.x + anchor.width + slack &&
+        box.x + box.width >= anchor.x - slack &&
+        box.y <= anchor.y + anchor.height + slack &&
+        box.y + box.height >= anchor.y - slack
+      );
+    })
     .toBe(true);
-  return last;
 }
 
 async function openGuarded(page: Page, width: number): Promise<void> {
@@ -346,17 +356,27 @@ test.describe("glass dialog refusing to close", () => {
           });
 
           const depth = await historyDepth(page);
-          const backdrop = await restingScrim(page);
-          expect(backdrop).toMatch(/^auto /);
+          // The backdrop may still be fading in, so it may only get darker.
+          const [events, opacity] = (await scrim(page)).split(" ");
+          expect(events).toBe("auto");
           // Twice, so a refusal leaves the next close guarded.
           for (let round = 0; round < 2; round += 1) {
             await close(page);
             await expect(ask).toBeVisible();
+            await expectAskedAt(
+              page,
+              layout.page === "Deeper" ? "back" : "close",
+            );
             await page.getByRole("button", { name: "Keep Editing" }).click();
             await expect(ask).toHaveCount(0);
             await expectShown(page, layout.page);
             expect(await historyDepth(page)).toBe(depth);
-            await expect.poll(() => scrim(page)).toBe(backdrop);
+            await expect
+              .poll(async () => {
+                const [now, shade] = (await scrim(page)).split(" ");
+                return now === events && Number(shade) >= Number(opacity);
+              })
+              .toBe(true);
             await expect
               .poll(() =>
                 page.evaluate(() =>

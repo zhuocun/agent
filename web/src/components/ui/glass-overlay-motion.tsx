@@ -168,6 +168,10 @@ function smoothstep(value: number, from: number, to: number): number {
 }
 
 function findTrigger(node: HTMLElement): HTMLElement | null {
+  if (node.dataset.confirm === "1") {
+    const anchor = document.querySelector("[data-confirm-anchor]");
+    if (anchor instanceof HTMLElement) return anchor;
+  }
   const id = node.id;
   if (id) {
     const byControls = document.querySelector(`[aria-controls="${CSS.escape(id)}"]`);

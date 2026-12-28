@@ -253,7 +253,10 @@ export function DialogGlassContent({
   const headerBack = pagesBack
     ? `Back to ${pages?.previousTitle ?? ""}`
     : back;
-  const headerOnBack = pagesBack ? pages?.back : onBack;
+  const headerOnBack = (event: { nativeEvent: Event }) => {
+    if (pagesBack) pages?.back(event.nativeEvent);
+    else onBack?.();
+  };
   const headerDone = pages?.done ?? done;
   const headerDoneDisabled = pages?.doneDisabled ?? doneDisabled;
   const headerOnDone = pages?.onDone ?? onDone;
@@ -328,7 +331,7 @@ export function DialogGlassContent({
       if (event.key === "Escape" && pages && pages.depth > 1) {
         event.preventDefault();
         event.stopPropagation();
-        pages.back();
+        pages.back(event);
         return;
       }
       trapTab(event, popupNode);
@@ -563,6 +566,7 @@ export function DialogGlassContent({
                       typeof headerBack === "string" ? headerBack : "Back"
                     }
                     data-testid={pages?.backTestId}
+                    data-leave="back"
                     onClick={headerOnBack}
                   >
                     <ChevronLeft aria-hidden="true" size={20} />
@@ -572,6 +576,7 @@ export function DialogGlassContent({
                     ref={closeRef}
                     className={cn("g-hb", !showClose && "sr-only")}
                     aria-label="Close"
+                    data-leave="close"
                     aria-hidden={!showClose ? true : undefined}
                     tabIndex={!showClose ? -1 : undefined}
                   >
@@ -586,6 +591,7 @@ export function DialogGlassContent({
                     typeof headerBack === "string" ? headerBack : "Back"
                   }
                   data-testid={footer ? undefined : pages?.backTestId}
+                  data-leave="back"
                   onClick={headerOnBack}
                 >
                   <ChevronLeft aria-hidden="true" size={18} />
@@ -613,6 +619,7 @@ export function DialogGlassContent({
                   ref={closeRef}
                   className={cn("g-hb", !showClose && "sr-only")}
                   aria-label="Close"
+                  data-leave="close"
                   aria-hidden={!showClose ? true : undefined}
                   tabIndex={!showClose ? -1 : undefined}
                 >
@@ -666,7 +673,8 @@ export function DialogGlassContent({
                     type="button"
                     size="sm"
                     data-testid={pages?.backTestId}
-                    onClick={pages?.back}
+                    data-leave="cancel"
+                    onClick={(event) => pages?.back(event.nativeEvent)}
                   >
                     Cancel
                   </ButtonGlass>

@@ -59,6 +59,7 @@ import {
   SheetGlassTrigger,
   useSheetGlassPageHeader,
   useSheetGlassPages,
+  glassLeaveAnchor,
 } from "@/components/ui/sheet-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { SwitchGlass } from "@/components/ui/switch-glass";
@@ -80,13 +81,15 @@ function FactProbe() {
   const pages = useSheetGlassPages();
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const leaveRef = useRef<() => void>(() => {});
   useSheetGlassPageHeader({
     doneDisabled: !text,
     onDone: pages.pop,
     onLeaveRequest: text
-      ? (leave) => {
+      ? (leave, from) => {
           leaveRef.current = leave;
+          setAnchor(from);
           setAsking(true);
         }
       : undefined,
@@ -101,6 +104,7 @@ function FactProbe() {
       <ConfirmGlass open={asking} onOpenChange={setAsking}>
         <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
         <ConfirmGlassContent
+          anchor={anchor}
           title="Discard Changes?"
           action="Discard Changes"
           cancel="Keep Editing"
@@ -149,6 +153,7 @@ function GuardedDialog() {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const actionsRef = useRef<{ close: () => void; unmount: () => void } | null>(
     null,
   );
@@ -161,6 +166,7 @@ function GuardedDialog() {
         onOpenChange={(next, details) => {
           if (!next && text && !discardRef.current) {
             details.cancel();
+            setAnchor(glassLeaveAnchor(details.event));
             setAsking(true);
             return;
           }
@@ -181,6 +187,7 @@ function GuardedDialog() {
           <ConfirmGlass open={asking} onOpenChange={setAsking}>
             <ConfirmGlassTrigger className="sr-only">Discard</ConfirmGlassTrigger>
             <ConfirmGlassContent
+              anchor={anchor}
               title="Discard Changes?"
               action="Discard Changes"
               cancel="Keep Editing"

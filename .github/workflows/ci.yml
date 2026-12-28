@@ -213,7 +213,9 @@ jobs:
             specs=$(node scripts/shard-specs.mjs e2e ${{ matrix.shard }} 3)
           fi
           pnpm exec playwright test $specs
-        timeout-minutes: 20
+        # A guard against a hung run. On main, three shards of a growing suite
+        # ran past 20 minutes while still passing tests.
+        timeout-minutes: 30
 
       - name: Upload Playwright report
         if: failure()

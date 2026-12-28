@@ -49,6 +49,9 @@ ModelTierId = Literal["fast", "smart", "pro", "auto"]
 # win; `standard`/`extended` map to provider effort levels. Providers that don't
 # support effort hints ignore them (it's a hint, never an error).
 ReasoningEffortId = Literal["auto", "minimal", "standard", "extended"]
+# The effort a person picks beside a model. Stored under the older ids above
+# where one exists; see `app.providers.models`.
+EffortId = Literal["off", "low", "high", "max"]
 # "awaiting_approval" is a terminal persisted state: a turn paused at a HITL
 # tool-approval gate. It must be serializable on `ChatMessage.status` so a paused
 # conversation round-trips through GET (and survives a reload), not only on the

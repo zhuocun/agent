@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Literal
 
 from app.config import Settings, get_settings
-from app.schemas.common import CostHint, ModelTierId, SpeedHint
+from app.schemas.common import CostHint, EffortId, ModelTierId, SpeedHint
 from app.schemas.directory import ProviderDirectoryEntry, ProviderDirectoryTier
 from app.schemas.tier import ModelTier, ProviderDataPolicy, ProviderRouteOption
 from app.search.factory import search_enabled
@@ -323,6 +323,15 @@ def promo_active(promo: PromoPricing | None, now: datetime) -> bool:
 
 
 @dataclass(frozen=True)
+class PickedTurn:
+    """What a turn that named a model records beside the model's name."""
+
+    effort: EffortId | None
+    # The chosen model, only when another one answered (Deep Research).
+    requested_model_id: str | None = None
+
+
+@dataclass(frozen=True)
 class TierBinding:
     """BE-internal binding from tier id to concrete provider/model + pricing.
 
@@ -403,6 +412,10 @@ class TierBinding:
     # Per-image input-token estimate for multimodal billing (T19). None on
     # non-multimodal routes => image attachments add no token cost.
     image_token_formula: ImageTokenFormula | None = None
+    # Set when the request named a model instead of a tier.
+    picked: PickedTurn | None = None
+    # False when the model cannot be offered the registry's function tools.
+    supports_tools: bool = True
 
 
 def _tier(

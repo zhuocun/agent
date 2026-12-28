@@ -25,6 +25,8 @@ from app.db.repositories import preferences as preferences_repo
 from app.db.session import get_db
 from app.db.web_search_choice import resolve_choice
 from app.errors import AppError, ErrorEnvelope
+from app.providers.models import legacy_effort, legacy_tier, store_effort, store_model
+from app.routes.model_access import check_choosable
 from app.safety import SafetyDecision, check_user_turn
 from app.schemas.preferences import UserPreferences, UserPreferencesRequest
 
@@ -88,8 +90,33 @@ async def put_preferences(
         incoming_choice=body.web_search_choice,
         incoming_boolean=body.web_search_default,
     )
+    current_default = preferences_repo.stored_default(existing)
+    if body.default_model_id is not None:
+        check_choosable(body.default_model_id, user, settings, current=current_default)
+        default = store_model(body.default_model_id, current_default)
+    else:
+        assert body.default_tier_id is not None
+        # A client handed `auto` for a Claude or OpenAI default sends it back
+        # with every save; that keeps the model.
+        default = (
+            current_default
+            if body.default_tier_id == legacy_tier(current_default)
+            else body.default_tier_id
+        )
+    # The same for effort: Instant reads as `minimal`, and saving that back
+    # keeps Instant.
+    current_effort = preferences_repo.stored_effort(existing)
+    if body.default_effort is not None:
+        effort = store_effort(body.default_effort)
+    elif body.default_reasoning_effort_id in (None, legacy_effort(current_effort)):
+        effort = current_effort
+    else:
+        assert body.default_reasoning_effort_id is not None
+        effort = body.default_reasoning_effort_id
     merged = UserPreferences(
-        default_tier_id=body.default_tier_id,
+        default_tier_id=legacy_tier(default),
+        stored_default=default,
+        stored_effort=effort,
         temporary_by_default=body.temporary_by_default,
         training_opt_in=body.training_opt_in,
         send_on_enter=body.send_on_enter,
@@ -117,11 +144,7 @@ async def put_preferences(
             if body.keyboard_shortcuts is not None
             else existing.keyboard_shortcuts
         ),
-        default_reasoning_effort_id=(
-            body.default_reasoning_effort_id
-            if body.default_reasoning_effort_id is not None
-            else existing.default_reasoning_effort_id
-        ),
+        default_reasoning_effort_id=legacy_effort(effort),
         # `default_provider_id` is nullable, so None can't double as the
         # "omitted" sentinel — an explicit `null` clears the preference while an
         # omitted key must preserve it. `model_fields_set` distinguishes the two.

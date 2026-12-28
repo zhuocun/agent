@@ -7,10 +7,10 @@ from typing import Literal
 from app.schemas.account import AccountInfo, UsageBudget
 from app.schemas.common import CamelModel
 from app.schemas.conversation import ConversationSummary
-from app.schemas.preferences import UserPreferences
+from app.schemas.preferences import ModelDefaults, UserPreferences
 from app.schemas.project import ProjectSummary
 from app.schemas.tag import Tag
-from app.schemas.tier import ModelTier, PromptSuggestion
+from app.schemas.tier import ModelOption, ModelTier, PromptSuggestion
 
 # Why web search is unavailable for this caller. `guest` means the session is
 # anonymous. Null means the guest rule is not blocking search; route capability
@@ -26,6 +26,9 @@ class BootstrapResponse(CamelModel):
     preferences: UserPreferences
     usage: UsageBudget
     model_tiers: list[ModelTier]
+    # The models a person can pick by id. Older clients read `model_tiers`.
+    models: list[ModelOption]
+    model_defaults: ModelDefaults
     suggestions: list[PromptSuggestion]
     conversations: list[ConversationSummary]
     # Projects/Spaces: the caller's scoping containers, so the sidebar can

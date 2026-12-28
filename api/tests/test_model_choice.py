@@ -1,0 +1,1100 @@
+"""Choosing a model and an effort by id, beside the older tier ids."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from httpx import AsyncClient
+from openai.resources.chat.completions import AsyncCompletions
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.config import get_settings
+from app.db.models import Conversation, Message, Preferences, Project
+from app.providers.deepseek_schedule import next_price_change
+from app.providers.fake import FakeProvider
+from app.providers.openai import OpenAIProvider
+from app.providers.pricing import set_pricing_clock
+from app.providers.protocol import AnswerDelta, Complete, CompleteResult, UsageUpdate
+from tests.conftest import sign_in
+
+FLASH = "deepseek-flash"
+PRO = "deepseek-v4-pro"
+SONNET = "claude-sonnet-4-6"
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Every streamed provider call: the model and the effort knobs it got."""
+    recorded: list[dict[str, Any]] = []
+    original = FakeProvider.stream
+
+    def _stream(self: FakeProvider, **kwargs: Any) -> Any:
+        recorded.append(
+            {
+                "model": kwargs["model_id"],
+                "thinking": kwargs.get("thinking"),
+                "effort": kwargs.get("reasoning_effort"),
+                "text": kwargs.get("user_text", ""),
+            }
+        )
+        return original(self, **kwargs)
+
+    monkeypatch.setattr(FakeProvider, "stream", _stream)
+    return recorded
+
+
+@pytest.fixture
+def deepseek_calls(
+    monkeypatch: pytest.MonkeyPatch, env: Any
+) -> list[dict[str, Any]]:
+    """The production backend with the DeepSeek adapter replaced; no network."""
+    recorded: list[dict[str, Any]] = []
+
+    async def _stream(self: OpenAIProvider, **kwargs: Any) -> Any:
+        text = kwargs["user_text"]
+        recorded.append(
+            {
+                "model": kwargs["model_id"],
+                "thinking": kwargs.get("thinking"),
+                "effort": kwargs.get("reasoning_effort"),
+                "text": text,
+            }
+        )
+        yield AnswerDelta(
+            text="alpha question\nbeta question"
+            if "planner for a deep-research run" in text
+            else "An answer."
+        )
+        usage = UsageUpdate(input_tokens=10, output_tokens=5)
+        yield usage
+        yield Complete(usage=usage)
+
+    async def _complete(self: OpenAIProvider, **_kwargs: Any) -> CompleteResult:
+        return CompleteResult(text="A title", usage=UsageUpdate())
+
+    monkeypatch.setattr(OpenAIProvider, "stream", _stream)
+    monkeypatch.setattr(OpenAIProvider, "complete", _complete)
+    env(PROVIDER_BACKEND="deepseek", DEEPSEEK_API_KEY="test-key")
+    return recorded
+
+
+@pytest.fixture
+def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """Set env vars for this test's settings."""
+
+    def _set(**values: str) -> None:
+        for key, value in values.items():
+            monkeypatch.setenv(key, value)
+        get_settings.cache_clear()
+
+    yield _set
+    get_settings.cache_clear()
+
+
+def _frames(text: str) -> list[tuple[str, dict[str, Any]]]:
+    frames = []
+    for chunk in text.replace("\r\n", "\n").split("\n\n"):
+        lines = chunk.splitlines()
+        names = [line[6:].strip() for line in lines if line.startswith("event:")]
+        data = "".join(line[5:].strip() for line in lines if line.startswith("data:"))
+        if names and data:
+            frames.append((names[0], json.loads(data)))
+    return frames
+
+
+async def _create(client: AsyncClient, **body: Any) -> dict[str, Any]:
+    response = await client.post("/api/conversations", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def _post(client: AsyncClient, chat_id: str, **body: Any) -> Any:
+    body.setdefault("clientMessageId", str(uuid4()))
+    body.setdefault("text", "hello")
+    return await client.post(f"/api/conversations/{chat_id}/messages", json=body)
+
+
+async def _send(client: AsyncClient, chat_id: str, **body: Any) -> dict[str, Any]:
+    """Send a turn and return the last frame's payload by event name."""
+    response = await _post(client, chat_id, **body)
+    assert response.status_code == 200, response.text
+    return dict(_frames(response.text))
+
+
+async def _attribution(client: AsyncClient, chat_id: str, **body: Any) -> dict[str, Any]:
+    await _send(client, chat_id, **body)
+    chat = (await client.get(f"/api/conversations/{chat_id}")).json()
+    return chat["messages"][-1]["attribution"]
+
+
+async def _preferences(client: AsyncClient) -> dict[str, Any]:
+    """The preferences object and the model defaults beside it, as one view."""
+    boot = (await client.get("/api/bootstrap")).json()
+    return {**boot["preferences"], **boot["modelDefaults"]}
+
+
+async def _save_preferences(client: AsyncClient, **changes: Any) -> Any:
+    """A full save as today's web app makes it: all it read, plus the changes."""
+    body = {**(await client.get("/api/bootstrap")).json()["preferences"], **changes}
+    body.pop("updatedAt")
+    return await client.put("/api/preferences", json=body)
+
+
+async def _add_key(client: AsyncClient, provider: str) -> None:
+    response = await client.put(
+        "/api/account/byok",
+        json={"provider": provider, "apiKey": f"sk-{provider}-fake-12345678"},
+    )
+    assert response.status_code == 200, response.text
+
+
+async def test_a_tier_requests_stored_fingerprint_is_the_previous_releases(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """A retry sent across a deploy or rollback must still match its first send.
+
+    The digest was computed by the release before model ids, for this request.
+    """
+    chat = await _create(client, selectedTierId="smart")
+
+    await _send(
+        client,
+        chat["id"],
+        tierId="smart",
+        effort="max",
+        clientMessageId="11111111-1111-4111-8111-111111111111",
+    )
+
+    async with session_factory() as session:
+        row = (
+            await session.execute(select(Message).where(Message.role == "user"))
+        ).scalar_one()
+        assert row.request_fingerprint == {
+            "v": 2,
+            "sha256": "347acf62e6cd56ba6ff08bb3ccd73ea478da60d6d68b03b524cd55ca6fcaa1bd",
+        }
+
+
+@pytest.mark.parametrize(
+    ("tier", "model", "effort"),
+    [
+        ("auto", FLASH, "high"),
+        ("fast", FLASH, "off"),
+        ("smart", PRO, "high"),
+        ("pro", FLASH, "max"),
+    ],
+)
+async def test_a_held_tier_reads_as_a_model_until_an_effort_is_chosen(
+    client: AsyncClient, tier: str, model: str, effort: str
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "deepseek")  # a `pro` chat needs the plan or a key
+    assert (await _save_preferences(client, defaultTierId=tier)).status_code == 204
+    project = (
+        await client.post("/api/projects", json={"name": "p", "defaultTierId": tier})
+    ).json()
+    chat = await _create(client, selectedTierId=tier)
+
+    prefs = await _preferences(client)
+    assert (prefs["defaultTierId"], prefs["defaultModelId"]) == (tier, model)
+    assert (prefs["defaultEffort"], prefs["heldEffort"]) == (None, effort)
+    assert (project["defaultModelId"], project["heldEffort"]) == (model, effort)
+    assert (chat["selectedModelId"], chat["heldEffort"]) == (model, effort)
+
+    # A saved older effort counts as chosen.
+    await _save_preferences(client, defaultReasoningEffortId="minimal")
+
+    prefs = await _preferences(client)
+    assert (prefs["defaultEffort"], prefs["heldEffort"]) == ("low", None)
+    chat = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert (chat["selectedTierId"], chat["heldEffort"]) == (tier, None)
+    boot = (await client.get("/api/bootstrap")).json()
+    assert boot["projects"][0]["heldEffort"] is None
+
+
+async def test_models_are_stored_so_older_code_and_clients_can_read_them(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await sign_in(client)
+
+    async def _stored() -> tuple[str, str]:
+        async with session_factory() as session:
+            row = (await session.execute(select(Preferences))).scalar_one()
+            return row.default_tier_id, row.default_reasoning_effort_id
+
+    # The DeepSeek models and the efforts with an older id are written as that.
+    await _save_preferences(client, defaultModelId=PRO, defaultEffort="max")
+    assert await _stored() == ("smart", "extended")
+    await _save_preferences(client, defaultModelId=FLASH, defaultEffort="low")
+    assert await _stored() == ("auto", "minimal")
+
+    # Only another provider's model and Instant have no older form.
+    await _save_preferences(client, defaultModelId=SONNET, defaultEffort="off")
+    assert await _stored() == (SONNET, "off")
+    prefs = await _preferences(client)
+    assert (prefs["defaultTierId"], prefs["defaultReasoningEffortId"]) == (
+        "auto",
+        "minimal",
+    )
+    assert (prefs["defaultModelId"], prefs["defaultEffort"]) == (SONNET, "off")
+
+    # An older client saves back what it was shown: nothing is lost.
+    assert (await _save_preferences(client, sendOnEnter=False)).status_code == 204
+    assert await _stored() == (SONNET, "off")
+
+    # When it picks something else, that wins.
+    await _save_preferences(
+        client, defaultTierId="fast", defaultReasoningEffortId="standard"
+    )
+    assert await _stored() == ("fast", "standard")
+
+
+async def test_a_stale_full_save_keeps_the_newest_tier_and_effort(
+    client: AsyncClient,
+) -> None:
+    await sign_in(client)
+    await _save_preferences(client, defaultModelId=PRO, defaultEffort="max")
+    # Today's app keeps the object it first read and writes all of it each time.
+    held = (await client.get("/api/bootstrap")).json()["preferences"]
+    held.pop("updatedAt")
+    held.update(defaultTierId="fast", defaultReasoningEffortId="standard")
+
+    await client.put("/api/preferences", json=held)
+    await client.put("/api/preferences", json={**held, "sendOnEnter": False})
+
+    after = await _preferences(client)
+    assert (after["defaultModelId"], after["defaultEffort"]) == (FLASH, "high")
+    assert after["defaultTierId"] == "fast"
+
+
+async def test_choosing_the_held_model_keeps_the_tier_that_holds_its_effort(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await sign_in(client)
+    project = (
+        await client.post("/api/projects", json={"name": "p", "defaultTierId": "pro"})
+    ).json()
+
+    chat = await _create(client, selectedModelId=FLASH, projectId=project["id"])
+    patched = await client.patch(
+        f"/api/conversations/{chat['id']}", json={"selectedModelId": FLASH}
+    )
+
+    assert chat["heldEffort"] == "max"
+    assert patched.json()["selectedTierId"] == "pro"
+
+    # Another model replaces the tier, and a new chat keeps the model it names.
+    patched = await client.patch(
+        f"/api/conversations/{chat['id']}", json={"selectedModelId": PRO}
+    )
+    other = await _create(client, selectedModelId=PRO, projectId=project["id"])
+    assert patched.json()["selectedTierId"] == "smart"
+    assert other["selectedModelId"] == PRO
+    async with session_factory() as session:
+        rows = (await session.execute(select(Conversation.selected_tier_id))).scalars()
+        assert sorted(rows) == ["smart", "smart"]
+
+
+@pytest.mark.parametrize(
+    ("effort", "thinking", "sent"),
+    [
+        ("off", False, None),
+        ("low", True, "low"),
+        ("high", True, "high"),
+        ("max", True, "max"),
+    ],
+)
+async def test_flash_runs_at_the_effort_asked_for_even_on_a_fast_chat(
+    client: AsyncClient,
+    calls: list[dict[str, Any]],
+    effort: str,
+    thinking: bool,
+    sent: str | None,
+) -> None:
+    chat = await _create(client, selectedTierId="fast")
+
+    attribution = await _attribution(client, chat["id"], modelId=FLASH, effort=effort)
+
+    assert (calls[0]["model"], calls[0]["thinking"], calls[0]["effort"]) == (
+        FLASH,
+        thinking,
+        sent,
+    )
+    assert (attribution["modelId"], attribution["effort"]) == (FLASH, effort)
+    assert (attribution["requestedTierId"], attribution["servedTierId"]) == (
+        "fast",
+        "fast",
+    )
+
+
+async def test_a_send_takes_the_persons_effort_then_the_chats(
+    client: AsyncClient, calls: list[dict[str, Any]]
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "deepseek")
+    chat = await _create(client, selectedTierId="pro")
+
+    held = await _attribution(client, chat["id"], modelId=FLASH)
+    await _save_preferences(client, defaultEffort="low")
+    chosen = await _attribution(client, chat["id"], modelId=FLASH)
+
+    assert (held["effort"], chosen["effort"]) == ("max", "low")
+
+
+async def test_v4_pro_needs_an_account_and_no_plan(client: AsyncClient) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+
+    attribution = await _attribution(client, chat["id"], modelId=PRO)
+
+    assert attribution["servedModelLabel"] == "DeepSeek V4 Pro"
+    assert (attribution["modelId"], attribution["effort"]) == (PRO, "high")
+    assert attribution["servedTierId"] == "smart"
+    assert attribution["providerId"] == "deepseek"
+
+
+async def test_a_tier_request_records_no_model_or_effort(client: AsyncClient) -> None:
+    chat = await _create(client, selectedTierId="smart")
+
+    frames = await _send(client, chat["id"], tierId="smart", effort="max")
+
+    attribution = frames["terminal"]["attribution"]
+    assert {"modelId", "effort", "requestedModelId"}.isdisjoint(attribution)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"regenerate": True},
+        {"continueTurn": True},
+        {"editMessageId": str(uuid4())},
+        {"isTemporary": True},
+    ],
+)
+async def test_a_guest_is_refused_v4_pro_on_every_send(
+    client: AsyncClient, calls: list[dict[str, Any]], extra: dict[str, Any]
+) -> None:
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH)
+    calls.clear()
+
+    response = await _post(client, chat["id"], modelId=PRO, **extra)
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "SIGN_IN_REQUIRED"
+    assert calls == []
+    kept = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert len(kept["messages"]) == 2
+
+
+async def test_a_guest_cannot_store_v4_pro_anywhere(client: AsyncClient) -> None:
+    chat = await _create(client, selectedModelId=FLASH)
+    project = (await client.post("/api/projects", json={"name": "p"})).json()
+
+    refused = [
+        await client.post("/api/conversations", json={"selectedModelId": PRO}),
+        await client.post(
+            "/api/conversations",
+            json={"selectedModelId": PRO, "isTemporary": True},
+        ),
+        await client.patch(
+            f"/api/conversations/{chat['id']}", json={"selectedModelId": PRO}
+        ),
+        await _save_preferences(client, defaultModelId=PRO),
+        await client.post("/api/projects", json={"name": "q", "defaultModelId": PRO}),
+        await client.patch(
+            f"/api/projects/{project['id']}", json={"defaultModelId": PRO}
+        ),
+    ]
+
+    assert [r.json()["error"]["code"] for r in refused] == ["SIGN_IN_REQUIRED"] * 6
+
+
+async def test_a_guests_first_send_moves_a_smart_chat_and_default_to_flash(
+    client: AsyncClient,
+) -> None:
+    await _save_preferences(client, defaultTierId="smart")
+    chat = await _create(client, selectedTierId="smart")
+
+    await _send(client, chat["id"], modelId=FLASH)
+
+    after = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    prefs = await _preferences(client)
+    assert (after["selectedModelId"], prefs["defaultModelId"]) == (FLASH, FLASH)
+
+
+async def test_guest_allotments_on_model_requests(
+    client: AsyncClient, env: Any
+) -> None:
+    env(GUEST_PREMIUM_MESSAGE_LIMIT="1", GUEST_MESSAGE_LIMIT="3")
+    chat = await _create(client, selectedModelId=FLASH)
+
+    # Flash at any effort never uses the premium allotment...
+    for effort in ("max", "high", "low"):
+        attribution = await _attribution(
+            client, chat["id"], modelId=FLASH, effort=effort
+        )
+        assert attribution["servedTierId"] == "fast"
+        assert "substitution" not in attribution or attribution["substitution"] is None
+    # ...and the total message limit still applies.
+    response = await _post(client, chat["id"], modelId=FLASH)
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "PLATFORM_GUEST_LIMIT"
+
+
+async def test_a_failing_model_is_reported_and_not_swapped(
+    client: AsyncClient, calls: list[dict[str, Any]]
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+
+    frames = await _send(
+        client, chat["id"], modelId=PRO, text="FORCE_FALLBACK_RETRY: x"
+    )
+
+    assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
+    assert frames["error"]["title"] == "V4 Pro isn't available right now"
+    assert frames["error"]["body"].startswith("Your message is saved. Try again")
+    assert frames["error"]["meta"] == {"modelId": PRO, "fallbackModelId": FLASH}
+    assert [call["model"] for call in calls] == [PRO]
+    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()["messages"]
+    assert [m["role"] for m in saved] == ["user", "assistant"]
+    assert saved[-1]["status"] == "error"
+
+
+async def test_other_providers_need_the_persons_own_key(
+    client: AsyncClient, calls: list[dict[str, Any]]
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=SONNET)
+
+    missing = await _post(client, chat["id"], modelId=SONNET)
+    unknown = await _post(client, chat["id"], modelId="gpt-imaginary")
+    await _add_key(client, "anthropic")
+    attribution = await _attribution(client, chat["id"], modelId=SONNET, effort="max")
+
+    assert missing.json()["error"]["code"] == "MODEL_KEY_REQUIRED"
+    assert unknown.json()["error"]["code"] == "INVALID_MODEL"
+    assert attribution["servedModelLabel"] == "Claude Sonnet 4.6"
+    assert attribution["isByok"] is True
+    assert attribution.get("effort") is None
+    assert (calls[-1]["model"], calls[-1]["effort"]) == (SONNET, None)
+
+
+@pytest.mark.parametrize(
+    ("configured", "effort", "sent", "recorded"),
+    [
+        ("gpt-4o", "low", None, None),
+        ("o1", "off", "medium", "low"),
+        ("o1", "max", "high", "high"),
+        ("gpt-5.4", "off", "none", "off"),
+        ("gpt-5.4", "low", "medium", "low"),
+    ],
+)
+async def test_openai_models_get_only_the_efforts_they_take(
+    client: AsyncClient,
+    calls: list[dict[str, Any]],
+    env: Any,
+    configured: str,
+    effort: str,
+    sent: str | None,
+    recorded: str | None,
+) -> None:
+    env(OPENAI_MODEL_PRO=configured)
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=configured)
+
+    attribution = await _attribution(
+        client, chat["id"], modelId=configured, effort=effort
+    )
+
+    assert (calls[0]["effort"], calls[0]["thinking"]) == (sent, None)
+    assert attribution.get("effort") == recorded
+
+
+async def test_bootstrap_lists_models_with_the_price_now(
+    client: AsyncClient, env: Any
+) -> None:
+    env(OPENAI_MODEL_SMART="gpt-5.4", OPENAI_MODEL_AUTO="gpt-5.4")
+    # Thursday 31 December 2026, inside the morning peak. 1-3 January is a
+    # Chinese public holiday, so the next peak starts on Monday the 4th.
+    set_pricing_clock(datetime(2026, 12, 31, 2, 0, tzinfo=UTC))
+    boot = (await client.get("/api/bootstrap")).json()
+    models = {m["id"]: m for m in boot["models"]}
+
+    assert list(models) == [
+        FLASH,
+        PRO,
+        "claude-haiku-4-5-20251001",
+        SONNET,
+        "claude-opus-4-7",
+        "gpt-4o-mini",
+        "gpt-5.4",
+        "o1",
+    ]
+    pro = models[PRO]
+    assert (pro["shortName"], pro["name"]) == ("V4 Pro", "DeepSeek V4 Pro")
+    assert (pro["priceInPerM"], pro["priceOutPerM"]) == (1.32, 3.96)
+    assert pro["cacheReadPerM"] == pytest.approx(0.044)
+    assert pro["isPeakPrice"] is True
+    assert pro["priceChangesAt"] == "2026-12-31T04:00:00+00:00"
+    assert (pro["requiresAccount"], pro["available"]) == (True, True)
+    assert models[FLASH]["requiresAccount"] is False
+    assert models[SONNET]["available"] is False
+    assert [models[i]["efforts"] for i in (FLASH, SONNET, "gpt-4o-mini")] == [
+        ["off", "low", "high", "max"],
+        [],
+        [],
+    ]
+    assert models["gpt-5.4"]["efforts"] == ["off", "low", "high"]
+    assert models["o1"]["efforts"] == ["low", "high"]
+
+
+@pytest.mark.parametrize(
+    ("now", "change"),
+    [
+        # Off peak between the two windows.
+        (datetime(2026, 12, 31, 4, 0), datetime(2026, 12, 31, 6, 0)),
+        # After Thursday's last peak: the holiday and weekend are skipped.
+        (datetime(2026, 12, 31, 10, 0), datetime(2027, 1, 4, 1, 0)),
+        # A seven-day holiday between two weekends.
+        (datetime(2027, 9, 30, 10, 0), datetime(2027, 10, 8, 1, 0)),
+    ],
+)
+def test_next_price_change(now: datetime, change: datetime) -> None:
+    assert next_price_change(now.replace(tzinfo=UTC)) == change.replace(tzinfo=UTC)
+
+
+async def test_search_uses_recorded_names_from_the_callers_own_chats(
+    client: AsyncClient,
+) -> None:
+    other = await _create(client, selectedModelId=FLASH)
+    await _send(client, other["id"], modelId=FLASH, text="hello")
+    client.cookies.clear()
+    await sign_in(client)
+    assert (await client.get("/api/conversations/search/models")).json() == []
+
+    chat = await _create(client, selectedModelId=PRO)
+    await _send(client, chat["id"], modelId=PRO)
+    reply = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    # A word from the answer: the model filter applies to the matched answer.
+    word = next(
+        p["text"] for p in reply["messages"][-1]["parts"] if p["type"] == "text"
+    ).split()[0]
+
+    names = (await client.get("/api/conversations/search/models")).json()
+    assert names == ["DeepSeek V4 Pro"]
+
+    async def _hits(model: str) -> int:
+        response = await client.get(
+            "/api/conversations/search", params={"q": word, "servedModel": model}
+        )
+        return len(response.json())
+
+    # A recorded name, or the tier id an older client sends.
+    assert [await _hits(m) for m in ("DeepSeek V4 Pro", "smart", "fast")] == [1, 1, 0]
+    assert await _hits("DeepSeek V4.1 Flash") == 0
+
+
+async def test_shared_pages_carry_the_model_and_effort(client: AsyncClient) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+    await _send(client, chat["id"], modelId=PRO)
+
+    link = (await client.post(f"/api/conversations/{chat['id']}/share")).json()
+    shared = (await client.get(f"/api/share/{link['shareToken']}")).json()
+
+    attribution = shared["messages"][-1]["attribution"]
+    assert (attribution["modelId"], attribution["effort"]) == (PRO, "high")
+
+
+async def test_reusing_a_message_id_with_another_model_is_refused(
+    client: AsyncClient, calls: list[dict[str, Any]]
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=FLASH)
+    message_id = str(uuid4())
+    await _send(client, chat["id"], modelId=FLASH, clientMessageId=message_id)
+
+    replay = await _post(client, chat["id"], modelId=FLASH, clientMessageId=message_id)
+    changed = await _post(client, chat["id"], modelId=PRO, clientMessageId=message_id)
+
+    assert replay.status_code == 200
+    assert changed.status_code == 409
+    assert len(calls) == 1
+
+
+async def test_a_finished_send_replays_after_its_key_is_removed(
+    client: AsyncClient,
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=SONNET)
+    message_id = str(uuid4())
+    await _send(client, chat["id"], modelId=SONNET, clientMessageId=message_id)
+    await client.delete("/api/account/byok/anthropic")
+
+    replay = await _post(client, chat["id"], modelId=SONNET, clientMessageId=message_id)
+    fresh = await _post(client, chat["id"], modelId=SONNET)
+
+    assert replay.status_code == 200
+    assert fresh.json()["error"]["code"] == "MODEL_KEY_REQUIRED"
+
+
+async def test_a_model_down_before_the_send_does_not_claim_the_message_was_saved(
+    client: AsyncClient, env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    env(PROVIDER_BACKEND="deepseek")
+
+    response = await _post(client, chat["id"], modelId=PRO)
+
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert error["code"] == "MODEL_UNAVAILABLE"
+    assert error["body"] == "Try again, or let V4.1 Flash answer this one."
+    kept = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert kept["messages"] == []
+
+
+@pytest.mark.parametrize(
+    ("default", "model"),
+    [("fast", PRO), ("pro", PRO), ("fast", FLASH), ("pro", FLASH), ("smart", FLASH)],
+)
+async def test_a_temporary_chat_runs_at_the_effort_it_was_told(
+    client: AsyncClient, default: str, model: str
+) -> None:
+    await sign_in(client)
+    await _save_preferences(client, defaultTierId=default)
+    chat = await _create(client, selectedModelId=model, isTemporary=True)
+
+    frames = await _send(client, chat["id"], modelId=model, isTemporary=True)
+
+    assert frames["terminal"]["attribution"]["effort"] == chat["heldEffort"]
+
+
+@pytest.mark.parametrize("surface", ["chat", "preferences", "project"])
+async def test_a_guest_cannot_save_v4_pro_again_over_a_smart_choice(
+    client: AsyncClient, surface: str
+) -> None:
+    """Today's app lets a guest hold Smart; that is not leave to choose V4 Pro."""
+    await _save_preferences(client, defaultTierId="smart")
+    chat = await _create(client, selectedTierId="smart")
+    project = (
+        await client.post("/api/projects", json={"name": "p", "defaultTierId": "smart"})
+    ).json()
+
+    if surface == "chat":
+        response = await client.patch(
+            f"/api/conversations/{chat['id']}", json={"selectedModelId": PRO}
+        )
+    elif surface == "preferences":
+        response = await _save_preferences(client, defaultModelId=PRO)
+    else:
+        response = await client.patch(
+            f"/api/projects/{project['id']}", json={"defaultModelId": PRO}
+        )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "SIGN_IN_REQUIRED"
+
+
+@pytest.mark.parametrize("chosen", [PRO, SONNET])
+async def test_a_paused_research_worker_resumes_as_research(
+    client: AsyncClient, calls: list[dict[str, Any]], env: Any, chosen: str
+) -> None:
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=chosen)
+    paused = await _send(
+        client,
+        chat["id"],
+        modelId=chosen,
+        agenticMode="deep_research",
+        text="DEEP_RESEARCH: TOOL_APPROVE schedule kickoff | sibling housing effects",
+    )
+    assert paused["terminal"]["status"] == "awaiting_approval"
+    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    pending = next(
+        p
+        for p in saved["messages"][-1]["parts"]
+        if p["type"] == "tool_call" and p.get("approvalState") == "pending"
+    )
+    assert pending["name"] != "agentic_plan_approval"  # a worker's own pause
+    # A research resume needs no key for the chat's model.
+    await client.delete("/api/account/byok/anthropic")
+    calls.clear()
+
+    attribution = await _attribution(
+        client,
+        chat["id"],
+        modelId=chosen,
+        toolApproval={"toolCallId": pending["id"], "decision": "approve"},
+    )
+
+    assert calls and {call["model"] for call in calls} == {FLASH}
+    assert attribution["requestedModelId"] == chosen
+
+
+@pytest.fixture
+def openai_requests(
+    monkeypatch: pytest.MonkeyPatch, env: Any
+) -> list[dict[str, Any]]:
+    """The DeepSeek backend with the SDK call stubbed: every outgoing request.
+
+    A request that offers `web_search` is answered with one call to it first.
+    """
+    sent: list[dict[str, Any]] = []
+
+    async def _create_completion(_self: AsyncCompletions, **kwargs: Any) -> Any:
+        sent.append({**kwargs, "messages": list(kwargs["messages"])})
+        offered = [t["function"]["name"] for t in kwargs.get("tools") or []]
+        searched = any(m["role"] == "tool" for m in kwargs["messages"])
+        asks_time = "What time is it?" in str(kwargs["messages"][-1]["content"])
+        delta = SimpleNamespace(content="An answer.", tool_calls=None)
+        wanted = "get_current_time" if asks_time else "web_search"
+        if wanted in offered and not searched:
+            arguments = "{}" if asks_time else '{"query": "q"}'
+            function = SimpleNamespace(name=wanted, arguments=arguments)
+            call = SimpleNamespace(index=0, id="call_1", function=function)
+            delta = SimpleNamespace(content=None, tool_calls=[call])
+        thought = (
+            SimpleNamespace(content=None, tool_calls=None, reasoning_content="Hmm.")
+            if kwargs["model"].startswith("deepseek")
+            else None
+        )
+
+        async def _chunks() -> Any:
+            if thought is not None:
+                yield SimpleNamespace(
+                    choices=[SimpleNamespace(delta=thought)], usage=None
+                )
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=None)
+
+        return _chunks()
+
+    async def _complete(self: OpenAIProvider, **_kwargs: Any) -> CompleteResult:
+        return CompleteResult(text="A title")
+
+    monkeypatch.setattr(AsyncCompletions, "create", _create_completion)
+    monkeypatch.setattr(OpenAIProvider, "complete", _complete)
+    env(
+        PROVIDER_BACKEND="deepseek",
+        DEEPSEEK_API_KEY="test-key",
+        TOOLS_ENABLED="true",
+    )
+    return sent
+
+
+@pytest.mark.parametrize(
+    ("configured", "tools"),
+    [
+        ("gpt-5.4", False),
+        ("gpt-5.4-mini", False),
+        ("gpt-5.6-sol", False),
+        ("gpt-6-astra", False),
+        ("gpt-5.2", True),
+        ("o1", True),
+        ("gpt-4o", True),
+    ],
+)
+async def test_gpt_5_4_and_later_keep_their_effort_and_get_no_tools(
+    client: AsyncClient,
+    openai_requests: list[dict[str, Any]],
+    env: Any,
+    configured: str,
+    tools: bool,
+) -> None:
+    env(OPENAI_MODEL_PRO=configured)
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=configured)
+
+    await _send(client, chat["id"], modelId=configured, effort="low", webSearch=True)
+
+    first = openai_requests[0]
+    offered = [t["function"]["name"] for t in first.get("tools", [])]
+    assert first["model"] == configured
+    assert first.get("reasoning_effort") == (None if configured == "gpt-4o" else "medium")
+    assert ("web_search" in offered) is tools
+    assert ("get_current_time" in offered) is tools
+    if not tools:
+        assert all("tools" not in request for request in openai_requests)
+    models = (await client.get("/api/bootstrap")).json()["models"]
+    listed = next(m for m in models if m["id"] == configured)
+    assert listed["supportsWebSearch"] is tools
+
+
+async def test_a_chat_with_tool_calls_moves_to_a_model_without_tools(
+    client: AsyncClient, openai_requests: list[dict[str, Any]], env: Any
+) -> None:
+    env(OPENAI_MODEL_PRO="gpt-5.4")
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH, webSearch=True)
+    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert "tool_call" in [p["type"] for p in saved["messages"][-1]["parts"]]
+    openai_requests.clear()
+
+    frames = await _send(client, chat["id"], modelId="gpt-5.4", webSearch=True)
+
+    assert frames["terminal"]["status"] == "done"
+    (request,) = openai_requests
+    assert "tools" not in request
+    assert all(
+        m["role"] != "tool" and "tool_calls" not in m for m in request["messages"]
+    )
+
+
+async def test_approving_a_paused_tool_on_a_model_without_tools(
+    client: AsyncClient,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> None:
+    env(TOOLS_ENABLED="true", OPENAI_MODEL_PRO="gpt-5.4")
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH, text="TOOL_APPROVE: a meeting")
+    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    pending = next(
+        p for p in saved["messages"][-1]["parts"] if p["type"] == "tool_call"
+    )
+    sent: list[dict[str, Any]] = request.getfixturevalue("openai_requests")
+
+    frames = await _send(
+        client,
+        chat["id"],
+        modelId="gpt-5.4",
+        toolApproval={"toolCallId": pending["id"], "decision": "approve"},
+    )
+
+    assert frames["terminal"]["status"] == "done"
+    (outgoing,) = sent
+    assert "tools" not in outgoing
+    assert all(
+        m["role"] != "tool" and "tool_calls" not in m for m in outgoing["messages"]
+    )
+    # The tool's result still reaches the model, as text.
+    assert any("[tool-results]" in str(m["content"]) for m in outgoing["messages"])
+
+
+@pytest.mark.parametrize(
+    "switch",
+    [{"modelId": "gpt-4o"}, {"tierId": "smart", "providerId": "openai"}],
+    ids=["picked model", "tier with own key"],
+)
+async def test_openai_is_not_sent_deepseeks_reasoning_field(
+    client: AsyncClient,
+    openai_requests: list[dict[str, Any]],
+    switch: dict[str, str],
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH)
+    openai_requests.clear()
+
+    frames = await _send(client, chat["id"], **switch)
+
+    assert frames["terminal"]["status"] == "done"
+    sent = openai_requests[0]
+    assert sent["model"] == "gpt-4o"
+    assert "assistant" in [m["role"] for m in sent["messages"]]
+    assert all("reasoning_content" not in m for m in sent["messages"])
+
+
+async def test_deepseek_is_still_sent_its_reasoning_field(
+    client: AsyncClient, openai_requests: list[dict[str, Any]]
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=FLASH)
+    await _send(client, chat["id"], modelId=FLASH)
+    openai_requests.clear()
+
+    await _send(client, chat["id"], modelId=FLASH, text="What time is it?")
+
+    first, after_the_tool = openai_requests
+    earlier = next(m for m in first["messages"] if m["role"] == "assistant")
+    assert earlier["reasoning_content"] == "Hmm."
+    tool_turn = next(m for m in after_the_tool["messages"] if "tool_calls" in m)
+    assert tool_turn["reasoning_content"] == "Hmm."
+
+
+@pytest.mark.parametrize("temporary", [False, True])
+async def test_only_a_saved_chat_says_a_failed_message_was_saved(
+    client: AsyncClient, temporary: bool
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO, isTemporary=temporary)
+
+    frames = await _send(
+        client,
+        chat["id"],
+        modelId=PRO,
+        isTemporary=temporary,
+        text="FORCE_FALLBACK_RETRY: x",
+    )
+
+    advice = "Try again, or let V4.1 Flash answer this one."
+    assert frames["error"]["body"] == (
+        advice if temporary else f"Your message is saved. {advice}"
+    )
+
+
+@pytest.mark.parametrize("body", [{}, {"tierId": "fast", "modelId": FLASH}])
+async def test_a_send_names_a_tier_or_a_model(
+    client: AsyncClient, body: dict[str, str]
+) -> None:
+    chat = await _create(client, selectedModelId=FLASH)
+
+    response = await _post(client, chat["id"], **body)
+
+    assert response.status_code == 400
+
+
+def _research(env: Any, **extra: str) -> None:
+    env(TOOLS_ENABLED="true", AGENTIC_ENABLED="true", **extra)
+
+
+_PROMPT = "DEEP_RESEARCH: causes of inflation | effects on housing"
+
+
+@pytest.mark.parametrize(
+    ("effort", "answer", "internal"),
+    [
+        ("max", (True, "max"), (True, "high")),
+        ("off", (False, None), (False, None)),
+    ],
+)
+async def test_deep_research_runs_on_flash_and_holds_internal_calls_down(
+    client: AsyncClient,
+    deepseek_calls: list[dict[str, Any]],
+    env: Any,
+    effort: str,
+    answer: tuple[bool, str | None],
+    internal: tuple[bool, str | None],
+) -> None:
+    _research(env)
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+
+    attribution = await _attribution(
+        client,
+        chat["id"],
+        modelId=PRO,
+        effort=effort,
+        agenticMode="deep_research",
+        text="Compare solar and wind energy tradeoffs",
+    )
+
+    assert {call["model"] for call in deepseek_calls} == {FLASH}
+    knobs = [(c["thinking"], c["effort"]) for c in deepseek_calls]
+    planner_and_workers = [
+        knob
+        for knob, call in zip(knobs, deepseek_calls, strict=True)
+        if "planner for a deep-research run" in call["text"]
+        or "focused research sub-agent" in call["text"]
+    ]
+    summary = [
+        knob
+        for knob, call in zip(knobs, deepseek_calls, strict=True)
+        if "synthesizer for a deep-research run" in call["text"]
+    ]
+    assert len(planner_and_workers) == 3
+    assert set(planner_and_workers) == {internal}
+    assert summary == [answer]
+    assert (attribution["modelId"], attribution["requestedModelId"]) == (FLASH, PRO)
+    kept = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert kept["selectedModelId"] == PRO
+
+
+@pytest.mark.parametrize("mode", ["single", None])
+async def test_the_call_that_writes_the_answer_gets_the_chosen_effort(
+    client: AsyncClient,
+    calls: list[dict[str, Any]],
+    env: Any,
+    mode: str | None,
+) -> None:
+    _research(env)
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=FLASH)
+
+    await _send(client, chat["id"], modelId=FLASH, effort="max", agenticMode=mode)
+
+    assert [call["effort"] for call in calls] == ["max"]
+
+
+@pytest.mark.parametrize("first", [{"modelId": PRO}, {"tierId": "smart"}])
+async def test_an_approved_research_plan_resumes_on_flash(
+    client: AsyncClient,
+    calls: list[dict[str, Any]],
+    env: Any,
+    first: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    _research(env, AGENTIC_PLAN_APPROVAL="true")
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+    paused = await _send(
+        client, chat["id"], agenticMode="deep_research", text=_PROMPT, **first
+    )
+    assert paused["terminal"]["status"] == "awaiting_approval"
+    message = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    plan = next(
+        p for p in message["messages"][-1]["parts"] if p["type"] == "tool_call"
+    )
+    calls.clear()
+
+    # The resume carries no agenticMode: the paused run says it is research.
+    attribution = await _attribution(
+        client,
+        chat["id"],
+        modelId=PRO,
+        toolApproval={"toolCallId": plan["id"], "decision": "approve"},
+    )
+
+    assert calls and {call["model"] for call in calls} == {FLASH}
+    assert attribution["servedModelLabel"] == "DeepSeek V4.1 Flash"
+
+
+async def test_a_project_holding_another_providers_model_reads_as_auto(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await sign_in(client)
+    project = (
+        await client.post(
+            "/api/projects", json={"name": "p", "defaultModelId": SONNET}
+        )
+    ).json()
+
+    # An older client starts a chat there with its own tier id.
+    chat = await _create(client, selectedTierId="auto", projectId=project["id"])
+
+    assert (project["defaultTierId"], project["defaultModelId"]) == ("auto", SONNET)
+    assert (chat["selectedTierId"], chat["selectedModelId"]) == ("auto", SONNET)
+    export = (await client.get("/api/account/export")).json()
+    assert export["projects"][0]["defaultTierId"] == "auto"
+    cleared = await client.patch(
+        f"/api/projects/{project['id']}", json={"defaultModelId": None}
+    )
+    assert cleared.json()["defaultTierId"] is None
+    async with session_factory() as session:
+        row = (await session.execute(select(Project))).scalar_one()
+        assert row.default_tier_id is None

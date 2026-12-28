@@ -4,6 +4,7 @@ import {
   enableGlass,
   glassToolToggleIsOn,
   gotoWithGlass,
+  hideNextDevOverlay,
 } from "./glass-helpers";
 import {
   BE_URL,
@@ -81,6 +82,7 @@ const PHONE = { width: 390, height: 844 };
 
 async function openPhoneSettings(page: Page, signedIn = false): Promise<void> {
   await page.setViewportSize(PHONE);
+  await hideNextDevOverlay(page);
   await enableGlass(page);
   await mockSpend(page);
   await gotoWithGlass(page);

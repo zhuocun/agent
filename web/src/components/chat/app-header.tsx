@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 
 import {
   ClipboardCopy,
@@ -93,9 +93,20 @@ const FLOAT_BUTTON_TOUCH = cn(FLOAT_BUTTON, "md:hidden");
 const PILL_HALF =
   "inline-flex h-[45px] w-[54px] select-none items-center justify-center rounded-full text-muted-foreground [@media(hover:none)]:mx-0.5 outline-none transition-[transform,background-color,color] duration-100 ease-ios-spring touch-manipulation hover:text-foreground hover:bg-foreground/5 focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none active:not-aria-[haspopup]:scale-[0.97] motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100";
 
+// The flagged header arrives in its own chunk and replaces the current one,
+// which unmounts an open Chat menu. This ref carries that open state across.
+export type AppHeaderImplProps = AppHeaderProps & {
+  menuOpenRef?: RefObject<boolean>;
+};
+
 export function AppHeader(props: AppHeaderProps) {
+  const menuOpenRef = useRef(false);
   return (
-    <GlassSeam surface="header" Current={AppHeaderCurrent} props={props} />
+    <GlassSeam<AppHeaderImplProps>
+      surface="header"
+      Current={AppHeaderCurrent}
+      props={{ ...props, menuOpenRef }}
+    />
   );
 }
 
@@ -117,7 +128,8 @@ function AppHeaderCurrent({
   isTemporary,
   sidebarOpen,
   centerSlot,
-}: AppHeaderProps) {
+  menuOpenRef,
+}: AppHeaderImplProps) {
   return (
     <header
       aria-label="Chat toolbar"
@@ -225,7 +237,11 @@ function AppHeaderCurrent({
               sidebarOpen && "md:hidden",
             )}
           />
-          <DropdownMenu>
+          <DropdownMenu
+            onOpenChange={(open) => {
+              if (menuOpenRef) menuOpenRef.current = open;
+            }}
+          >
             <DropdownMenuTrigger
               render={
                 <button
@@ -237,7 +253,22 @@ function AppHeaderCurrent({
                 </button>
               }
             />
-            <DropdownMenuContent align="end" sideOffset={8} className="min-w-56">
+            <DropdownMenuContent
+              align="end"
+              sideOffset={8}
+              className="min-w-56"
+              // A press on a row is lost if the header is replaced under it.
+              // Do not pop the menu back up then.
+              onPointerDown={() => {
+                if (menuOpenRef) menuOpenRef.current = false;
+              }}
+              onPointerUp={() => {
+                if (menuOpenRef) menuOpenRef.current = true;
+              }}
+              onPointerCancel={() => {
+                if (menuOpenRef) menuOpenRef.current = true;
+              }}
+            >
               {/* Toggling starts a fresh chat and mounts the temporary-chat
                   banner under the header, so the menu closes: left open it
                   covers the banner's "Turn off" button (axe target-size). */}

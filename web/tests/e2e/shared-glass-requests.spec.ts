@@ -170,3 +170,8 @@ test("flag on shows list failure when sidebar glass is aborted", async ({
   await waitForBootstrap(page);
   await expect(page.getByText("Couldn't Load Your Chats")).toHaveCount(0);
 });
+
+// TEMPORARY: proves a failure in the pull request list blocks web-e2e.
+test("deliberate failure, pull request list", () => {
+  expect(1).toBe(2);
+});

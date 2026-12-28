@@ -16,6 +16,36 @@ import {
   waitForBootstrap,
 } from "./helpers";
 
+// TEMPORARY: what the browser is doing while a reload stalls.
+async function diagStart(page: Page) {
+  const t0 = Date.now();
+  const at = () => Date.now() - t0;
+  await page.addInitScript(() => {
+    const long: string[] = [];
+    (window as unknown as { __long: string[] }).__long = long;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) long.push(`${Math.round(e.startTime)}+${Math.round(e.duration)}`);
+    }).observe({ entryTypes: ["longtask"] });
+  });
+  page.on("request", (r) => { if (r.isNavigationRequest()) console.log("DIAG", at(), "navigate"); });
+  page.on("domcontentloaded", () => console.log("DIAG", at(), "domcontentloaded"));
+  page.on("load", () => console.log("DIAG", at(), "load"));
+  page.on("requestfinished", (r) => {
+    const timing = r.timing();
+    if (timing.responseEnd > 500) console.log("DIAG", at(), "slow request", Math.round(timing.responseStart), Math.round(timing.responseEnd), r.url().slice(0, 120));
+  });
+  return async (label: string) => {
+    const seen = await page.evaluate(() => ({
+      nav: performance.getEntriesByType("navigation").map((e) => { const n = e as PerformanceNavigationTiming; return [n.responseEnd, n.domContentLoadedEventEnd, n.loadEventEnd].map(Math.round); }),
+      long: (window as unknown as { __long: string[] }).__long,
+      resources: performance.getEntriesByType("resource").sort((a, b) => b.duration - a.duration).slice(0, 4).map((r) => `${Math.round(r.startTime)}+${Math.round(r.duration)} ${r.name.slice(-60)}`),
+      count: performance.getEntriesByType("resource").length,
+      now: Math.round(performance.now()),
+    }));
+    console.log("DIAG", at(), label, JSON.stringify(seen));
+  };
+}
+
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
   await setGlassToolToggle(page, "web-search-toggle", on);
 }
@@ -298,6 +328,7 @@ test.describe("thread behaviour with the glass flag on", () => {
   test("turning Web Search off lasts for that chat and survives a draft reload", async ({
     page,
   }) => {
+    const diag = await diagStart(page);
     await enableGlass(page);
     await createAccount(page);
     await gotoWithGlass(page);
@@ -323,7 +354,9 @@ test.describe("thread behaviour with the glass flag on", () => {
     expect(conversationId).toBeTruthy();
     if (!conversationId) throw new Error("missing conversation id");
 
+    await diag("before reload");
     await reloadIntoConversation(page, conversationId);
+    await diag("after reload");
     await expect(page.getByTestId("composer-textarea")).toHaveValue(
       "Keep search off",
     );

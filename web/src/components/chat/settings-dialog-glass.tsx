@@ -992,7 +992,7 @@ function PhoneRoot({
       {installMode ? (
         <section className="g-grp">
           <CardGlass>
-            <GoRow
+            <ActionRow
               label="Add to Home Screen"
               subtitle="Opens full screen, like an app."
               onClick={() => install(installMode)}
@@ -1232,7 +1232,7 @@ function GeneralPage(args: SettingsLive) {
       {args.installMode ? (
         <section className="g-grp">
           <CardGlass>
-            <GoRow
+            <ActionRow
               label="Install App"
               subtitle="Opens in its own window, without browser bars."
               onClick={() => install(args.installMode)}

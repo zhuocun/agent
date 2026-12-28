@@ -101,7 +101,6 @@ export function ShortcutsBodyGlass({
   return (
     <div className="e2-body">
       <span hidden data-glass-mount="shortcuts-dialog-glass" />
-      <h2 className="e2-title">Keyboard Shortcuts</h2>
       <div role="region" aria-label="Keyboard shortcuts" tabIndex={0}>
         {shortcuts.map((section) => (
           <section key={section.heading} className="e2-group">

@@ -93,7 +93,6 @@ export function ModelDirectoryBodyGlass({
   return (
     <div data-testid="model-directory-dialog" className="e2-body">
       <span hidden data-glass-mount="model-directory-dialog-glass" />
-      <h2 className="e2-title">Models and Data</h2>
       <div
         role="region"
         aria-label="Models and data policies"

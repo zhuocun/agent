@@ -1224,13 +1224,16 @@ test.describe("glass composer", () => {
     }
   }
 
-  test("a restored draft is as tall as a typed one", async ({ page }) => {
-    for (const [width, height] of [
-      [390, 844],
-      [1280, 800],
-    ]) {
+  // One test per width: every page load takes seconds in coverage shards, and
+  // both widths together overran the test timeout.
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ]) {
+    test(`a restored draft is as tall as a typed one at ${width}px`, async ({
+      page,
+    }) => {
       // Only a signed-in account has its draft held at the measured height.
-      await page.context().clearCookies();
       await openSignedIn(page, width, height);
       const field = page.getByTestId("composer-textarea");
       await field.fill("Keep this draft");
@@ -1246,6 +1249,6 @@ test.describe("glass composer", () => {
       await expect
         .poll(async () => (await settledBox(composerCard(page))).height)
         .toBe(typed);
-    }
-  });
+    });
+  }
 });

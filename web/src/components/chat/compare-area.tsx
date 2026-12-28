@@ -35,6 +35,7 @@ export interface CompareAreaProps {
   onExit?: () => void;
   onSelectTier?: (index: 0 | 1, tierId: ModelTierId) => void;
   searchWanted?: boolean;
+  offeredTiers?: ModelTier[];
 }
 
 type CompareGlassProps = {
@@ -49,6 +50,7 @@ type CompareGlassProps = {
   onExit?: () => void;
   onSelectTier?: (index: 0 | 1, tierId: ModelTierId) => void;
   searchWanted?: boolean;
+  offeredTiers?: ModelTier[];
 };
 
 function subscribeResize(onChange: () => void): () => void {
@@ -77,6 +79,7 @@ export function CompareArea({
   onExit,
   onSelectTier,
   searchWanted,
+  offeredTiers,
 }: CompareAreaProps) {
   const Glass = (useGlassArea("area-compare") as ComponentType<
         CompareGlassProps & { current: typeof CompareView }
@@ -100,6 +103,7 @@ export function CompareArea({
     onExit,
     onSelectTier,
     searchWanted,
+    offeredTiers,
   };
 
   const phonePage = View != null && phone;

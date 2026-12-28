@@ -45,6 +45,7 @@ import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { cn } from "@/lib/utils";
 
 const TitleHostContext = createContext<HTMLElement | null>(null);
+const DialogOpenContext = createContext(true);
 
 function smoothstep(value: number, from: number, to: number): number {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from || 1)));
@@ -123,6 +124,7 @@ export function DialogGlass({
 
   return (
     <GlassMotionProvider value={motion}>
+      <DialogOpenContext.Provider value={open}>
       <DialogPrimitive.Root
         data-slot="dialog"
         modal={modal}
@@ -143,6 +145,7 @@ export function DialogGlass({
         }}
         {...props}
       />
+      </DialogOpenContext.Provider>
     </GlassMotionProvider>
   );
 }
@@ -241,6 +244,7 @@ export function DialogGlassContent({
   const bindNode = useGlassMotionNode();
   const bindScrim = useGlassMotionScrim();
   const motion = useGlassMotion();
+  const dialogOpen = useContext(DialogOpenContext);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
@@ -549,7 +553,7 @@ export function DialogGlassContent({
         {...props}
       >
         <TitleHostContext.Provider value={titleHost}>
-          <SheetPagesHostContext.Provider value={{ register: setPages }}>
+          <SheetPagesHostContext.Provider value={{ register: setPages, open: dialogOpen }}>
           {asSheet ? <div className="g-solid" aria-hidden="true" /> : null}
           <Glass
             level={asSheet ? "thick" : "opaque"}

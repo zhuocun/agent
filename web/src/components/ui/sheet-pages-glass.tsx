@@ -57,6 +57,7 @@ export interface SheetPagesHandle
 
 export const SheetPagesHostContext = createContext<{
   register: (handle: SheetPagesHandle | null) => void;
+  open: boolean;
 } | null>(null);
 
 const SheetPagesContext = createContext<SheetPagesHandle | null>(null);
@@ -349,7 +350,9 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
 
   useOverlayHistory({
     id: historyId,
-    open: stack.length > 1,
+    // Give the entry up in the same commit that closes the dialog. Effects run
+    // child first, so it goes before the dialog's own entry under it.
+    open: stack.length > 1 && (host?.open ?? true),
     enabled: true,
     setOpen: (open) => {
       if (open) return;

@@ -682,7 +682,8 @@ test.describe("glass settings, usage and keys", () => {
   test("wide Settings sections taller than the window scroll to the end", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 600 });
+    // Short enough that Chat Defaults does not fit.
+    await page.setViewportSize({ width: 1280, height: 500 });
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);

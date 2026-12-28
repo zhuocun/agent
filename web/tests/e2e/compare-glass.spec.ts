@@ -830,4 +830,68 @@ test.describe("glass compare follows the design", () => {
     });
     expect(tiers).toHaveLength(3);
   });
+
+  for (const width of [390, 1280]) {
+    test(`at ${width} px a blocked side offers editing and review, not Try Again`, async ({
+      page,
+    }) => {
+      await openCompare(page, width);
+      await page.route("**/api/conversations/*/messages", async (route) => {
+        const request = route.request();
+        if (
+          request.method() !== "POST" ||
+          (request.postDataJSON() as { tierId?: string }).tierId !== "fast"
+        ) {
+          await route.continue();
+          return;
+        }
+        // The envelope of `_safety_blocked` in the API's conversations route.
+        await route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "SAFETY_BLOCKED",
+              severity: "warning",
+              title: "Message blocked",
+              body: "The message could not be sent because it matched a configured safety rule.",
+              meta: { reasonCode: "configured_blocklist", source: "message" },
+            },
+          }),
+        });
+      });
+      await sendCompare(page, "A blocked question");
+
+      const columns = page.getByTestId("compare-column");
+      const blocked = columns.nth(0);
+      await expect(blocked.getByTestId("assistant-error")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(
+        blocked.getByRole("button", { name: "Try Again" }),
+      ).toHaveCount(0);
+      await expect(
+        blocked.getByRole("button", { name: "Request Review" }),
+      ).toBeVisible();
+      const edit = blocked.getByRole("button", { name: "Edit Message" });
+      await expect(edit).toBeVisible();
+
+      const field = page.getByTestId("composer-textarea");
+      await expect(field).toHaveValue("");
+      await edit.click();
+      await expect(field).toHaveValue("A blocked question");
+      await expect(field).toBeFocused();
+
+      if (width < 768) await page.getByTestId("compare-tab").nth(1).click();
+      const other = columns.nth(1);
+      await expect(other.getByTestId("assistant-message")).toHaveAttribute(
+        "data-status",
+        "done",
+        { timeout: 15_000 },
+      );
+      await expect(other.getByTestId("assistant-answer")).toBeVisible();
+      await expect(other.getByRole("button", { name: "Copy" })).toBeVisible();
+      await expect(other.getByTestId("assistant-error")).toHaveCount(0);
+    });
+  }
 });

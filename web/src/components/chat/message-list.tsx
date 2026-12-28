@@ -94,12 +94,14 @@ function MessageRow({
   index,
   total,
   isNew,
+  isWindowed,
   onMeasure,
 }: {
   item: RenderedMessageItem;
   index: number;
   total: number;
   isNew: boolean;
+  isWindowed: boolean;
   onMeasure: (key: string, size: number) => void;
 }) {
   const rowRef = useMeasuredRow(item.key, onMeasure);
@@ -114,6 +116,10 @@ function MessageRow({
       data-testid="message-list-row"
       aria-posinset={index + 1}
       aria-setsize={total}
+      // A windowed row is measured, so it must have its real height, not the
+      // content-visibility placeholder. WebKit can report the placeholder, and
+      // the thread then jumps while scrolling.
+      style={isWindowed ? { contentVisibility: "visible" } : undefined}
       className={cn(
         "chat-message-row min-w-0 list-none",
         // Turn grouping: a user row sits closer to its answer; an assistant row
@@ -230,8 +236,9 @@ export function MessageList({
       window.removeEventListener("afterprint", onAfterPrint);
     };
   }, []);
+  const windowed = items.length > VIRTUALIZE_AFTER && !printing;
   const virtualWindow = useVirtualMessageWindow({
-    enabled: items.length > VIRTUALIZE_AFTER && !printing,
+    enabled: windowed,
     items: virtualItems,
     scrollRef,
     gapPx: MESSAGE_ROW_GAP_PX,
@@ -418,6 +425,7 @@ export function MessageList({
                 index={index}
                 total={items.length}
                 isNew={isNew(item.id)}
+                isWindowed={windowed}
                 onMeasure={virtualWindow.measureItem}
               />
             );

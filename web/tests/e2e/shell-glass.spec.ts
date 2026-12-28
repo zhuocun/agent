@@ -1646,7 +1646,6 @@ test.describe("glass shell and notices", () => {
       });
 
       await withHeldShell(page, async (release) => {
-        await holdAnswerOpen(page);
         const field = page.getByTestId("composer-textarea");
         // An earlier turn, so the list can scroll while the next one streams.
         await field.fill("an earlier question");
@@ -1656,6 +1655,8 @@ test.describe("glass shell and notices", () => {
           "done",
           { timeout: 20_000 },
         );
+        // Only the reply under test is held. The earlier one has to finish.
+        await holdAnswerOpen(page);
         await field.fill("SLOW: write a long answer");
         await page.getByTestId("composer-send").click();
         await expect(page.getByTestId("assistant-message")).toHaveCount(2);

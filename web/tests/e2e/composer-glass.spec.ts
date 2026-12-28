@@ -829,12 +829,15 @@ test.describe("glass composer", () => {
     expect(second!.x).toBeGreaterThan(first!.x);
   });
 
-  test("plus menu offers Change Provider when this one cannot search", async ({
+  test("plus menu offers Change Model when another provider can search", async ({
     page,
   }) => {
     await stubBootstrap(page, (body) => {
+      for (const tier of body.modelTiers) {
+        tier.supportsWebSearch = false;
+        tier.providerOptions = [];
+      }
       const auto = body.modelTiers.find((tier) => tier.id === "auto")!;
-      auto.supportsWebSearch = false;
       const current = {
         providerId: auto.providerId,
         label: auto.providerLabel,
@@ -849,7 +852,12 @@ test.describe("glass composer", () => {
       };
       auto.providerOptions = [
         current,
-        { ...current, providerId: "other", label: "Other" },
+        {
+          ...current,
+          providerId: "other",
+          label: "Other",
+          supportsWebSearch: true,
+        },
       ];
     });
     await openSignedIn(page, 390, 844);
@@ -862,7 +870,7 @@ test.describe("glass composer", () => {
         page.getByRole("menuitem", { name: new RegExp(`^${name}`) }),
       ).toBeVisible();
     }
-    await page.getByRole("menuitem", { name: "Change Provider" }).click();
+    await page.getByRole("menuitem", { name: "Change Model" }).click();
     await expect(page.getByTestId("composer-textarea")).toHaveCount(1);
     await expect(modelModeTrigger(page)).toHaveAttribute(
       "aria-expanded",
@@ -873,27 +881,32 @@ test.describe("glass composer", () => {
     ).toBeVisible();
   });
 
-  test("plus menu hides Change Provider when there is no other provider", async ({
-    page,
-  }) => {
-    await stubBootstrap(page, (body) => {
-      const auto = body.modelTiers.find((tier) => tier.id === "auto")!;
-      auto.supportsAttachments = false;
-      for (const option of (auto.providerOptions ?? []) as Array<
-        Record<string, unknown>
-      >) {
-        option.supportsAttachments = false;
-      }
+  // Only the tier in use lacks files; `others` says whether another tier has them.
+  for (const others of [true, false]) {
+    test(`plus menu ${others ? "offers" : "hides"} Change Model when ${
+      others ? "another tier can take files" : "nothing can take files"
+    }`, async ({ page }) => {
+      await stubBootstrap(page, (body) => {
+        for (const tier of body.modelTiers) {
+          tier.supportsAttachments = others && tier.id !== "auto";
+          tier.providerOptions = [];
+        }
+      });
+      await openSignedIn(page, 390, 844);
+      await page.getByTestId("composer-more-actions").click();
+      await expect(
+        page.getByRole("menuitem", { name: /^Attach File/ }),
+      ).toContainText("doesn't accept files");
+      const change = page.getByRole("menuitem", { name: "Change Model" });
+      await expect(change).toHaveCount(others ? 1 : 0);
+      if (!others) return;
+      await change.click();
+      await expect(modelModeTrigger(page)).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
     });
-    await openSignedIn(page, 390, 844);
-    await page.getByTestId("composer-more-actions").click();
-    await expect(
-      page.getByRole("menuitem", { name: /^Attach File/ }),
-    ).toContainText("doesn't accept files");
-    await expect(
-      page.getByRole("menuitem", { name: "Change Provider" }),
-    ).toHaveCount(0);
-  });
+  }
 
   test("globe follows the Search default from Settings", async ({ page }) => {
     await stubBootstrap(page, (body) => {
@@ -1199,7 +1212,7 @@ test.describe("glass composer", () => {
       "Not available right now",
     );
     await expect(
-      page.getByRole("menuitem", { name: "Change Provider" }),
+      page.getByRole("menuitem", { name: "Change Model" }),
     ).toHaveCount(0);
   });
 

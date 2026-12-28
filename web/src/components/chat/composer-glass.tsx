@@ -92,6 +92,7 @@ interface ComposerGlassLive {
   usualCostUsd: number | null;
   priceTier: ModelTier | undefined;
   tier: ModelTier | undefined;
+  tiers: ModelTier[];
   webSearchDefault: boolean | undefined;
   historyTokens: number;
   expanded: boolean;
@@ -113,6 +114,7 @@ const DEFAULT_LIVE: ComposerGlassLive = {
   usualCostUsd: null,
   priceTier: undefined,
   tier: undefined,
+  tiers: [],
   webSearchDefault: undefined,
   historyTokens: 0,
   expanded: true,
@@ -409,7 +411,7 @@ function searchView(
       return {
         on: false,
         word: roomForWord ? "Can't Search" : "",
-        name: `Can't Search with ${search.providerName}. Change provider.`,
+        name: `Can't Search with ${search.providerName}. Change model.`,
         kind: "provider",
       };
     case "on":
@@ -802,11 +804,20 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
     search.kind !== "none" &&
     (search.kind === "provider" || live.tier?.supportsWebSearch === false);
   const searchDisabled = search?.kind === "none" || providerCantSearch;
-  // The Model panel has a Provider row only when there are two to choose from.
-  const canChangeProvider =
-    (live.tier?.providerOptions?.filter(
-      (option) => option.status === "available",
-    ).length ?? 0) > 1;
+  // Offered only when one choice in the Model panel adds what is missing:
+  // another tier, or another provider for this one.
+  const canChangeModel =
+    !!live.tier &&
+    [
+      ...live.tiers.filter((tier) => tier.providerRouteStatus === "available"),
+      ...(live.tier.providerOptions ?? []).filter(
+        (option) => option.status === "available",
+      ),
+    ].some(
+      (choice) =>
+        (providerCantSearch && choice.supportsWebSearch) ||
+        (!plus.supportsAttachments && choice.supportsAttachments),
+    );
   const attachHint = plus.attachmentsFull
     ? "4 files is the maximum"
     : plus.supportsAttachments
@@ -901,7 +912,7 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
         >
           Use a Template
         </MenuGlassItem>
-        {canChangeProvider && (!plus.supportsAttachments || providerCantSearch) ? (
+        {canChangeModel ? (
           <MenuGlassItem
             icon={<Route size={20} />}
             onClick={() => {
@@ -912,7 +923,7 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
               });
             }}
           >
-            Change Provider
+            Change Model
           </MenuGlassItem>
         ) : null}
       </MenuGlassContent>
@@ -1007,6 +1018,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
         usualCostUsd,
         priceTier,
         tier: estimateTier,
+        tiers,
         webSearchDefault,
         historyTokens,
         expanded: liveState.expanded,
@@ -1029,6 +1041,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       usualCostUsd,
       priceTier,
       estimateTier,
+      tiers,
       webSearchDefault,
       historyTokens,
       searchUnavailableReason,

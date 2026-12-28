@@ -19,17 +19,27 @@ async function openFact(page: Page, width: number): Promise<void> {
   await settled(page);
 }
 
-// A page cannot be typed in or swiped until it has finished sliding in.
+// A page cannot be typed in or swiped until it has finished sliding in. As a
+// slide starts, the page being left is still current and has barely moved, so
+// ask for the top page at rest, two frames apart.
 async function settled(page: Page): Promise<void> {
   await expect
     .poll(() =>
-      page
-        .locator('.g-pane[data-current="true"]')
-        .evaluate((pane) => {
-          const box = pane.getBoundingClientRect();
-          const host = pane.parentElement!.getBoundingClientRect();
-          return !(pane as HTMLElement).inert && Math.abs(box.x - host.x) < 0.5;
-        }),
+      page.locator(".g-panes").evaluate(async (host) => {
+        const atRest = () => {
+          const top = host.lastElementChild as HTMLElement | null;
+          return (
+            top?.dataset.current === "true" &&
+            !top.inert &&
+            top.style.transform === "translateX(0%)"
+          );
+        };
+        if (!atRest()) return false;
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        );
+        return atRest();
+      }),
     )
     .toBe(true);
 }
@@ -460,13 +470,152 @@ test.describe("glass dialog refusing to close", () => {
           await close(page);
           await page.getByRole("button", { name: "Discard Changes" }).click();
           await expect(page.getByRole("dialog")).toHaveCount(0);
-          // Closing from a pushed page leaves one spent entry behind, with or
-          // without a guard. The shared history hook owns that.
-          if (layout.page === "Guarded") {
-            await expect.poll(() => historyDepth(page)).toBe(0);
-          }
+          await expect.poll(() => historyDepth(page)).toBe(0);
         });
       }
     }
   }
+});
+
+// Counts frames where a showing page was scrolled under the title and the fade
+// over it was missing.
+async function watchFade(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const seen = window as unknown as { bare: number };
+    seen.bare = 0;
+    // Read after the frame's own writes, as the painted frame has them.
+    const sample = () =>
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          const dialog = document.querySelector('[data-slot="dialog-content"]');
+          const edge = dialog?.querySelector<HTMLElement>(".g-shedge");
+          const under = [
+            ...(dialog?.querySelectorAll<HTMLElement>(".g-pane") ?? []),
+          ].some(
+            (pane) =>
+              pane.style.visibility !== "hidden" && pane.scrollTop >= 20,
+          );
+          if (under && Number(edge?.style.opacity) < 0.99) seen.bare += 1;
+          sample();
+        }),
+      );
+    sample();
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { bare: number }).bare);
+}
+
+test.describe("glass sheet header", () => {
+  for (const motion of ["no-preference", "reduce"] as const) {
+    for (const width of [390, 1280]) {
+      test(`${width}, ${motion}: the fade follows the scrolled page`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: motion });
+        await openGallery(page, width);
+        await page.getByRole("button", { name: "Open paged sheet" }).click();
+        await page.getByRole("button", { name: "Long list" }).click();
+        await settled(page);
+        const edge = page.locator('[data-slot="dialog-content"] .g-shedge');
+        const another = page
+          .locator('.g-pane[data-current="true"]')
+          .getByRole("button", { name: "Another long list" });
+        const back = page.getByRole("button", { name: "Back to Long list" });
+        await expect(edge).toHaveCSS("opacity", "0");
+        const bare = await watchFade(page);
+
+        // The click scrolls to the foot, then pushes a page. Back shows the
+        // foot again, under the title.
+        await page
+          .locator('.g-pane[data-current="true"]')
+          .getByRole("button", { name: "Long title" })
+          .click();
+        await settled(page);
+        await expect(edge).toHaveCSS("opacity", "0");
+        await back.click();
+        await settled(page);
+        await expect(edge).toHaveCSS("opacity", "1");
+
+        // The same again with no change of title.
+        await another.click();
+        await settled(page);
+        await expect(edge).toHaveCSS("opacity", "0");
+        await back.click();
+        await settled(page);
+        await expect(edge).toHaveCSS("opacity", "1");
+
+        if (width === 390) {
+          await another.click();
+          await settled(page);
+          const box = await restingBox(page.getByRole("dialog"));
+          const from = { x: box.x + 20, y: box.y + 300 };
+          // Too short to go back.
+          await touchDrag(page, from, { x: box.x + 60, y: from.y });
+          await settled(page);
+          await expect(back).toBeVisible();
+          await expect(edge).toHaveCSS("opacity", "0");
+          await touchDrag(page, from, { x: box.x + box.width - 20, y: from.y });
+          await expect(back).toHaveCount(0);
+          await settled(page);
+          await expect(edge).toHaveCSS("opacity", "1");
+        }
+        expect(await bare()).toBe(0);
+      });
+    }
+  }
+
+  for (const width of [390, 1280]) {
+    test(`${width}: the fade follows a replaced page stack`, async ({ page }) => {
+      await openGallery(page, width);
+      await page.getByRole("button", { name: "Open keyed sheet" }).click();
+      await settled(page);
+      await page.getByRole("button", { name: "Next section" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Section 2" }),
+      ).toBeVisible();
+      await settled(page);
+      const edge = page.locator('[data-slot="dialog-content"] .g-shedge');
+      await expect(edge).toHaveCSS("opacity", "0");
+      const box = await restingBox(page.getByRole("dialog"));
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 400);
+      await expect(edge).toHaveCSS("opacity", "1");
+    });
+  }
+
+  test("a wide title starts at the header's left edge", async ({ page }) => {
+    await openGallery(page, 1280);
+    await page.getByRole("button", { name: "Open paged sheet" }).click();
+    const dialog = page.locator('[data-slot="dialog-content"]');
+    const back = dialog.locator('.g-shh [data-leave="back"]');
+    // The header pads 20 on the left and 10 on the right, with 6 between.
+    const check = async (after: "nothing" | "back") => {
+      await settled(page);
+      const bar = await restingBox(dialog.locator(".g-shh"));
+      const name = await restingBox(dialog.locator(".g-ti"));
+      const close = await restingBox(
+        dialog.getByRole("button", { name: "Close" }),
+      );
+      let left = bar.x + 20;
+      if (after === "back") {
+        const button = await restingBox(back);
+        left = button.x + button.width + 6;
+      }
+      expect(Math.abs(name.x - left)).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(close.x + close.width - (bar.x + bar.width - 10)),
+      ).toBeLessThanOrEqual(1);
+      expect(name.x + name.width).toBeLessThanOrEqual(close.x);
+    };
+
+    await check("nothing");
+    await page.getByRole("button", { name: "Memory", exact: true }).click();
+    // Back, and an action beside Close.
+    await expect(page.getByTestId("memory-add-button")).toBeVisible();
+    await check("back");
+    await back.click();
+    await page.getByRole("button", { name: "Long list" }).click();
+    await page.getByRole("button", { name: "Long title" }).click();
+    await check("back");
+  });
 });

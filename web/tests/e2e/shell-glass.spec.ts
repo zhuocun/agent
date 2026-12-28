@@ -1633,6 +1633,60 @@ test.describe("glass shell and notices", () => {
     }
   });
 
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 820, height: 1000 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`scrolled content passes under the toolbar at ${viewport.width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await page.goto("/?glass=1");
+      await waitForBootstrap(page);
+      await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+      await sendLongAnswer(page);
+      const scroller = page.getByRole("region", { name: "Messages" });
+      await scroller.evaluate((node) => {
+        node.scrollTop = 120;
+      });
+      await expect(page.locator(".g-shell")).toHaveClass(/under-t/);
+
+      // The blur layer and the title ignore the pointer, so hit testing skips
+      // them. Let both take hits to read the paint order.
+      await page.addStyleTag({
+        content:
+          ".g-edge-top, .g-toolbar-title { pointer-events: auto !important; }",
+      });
+      const topmost = await page.evaluate(() => {
+        const at = (x: number, y: number) => document.elementFromPoint(x, y);
+        const covered = [
+          ...document.querySelectorAll(".g-toolbar button, .g-toolbar-title"),
+        ].flatMap((node) => {
+          const box = node.getBoundingClientRect();
+          if (box.width === 0) return [];
+          const hit = at(box.x + box.width / 2, box.y + box.height / 2);
+          return [{ name: node.ariaLabel ?? "title", onTop: node.contains(hit) }];
+        });
+        // Scrolled content, even a child with its own z-index, stays below.
+        const column = document.querySelector(".g-msg-col")!;
+        const probe = document.createElement("div");
+        probe.style.cssText =
+          "position:sticky;top:0;z-index:10;height:100px;margin-bottom:-100px";
+        column.prepend(probe);
+        const edge = document.querySelector(".g-edge-top")!;
+        const box = edge.getBoundingClientRect();
+        const bottom = at(box.x + box.width / 2, box.bottom - 4);
+        probe.remove();
+        return { covered, edgeOverContent: edge.contains(bottom) };
+      });
+      expect(topmost.covered.length).toBeGreaterThan(1);
+      expect(topmost.covered.filter((item) => !item.onTop)).toEqual([]);
+      expect(topmost.edgeOverContent).toBe(true);
+    });
+  }
+
   test("flag off does not load area CSS", async ({ page }) => {
     await disableGlass(page);
     await page.goto("/");

@@ -920,6 +920,11 @@ html[data-glass] [data-shell-main] {
 html[data-glass] .g-shell-main {
   position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; overflow: hidden;
 }
+/* The whole main column is one layer, so the top edge (z 3) sorts between the
+   scrolled content below it and the toolbar above it. */
+html[data-glass] .g-shell-main { z-index: 1; }
+html[data-glass] .g-shell-main [data-shell-main] { z-index: auto; }
+html[data-glass] .g-shell-main [class*="chat-chrome-pad-top"] { isolation: isolate; }
 html[data-glass] .g-edge-top {
   position: absolute; left: 0; right: 0; top: 0; pointer-events: none; z-index: var(--z-edge);
   height: calc(var(--g-top) + 74px);

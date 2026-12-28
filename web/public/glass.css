@@ -700,6 +700,8 @@ html[data-glass] .g-pane {
 html[data-glass] .g-dlg .g-shh {
   height: 60px; padding: 8px 10px 0 20px; gap: 6px; justify-content: flex-start;
 }
+/* The empty portal host would take half the row from a title beside it. */
+html[data-glass] .g-dlg .g-shh-title:empty:has(+ .g-ti) { display: none; }
 html[data-glass] .g-dlg .g-ti {
   position: static; flex: 1; height: auto; display: block; text-align: left;
   font-size: min(var(--t3), 28px); line-height: min(var(--t3-l), 36px);
@@ -1153,11 +1155,12 @@ html[data-glass] .g-sheet .g-panes-host,
 html[data-glass] .g-dlg .g-panes-host {
   flex: 1; min-height: 0;
 }
+/* The current page sizes the dialog, and scrolls once the dialog is full. */
 html[data-glass] .g-dlg .g-panes {
-  height: auto;
+  height: auto; display: flex; flex-direction: column;
 }
 html[data-glass] .g-dlg .g-panes .g-pane[data-current="true"] {
-  position: relative; inset: auto;
+  position: relative; inset: auto; min-height: 0;
 }
 html[data-glass] .g-dlg .g-panes-host,
 html[data-glass] .g-dlg .g-panes {

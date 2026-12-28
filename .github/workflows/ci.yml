@@ -92,21 +92,24 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
-  # Playwright shards, split by measured time (web/scripts/shard-specs.mjs):
-  # three uninstrumented and five coverage shards. The unsharded suite grew past the step limits:
+  # Playwright shards, split by measured time (web/scripts/shard-specs.mjs).
+  # Five coverage shards run every spec on pull requests and on main. Main also
+  # runs every spec uninstrumented in three shards, which deploy-api waits for.
+  # A pull request runs one uninstrumented shard with only the specs whose
+  # result depends on that build. The unsharded suite grew past the step limits:
   # web-e2e finished in 18.8m against a 20m cap on 42d69472, and web-coverage
   # hit its 35m cap at test 415 of 444. Each shard boots its own BE+FE pair.
   # The aggregator jobs keep the required check names `web-e2e` and
   # `web-coverage`. A failed, cancelled, or timed-out shard fails that check.
   web-e2e-shard:
-    name: web-e2e-shard (${{ matrix.shard }}/3)
+    name: web-e2e-shard (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2, 3]') }}
     env:
       ENV: test
       PROVIDER_BACKEND: fake
@@ -188,8 +191,27 @@ jobs:
 
       - name: Run Playwright shard
         working-directory: web
+        # The pull request list holds the specs that need the production
+        # server (service-worker), assert a time limit that coverage runs skip
+        # (first-turn-typing), or fail a script load, whose recovery differs
+        # between Turbopack and the instrumented webpack build (the rest).
         run: |
-          specs=$(node scripts/shard-specs.mjs e2e ${{ matrix.shard }} 3)
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            specs=""
+            for name in chunk-recovery first-turn-typing glass-mounts markdown-highlight preboot-shell service-worker shared-glass-requests; do
+              test -f "tests/e2e/$name.spec.ts" || { echo "Missing spec: $name"; exit 1; }
+              specs="$specs tests/e2e/$name.spec.ts"
+            done
+            # A spec that reads COVERAGE behaves differently in the other run.
+            for file in $(grep -l 'process\.env\.COVERAGE' tests/e2e/*.spec.ts); do
+              case "$specs " in
+                *" $file "*) ;;
+                *) echo "$file reads COVERAGE: add it to the pull request list"; exit 1 ;;
+              esac
+            done
+          else
+            specs=$(node scripts/shard-specs.mjs e2e ${{ matrix.shard }} 3)
+          fi
           pnpm exec playwright test $specs
         timeout-minutes: 20
 
@@ -322,6 +344,23 @@ jobs:
           specs=$(node scripts/shard-specs.mjs coverage ${{ matrix.shard }} 5)
           COVERAGE=1 pnpm exec playwright test --retries=1 $specs
         timeout-minutes: 35
+
+      # Most specs run only here on a pull request, so keep their evidence.
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-coverage-${{ matrix.shard }}
+          path: web/playwright-report
+          retention-days: 14
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-coverage-${{ matrix.shard }}
+          path: web/test-results
+          retention-days: 14
 
       - name: Merge shard coverage
         working-directory: web

@@ -11,6 +11,7 @@ type TriggerLikeProps = {
   onPointerDown?: React.PointerEventHandler<HTMLElement>;
   onPointerUp?: React.PointerEventHandler<HTMLElement>;
   onPointerCancel?: React.PointerEventHandler<HTMLElement>;
+  "data-lazy-trigger"?: string;
 } & React.HTMLAttributes<HTMLElement>;
 
 function mergeHandler<E>(
@@ -131,6 +132,27 @@ export function PassthroughTrigger({
   onPointerUp?: () => void;
   openOnArrow?: boolean;
 }) {
+  // The real trigger is a different DOM node, so removing a focused
+  // placeholder drops focus to <body>. The root marks both with one id.
+  const triggerId = props["data-lazy-trigger"];
+  React.useLayoutEffect(() => {
+    if (!triggerId) return;
+    return () => {
+      // Runs while the placeholder is still in the page.
+      if (
+        document.activeElement?.getAttribute("data-lazy-trigger") !== triggerId
+      ) {
+        return;
+      }
+      // The real trigger is in the page once this commit has finished.
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body) return;
+        document
+          .querySelector<HTMLElement>(`[data-lazy-trigger="${triggerId}"]`)
+          ?.focus({ preventScroll: true });
+      });
+    };
+  }, [triggerId]);
   const finishGesture = () => {
     endOverlayPress(overlayPressGeneration);
     onPointerUp?.();
@@ -189,6 +211,7 @@ export function PassthroughTrigger({
   if (React.isValidElement(props.render)) {
     const child = props.render as React.ReactElement<TriggerLikeProps>;
     return React.cloneElement(child, {
+      "data-lazy-trigger": triggerId,
       "aria-haspopup": props["aria-haspopup"] ?? child.props["aria-haspopup"],
       "aria-expanded": props["aria-expanded"] ?? child.props["aria-expanded"],
       onPointerDown: mergeHandler(child.props.onPointerDown, () => {
@@ -243,7 +266,9 @@ export function useDeferredOverlayMount(implReady: boolean): {
   mountImpl: boolean;
   holdForPointer: () => void;
   releasePointer: () => void;
+  triggerId: string;
 } {
+  const triggerId = React.useId();
   const pointerDownRef = React.useRef(false);
   const [released, setReleased] = React.useState(
     () => implReady && !overlayPressHeld,
@@ -285,5 +310,6 @@ export function useDeferredOverlayMount(implReady: boolean): {
       implReady && released && !overlayPressHeld && !overlayMountHeld,
     holdForPointer,
     releasePointer,
+    triggerId,
   };
 }

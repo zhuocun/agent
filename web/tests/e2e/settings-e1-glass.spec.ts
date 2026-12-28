@@ -1066,6 +1066,40 @@ test.describe("glass settings, usage and keys", () => {
     await expect(page.getByTestId("sidebar-project")).toHaveCount(0);
   });
 
+  test("a rename shows in the page's header and on the way back", async ({
+    page,
+  }) => {
+    await openMemberSettings(page);
+    await openSection(page, "Projects and Tags");
+    const pane = page.locator('.g-pane[data-current="true"]');
+    const heading = (name: string) =>
+      page.getByRole("heading", { name, exact: true });
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    for (const { kind, rename } of [
+      { kind: "Project", rename: "Rename Project" },
+      { kind: "Tag", rename: "Rename" },
+    ]) {
+      const name = page.getByRole("textbox", { name: `${kind} name` });
+      await page.getByRole("button", { name: `New ${kind}` }).click();
+      await typeInto(name, `Old ${kind}`);
+      await save.click();
+      await pane.getByRole("button", { name: `Old ${kind}` }).click();
+      await expect(heading(`Old ${kind}`)).toBeVisible();
+      await page.getByRole("button", { name: rename, exact: true }).click();
+      await typeInto(name, `New ${kind}`);
+      await save.click();
+      await expect(heading(`New ${kind}`)).toBeVisible();
+      await expect(heading(`Old ${kind}`)).toHaveCount(0);
+      // Back from a page pushed over it is named for the new title too.
+      await page.getByRole("button", { name: rename, exact: true }).click();
+      await expect(
+        page.getByRole("button", { name: `Back to New ${kind}` }),
+      ).toBeVisible();
+      await page.getByTestId("settings-back-button").first().click();
+      await page.getByTestId("settings-back-button").first().click();
+    }
+  });
+
   test("a late key save leaves the page opened after it alone", async ({
     page,
   }) => {

@@ -1864,6 +1864,8 @@ function ProjectPage({ id }: { id: string }) {
   // Kept while a delete is out: the list drops it before the server answers.
   const [deleting, setDeleting] = useState<Project | null>(null);
   const project = args.projects.find((item) => item.id === id) ?? deleting;
+  // A rename shows in the header at once.
+  useSheetGlassPageHeader(project ? { title: project.name } : {});
   if (!project) return <p className="g-ft">This project is gone.</p>;
   const onSave = args.saveProject;
   const tierLabel =
@@ -1990,6 +1992,7 @@ function TagPage({ id }: { id: string }) {
   const leave = useLeaveIfCurrent();
   const [deleting, setDeleting] = useState<Tag | null>(null);
   const tag = args.tags.find((item) => item.id === id) ?? deleting;
+  useSheetGlassPageHeader(tag ? { title: tag.name } : {});
   if (!tag) return <p className="g-ft">This tag is gone.</p>;
   return (
     <section className="g-grp">

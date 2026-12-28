@@ -41,8 +41,10 @@
   scrollbar-width: thin;
 }
 
-/* The header belongs to the page column, so Back doesn't sit on the list. */
-:root[data-glass] .g-dlg.g-set .g-shh {
+/* The header and its scroll fade belong to the page column, so neither covers
+   the list beside it. */
+:root[data-glass] .g-dlg.g-set .g-shh,
+:root[data-glass] .g-dlg.g-set .g-shedge {
   left: 237px;
 }
 

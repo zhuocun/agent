@@ -642,6 +642,13 @@ test.describe("glass settings, usage and keys", () => {
     await expect(last).not.toBeInViewport();
     await wheelToEnd();
     await expect(last).toBeInViewport({ ratio: 1 });
+    // The header's fade shows over the page and leaves the list's title alone.
+    const fade = page.locator(".g-set .g-shedge");
+    await expect(fade).toHaveCSS("opacity", "1");
+    const list = (await nav.boundingBox())!;
+    expect((await fade.boundingBox())!.x).toBeGreaterThanOrEqual(
+      list.x + list.width,
+    );
 
     await nav.getByRole("button", { name: "Projects and Tags" }).click();
     const newTag = page.getByRole("button", { name: "New Tag" });

@@ -191,7 +191,7 @@ def standing(record):
 
 
 def load(page):
-    """The page's text around its data block, and the record in the block."""
+    """The record in the page's data block, or the template's empty one before there is a page."""
     html = (page if page.exists() else TEMPLATE).read_text(encoding='utf-8')
     found = DATA.search(html)
     if not found:
@@ -206,7 +206,7 @@ def load(page):
                 raise TypeError('a piece of work has no name or no list of runs')
     except (KeyError, TypeError, ValueError) as error:
         raise Refused(f'the data block of {page} is damaged ({error}); repair it by hand') from None
-    return html[:found.start(2)], record, html[found.end(2):]
+    return record
 
 
 @contextmanager
@@ -224,15 +224,16 @@ def turn(folder):
 
 
 def save(page, events):
+    """Record the events and write the record into the current template, so that a page begun with an older one keeps up."""
     page.parent.mkdir(parents=True, exist_ok=True)
     with turn(page.parent):
-        head, record, tail = load(page)
+        record = load(page)
         apply(record, events)
         try:
             data = json.dumps(record, indent=2, ensure_ascii=False, allow_nan=False).replace('<', '\\u003c')
         except ValueError:
             raise Refused('a number is not finite') from None
-        content = (head + data + tail).encode('utf-8')
+        content = DATA.sub(lambda block: block[1] + data + block[3], TEMPLATE.read_text(encoding='utf-8'), count=1).encode('utf-8')
         draft = page.with_name(page.name + '.tmp')
         draft.write_bytes(content)
         os.replace(draft, page)
@@ -255,7 +256,7 @@ def main(argv):
         if argv[1:]:
             if not page.exists():
                 raise Refused(f'{page} does not exist')
-            print(json.dumps(load(page)[1], indent=2, ensure_ascii=False))
+            print(json.dumps(load(page), indent=2, ensure_ascii=False))
             return 0
         try:
             events = json.loads(sys.stdin.buffer.read())

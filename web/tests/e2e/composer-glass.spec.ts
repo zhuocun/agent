@@ -799,7 +799,7 @@ test.describe("glass composer", () => {
     const globe = page.getByTestId("composer-search-toggle");
 
     // Off in Settings and here: nothing at rest, a bare globe while writing.
-    await expect(page.getByTestId("composer-dictate")).toBeVisible();
+    await expect(composerCard(page)).toHaveAttribute("data-expanded", "false");
     await expect(globe).toHaveCount(0);
     await field.fill("off as set");
     await expect(globe).toHaveText("");

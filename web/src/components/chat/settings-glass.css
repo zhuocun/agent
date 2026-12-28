@@ -482,6 +482,11 @@
   font-size: var(--bd);
 }
 
+:root[data-glass].ax .g-set .g-row .t-bd {
+  overflow: visible;
+  white-space: normal;
+}
+
 :root[data-glass].ax .g-set .g-ni {
   padding-block: 8px;
 }

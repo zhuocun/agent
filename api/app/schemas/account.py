@@ -10,7 +10,7 @@ from app.errors import ErrorEnvelope
 from app.schemas.common import CamelModel
 from app.schemas.conversation import Conversation
 from app.schemas.memory import MemoryFact
-from app.schemas.preferences import UserPreferences
+from app.schemas.preferences import ModelDefaults, UserPreferences
 from app.schemas.project import Project
 from app.schemas.prompt_template import PromptTemplate
 from app.schemas.tag import Tag
@@ -178,6 +178,7 @@ class AccountExport(CamelModel):
     account: AccountInfo
     account_metadata: AccountExportMetadata
     preferences: UserPreferences
+    model_defaults: ModelDefaults
     usage: UsageBudget
     usage_credit_ledger: list[UsageLedgerEntry]
     usage_rollups: list[UsageRollupExport]

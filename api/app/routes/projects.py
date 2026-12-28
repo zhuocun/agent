@@ -28,25 +28,29 @@ from app.config import get_settings
 from app.db.models import Project as ProjectRow
 from app.db.models import User
 from app.db.repositories import audit_events
+from app.db.repositories import preferences as preferences_repo
 from app.db.repositories import projects as projects_repo
 from app.db.session import get_db
 from app.errors import not_found
 from app.middleware.ratelimit import limiter
+from app.providers.models import store_model
+from app.routes.model_access import check_choosable
 from app.schemas.project import (
     Project,
     ProjectCreateRequest,
     ProjectUpdateRequest,
+    project_choice,
 )
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
-def _to_schema(row: ProjectRow) -> Project:
+def _to_schema(row: ProjectRow, *, effort_chosen: bool) -> Project:
     return Project(
         id=str(row.id),
         name=row.name,
         custom_instructions=row.custom_instructions,
-        default_tier_id=row.default_tier_id,
+        **project_choice(row.default_tier_id, effort_chosen=effort_chosen),
         retention_days=row.retention_days,
         per_conversation_budget_usd=row.per_conversation_budget_usd,
         created_at=row.created_at.isoformat(),
@@ -64,7 +68,8 @@ async def list_projects(
 ) -> list[Project]:
     """Return the caller's projects, newest-first. Scoped to `user.id`."""
     rows = await projects_repo.list_for_user(db, user.id)
-    return [_to_schema(row) for row in rows]
+    chosen = await preferences_repo.effort_chosen(db, user.id)
+    return [_to_schema(row, effort_chosen=chosen) for row in rows]
 
 
 @router.post("", response_model=Project, status_code=status.HTTP_201_CREATED)
@@ -77,12 +82,16 @@ async def create_project(
     db: AsyncSession = Depends(get_db),
 ) -> Project:
     """Create a project for the caller and emit `project.created`."""
+    default = body.default_tier_id
+    if body.default_model_id is not None:
+        check_choosable(body.default_model_id, user, get_settings())
+        default = store_model(body.default_model_id, None)
     row = await projects_repo.add(
         db,
         user_id=user.id,
         name=body.name,
         custom_instructions=body.custom_instructions,
-        default_tier_id=body.default_tier_id,
+        default_tier_id=default,
         retention_days=body.retention_days,
         per_conversation_budget_usd=body.per_conversation_budget_usd,
     )
@@ -92,7 +101,8 @@ async def create_project(
         event_type="project.created",
         details={"projectId": str(row.id)},
     )
-    return _to_schema(row)
+    chosen = await preferences_repo.effort_chosen(db, user.id)
+    return _to_schema(row, effort_chosen=chosen)
 
 
 @router.patch("/{project_id}", response_model=Project)
@@ -121,6 +131,18 @@ async def update_project(
     ):
         if field in fields_set:
             update_kwargs[field] = getattr(body, field)
+    if "default_model_id" in fields_set:
+        if body.default_model_id is None:
+            update_kwargs["default_tier_id"] = None
+        else:
+            current = await projects_repo.get_for_user(
+                db, project_id=project_id, user_id=user.id
+            )
+            if current is None:
+                raise not_found("project")
+            stored = current.default_tier_id
+            check_choosable(body.default_model_id, user, get_settings(), current=stored)
+            update_kwargs["default_tier_id"] = store_model(body.default_model_id, stored)
     row = await projects_repo.update(
         db,
         project_id=project_id,
@@ -135,7 +157,8 @@ async def update_project(
         event_type="project.updated",
         details={"projectId": str(row.id)},
     )
-    return _to_schema(row)
+    chosen = await preferences_repo.effort_chosen(db, user.id)
+    return _to_schema(row, effort_chosen=chosen)
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

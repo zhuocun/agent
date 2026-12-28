@@ -26,19 +26,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Preferences
 from app.db.web_search_choice import choice_from_row, columns_for_choice
-from app.schemas.common import ModelTierId, ReasoningEffortId
+from app.providers.models import (
+    implied_effort,
+    legacy_effort,
+    legacy_tier,
+    model_of,
+    read_effort,
+)
 from app.schemas.preferences import (
     KeyboardShortcuts,
     ShortcutOverride,
     UserPreferences,
-)
-
-_VALID_TIERS: tuple[ModelTierId, ...] = ("fast", "smart", "pro", "auto")
-_VALID_REASONING_EFFORTS: tuple[ReasoningEffortId, ...] = (
-    "auto",
-    "minimal",
-    "standard",
-    "extended",
 )
 
 
@@ -106,21 +104,18 @@ def _as_utc(value: datetime) -> datetime:
 
 
 def _row_to_schema(row: Preferences) -> UserPreferences:
-    # Coerce DB string -> ModelTierId. If somehow the row holds an unknown tier
-    # id (manual DB edit, schema drift), fall back to "auto" — same safety net
-    # the conversations repo uses.
-    tier_value = row.default_tier_id
-    tier: ModelTierId = tier_value if tier_value in _VALID_TIERS else "auto"
     retention_days = row.retention_days if row.retention_days in (30, 90) else None
-    # Same safety net as the tier: an unknown effort id (manual DB edit, schema
-    # drift) falls back to "auto" rather than 500ing the read.
-    effort_value = row.default_reasoning_effort_id
-    effort: ReasoningEffortId = (
-        effort_value if effort_value in _VALID_REASONING_EFFORTS else "auto"
-    )
     search_choice = choice_from_row(row.web_search_choice, row.web_search_default)
     return UserPreferences(
-        default_tier_id=tier,
+        default_tier_id=legacy_tier(row.default_tier_id),
+        default_model_id=model_of(row.default_tier_id),
+        default_effort=read_effort(row.default_reasoning_effort_id),
+        held_effort=implied_effort(
+            row.default_tier_id,
+            chosen=read_effort(row.default_reasoning_effort_id) is not None,
+        ),
+        stored_default=row.default_tier_id,
+        stored_effort=row.default_reasoning_effort_id,
         temporary_by_default=row.temporary_by_default,
         training_opt_in=row.training_opt_in,
         send_on_enter=row.send_on_enter,
@@ -132,7 +127,7 @@ def _row_to_schema(row: Preferences) -> UserPreferences:
         per_conversation_budget_usd=row.per_conversation_budget_usd,
         memory_enabled=row.memory_enabled,
         keyboard_shortcuts=_coerce_shortcuts(row.keyboard_shortcuts),
-        default_reasoning_effort_id=effort,
+        default_reasoning_effort_id=legacy_effort(row.default_reasoning_effort_id),
         default_provider_id=row.default_provider_id,
         web_search_default=search_choice == "on",
         web_search_choice=search_choice,
@@ -149,6 +144,28 @@ async def get_or_default(db: AsyncSession, user_id: UUID) -> UserPreferences:
     if row is None:
         return _DEFAULTS
     return _row_to_schema(row)
+
+
+def stored_default(prefs: UserPreferences) -> str:
+    return prefs.stored_default or prefs.default_tier_id
+
+
+def stored_effort(prefs: UserPreferences) -> str:
+    return prefs.stored_effort or prefs.default_reasoning_effort_id
+
+
+async def effort_chosen(db: AsyncSession, user_id: UUID) -> bool:
+    """Whether the person has chosen an effort."""
+    return (await get_or_default(db, user_id)).default_effort is not None
+
+
+async def set_default_model(db: AsyncSession, user_id: UUID, stored: str) -> None:
+    """Rewrite only the stored default, leaving `updated_at` as it is."""
+    await db.execute(
+        update(Preferences)
+        .where(Preferences.user_id == user_id)
+        .values(default_tier_id=stored)
+    )
 
 
 async def get_updated_at(db: AsyncSession, user_id: UUID) -> datetime | None:
@@ -185,7 +202,7 @@ def _preference_values(prefs: UserPreferences, now: datetime) -> dict[str, objec
     """Column values for a full preferences replace, including `updated_at`."""
     search_columns = columns_for_choice(prefs.web_search_choice)
     return {
-        "default_tier_id": prefs.default_tier_id,
+        "default_tier_id": stored_default(prefs),
         "temporary_by_default": prefs.temporary_by_default,
         "training_opt_in": prefs.training_opt_in,
         "send_on_enter": prefs.send_on_enter,
@@ -197,7 +214,7 @@ def _preference_values(prefs: UserPreferences, now: datetime) -> dict[str, objec
         "per_conversation_budget_usd": prefs.per_conversation_budget_usd,
         "memory_enabled": prefs.memory_enabled,
         "keyboard_shortcuts": _shortcuts_to_db(prefs.keyboard_shortcuts),
-        "default_reasoning_effort_id": prefs.default_reasoning_effort_id,
+        "default_reasoning_effort_id": stored_effort(prefs),
         "default_provider_id": prefs.default_provider_id,
         "web_search_default": search_columns[0],
         "web_search_choice": search_columns[1],
@@ -269,7 +286,7 @@ async def upsert(
     if row is None:
         row = Preferences(
             user_id=user_id,
-            default_tier_id=prefs.default_tier_id,
+            default_tier_id=stored_default(prefs),
             temporary_by_default=prefs.temporary_by_default,
             training_opt_in=prefs.training_opt_in,
             send_on_enter=prefs.send_on_enter,
@@ -281,7 +298,7 @@ async def upsert(
             per_conversation_budget_usd=prefs.per_conversation_budget_usd,
             memory_enabled=prefs.memory_enabled,
             keyboard_shortcuts=_shortcuts_to_db(prefs.keyboard_shortcuts),
-            default_reasoning_effort_id=prefs.default_reasoning_effort_id,
+            default_reasoning_effort_id=stored_effort(prefs),
             default_provider_id=prefs.default_provider_id,
             web_search_default=columns_for_choice(prefs.web_search_choice)[0],
             web_search_choice=columns_for_choice(prefs.web_search_choice)[1],
@@ -291,7 +308,7 @@ async def upsert(
         )
         db.add(row)
     else:
-        row.default_tier_id = prefs.default_tier_id
+        row.default_tier_id = stored_default(prefs)
         row.temporary_by_default = prefs.temporary_by_default
         row.training_opt_in = prefs.training_opt_in
         row.send_on_enter = prefs.send_on_enter
@@ -303,7 +320,7 @@ async def upsert(
         row.per_conversation_budget_usd = prefs.per_conversation_budget_usd
         row.memory_enabled = prefs.memory_enabled
         row.keyboard_shortcuts = _shortcuts_to_db(prefs.keyboard_shortcuts)
-        row.default_reasoning_effort_id = prefs.default_reasoning_effort_id
+        row.default_reasoning_effort_id = stored_effort(prefs)
         row.default_provider_id = prefs.default_provider_id
         row.web_search_default = columns_for_choice(prefs.web_search_choice)[0]
         row.web_search_choice = columns_for_choice(prefs.web_search_choice)[1]

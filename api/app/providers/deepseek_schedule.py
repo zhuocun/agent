@@ -120,5 +120,22 @@ def deepseek_rate_multiplier(now: datetime, *, reserve_at_peak: bool = False) ->
     return 1.0
 
 
+def next_price_change(now: datetime) -> datetime | None:
+    """The next instant the DeepSeek rate flips between peak and off-peak.
+
+    Looks a month ahead, past the longest holiday run plus its weekends.
+    """
+    instant = _as_utc(now)
+    peak = is_deepseek_peak(instant)
+    boundaries = [edge for window in _PEAK_WINDOWS for edge in window]
+    for offset in range(31):
+        day = instant.date() + timedelta(days=offset)
+        for boundary in boundaries:
+            at = datetime.combine(day, boundary, tzinfo=UTC)
+            if at > instant and is_deepseek_peak(at) != peak:
+                return at
+    return None
+
+
 def known_holiday_years() -> frozenset[int]:
     return frozenset(_HOLIDAY_RANGES)

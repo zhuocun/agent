@@ -47,7 +47,9 @@ from app.db.models import (
     Vote,
 )
 from app.db.repositories import audit_events
-from app.schemas.common import ModelTierId
+from app.db.repositories import preferences as preferences_repo
+from app.providers.models import implied_effort, legacy_tier, model_of
+from app.providers.tiers import is_known_tier
 from app.schemas.conversation import Conversation as ConversationSchema
 from app.schemas.conversation import ConversationSearchResult, ConversationSummary
 from app.schemas.message import ChatMessage, MessagePart
@@ -76,14 +78,6 @@ _UNSET = _Unset()
 
 def _iso(dt: datetime) -> str:
     return dt.isoformat()
-
-
-def _coerce_tier(tier_id: str) -> ModelTierId:
-    if tier_id not in ("fast", "smart", "pro", "auto"):
-        # Repositories return wire schemas; fall back to "auto" if the DB row
-        # somehow holds an unknown tier id (defensive — M1 inserts validate).
-        return "auto"
-    return cast(ModelTierId, tier_id)
 
 
 def _escape_like(value: str) -> str:
@@ -239,6 +233,18 @@ def _attribution_str(attribution: object, key: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+async def recorded_model_names(db: AsyncSession, user_id: UUID) -> list[str]:
+    """The model names recorded on answers in the caller's own chats, sorted."""
+    stmt = (
+        select(Message.attribution)
+        .join(Conversation, Message.conversation_id == Conversation.id)
+        .where(Conversation.user_id == user_id, Message.role == "assistant")
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+    names = {_attribution_str(row, "servedModelLabel") for row in rows}
+    return sorted(name for name in names if name)
+
+
 async def search_for_user(
     db: AsyncSession,
     user_id: UUID,
@@ -272,9 +278,10 @@ async def search_for_user(
       `conversation_tag` join.
     - `cost_min` / `cost_max` constrain the MATCHED message's `cost_usd` → SQL
       predicate on the message-match query.
-    - `served_model` constrains the MATCHED message's `attribution.servedTierId`
-      → Python post-filter in the re-filter loop (served-model lives in JSON,
-      not a column).
+    - `served_model` constrains the MATCHED message's attribution: a tier id
+      against `servedTierId` (older clients), anything else against the recorded
+      `servedModelLabel`. Python post-filter in the re-filter loop (served-model
+      lives in JSON, not a column).
 
     When a MESSAGE-LEVEL filter (`cost_*` / `served_model`) is set, a title-only
     hit cannot qualify (it has no matched message to satisfy the constraint), so
@@ -322,6 +329,12 @@ async def search_for_user(
     # those filters force the result to come from a message match.
     message_level_filter = (
         cost_min is not None or cost_max is not None or served_model is not None
+    )
+
+    served_model_key = (
+        "servedTierId"
+        if served_model is not None and is_known_tier(served_model)
+        else "servedModelLabel"
     )
 
     results: list[ConversationSearchResult] = []
@@ -388,7 +401,7 @@ async def search_for_user(
                     # on the matched message (after the SQL cost/text filters).
                     if (
                         served_model is not None
-                        and _attribution_str(message.attribution, "servedTierId")
+                        and _attribution_str(message.attribution, served_model_key)
                         != served_model
                     ):
                         continue
@@ -439,7 +452,7 @@ async def create_for_user(
     db: AsyncSession,
     *,
     user_id: UUID,
-    selected_tier_id: ModelTierId,
+    selected_tier_id: str,
     project_id: UUID | None = None,
     expires_at: datetime | None = None,
     is_sensitive: bool = False,
@@ -628,7 +641,12 @@ async def get_for_user(
         id=str(row.id),
         title=row.title,
         messages=messages,
-        selected_tier_id=_coerce_tier(row.selected_tier_id),
+        selected_tier_id=legacy_tier(row.selected_tier_id),
+        selected_model_id=model_of(row.selected_tier_id),
+        held_effort=implied_effort(
+            row.selected_tier_id,
+            chosen=await preferences_repo.effort_chosen(db, user_id),
+        ),
         is_temporary=False,
         retention_days=row.retention_days,
         project_id=str(row.project_id) if row.project_id is not None else None,
@@ -676,6 +694,7 @@ async def update_for_user(
     retention_days: int | None | _Unset = _UNSET,
     project_id: UUID | None | _Unset = _UNSET,
     tag_ids: Sequence[UUID] | _Unset = _UNSET,
+    selected_tier_id: str | None = None,
 ) -> Conversation | None:
     """Update the owned conversation's title/pinned/archived/retention/project/tags.
 
@@ -698,6 +717,8 @@ async def update_for_user(
         row.pinned = pinned
     if archived is not None:
         row.archived = archived
+    if selected_tier_id is not None:
+        row.selected_tier_id = selected_tier_id
     if not isinstance(retention_days, _Unset):
         row.retention_days = retention_days
     if not isinstance(project_id, _Unset):

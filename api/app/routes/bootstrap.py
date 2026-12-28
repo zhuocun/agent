@@ -20,13 +20,16 @@ from app.config import get_settings
 from app.db.models import User
 from app.db.repositories import conversations, preferences, projects, tags, usage
 from app.db.session import get_db
+from app.providers.models import model_options
+from app.providers.pricing import pricing_now
 from app.providers.tiers import (
     deep_research_unavailable_reason,
     list_tiers,
     web_search_unavailable_reason,
 )
 from app.schemas.bootstrap import BootstrapResponse
-from app.schemas.project import ProjectSummary
+from app.schemas.preferences import ModelDefaults
+from app.schemas.project import ProjectSummary, project_choice
 from app.schemas.tag import Tag
 from app.suggestions import list_suggestions
 
@@ -65,6 +68,13 @@ async def bootstrap(
         preferences=prefs,
         usage=budget,
         model_tiers=list_tiers(settings, usable_provider_ids=usable_provider_ids),
+        models=model_options(
+            settings,
+            usable_provider_ids=usable_provider_ids,
+            own_key_provider_ids={key.provider_id for key in account.byok_keys if key.usable},
+            now=pricing_now(),
+        ),
+        model_defaults=ModelDefaults.of(prefs),
         suggestions=list_suggestions(),
         conversations=summaries,
         projects=[
@@ -72,7 +82,9 @@ async def bootstrap(
                 id=str(row.id),
                 name=row.name,
                 custom_instructions=row.custom_instructions,
-                default_tier_id=row.default_tier_id,
+                **project_choice(
+                    row.default_tier_id, effort_chosen=prefs.default_effort is not None
+                ),
                 retention_days=row.retention_days,
                 per_conversation_budget_usd=row.per_conversation_budget_usd,
             )

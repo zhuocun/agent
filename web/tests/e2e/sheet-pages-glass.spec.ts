@@ -460,11 +460,7 @@ test.describe("glass dialog refusing to close", () => {
           await close(page);
           await page.getByRole("button", { name: "Discard Changes" }).click();
           await expect(page.getByRole("dialog")).toHaveCount(0);
-          // Closing from a pushed page leaves one spent entry behind, with or
-          // without a guard. The shared history hook owns that.
-          if (layout.page === "Guarded") {
-            await expect.poll(() => historyDepth(page)).toBe(0);
-          }
+          await expect.poll(() => historyDepth(page)).toBe(0);
         });
       }
     }

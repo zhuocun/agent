@@ -41,6 +41,11 @@
   scrollbar-width: thin;
 }
 
+/* The header belongs to the page column, so Back doesn't sit on the list. */
+:root[data-glass] .g-dlg.g-set .g-shh {
+  left: 237px;
+}
+
 :root[data-glass] .g-snav h2 {
   margin: 0;
   padding: 2px 12px 12px;
@@ -350,15 +355,6 @@
 
 :root[data-glass] .g-hosted {
   padding: 0 4px 12px;
-}
-
-:root[data-glass] .g-byok-actions,
-:root[data-glass] .g-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px 0;
 }
 
 :root[data-glass] .g-theme-check {

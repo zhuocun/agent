@@ -1,9 +1,12 @@
-import { expect, test, type Page } from "./coverage-fixture";
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { enableGlass, gotoWithGlass } from "./glass-helpers";
+import {
+  enableGlass,
+  glassToolToggleIsOn,
+  gotoWithGlass,
+} from "./glass-helpers";
 import {
   BE_URL,
-  modelModeTrigger,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
@@ -21,15 +24,19 @@ async function openSettings(page: Page): Promise<void> {
   await expect(page.getByRole("dialog")).toBeVisible();
 }
 
+// A pushed page is inert while it slides in, so click before typing.
+async function typeInto(field: Locator, value: string): Promise<void> {
+  await field.click();
+  await field.fill(value);
+  await expect(field).toHaveValue(value);
+}
+
 async function fillNamedField(
   page: Page,
   name: string,
   value: string,
 ): Promise<void> {
-  const field = page.getByRole("textbox", { name });
-  await field.click();
-  await field.fill(value);
-  await expect(field).toHaveValue(value);
+  await typeInto(page.getByRole("textbox", { name }), value);
 }
 
 async function openChatDefaults(page: Page): Promise<void> {
@@ -70,14 +77,85 @@ async function mockSpend(page: Page): Promise<void> {
   });
 }
 
-async function searchIsOn(page: Page): Promise<boolean> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const on = (await toggle.getAttribute("aria-checked")) === "true";
-  await page.keyboard.press("Escape");
-  return on;
+const PHONE = { width: 390, height: 844 };
+
+async function openPhoneSettings(page: Page, signedIn = false): Promise<void> {
+  await page.setViewportSize(PHONE);
+  await enableGlass(page);
+  await mockSpend(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  if (signedIn) {
+    await signInAsNewAccount(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+  }
+  await openSettings(page);
+}
+
+async function swipeBack(page: Page): Promise<void> {
+  const box = (await page
+    .locator('.g-pane[data-current="true"]')
+    .boundingBox())!;
+  const y = box.y + Math.min(box.height - 40, 400);
+  await page.mouse.move(20, y);
+  await page.mouse.down();
+  for (let x = 20; x <= 370; x += 35) await page.mouse.move(x, y);
+  await page.mouse.up();
+}
+
+// The question sits against the control it came from, inside the window.
+async function expectBeside(
+  popup: Locator,
+  anchor: Locator,
+  way?: string,
+): Promise<void> {
+  const view = popup.page().viewportSize()!;
+  await expect(async () => {
+    const box = (await popup.boundingBox())!;
+    const by = (await anchor.boundingBox())!;
+    const gapX = Math.max(by.x - (box.x + box.width), box.x - (by.x + by.width));
+    const gapY = Math.max(by.y - (box.y + box.height), box.y - (by.y + by.height));
+    expect(Math.max(gapX, 0), way).toBeLessThanOrEqual(12);
+    expect(Math.max(gapY, 0), way).toBeLessThanOrEqual(12);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(view.height);
+  }).toPass({ timeout: 5_000 });
+}
+
+const WAYS_BACK: Array<[string, (page: Page) => Promise<unknown>]> = [
+  ["header Back", (page) => page.getByTestId("settings-back-button").click()],
+  ["Escape", (page) => page.keyboard.press("Escape")],
+  ["browser Back", (page) => page.evaluate(() => window.history.back())],
+  ["side swipe", swipeBack],
+];
+
+// Every way back asks, Keep Editing keeps the input, and Discard Changes
+// leaves the page.
+async function expectGuardedInput(
+  page: Page,
+  title: string,
+  field: Locator,
+  value: string,
+): Promise<void> {
+  const heading = page.getByRole("heading", { name: title, exact: true });
+  await expect(heading).toBeVisible();
+  await typeInto(field, value);
+  const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
+  for (const [way, goBack] of WAYS_BACK) {
+    await goBack(page);
+    await expect(ask, way).toBeVisible();
+    await expectBeside(ask, page.getByTestId("settings-back-button"));
+    await ask.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(ask, way).toHaveCount(0);
+    await expect(heading, way).toBeVisible();
+    await expect(field, way).toHaveValue(value);
+  }
+  await page.getByTestId("settings-back-button").click();
+  await page.getByTestId("discard-settings-changes").click();
+  await expect(field).toHaveCount(0);
 }
 
 test.describe("glass settings, usage and keys", () => {
@@ -138,7 +216,7 @@ test.describe("glass settings, usage and keys", () => {
     await page.getByRole("button", { name: "Monthly Budget" }).click();
     await page.getByRole("menuitem", { name: "Custom Amount…" }).click();
     await expect(page.getByTestId("budget-cap-input")).toBeVisible();
-    await page.getByTestId("budget-cap-input").fill("12.5");
+    await typeInto(page.getByTestId("budget-cap-input"), "12.5");
     await page.getByTestId("budget-cap-save").click();
     await expect(page.getByRole("button", { name: "Monthly Budget" })).toContainText(
       "$12.50",
@@ -185,7 +263,7 @@ test.describe("glass settings, usage and keys", () => {
     await signInAsNewAccount(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    expect(await searchIsOn(page)).toBe(true);
+    expect(await glassToolToggleIsOn(page, "web-search-toggle")).toBe(true);
     await openSettings(page);
     await openChatDefaults(page);
     const searchDefault = page.getByTestId("web-search-default");
@@ -197,7 +275,7 @@ test.describe("glass settings, usage and keys", () => {
     await page.reload();
     await waitForBootstrap(page);
     await expect(page.locator("html")).toHaveAttribute("data-glass", "");
-    expect(await searchIsOn(page)).toBe(false);
+    expect(await glassToolToggleIsOn(page, "web-search-toggle")).toBe(false);
   });
 
   test("BYOK keys page asks a guest to sign in", async ({ page }) => {
@@ -245,9 +323,7 @@ test.describe("glass settings, usage and keys", () => {
     } else {
       await page.getByLabel("Back to Projects and Tags").click();
     }
-    const discard = page.locator("button.g-conf-btn", {
-      hasText: "Discard Changes",
-    });
+    const discard = page.getByTestId("discard-settings-changes");
     await expect(discard).toBeVisible();
     await discard.click();
     await expect(page.getByRole("button", { name: "New Tag" })).toBeVisible();
@@ -377,5 +453,212 @@ test.describe("glass settings, usage and keys", () => {
     await page.getByLabel("Back to Settings").click();
     await page.getByTestId("byok-section-toggle").click();
     await expect(page.getByText("Sign In to Add Keys")).toBeInViewport();
+  });
+
+  test("phone Back asks before it drops custom instructions", async ({
+    page,
+  }) => {
+    await openPhoneSettings(page);
+    await page.getByTestId("custom-instructions-toggle").click();
+    const field = page.getByTestId("custom-instructions-input");
+    await expectGuardedInput(page, "Custom Instructions", field, "Be brief.");
+    await page.getByTestId("custom-instructions-toggle").click();
+    await expect(field).toHaveValue("");
+  });
+
+  test("phone Back asks before it drops a custom amount", async ({ page }) => {
+    await openPhoneSettings(page);
+    await page.getByRole("button", { name: "Usage" }).click();
+    const openAmount = async () => {
+      await page.getByRole("button", { name: "Monthly Budget" }).click();
+      await page.getByRole("menuitem", { name: "Custom Amount…" }).click();
+    };
+    await openAmount();
+    const field = page.getByTestId("budget-cap-input");
+    await expectGuardedInput(page, "Custom Amount", field, "7.5");
+    await openAmount();
+    await expect(field).toHaveValue("");
+  });
+
+  test("phone Back asks before it drops a name", async ({ page }) => {
+    await openPhoneSettings(page);
+    await page.getByTestId("project-defaults-toggle").click();
+    await page.getByRole("button", { name: "New Project" }).click();
+    const name = page.getByRole("textbox", { name: "Project name" });
+    await expectGuardedInput(page, "New Project", name, "Draft name");
+  });
+
+  test("phone Back asks before it drops project instructions", async ({
+    page,
+  }) => {
+    await openPhoneSettings(page);
+    await page.getByTestId("project-defaults-toggle").click();
+    await page.getByRole("button", { name: "New Project" }).click();
+    await fillNamedField(page, "Project name", "Guarded");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Guarded" }).click();
+    await page.getByRole("button", { name: "Project Instructions" }).click();
+    const instructions = page.getByTestId("project-instructions-input");
+    await expectGuardedInput(
+      page,
+      "Project Instructions",
+      instructions,
+      "Use metric units.",
+    );
+  });
+
+  test("phone Back asks before it drops a typed API key", async ({ page }) => {
+    await openPhoneSettings(page, true);
+    await page.getByTestId("byok-section-toggle").click();
+    await page.getByTestId("byok-provider-deepseek").click();
+    const field = page.getByLabel("API key", { exact: true });
+    await expectGuardedInput(page, "API Key", field, "sk-typed-not-saved");
+
+    await page.getByTestId("byok-provider-deepseek").click();
+    await typeInto(field, "sk-deepseek-saved-1234");
+    await page.getByTestId("byok-key-save").click();
+    await expect(page.getByTestId("byok-provider-deepseek")).toContainText(
+      "In use",
+    );
+  });
+
+  test("phone drag down asks before it closes Settings over input", async ({
+    page,
+  }) => {
+    await openPhoneSettings(page);
+    await page.getByTestId("custom-instructions-toggle").click();
+    const field = page.getByTestId("custom-instructions-input");
+    await typeInto(field, "Be brief.");
+    const dialog = page.getByRole("dialog");
+    const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
+    const top = async () => Math.round((await dialog.boundingBox())!.y);
+    const restingTop = await top();
+    const dragDown = async () => {
+      const grab = (await page.locator(".g-grab").boundingBox())!;
+      const x = grab.x + grab.width / 2;
+      await page.mouse.move(x, grab.y + 3);
+      await page.mouse.down();
+      for (let y = 0; y <= 700; y += 70) await page.mouse.move(x, grab.y + y);
+      await page.mouse.up();
+    };
+    await dragDown();
+    await expect(ask).toBeVisible();
+    await expectBeside(ask, page.getByTestId("settings-back-button"));
+    await ask.getByRole("button", { name: "Keep Editing" }).click();
+    await expect.poll(top).toBe(restingTop);
+    await expect(field).toHaveValue("Be brief.");
+    await dragDown();
+    await page.getByTestId("discard-settings-changes").click();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("wide Settings asks before close or a section switch drops input", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    const nav = page.getByRole("navigation", { name: "Settings" });
+    const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
+    const keep = () => ask.getByRole("button", { name: "Keep Editing" }).click();
+
+    await nav.getByRole("button", { name: "Projects and Tags" }).click();
+    await page.getByRole("button", { name: "New Tag" }).click();
+    const name = page.getByRole("textbox", { name: "Tag name" });
+    await typeInto(name, "Unsaved tag");
+
+    // One Back control: the sheet's header, with Cancel and Save below.
+    const back = page.getByRole("button", { name: /^Back/ });
+    await expect(back).toHaveCount(1);
+    const list = (await nav.boundingBox())!;
+    expect((await back.boundingBox())!.x).toBeGreaterThanOrEqual(
+      list.x + list.width,
+    );
+    const close = page.getByRole("button", { name: "Close" });
+    const row = nav.getByRole("button", { name: "Chat Defaults" });
+    // Each way to leave, and the control the question belongs beside.
+    const leaves: Array<[string, () => Promise<unknown>, Locator]> = [
+      ["header Back", () => back.click(), back],
+      [
+        "Cancel",
+        () => page.getByTestId("settings-back-button").click(),
+        page.getByTestId("settings-back-button"),
+      ],
+      ["Escape", () => page.keyboard.press("Escape"), back],
+      ["browser Back", () => page.evaluate(() => window.history.back()), back],
+      ["Close", () => close.click(), close],
+      ["outside click", () => page.mouse.click(20, 400), back],
+      ["another section", () => row.click(), row],
+    ];
+    for (const [way, leave, anchor] of leaves) {
+      await leave();
+      await expect(ask, way).toBeVisible();
+      await expectBeside(ask, anchor, way);
+      await keep();
+      await expect(ask, way).toHaveCount(0);
+      await expect(name, way).toHaveValue("Unsaved tag");
+      await expect(name, way).toBeInViewport();
+      // A refused close must not leave the window faded out.
+      await expect(page.getByRole("dialog"), way).toHaveCSS("opacity", "1");
+    }
+
+    await nav.getByRole("button", { name: "Chat Defaults" }).click();
+    await page.getByTestId("discard-settings-changes").click();
+    await expect(page.getByTestId("defaults-tools-sign-in")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Chat Defaults", exact: true }),
+    ).toBeVisible();
+    await expect(back).toHaveCount(0);
+    // The dropped page leaves no history entry behind: one Back closes.
+    await page.evaluate(() => window.history.back());
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("wide Custom Instructions keeps a draft until it is saved or discarded", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    const nav = page.getByRole("navigation", { name: "Settings" });
+    await nav.getByRole("button", { name: "Custom Instructions" }).click();
+    const field = page.getByTestId("custom-instructions-input");
+    const save = page.getByTestId("custom-instructions-save");
+    const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
+    await expect(save).toBeDisabled();
+    await field.fill("Be brief.");
+    const close = page.getByRole("button", { name: "Close" });
+    const leaves: Array<[string, () => Promise<unknown>]> = [
+      ["Escape", () => page.keyboard.press("Escape")],
+      ["browser Back", () => page.evaluate(() => window.history.back())],
+      ["Close", () => close.click()],
+    ];
+    for (const [way, leave] of leaves) {
+      await leave();
+      await expect(ask, way).toBeVisible();
+      await expectBeside(ask, close);
+      await ask.getByRole("button", { name: "Keep Editing" }).click();
+      await expect(ask, way).toHaveCount(0);
+      await expect(page.getByRole("dialog"), way).toHaveCSS("opacity", "1");
+    }
+    await expect(field).toBeInViewport();
+    await expect(field).toHaveValue("Be brief.");
+    await save.click();
+    await expect(save).toBeDisabled();
+    await nav.getByRole("button", { name: "Chat Defaults" }).click();
+    await expect(ask).toHaveCount(0);
+    await nav.getByRole("button", { name: "Custom Instructions" }).click();
+    await expect(field).toHaveValue("Be brief.");
+
+    // Discarding on Close closes Settings and drops the draft.
+    await field.fill("Changed.");
+    await close.click();
+    await page.getByTestId("discard-settings-changes").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await openSettings(page);
+    await nav.getByRole("button", { name: "Custom Instructions" }).click();
+    await expect(field).toHaveValue("Be brief.");
   });
 });

@@ -19,6 +19,7 @@ import {
   ConfirmGlassTrigger,
 } from "@/components/ui/confirm-glass";
 import { FieldGlass } from "@/components/ui/field-glass";
+import { useSheetGlassPageHeader } from "@/components/ui/sheet-glass";
 import { showToast } from "@/components/ui/toast";
 import { ApiError, ApiNetworkError, deleteByok, putByok } from "@/lib/apiClient";
 import { reportTelemetry } from "@/lib/telemetry";
@@ -71,14 +72,41 @@ function keyStatusForProvider(
   };
 }
 
+// The key page's header: Save while the field shows, and a question before
+// Back drops a typed key.
+function KeyPageHeader({
+  save,
+  saving,
+  dirty,
+  onAskDiscard,
+}: {
+  save: (() => void) | null;
+  saving: boolean;
+  dirty: boolean;
+  onAskDiscard?: (leave: () => void, anchor: HTMLElement | null) => void;
+}) {
+  useSheetGlassPageHeader({
+    done: save ? "Save" : undefined,
+    doneTestId: "byok-key-save",
+    doneDisabled: saving || !dirty,
+    onDone: save ?? undefined,
+    onLeaveRequest: dirty ? onAskDiscard : undefined,
+  });
+  return null;
+}
+
+// Without `providerId` this is the provider list. With it, the page for one
+// key, which has to be a sheet page: Save is in the sheet's header.
 export interface ByokFormGlassProps {
   account: AccountInfo;
   preferences: Pick<UserPreferences, "telemetryEnabled">;
   onAccountChange: (next: AccountInfo) => void | Promise<void>;
   onRequestSignIn?: () => void;
-  onDirtyChange?: (dirty: boolean) => void;
   providerId?: string;
   onOpenProvider?: (providerId: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onAskDiscard?: (leave: () => void, anchor: HTMLElement | null) => void;
+  onSaved?: () => void;
 }
 
 export function ByokFormGlass({
@@ -86,18 +114,22 @@ export function ByokFormGlass({
   preferences,
   onAccountChange,
   onRequestSignIn,
-  onDirtyChange,
   providerId: focusedProviderId,
   onOpenProvider,
+  onDirtyChange,
+  onAskDiscard,
+  onSaved,
 }: ByokFormGlassProps): JSX.Element {
   const keyFieldId = useId();
   const [provider] = useState<string>(
     focusedProviderId ?? PROVIDERS[0]!.id,
   );
   const [apiKey, setApiKey] = useState("");
+  const dirty = apiKey.trim().length > 0;
   useEffect(() => {
-    onDirtyChange?.(apiKey.trim().length > 0);
-  }, [apiKey, onDirtyChange]);
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -120,7 +152,7 @@ export function ByokFormGlass({
   const hasKeyForProvider = currentKey !== undefined;
   const keyUsable = currentKey?.usable !== false;
   const showKeyRow = !hasKeyForProvider || editing;
-  const listMode = !focusedProviderId && Boolean(onOpenProvider);
+  const listMode = !focusedProviderId;
 
   const reset = () => {
     setApiKey("");
@@ -169,6 +201,7 @@ export function ByokFormGlass({
         result: "success",
       });
       reset();
+      onSaved?.();
       showToast({
         severity: "success",
         title: "Key saved",
@@ -273,6 +306,12 @@ export function ByokFormGlass({
 
   return (
     <div className="g-byok-detail" data-glass-mount="byok-form-glass">
+      <KeyPageHeader
+        save={showKeyRow ? () => void handleSave() : null}
+        saving={saving}
+        dirty={apiKey.trim().length > 0}
+        onAskDiscard={onAskDiscard}
+      />
       {hasKeyForProvider && !editing ? (
         <section className="g-grp">
           <CardGlass>
@@ -349,25 +388,6 @@ export function ByokFormGlass({
           <p className="g-ft">
             Stored encrypted server-side; never sent to other providers.
           </p>
-          <div className="g-byok-actions">
-            {editing ? (
-              <ButtonGlass type="button" onClick={reset} disabled={saving}>
-                Cancel
-              </ButtonGlass>
-            ) : null}
-            <ButtonGlass
-              type="button"
-              variant="primary"
-              onClick={() => void handleSave()}
-              disabled={saving || apiKey.trim().length === 0}
-            >
-              {saving
-                ? "Saving..."
-                : hasKeyForProvider
-                  ? "Save new key"
-                  : "Add key"}
-            </ButtonGlass>
-          </div>
         </section>
       ) : null}
     </div>

@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en" data-theme="mountains">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Progress</title>
 <link rel="expect" href="#ready" blocking="render">
 <script>
 /* What the reader has opened, chosen and focused, kept across a reload. */
@@ -10,37 +13,35 @@ function remember(view) {
 /* The scene stands before anything is drawn, so that a reload does not disturb it: the reader's last theme, the height of the sun,
    and the scene's clock in seconds, which leaves out the time it stood still and starts again after a whole number of every loop. */
 let { theme, risen = 0, still, lag = 0 } = history.state || {}
-try { theme = localStorage.getItem('progress theme') ?? theme } catch { /* a sandboxed page has no storage */ }
-if (theme) document.documentElement.dataset.theme = theme
-const phase = () => still ?? (Date.now() / 1000 - lag) % 861120
-document.documentElement.style.setProperty('--clock', phase())
-document.documentElement.style.setProperty('--risen', risen)
-/* Opened from disk, the page picks up edits by itself, even after a half-written one, but never while the reader is pressing or dragging. A published page changes when it is republished. */
-if (location.protocol === 'file:') setTimeout(function refresh() {
-	if (document.querySelector(':active, .held')) return setTimeout(refresh, 1000)
+function savedTheme() {
+	try { return localStorage.getItem('progress theme') } catch { /* a sandboxed page has no storage */ }
+}
+const disk = location.protocol === 'file:'
+const reading = disk && parent !== window && location.hash === '#progress-record'
+const prelude = disk && document.currentScript.text
+const PERIOD = 861120
+const phase = () => still ?? (Date.now() / 1000 - lag) % PERIOD
+if (!reading) {
+	theme = savedTheme() ?? theme
+	document.documentElement.dataset.theme = theme ?? 'mountains'
+	document.documentElement.style.setProperty('--clock', phase())
+	document.documentElement.style.setProperty('--risen', risen)
+}
+/* Arm the reload before the record, so even a file cut short can recover. Once the
+   page is complete it can pick up new records without replacing the landscape. */
+const pressing = () => document.querySelector(':active, .held')
+function reload() {
+	if (pressing()) return setTimeout(reload, 1000)
 	remember({ focus: document.activeElement?.dataset?.row, ring: !document.querySelector('.quiet') && document.activeElement?.matches(':focus-visible') })
 	location.reload()
-}, 15000)
-</script>
-<!--
-The JSON below is the only record of the run. The page draws everything else from it and
-the clock. scripts/progress.py writes it and explains each field; edit it by hand only to
-repair it, and then write < inside a string as \u003c.
--->
-<script type="application/json" id="data">
-{
-  "goal": "",
-  "requirements": [],
-  "decisions": [],
-  "work": []
 }
+let refresh = reload
+if (disk && !reading) setTimeout(() => refresh(), 15000)
 </script>
-<!-- END OF DATA -->
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Progress</title>
-<style>
+<style id="colors">
 :root {
 	color-scheme: light dark;
+	background: var(--bg);
 	--alert: light-dark(#96611a, #dcb06f);
 	--late: light-dark(#dfb06a, #b98d4c);
 	--orchestrator: light-dark(#8aa5b5, #7391a1);
@@ -49,7 +50,7 @@ repair it, and then write < inside a string as \u003c.
 	--advisor: light-dark(#c493a6, #b98399);
 	--lift: 0 1px 2px rgb(40 60 50 / 0.05), 0 0.75rem 2.5rem rgb(40 60 50 / 0.08);
 }
-/* A theme sets the colours of the page, the sky, the land and what lives on it. What they stand for is the same in every theme. */
+/* A theme sets the colours of the page, the sky, the land and what lives on it. Birds, boats and butterflies always stand for agents at work. */
 :root, [data-theme=mountains] {
 	--bg: light-dark(#f8faf7, #151d1c); --card: light-dark(#ffffff, #25332f); --sunk: light-dark(#eef4f0, #1c2826); --line: light-dark(#e3eae5, #2a3734);
 	--text: light-dark(#26332f, #e1eae6); --muted: light-dark(#5d6c66, #9db0a9); --deep: light-dark(#3d4c47, #b4c5bf); --pass: light-dark(#3f7d67, #86bda6); --focus: light-dark(#2f6f86, #9ccbdb);
@@ -85,9 +86,16 @@ repair it, and then write < inside a string as \u003c.
 	--far: light-dark(#cbcbc5, #3a3b39); --mid: light-dark(#a5a9a4, #2c2e2d); --near: light-dark(#dedbd0, #232321);
 	--tree: light-dark(#575d58, #7d827b); --agent: light-dark(#4d504c, #d8d4c8);
 }
+[data-theme=lake] {
+	--bg: light-dark(#f6f9fb, #111d29); --card: light-dark(#fff, #202f40); --sunk: light-dark(#ebf2f6, #192736); --line: light-dark(#dce8ee, #293949);
+	--text: light-dark(#213145, #e5edf6); --muted: light-dark(#506577, #a9bdcf); --deep: light-dark(#354f64, #c3d2df); --pass: light-dark(#266976, #89c9cf); --focus: light-dark(#205c86, #a1d8ff);
+	--alert: light-dark(#905018, #efbc7a);
+	--day: light-dark(#a1cbed, #20375a); --day-low: light-dark(#ffe8cd, #515476); --sun: light-dark(#fff2c9, #ffdfb1);
+	--far: light-dark(#9ab6d1, #334362); --mid: light-dark(#578493, #1e3447); --tree: light-dark(#346e74, #547b86);
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-/* The sun and the light of the sky, which the water at the end carries back up, rise with the requirements met. */
+/* Except at the lake, the sun and the light of the sky, which the water at the end carries back up, rise with the requirements met. */
 @property --risen { syntax: '<number>'; inherits: true; initial-value: 0; }
 body {
 	--dusk: calc((1 - var(--risen)) * 100%);
@@ -116,7 +124,8 @@ summary::-webkit-details-marker { display: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 0.25rem; }
 .quiet :focus-visible { outline: none; }
 
-/* The landscape. Each bird, boat or butterfly is an agent at work; each tree or shell on the nearest slope is a result of the last day, placed at its time, with now on the right. The rest only drifts. */
+/* Each bird, boat or butterfly is an agent at work. The nearest slope shows the last day's results, with now on the right.
+   At the lake only the birds carry news. The light follows the hour. The timeline and words still give the results and requirements. */
 #head { --land: 9.5rem; position: relative; z-index: 1; flex: none; min-height: 22rem; padding: 3rem 0 9rem; --muted: var(--deep); }
 #sky { position: absolute; inset: 0; overflow: clip; background: linear-gradient(var(--high), var(--air) 50%, var(--low) 84%); }
 #sky > *, .land, .cloud, .agent, .mist, #sun, #swell { position: absolute; }
@@ -154,8 +163,8 @@ summary::-webkit-details-marker { display: none; }
 @keyframes grow { from { transform: scale(0.2); opacity: 0; } }
 
 /* Scenery that belongs to one theme. */
-.mountains, .coast, .blossom { display: none; }
-[data-theme=mountains] .mountains, [data-theme=coast] .coast, [data-theme=blossom] .blossom { display: block; }
+.mountains, .coast, .blossom, .lake { display: none; }
+[data-theme=mountains] .mountains, [data-theme=coast] .coast, [data-theme=blossom] .blossom, [data-theme=lake] .lake { display: block; }
 
 /* Mountains: the sun rises out of the morning mist, which also lies in the valleys. */
 [data-theme=mountains] #sun { background: linear-gradient(var(--sun) 38%, color-mix(in srgb, var(--sun) 22%, transparent) 96%); }
@@ -209,22 +218,129 @@ summary::-webkit-details-marker { display: none; }
 [data-theme=ink] .mid use { fill: url(#wash-mid); }
 [data-theme=ink] #ridge svg { fill: light-dark(var(--mid), color-mix(in oklab, var(--tree) 55%, var(--mid))); }
 
+/* Lake. The flat view and the view from the water share the light and the ink, even while one gives way to the other. */
+[data-theme=lake] body { --high: var(--day); --low: var(--day-low); }
+[data-theme=lake] #head { min-height: min(42rem, 82vh); }
+@media (max-width: 40rem) {
+	/* Leave sky below the last line even when a warning wraps. */
+	[data-theme=lake] #head { min-height: 43rem; padding-bottom: 26.75rem; }
+	[data-theme=lake] #head #facts .call { font-size: 0.875rem; line-height: 1.4; padding-inline: 0.75rem; }
+	#sky #lake svg { position: absolute; left: -78%; top: 32%; width: 195%; height: 57%; overflow: visible; }
+}
+[data-theme=lake] #sky > :not(#lake, #world, #rise, #agents), [data-theme=lake] #sky:has(#world.lit) #agents { display: none; }
+[data-theme=lake] #agents { --agent: var(--ink); right: 32%; bottom: 51%; scale: 0.6; }
+#lake, #world { inset: 0; width: 100%; height: 100%; }
+#world { opacity: 0; }
+/* The light gathers at the horizon. Keep the whole sky above it quiet. */
+#lake::after {
+	content: ''; position: absolute; inset: 0;
+	background: linear-gradient(var(--top, rgb(15 30 55 / 0.24)), var(--veil, rgb(9 23 46 / 0.52)) var(--limit, 43%), transparent 70%);
+}
+#lake[data-light=night] { --veil: rgb(6 17 35 / 0.32); }
+#lake[data-light=day] { --veil: transparent; --top: transparent; }
+#world.lit { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+	body:not(.still) #world.lit { transition: opacity 500ms; }
+}
+#lake { --blue: #548fd1; --haze: #c5e2f5; --rock: #839dc4; --wood: #346a72; --snow: #f5f8ff; --pool: #447fac; background: linear-gradient(var(--blue), var(--haze) 62%, var(--pool)); }
+#lake[data-light=dawn] { --blue: #485c83; --haze: #ffdbad; --rock: #595c75; --wood: #373f50; --snow: #debbb1; --pool: #344359; }
+#lake[data-light=dusk] { --blue: #4a529b; --haze: #f7b3a0; --rock: #6f5a82; --wood: #353452; --snow: #ffb4a2; --pool: #2c335c; }
+#lake[data-light=night] { --blue: #122248; --haze: #708bb4; --rock: #2b4062; --wood: #112337; --snow: #92abc8; --pool: #142641; }
+#lake[data-season=autumn] { --wood: color-mix(in srgb, var(--rock) 40%, #90491d); }
+#lake[data-season=winter] { --wood: color-mix(in srgb, var(--rock) 70%, var(--snow)); }
+#lake svg { width: 100%; height: 100%; }
+[data-theme=lake] #head { --ink: #fff; --dot: #f3d9a4; --shade: rgb(11 30 60 / 0.75); --halo: 0 0 0.125rem rgb(8 14 30 / 0.6), 0 0 0.5rem rgb(8 14 30 / 0.55), 0 0 1.25rem rgb(8 14 30 / 0.3); }
+[data-theme=lake] #head.bright { --ink: #00060d; --dot: #0a4132; --shade: rgb(240 248 252 / 0.74); --halo: 0 0 0.25rem rgb(214 234 250 / 0.55), 0 0 0.75rem rgb(214 234 250 / 0.45); }
+[data-theme=lake] #head .wrap { color: var(--ink); --text: var(--ink); --deep: var(--ink); --muted: var(--ink); --pass: var(--dot); text-shadow: var(--halo); }
+/* Keep the requirements and elapsed time left of the rising sun.
+   In a low window a long goal can reach it too. */
+@media (min-width: 40.01rem) {
+	[data-theme=lake] #head #facts:has(.met) { max-width: min(28rem, 50%); }
+}
+@media (min-width: 40.01rem) and (max-height: 51rem) {
+	[data-theme=lake] #head #goal, [data-theme=lake] #head #facts { max-width: 50%; }
+	[data-theme=lake] #goal { text-wrap: balance; }
+	[data-theme=lake] #head { padding-bottom: 10rem; }
+	#lake { --limit: 61%; }
+	#lake[data-light=day] { --veil: rgb(228 244 255 / 0.24); }
+}
+@media (max-width: 23rem) {
+	/* Only the first line of the goal shares its space with the tools. */
+	[data-theme=lake] #head .wrap { line-height: 1.4; }
+	[data-theme=lake] #headline { font-size: 1.5rem; }
+	[data-theme=lake] #goal { padding-right: 0; }
+	[data-theme=lake] #goal:not(:empty)::before { content: ''; float: right; width: 5.25rem; height: 1.4em; }
+}
+[data-theme=lake] #facts .call { text-shadow: none; }
+[data-theme=lake] #head #motion, [data-theme=lake] #head #themes summary { color: var(--ink); background: var(--shade); background-clip: content-box; padding: 0.1875rem; outline-color: var(--ink); }
+[data-theme=lake] #motion:hover, [data-theme=lake] #themes summary:hover, [data-theme=lake] #themes[open] summary { box-shadow: inset 0 0 0 2px var(--shade); }
+[data-theme=lake] #shore { --low: light-dark(#e4eaf6, #454664); --high: light-dark(#97bfd7, #192e45); }
+
 /* The choice of theme, and the pause. */
 #tools { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; display: flex; }
 #motion, #themes summary { display: grid; place-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--deep); }
 #motion:hover, #themes summary:hover, #themes[open] summary { background: color-mix(in srgb, var(--card) 55%, transparent); }
 #motion svg, #themes summary svg { fill: currentColor; }
-#themes div { position: absolute; top: 3.25rem; right: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: 18rem; padding: 0.625rem; border-radius: 1.25rem; background: var(--card); box-shadow: var(--lift); }
-#themes button { padding: 0.25rem 0.25rem 0.375rem; border: 0; border-radius: 0.875rem; background: none; font-size: 0.875rem; }
-#themes button svg { width: 100%; height: 4.75rem; margin-bottom: 0.25rem; border-radius: 0.625rem; background: linear-gradient(var(--day), var(--day-low)); }
-#themes [aria-pressed=true] { font-weight: 500; }
-#themes [aria-pressed=true]::after { content: " ✓" / ""; }
+#themes > div { position: absolute; top: 3.25rem; right: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: min(18rem, 100vw - 1.5rem); max-height: calc(100dvh - 4.75rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.625rem; border-radius: 1.25rem; background: var(--card); box-shadow: var(--lift); }
+#themes > div > button { padding: 0.25rem 0.25rem 0.375rem; border: 0; border-radius: 0.875rem; background: none; font-size: 0.875rem; }
+#themes > div > button svg { width: 100%; height: clamp(3.25rem, 40svh - 11rem, 4.75rem); margin-bottom: 0.25rem; border-radius: 0.625rem; background: linear-gradient(var(--day), var(--day-low)); }
+#themes > div > [aria-pressed=true] { font-weight: 500; }
+#themes > div > [aria-pressed=true]::after { content: " ✓" / ""; }
 /* A preview has the colours of its own theme, the ring round it those of the page. */
 #themes { --ring: var(--pass); }
-#themes [aria-pressed=true] svg { outline: 2px solid var(--ring); outline-offset: 2px; }
+#themes > div > [aria-pressed=true] svg { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* The last preview spans the panel like the lake itself. */
+#themes [value=lake], #weather { grid-column: 1 / -1; }
+#themes [value=lake] svg { height: 4rem; }
+#weather { padding: 0.5rem 0.25rem 0.25rem; border-top: 1px solid var(--line); }
+#weather label { font-weight: 500; font-variant-numeric: tabular-nums; }
+#weather .title { justify-content: space-between; }
+#weather button { flex: 1; min-width: 0; padding-inline: 0.375rem; }
+#weather #local { flex: none; min-height: 2.5rem; padding-inline: 0.75rem; border: 1px solid color-mix(in srgb, var(--deep) 35%, transparent); border-radius: 1.25rem; color: var(--deep); background: none; font-size: 0.875rem; }
+#weather #local[aria-pressed=true] { color: var(--pass); background: var(--sunk); }
+#local::before { content: "○ " / ""; }
+#local[aria-pressed=true]::before { content: "✓ " / ""; }
+#hour { appearance: none; display: block; width: 100%; height: 2.75rem; margin: 0 0 0.375rem; padding: 0; background: none; cursor: pointer; touch-action: pan-y;
+	--sky: linear-gradient(90deg, #172e55, #304b83 18%, #9693c8 22%, #ffd39b 26%, #95cbee 33%, #5195d8 51%, #8ec2ec 66%, #efabb1 76%, #7679bb 80%, #31497e 85%, #172e55);
+	--thumb: 0 1px 4px rgb(12 32 60 / 0.35), 0 0 0 1px rgb(12 32 60 / 0.45); }
+#hour:focus-visible { outline-offset: -2px; border-radius: 1.25rem; }
+#hour::-webkit-slider-runnable-track { height: 0.75rem; border-radius: 1rem; background: var(--sky); }
+#hour::-moz-range-track { height: 0.75rem; border-radius: 1rem; background: var(--sky); }
+#hour::-webkit-slider-thumb { appearance: none; width: 1.25rem; height: 1.25rem; margin-top: -0.25rem; border-radius: 50%; border: 3px solid white; background: #203c58; box-shadow: var(--thumb); }
+#hour::-moz-range-thumb { box-sizing: border-box; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 3px solid white; background: #203c58; box-shadow: var(--thumb); }
+/* Keep the hour and season in view in short windows. On a phone
+   turned sideways the five previews fit side by side. */
+@media (max-height: 38rem) {
+	[data-theme=lake] #themes > div { gap: 0.25rem 0.5rem; }
+	[data-theme=lake] #themes > div > button:not([value=lake]) svg { height: clamp(2rem, 50dvh - 13.75rem, 4rem); }
+}
+@media (max-height: 33rem) {
+	[data-theme=lake] #themes > div > button:not([value=lake]) { display: flex; align-items: center; gap: 0.375rem; min-height: 2.875rem; }
+	[data-theme=lake] #themes > div > button:not([value=lake]) svg { width: 2.5rem; height: 1.75rem; margin: 0; }
+}
+@media (max-height: 29rem) and (min-width: 34rem) {
+	[data-theme=lake] #themes > div { width: min(33rem, 100vw - 1.5rem); grid-template-columns: repeat(5, 1fr); }
+	[data-theme=lake] #themes [value=lake] { grid-column: auto; }
+	[data-theme=lake] #themes > div > button[value] { display: block; }
+	[data-theme=lake] #themes > div > button[value] svg { width: 100%; height: clamp(2.25rem, 50dvh - 8.5rem, 3rem); margin-bottom: 0.25rem; }
+}
+@media (max-height: 22rem) {
+	#weather { padding-block: 0.25rem 0; }
+	#hour { margin: 0; }
+}
+@media (forced-colors: active) {
+	#hour { appearance: auto; }
+	#weather [aria-pressed=true] { border: 1px solid; }
+	[data-theme=lake] #head #motion, [data-theme=lake] #head #themes summary { background: ButtonFace; }
+	[data-theme=lake] #head .wrap > * { background: Canvas; }
+}
+/* Fade the old picture over the live page. The menu takes the next click
+   even while it grows or shrinks to fit the Lake controls. */
+:root.fading { view-transition-name: none; }
+:root.fading::view-transition { pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 500ms; }
 
-/* The words beside the sun. */
+/* The words in the sky. */
 #head .wrap > * { max-width: min(29rem, 58%); }
 #head .wrap > .wide { max-width: min(38rem, 72%); }
 #goal { text-wrap: pretty; }
@@ -403,7 +519,7 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 	#path { height: 7rem; }
 }
 @media (pointer: coarse) {
-	#away button, .seg button, .log summary, #queue summary, #needs summary { min-height: 2.75rem; }
+	#away button, .seg button, #weather #local, .log summary, #queue summary, #needs summary { min-height: 2.75rem; }
 	.log summary, #queue summary, #needs summary { display: flex; align-items: center; }
 }
 /* A browser too old for these colours shows the words and the marks without the landscape. */
@@ -412,7 +528,7 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 	.options button, #away button, .seg [aria-pressed=true], #strip, #lens, .mark { border: 1px solid; }
 }
 @media (forced-colors: active) {
-	.mark, .seg [aria-pressed=true], #themes div { border: 1px solid; }
+	.mark, .seg [aria-pressed=true], #themes > div { border: 1px solid; }
 	#facts .met .on, #ridge i { background: CanvasText; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -428,7 +544,21 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 	.live::after { opacity: 0.6; }
 }
 </style>
-<body>
+<!--
+The JSON below is the only record of the run. The page draws everything else from it and
+the clock. scripts/progress.py writes it and explains each field; edit it by hand only to
+repair it, and then write < inside a string as \u003c.
+-->
+<script type="application/json" id="data">
+{
+  "goal": "",
+  "requirements": [],
+  "decisions": [],
+  "work": []
+}
+</script>
+<!-- END OF DATA -->
+<script type="text/html" id="layout">
 <header id="head">
 	<div id="sky" aria-hidden="true">
 		<svg id="stars" width="100%" height="100%"><circle cx="6%" cy="28" r="1"/><circle cx="14%" cy="36" r="0.8"/><circle cx="24%" cy="20" r="1.2"/><circle cx="37%" cy="30" r="0.8"/><circle cx="46%" cy="18" r="1"/><circle cx="55%" cy="40" r="1"/><circle cx="63%" cy="30" r="1.2"/><circle cx="70%" cy="12" r="0.8"/><circle cx="76%" cy="22" r="0.8"/><circle cx="88%" cy="34" r="1"/><circle cx="94%" cy="92" r="1.2"/></svg>
@@ -441,6 +571,27 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 			<div class="mist mountains"></div>
 			<div class="mist mountains"></div>
 		</div>
+		<div id="lake" class="lake"><svg viewBox="0 0 1200 672" preserveAspectRatio="none">
+			<defs>
+				<linearGradient id="depth" gradientUnits="userSpaceOnUse" x1="0" y1="448" x2="0" y2="672"><stop stop-color="var(--haze)"/><stop offset="1" stop-color="var(--pool)"/></linearGradient>
+				<g id="peaks">
+					<path fill="var(--rock)" d="M0 174 61 144 91 166 109 202 186 271 259 332 330 294 355 268 370 281 423 248 452 282 502 294 556 332 620 298 668 257 703 279 720 272 745 295 808 206 821 193 847 145 878 128 925 88 957 114 975 102 1019 180 1042 173 1092 210 1127 183 1167 191 1200 163V448H0Z"/>
+					<path fill="var(--snow)" opacity=".85" d="M798 220 847 145 878 128 925 88 957 114 975 102 1005 155 975 121 968 150 945 126 926 109 916 140 903 126 860 171 871 148ZM330 294 355 268 370 281 423 248 452 282 465 291 420 266 391 291 392 280 370 293 353 280ZM642 282 668 257 700 278 666 269Z"/>
+					<path fill="var(--pool)" opacity=".55" d="M0 260 52 272 106 301 147 308 238 363 353 325 461 359 520 362 596 388 782 327 835 288 871 299 915 226 942 191 1014 276 1200 219V448H0Z"/>
+					<path fill="var(--wood)" d="M0 306 108 328 222 380 295 387 457 405 590 392 676 369 765 362 859 310 914 333 1010 365 1121 321 1200 292V448H0Z"/>
+				</g>
+				<g id="fir"><path d="M0 0-12 40H-7L-19 65H-12L-23 94H23L12 65H19L7 40H12Z"/></g>
+				<g id="islet" fill="color-mix(in srgb, var(--wood), #091829 48%)">
+					<use href="#fir" x="1042" y="382"/><use href="#fir" transform="translate(1072 408) scale(.75)"/><use href="#fir" x="1115" y="373"/><use href="#fir" transform="translate(1152 336) scale(1.45)"/><use href="#fir" x="1190" y="365"/>
+					<path d="M867 488 900 471 1029 454 1200 439V489Z"/>
+					<path fill="var(--rock)" d="M938 475V446L952 429H997L1006 448V475Z"/><path d="M931 447 951 424H996L1014 447Z"/><path fill="#ffe2a3" d="M947 451h10v12h-10zM979 451h13v12h-13z"/>
+				</g>
+			</defs>
+			<use href="#peaks"/><path fill="url(#depth)" d="M0 448H1200V810H0Z"/>
+			<use href="#peaks" transform="translate(0 806.4) scale(1 -.8)" opacity=".58"/>
+			<use href="#islet"/><use href="#islet" transform="translate(0 978) scale(1 -1)" opacity=".5"/>
+			<path stroke="var(--haze)" stroke-linecap="round" stroke-width="3" opacity=".6" d="M634 469h139m-91 12h51m-151 30h40m49 0h61m-34 17h114m-158 45h44m243-52h68m-61 21h34M150 469h98m-10 27h140M107 555h161m226 55h94m302-32h76"/>
+		</svg></div>
 		<div id="agents"></div>
 		<div class="plane mid">
 			<svg class="land" viewBox="0 0 1200 136" preserveAspectRatio="none" overflow="visible"><use href="#mid"/></svg>
@@ -498,7 +649,14 @@ summary:hover > .more, #more:hover > .more { text-decoration: underline; text-de
 	<svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#shore-far"/><use href="#shore-mid"/></svg>
 	<div id="water"><svg viewBox="0 0 1200 112" preserveAspectRatio="none"><use href="#shore-far"/><use href="#shore-mid"/></svg><div id="path" class="glitter"></div></div>
 </div>
+</script>
+<body>
 <script>
+/* Compare only the file's own sources. The browser can add different
+   elements to the visible page and the copy that reads from disk. */
+const $ = (id) => document.getElementById(id)
+const script = document.currentScript
+const template = disk && prelude + $('colors').textContent + $('layout').text + script.text
 const MIN = 60000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
@@ -508,11 +666,15 @@ const RISE = 104
 const ROWS = 10
 const RUNS = 6
 const LEAST = 30 * MIN
-const $ = (id) => document.getElementById(id)
 const list = (value) => (Array.isArray(value) ? value : [])
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
 const midnight = (t) => new Date(t).setHours(0, 0, 0, 0)
-const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+/* The same 24-hour reading on the timeline and on the lake's dial. */
+const hhmm = (h, m) => String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0')
+function clock(t) {
+	const at = new Date(t)
+	return hhmm(at.getHours(), at.getMinutes())
+}
 const date = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 const moment = (t) => (midnight(t) === midnight(Date.now()) ? clock(t) : `${date(t)}, ${clock(t)}`)
 /* From when to when a run went; an end on another day than the start has its date. */
@@ -593,12 +755,9 @@ const isLate = (r, t) => r.open && t - r.due >= MIN
 const isBack = (r) => SIGNS[r.result] === 'back'
 const key = (r) => [r.team, r.model].filter(Boolean).join(' · ')
 
-/* Whether run s, which began after run r ended, replaces its result: it does the work again, passes work that had failed, or repeats or settles that review. */
-const replaces = (s, r) => s.kind === 'work' || (r.kind === 'work' ? r.result === 'failed' && s.result === 'pass' : s.agent === r.agent || s.team === 'Orchestrator' || (r.result === 'failed' && s.role === r.role))
-
-/* What a piece of work stands at now, and the runs that decide it. */
+/* What a piece of work stands at now, and the runs that decide it: those that no later run followed. Runs side by side decide together. */
 function standing(w) {
-	const live = w.runs.filter((r, i) => r.open || !w.runs.some((s, j) => (s.start > r.end || (s.start === r.end && j > i)) && replaces(s, r)))
+	const live = w.runs.filter((r, i) => !w.runs.some((s, j) => s.start > r.end || (s.start === r.end && j > i)))
 	const open = live.filter((r) => r.open)
 	const failed = live.filter((r) => r.result === 'failed').pop()
 	const last = failed || open[0] || [...live].sort((a, b) => a.end - b.end).pop()
@@ -630,7 +789,8 @@ function part(id, facts, make) {
 	make()
 }
 
-/* Each theme's shapes: two ranges for the header and two for the shore, an agent at work, and a result that was good, was sent back or failed.
+/* Each theme has two ranges for the shore. Except at the lake it also supplies two for the header,
+   an agent at work and a result that was good, was sent back or failed.
    A theme can also flatten the nearest slope, scatter the results over it, and strew it with flowers. */
 const THEMES = {
 	mountains: {
@@ -684,46 +844,205 @@ const THEMES = {
 			back: '<path d="M-7 1Q-6-4-2.5-4.5-.5-8 2.5-5.5 6-4.5 7 1Z"/>',
 			failed: '<path d="M0 1Q-1.5-4 .5-7T0-14M.3-6.5 5-10M-.4-3.6-4.5-7M3-8.6 3.4-12"/>'
 		}
+	},
+	lake: {
+		title: 'Lake',
+		shapes: {
+			'shore-far': '<path d="M0 58 55 38 74 42 99 30 163 68 200 57 293 82 374 50 400 53 424 41 483 67 534 61 609 81 695 40 730 52 768 39 824 48 884 24 908 28 931 9 948 17 966 13 1032 55 1075 61 1122 40 1151 44 1200 21V112H0Z"/>',
+			'shore-mid': '<path d="M0 56 61 69 84 68 167 88 212 91 281 99 361 94 396 96 420 93 530 103 654 96 713 86 783 82 863 61 897 65 972 86 1060 74 1091 64 1148 62 1200 48V112H0Z"/><path d="M806 112 826 106 844 106 854 81 864 99 876 72 887 98 905 98 918 62 930 93 946 44 962 84 970 61 981 98 995 74 1007 105 1060 112Z"/>'
+		},
+		preview: `<circle cx="742" cy="-6" r="28" fill="var(--sun)"/><path fill="light-dark(#9ab6d1, #657e9e)" d="M300 89 470 27 592 76 676 46 733 65 771 39 879-40 898-24 917-33 1040 54 1100 23 1300 87V166H300Z"/><path fill="light-dark(#fff, #9db8dc)" d="M812 10 879-40 898-24 917-33 966 2 916-18 897-2 880-20 867 4 859-9Z"/><path fill="var(--mid)" d="M300 27 540 52 723 98 860 74 940 85 1180 14 1300 38V119H300Z"/><path fill="var(--day)" d="M300 104H1300V175H300Z"/><path fill="var(--mid)" opacity=".5" d="M300 104H1300L910 132 788 113 660 139Z"/><path fill="var(--tree)" d="M925 124 953 116 971 63 986 110 1008 35 1039 104 1063 60 1078 109 1300 93V124Z"/><path stroke="var(--sun)" stroke-width="5" stroke-linecap="round" d="M694 117h73m-46 16h89m-142 16h68m23 0h22"/>`
 	}
 }
-if (!Object.hasOwn(THEMES, theme ?? '')) theme = 'mountains'
+let menu, picker, calm, transition
+/* The flat and living views change ink at the same height of the sun. */
+const sunHeight = (hour) => 52 * Math.sin(Math.PI * (hour - 5.7) / 13)
+const TURN = 10.25
+const SEASONS = { Summer: { uSnow: 47, uGold: 0, uFall: 0 }, Autumn: { uSnow: 40, uGold: 1, uFall: 0 }, Winter: { uSnow: -14, uGold: 0, uFall: 1 } }
+let lake
+/* A missing minute lets the reader's clock supply it. Keep the minute of the day, so even
+   an hour skipped by a change of clocks can be chosen by hand. */
+let { minute, season } = history.state?.lake || {}
+function openLake(previous) {
+	const head = $('head'), flat = $('lake')
+	const seasons = Object.keys(SEASONS)
+	function save() {
+		const lake = { minute, season }
+		remember({ lake })
+		try { localStorage.setItem('progress lake', JSON.stringify(lake)) } catch { /* as above */ }
+	}
+	const slider = el('input', { id: 'hour', type: 'range', min: 0, max: 1439, ariaLabel: 'Lake time' })
+	const time = el('label', { id: 'lake-time', htmlFor: 'hour' })
+	slider.setAttribute('aria-describedby', time.id)
+	const local = el('button', { id: 'local', type: 'button' }, 'Local time')
+	const choices = el('span', { className: 'seg', role: 'group', ariaLabel: 'Season' }, ...seasons.map((name) => el('button', { type: 'button', value: name }, name)))
+	const panel = el('section', { id: 'weather', ariaLabel: 'Lake' }, el('span', { className: 'title' }, time, local), slider, choices)
+	for (const node of [slider, local, ...choices.children]) node.dataset.row = 'lake ' + (node.id || node.value)
+	menu.append(panel)
+	let scene, timer, hour
+	function light() {
+		const high = sunHeight(hour)
+		flat.dataset.light = high >= TURN ? 'day' : high < -6 ? 'night' : hour < 12 ? 'dawn' : 'dusk'
+		flat.dataset.season = season.toLowerCase()
+		head.classList.toggle('bright', high >= TURN)
+	}
+	function daylight() {
+		clearTimeout(timer)
+		const now = new Date(Date.now())
+		const value = minute ?? now.getHours() * 60 + now.getMinutes()
+		if (minute === null) timer = setTimeout(daylight, MIN - now.getTime() % MIN)
+		hour = value / 60
+		time.textContent = hhmm(Math.floor(hour), value % 60)
+		slider.value = value
+		slider.setAttribute('aria-valuetext', time.textContent)
+		local.setAttribute('aria-pressed', minute === null)
+		for (const b of choices.children) b.setAttribute('aria-pressed', b.value === season)
+		if (!scene?.lit()) light()
+		scene?.wake()
+	}
+	slider.oninput = () => { minute = slider.valueAsNumber; daylight() }
+	slider.onchange = save
+	slider.onpointerdown = (e) => {
+		slider.setPointerCapture(e.pointerId)
+		slider.classList.add('held')
+	}
+	slider.onpointerup = slider.onpointercancel = slider.onlostpointercapture = () => slider.classList.remove('held')
+	local.onclick = () => { minute = minute === null ? slider.valueAsNumber : null; daylight(); save() }
+	choices.onclick = (e) => { if (e.target.value) { season = e.target.value; daylight(); save() } }
+	/* Other tabs can change the light, and a sleeping tab can miss a minute.
+	   Leave a slider in the reader's hand alone. */
+	function sync(event) {
+		if (event && event.key !== 'progress lake') return
+		if (slider.classList.contains('held')) return
+		const oldMinute = minute, oldSeason = season
+		try {
+			const saved = localStorage.getItem('progress lake')
+			if (saved) ({ minute, season } = JSON.parse(saved))
+		} catch { /* keep this page's choice */ }
+		if (!Number.isInteger(minute) || minute < 0 || minute >= 1440) minute = null
+		if (!seasons.includes(season)) season = 'Summer'
+		if (hour === undefined || minute !== oldMinute || season !== oldSeason) daylight()
+	}
+	const resume = () => { if (!document.hidden && minute === null) daylight() }
+	document.addEventListener('visibilitychange', resume)
+	addEventListener('storage', sync)
+	sync()
+	const view = () => ({ hour, season, birds: $('agents').childElementCount, paused: still !== undefined || calm.matches })
+	/* Without a fade, give the flat view a frame to paint first. */
+	let start
+	if (!transition) start = requestAnimationFrame(() => { start = requestAnimationFrame(() => enter(previous)) })
+	function enter(back) {
+		if (transition || scene) return
+		scene = lakeScene(head, view, light)
+		if (!scene) {
+			/* Leave the reader's choice intact. Even a file refresh skips Lake for this visit. */
+			const focused = menu.contains(document.activeElement)
+			delete THEMES.lake
+			menu.querySelector('[value=lake]').remove()
+			theme = back === 'lake' ? 'mountains' : back
+			dress()
+			if (focused) menu.querySelector('[aria-pressed=true]').focus()
+		}
+	}
+	return {
+		enter, sync, update() { scene?.update() },
+		stop() {
+			clearTimeout(timer)
+			cancelAnimationFrame(start)
+			document.removeEventListener('visibilitychange', resume)
+			removeEventListener('storage', sync)
+			scene?.stop()
+			panel.remove()
+			head.classList.remove('bright')
+		}
+	}
+}
 function dress() {
+	const previous = document.documentElement.dataset.theme
 	document.documentElement.dataset.theme = theme
 	$('shapes').innerHTML = Object.entries(THEMES[theme].shapes).map(([id, shape]) => `<g id="${id}">${shape}</g>`).join('')
-	for (const b of picker.querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === theme)
+	for (const b of menu.querySelectorAll(':scope > button')) b.setAttribute('aria-pressed', b.value === theme)
+	if (theme === 'lake') {
+		$('slope').replaceChildren()
+		lake ??= openLake(previous)
+		if (picker.open) menu.scrollTop = menu.scrollHeight
+		return
+	}
+	lake?.stop()
+	lake = null
 	/* The scenery that this theme shows, and the agents, which it moves in its own way, start from the scene's present moment. */
 	for (const node of document.querySelectorAll(`.${theme}`)) node.style.setProperty('--clock', phase())
 	stage('agents', ...$('agents').childNodes)
 	if (all) drawSlope(present())
 }
-const menu = el('div', {}, ...Object.entries(THEMES).map(([name, { title, shapes }]) => {
-	const view = svg('svg', { viewBox: '620 -70 420 236', preserveAspectRatio: 'xMidYMid slice', 'data-theme': name, 'aria-hidden': true })
-	view.innerHTML = `<circle cx="900" r="34" fill="var(--sun)"/><g fill="var(--far)">${shapes.far}</g><g fill="var(--mid)">${shapes.mid}</g><path fill="var(--near)" d="M600 130C740 84 900 96 1060 124V170H600Z"/><g fill="var(--tree)" transform="translate(725 116) scale(4)">${shapes.good}</g>`
+function themeButton([name, { title, shapes, preview }]) {
+	const view = svg('svg', { viewBox: preview ? '350 -70 950 236' : '620 -70 420 236', preserveAspectRatio: 'xMidYMid slice', 'data-theme': name, 'aria-hidden': true })
+	view.innerHTML = preview || `<circle cx="900" r="34" fill="var(--sun)"/><g fill="var(--far)">${shapes.far}</g><g fill="var(--mid)">${shapes.mid}</g><path fill="var(--near)" d="M600 130C740 84 900 96 1060 124V170H600Z"/><g fill="var(--tree)" transform="translate(725 116) scale(4)">${shapes.good}</g>`
 	const button = el('button', { type: 'button', value: name }, view, title)
 	button.dataset.row = `theme ${name}`
 	button.onclick = () => {
 		if (theme === name) return
+		const previous = theme
 		theme = name
 		remember({ theme })
 		try { localStorage.setItem('progress theme', theme) } catch { /* a sandboxed page has no storage */ }
-		if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(dress).ready.catch(() => {}) /* a quicker choice skips the fade */
-		else dress()
+		if (document.startViewTransition && !calm.matches) {
+			const live = !!lake || name === 'lake'
+			const root = document.documentElement
+			const fade = document.startViewTransition(() => {
+				if (transition !== fade || theme !== name) return
+				root.classList.toggle('fading', live)
+				dress()
+			})
+			transition = fade
+			/* A quick choice may keep the same panel through several fades.
+			   Only the last fade decides whether to start the lake. */
+			fade.finished.then(() => {
+				if (transition !== fade) return
+				root.classList.remove('fading')
+				transition = null
+				lake?.enter(previous)
+			})
+			fade.ready.catch(() => {}) /* a quicker choice skips the fade */
+		} else dress()
 	}
 	return button
-}))
-menu.setAttribute('role', 'group')
-menu.setAttribute('aria-label', 'Theme')
-const picker = fold('themes', '', [svg('svg', { width: 18, height: 18, viewBox: '0 0 18 18' }, svg('circle', { cx: 12.5, cy: 5, r: 2.25 }), svg('path', { d: 'M1 15 6.5 6.5 10 12l2-2.5L17 15Z' }))], menu)
-picker.id = 'themes'
-picker.firstChild.title = picker.firstChild.ariaLabel = 'Theme'
-$('motion').before(picker)
-for (const type of ['pointerdown', 'focusin']) addEventListener(type, (e) => { if (!e.target.closest?.('#themes')) picker.open = false })
-addEventListener('keydown', (e) => {
-	if (e.key !== 'Escape' || !picker.open) return
-	picker.open = false
-	picker.firstChild.focus()
-})
-dress()
+}
+function tools() {
+	calm = matchMedia('(prefers-reduced-motion: reduce)')
+	THEMES.lake.shapes.agent = THEMES.mountains.shapes.agent
+	if (!window.WebGL2RenderingContext || !CSS.supports('color: light-dark(black, white)')) delete THEMES.lake
+	if (!Object.hasOwn(THEMES, theme ?? '')) theme = 'mountains'
+	menu = el('div', {}, ...Object.entries(THEMES).map(themeButton))
+	menu.setAttribute('role', 'group')
+	menu.setAttribute('aria-label', 'Theme')
+	picker = fold('themes', '', [svg('svg', { width: 18, height: 18, viewBox: '0 0 18 18' }, svg('circle', { cx: 12.5, cy: 5, r: 2.25 }), svg('path', { d: 'M1 15 6.5 6.5 10 12l2-2.5L17 15Z' }))], menu)
+	picker.id = 'themes'
+	picker.addEventListener('toggle', () => { if (picker.open && lake) menu.scrollTop = menu.scrollHeight })
+	picker.firstChild.title = picker.firstChild.ariaLabel = 'Theme'
+	$('motion').before(picker)
+	for (const type of ['pointerdown', 'focusin']) addEventListener(type, (e) => {
+		let target = e.target
+		/* During capture the browser can deliver the press to the root.
+		   Release the snapshot and give the control the rest of the press. */
+		if (transition && type === 'pointerdown' && !e.button && target === document.documentElement) {
+			transition.skipTransition()
+			target = document.elementFromPoint(e.clientX, e.clientY)
+			const control = target?.closest('button, summary')
+			if (control) {
+				control.setPointerCapture(e.pointerId)
+				control.focus({ preventScroll: true })
+				e.preventDefault()
+			}
+		}
+		if (!target?.closest?.('#themes')) picker.open = false
+	})
+	addEventListener('keydown', (e) => {
+		if (e.key !== 'Escape' || !picker.open) return
+		picker.open = false
+		picker.firstChild.focus()
+	})
+}
 
 function drawScene(t, flock) {
 	const share = needs.length && needs.filter((n) => n.met).length / needs.length
@@ -739,6 +1058,7 @@ function drawScene(t, flock) {
 		agent.style = `--i: ${i * 2.7}; --top: ${(i % 3) * 18 + (Math.floor(i / 3) % 2) * 9 - 9}px`
 		return agent
 	})))
+	if (lake) return lake.update()
 	part('slope', Math.round(t / (10 * MIN)), () => drawSlope(t))
 }
 /* The nearest slope is higher where more was finished, and carries the theme's shape for each result. */
@@ -776,10 +1096,11 @@ function drawSlope(t) {
 function drawMotion() {
 	const paused = still !== undefined
 	document.body.classList.toggle('still', paused)
+	lake?.update()
 	$('motion').title = $('motion').ariaLabel = paused ? 'Play the landscape' : 'Pause the landscape'
 	$('motion').replaceChildren(svg('svg', { width: 14, height: 14, viewBox: '0 0 14 14' }, svg('path', { d: paused ? 'M3 1 12 7 3 13Z' : 'M2.5 1.5h3v11h-3zM8.5 1.5h3v11h-3z' })))
 }
-$('motion').onclick = () => {
+function toggleMotion() {
 	if (still === undefined) still = phase()
 	else {
 		lag = Date.now() / 1000 - still
@@ -788,13 +1109,14 @@ $('motion').onclick = () => {
 	remember({ still, lag })
 	drawMotion()
 }
-const strokes = [1.9, 2.7, 3.4, 3, 2.2, 2.9, 1.8, 1.2, 0.7].map((width, i) => {
-	const stroke = el('i')
-	stroke.style = `top: ${i * 0.8}rem; width: ${width}rem; margin-left: ${((i * 7) % 5 - 2) * 0.12}rem; opacity: ${0.85 - i * 0.075}`
-	return stroke
-})
-for (const light of document.querySelectorAll('.glitter')) light.append(...[0, 1].map((set) => el('span', {}, ...strokes.filter((_, i) => i % 2 === set).map((stroke) => stroke.cloneNode()))))
-drawMotion()
+function glitter() {
+	const strokes = [1.9, 2.7, 3.4, 3, 2.2, 2.9, 1.8, 1.2, 0.7].map((width, i) => {
+		const stroke = el('i')
+		stroke.style = `top: ${i * 0.8}rem; width: ${width}rem; margin-left: ${((i * 7) % 5 - 2) * 0.12}rem; opacity: ${0.85 - i * 0.075}`
+		return stroke
+	})
+	for (const light of document.querySelectorAll('.glitter')) light.append(...[0, 1].map((set) => el('span', {}, ...strokes.filter((_, i) => i % 2 === set).map((stroke) => stroke.cloneNode()))))
+}
 
 /* The headline and the facts under it. */
 function drawWords(s, t) {
@@ -1110,13 +1432,13 @@ function focus(row) {
 	if (row && document.activeElement?.dataset?.row !== row) document.querySelector(`[data-row="${CSS.escape(row)}"]`)?.focus({ preventScroll: true })
 }
 
-$('by').onclick = (e) => {
+function groupRows(e) {
 	if (!e.target.value) return
 	by = e.target.value
 	remember({ by })
 	drawTimeline()
 }
-$('zoom').onclick = (e) => {
+function zoomTo(e) {
 	if (e.target.value) show(Number(e.target.value), 0)
 }
 function show(length, end) {
@@ -1133,7 +1455,7 @@ function moveLens(a, b) {
 	drawTimeline()
 }
 /* Drag the lens to move it or its edges to resize it; press elsewhere on the strip to go there. */
-$('strip').onpointerdown = (e) => {
+function dragLens(e) {
 	if (e.button) return
 	const box = $('strip').getBoundingClientRect()
 	const time = (x) => from + win.whole * clamp((x - box.left) / box.width, 0, 1)
@@ -1159,7 +1481,7 @@ $('strip').onpointerdown = (e) => {
 		remember({ size, until })
 	}
 }
-$('lens').onkeydown = (e) => {
+function keyLens(e) {
 	const { a, b, end, long, home } = win
 	const go = { ArrowLeft: -long / 4, ArrowRight: long / 4 }[e.key]
 	const grow = { '+': 1.5, '=': 1.5, '-': 1 / 1.5 }[e.key]
@@ -1208,6 +1530,7 @@ function state(t) {
 	return { open, done, last, silent }
 }
 function draw() {
+	if (document.querySelector('main').hidden) return
 	const t = present()
 	const s = state(t)
 	drawWords(s, t)
@@ -1215,12 +1538,96 @@ function draw() {
 	drawAway(Date.now())
 	part('timeline', Math.floor(t / MIN), drawTimeline)
 }
-try {
-	read()
-	drawAsks()
-	drawQueue()
-	drawNeeds()
-	draw()
+/* Local files cannot reliably fetch one another. Give the hidden copy a
+   private port for its reply. Messages on the window cannot trigger a reload. */
+let answered
+function checkFile() {
+	if (pressing()) return setTimeout(checkFile, 1000)
+	const frame = el('iframe', { hidden: true, src: location.href.split('#')[0] + '#progress-record' })
+	const { port1, port2 } = new MessageChannel()
+	function finish(reply) {
+		clearTimeout(timeout)
+		port1.close()
+		frame.remove()
+		if (reply) answered = true
+		if (pressing()) return setTimeout(checkFile, 1000)
+		if (!reply) {
+			/* Give a local frame two tries to answer before falling back to
+			   reloads. Once one has answered, wait out even a long write. */
+			if (answered === false) return reload()
+			answered ??= false
+		} else {
+			if (reply.template !== template) return reload()
+			const saved = savedTheme()
+			if (saved && saved !== theme && Object.hasOwn(THEMES, saved)) {
+				theme = saved
+				dress()
+			} else lake?.sync()
+			if (reply.record !== $('data').textContent) {
+				$('data').textContent = reply.record
+				showRecord()
+			} else draw()
+		}
+		setTimeout(checkFile, 15000)
+	}
+	const timeout = setTimeout(finish, 4000)
+	port1.onmessage = (e) => finish(e.data)
+	frame.onload = () => frame.contentWindow.postMessage('progress-record', '*', [port2])
+	document.body.append(frame)
+}
+/* Hiding an unreadable timeline moves focus to the body. Keep the row
+   for its return unless the reader has moved on to another control. */
+let hiddenRow
+function showRecord() {
+	const held = document.activeElement === document.body ? hiddenRow : document.activeElement?.dataset?.row
+	problems.length = 0
+	/* The record may change within the same minute or without changing its length. */
+	delete drawn.timeline
+	delete drawn.ridge
+	delete drawn.slope
+	try {
+		read()
+		document.querySelector('main').hidden = false
+		drawAsks()
+		drawQueue()
+		drawNeeds()
+		draw()
+		focus(held)
+		hiddenRow = undefined
+	} catch (error) {
+		hiddenRow = held
+		document.querySelector('main').hidden = $('next').hidden = true
+		document.title = 'Progress'
+		$('headline').textContent = 'The progress record cannot be read'
+		$('facts').replaceChildren(el('span', { className: 'call' }, 'Ask the orchestrator to repair the record'), el('span', {}, 'The run may still be going'), el('span', { className: 'small' }, error.message))
+		$('goal').textContent = goal = ''
+		from = Infinity
+		needs = work = asks = all = []
+		delete drawn.agents
+		stage('agents')
+		if (lake) lake.update()
+		else drawSlope(Date.now())
+	}
+}
+/* A complete save includes the live page. Keep the sources and draw
+   from the record afresh, only in the visible copy. */
+if ($('head')) document.body.replaceChildren(script)
+if (reading) {
+	addEventListener('message', (e) => {
+		if (e.source === parent && e.data === 'progress-record') e.ports[0]?.postMessage({ template, record: $('data').textContent })
+	})
+} else {
+	script.insertAdjacentHTML('beforebegin', $('layout').text)
+	tools()
+	glitter()
+	$('motion').onclick = toggleMotion
+	$('by').onclick = groupRows
+	$('zoom').onclick = zoomTo
+	$('strip').onpointerdown = dragLens
+	$('lens').onkeydown = keyLens
+	dress()
+	drawMotion()
+	showRecord()
 	focus(history.state?.focus)
 	/* Focus that came from a click shows no ring after a reload, until a key is pressed. */
 	document.body.classList.toggle('quiet', history.state?.ring === false)
@@ -1231,14 +1638,1210 @@ try {
 		width = innerWidth
 	})
 	document.addEventListener('visibilitychange', draw)
-	setInterval(draw, 15000)
-} catch (error) {
-	document.querySelector('main').hidden = $('next').hidden = true
-	$('headline').textContent = 'The progress record cannot be read'
-	$('facts').replaceChildren(el('span', { className: 'call' }, 'Ask the orchestrator to repair the record'), el('span', {}, 'The run may still be going'), el('span', { className: 'small' }, error.message))
-	goal = ''
-	work = all = []
-	drawSlope(present())
+	if (disk) refresh = checkFile
+	else setInterval(() => { if (!pressing()) draw() }, 15000)
+}
+
+/* Lake owns one canvas for as long as it is selected. The page supplies the light,
+   season, number of agents and whether to move. No graphics work precedes selection. */
+function lakeScene(head, settings, lightPage) {
+	const canvas = el('canvas', { id: 'world' })
+	const page = head.querySelector('.wrap'), small = Math.min(screen.width, screen.height) < 600
+	/* A new size waits for the card, so the canvas has its size before it has a context. */
+	const resolve = (w, h) => { const k = Math.min(devicePixelRatio, w < 700 ? 2 : 1.5, Math.max(1, Math.sqrt(1.9e6 / (w * h)))); return [Math.round(w * k), Math.round(h * k)] }
+	function stretch(w, h) {
+		const size = resolve(w, h)
+		if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size
+		return size
+	}
+	stretch(head.clientWidth, $('sky').clientHeight)
+	const gl = canvas.getContext('webgl2', { antialias: false, depth: false, alpha: false })
+	if (!gl) return null
+	if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
+		gl.getExtension('WEBGL_lose_context')?.loseContext()
+		return null
+	}
+	$('rise').before(canvas)
+	/* BEGIN LAKE SHADERS */
+	/* Distances are in tens of metres. The land is stored in a sheet that is folded towards the horizon, so that near and far get the same detail on the screen. */
+	const HEAD = `#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;
+uniform vec3 uEye,uRose,uShade,uL,uLC,uSun,uSunC,uMoon,uMoonC,uHome;uniform float uTime,uMirror,uHaze,uExp,uSnow,uGold,uFair,uEve,uLate,uBand,uDisc,uLamp;uniform vec4 uSet;uniform mat4 uVP,uFrom;uniform sampler2D uH,uS,uN,uSky,uTile,uTop;uniform sampler2DShadow uCast;
+/* The sheet reaches uReach times the distance to either side. */
+uniform float uReach;
+vec2 fold(vec2 p){float d=max(6.-p.y,8.);return vec2(p.x/(d*2.*uReach)+.5,log(d/8.)/4.4773);}
+vec2 unfold(vec2 q){float d=8.*exp(q.y*4.4773);return vec2((q.x-.5)*2.*uReach*d,6.-d);}
+/* 1 on the ground that only a wide window shows. There the land is seen aslant to its sheet and its net. */
+float aside(vec2 p){return smoothstep(.6,.68,abs(p.x)/(6.-p.y));}
+vec3 skyAt(vec3 d){return textureLod(uSky,vec2(atan(d.x,-d.z)/6.28318+.5,sqrt(max(d.y,0.)*.98+.0004)),0.).rgb;}
+vec3 ambient(vec3 n){vec3 up=textureLod(uSky,vec2(.5,.8),5.).rgb,side=textureLod(uSky,vec2(atan(n.x,-n.z)/6.28318+.5,.3),4.5).rgb;side=mix(side,up,max(.6*uEve,uBand));vec3 c=mix(side*.55,mix(side,up,.6),n.y*.5+.5)+uRose*(.6+.4*dot(n,vec3(.1,.5,.86)));return mix(c,vec3(dot(c,vec3(.3,.59,.11))),.35*uBand)*uShade;}
+/* Ridges, woods and clouds stand between a place and the light; on the headland also each tree and the cabin. */
+float lit(vec2 uv,float y,float width){vec3 s=textureLod(uS,uv,0.).rgb;float k=.12+s.y*.018+width;return smoothstep(-k,k,y-s.x)*s.z;}
+float lit(vec3 w){return lit(fold(w.xz),w.y,0.);}
+float near(vec3 w){vec3 q=(uFrom*vec4(w,1.)).xyz;if(max(abs(q.x),abs(q.y))>.99)return 1.;q=q*.5+vec3(.5,.5,.4985);float e=1.4/float(textureSize(uCast,0).x);return(texture(uCast,q+vec3(e,e*.4,0))+texture(uCast,q+vec3(-e*.4,e,0))+texture(uCast,q-vec3(e,e*.4,0))+texture(uCast,q+vec3(e*.4,-e,0)))*.25;}
+vec3 turn(vec3 p){return vec3(p.x*.99+p.z*.14,p.y,p.z*.99-p.x*.14);}
+vec3 home(vec3 p){return uHome+turn(p)*1.55;}
+vec3 lamp(vec3 w,vec3 n){vec3 v=home(vec3(.1,.36,.85))-w;float d=dot(v,v);return vec3(1.,.42,.13)*uLamp*.09*max(dot(n,v)/sqrt(d)*.7+.3,0.)/(.5+d*d*.12);}
+/* The moon hangs in the pass and lights the land around it: slopes turned to it and level ground, never those turned to us. */
+vec3 moonlight(vec3 w,vec3 n){return uMoonC*.5*max(dot(n,normalize(vec3(58.,150.,-400.)-w)),0.);}
+/* How a surface of roughness r answers the light and the sky: v runs from the eye. Low over the ground other slopes stand before the sky. */
+vec3 shine(vec3 n,vec3 v,float r,float sun,float open){vec3 h=normalize(uL-v),m=reflect(v,n);float a=r*r*r*r,c=max(dot(n,h),0.),l=max(dot(n,uL),0.),k=max(dot(n,-v),.06),d=c*c*(a-1.)+1.;open*=smoothstep(.02,.45,m.y);m.y=abs(m.y);
+return uLC*min(a/(3.1416*d*d)*(.04+.96*pow(1.-max(dot(h,-v),0.),5.))*.25*l/mix(l*k+1e-3,1.,.25+r*.5),1.5)*sun+textureLod(uSky,vec2(atan(m.x,-m.z)/6.28318+.5,mix(sqrt(max(m.y,.25)),.85,uBand*smoothstep(.2,.5,r))),r*mix(6.,4.,uBand)).rgb*(.04+(1.-r)*.8*pow(1.-k,5.))*open;}
+vec3 far(vec3 c,vec3 w){vec3 v=w-uEye;float d=length(v);vec3 e=v/d,t=exp(-d*uHaze*vec3(.6,1.,1.75));return c*t+skyAt(normalize(vec3(e.x,max(e.y,.035+.3*max(uEve,uBand)),e.z)))*(1.-t);}
+/* What the lit peaks throw back into the valley at evening: most at the bottom, and more on what stands up than on what lies. */
+vec3 bounce(float y,vec3 n){return uRose*(1.-smoothstep(12.,60.,y))*(1.5-.6*n.y);}
+/* Green leaves hold their own in the last red light; larches glow like copper in it. In the blue after it the green turns to deep blue-green, and the copper goes dull. */
+vec3 leaf(vec3 c){float y=dot(c,vec3(.3,.59,.11)),gold=smoothstep(.0,.12,c.r-c.g);return mix(c*mix(vec3(1),mix(vec3(.82,1.14,.92),vec3(.42,.52,1.5),gold),uEve*uLate),y*mix(vec3(1.4,2.55,2.15),vec3(.44,.34,.34),gold),mix(.65,.8,gold)*uBand);}
+vec3 enc(vec3 c){return sqrt(clamp(c*uExp/6.,0.,1.));}
+vec3 dec(vec3 c){return c*c*6.;}
+vec3 film(vec3 c){float m=max(c.r,max(c.g,c.b))+1e-5;vec4 k=vec4(c,m);k=k*(2.51*k+.03)/(k*(2.43*k+.59)+.14);return mix(k.rgb,c/m*k.a,.6-.5*k.a*k.a*k.a);}
+`
+	const NOISE = `
+vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453)*2.-1.;}
+vec3 nd(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.),k=30.*f*f*(f*(f-2.)+1.),a=h2(i),b=h2(i+vec2(1,0)),c=h2(i+vec2(0,1)),d=h2(i+vec2(1,1));float A=dot(a,f),B=dot(b,f-vec2(1,0)),C=dot(c,f-vec2(0,1)),D=dot(d,f-vec2(1,1));
+return vec3(A+u.x*(B-A)+u.y*(C-A)+u.x*u.y*(A-B-C+D),a+u.x*(b-a)+u.y*(c-a)+u.x*u.y*(a-b-c+d)+k*(u.yx*(A-B-C+D)+vec2(B,C)-A));}
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float tn(vec2 p,float n){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 k=mod(vec4(i,i+1.),n);return mix(mix(hash(k.xy),hash(k.zy),f.x),mix(hash(k.xw),hash(k.zw),f.x),f.y);}`
+	const FULL = 'out vec2 vP;void main(){vP=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(vP,0.,1.);}'
+	/* In the 27000-tree set, seeds 102 places apart can line up along a contour.
+	   At depth D their steps are about 102.45/D in depth and -.00387 in x/(D+6).
+	   Stagger the roots where these cancel in x, both when sowing and when drawing. */
+	const ROOT = `vec2 root(vec2 p,float c){if(uSet.w==27000.){float d=6.-p.y,row=p.x+(.00387/102.45)*p.y*d*d;
+p+=vec2(3.*(abs(c-.5)-.25),1.6*(.5-c))*smoothstep(0.,14.,uSet.z*d-p.x)*(1.-smoothstep(4.,14.,abs(row)));}return p;}`
+	/* The first uSet.w numbers fill the middle, up to uSet.z to either side, the rest the sides in the same density. */
+	const GROWS = ROOT+`float grows(uint i,out float b,out float c,out vec4 g,out vec2 p){float a=float(i*3242174889u)/4294967296.;b=float(i*2447445414u)/4294967296.;c=fract(a*91.7+b*37.3);float j=float(i)-uSet.w,s=(a-.5)*2.,D=sqrt(mix(uSet.x*uSet.x,uSet.y*uSet.y,(j<0.?j+uSet.w+b:(j+b)*uSet.z/(uReach-uSet.z))/uSet.w));p=root(vec2((j<0.?s*uSet.z:sign(s)*mix(uSet.z,uReach,abs(s)))*(D+6.),-D),c);g=textureLod(uH,fold(p),0.);
+return step(c,g.a*1.15)*step(.18,g.r)*step(1.9,length((p-vec2(12.6,-35.2))*vec2(1.,.6)));}`
+	/* A number gives every tree its spot, and the land there decides whether and how tall it grows. aT holds the spot, the ground and a chance; every tree turns its front to the shore. */
+	const PLACE = ROOT+`layout(location=0)in vec3 aP;layout(location=1)in vec4 aN;layout(location=2)in vec4 aT;uniform float uSize;
+void place(out vec3 w,out vec3 n){float c=aT.w,s=uSize*(.62+.75*fract(c*17.3))*(1.-.3*smoothstep(14.,30.,aT.z)),t=(fract(c*53.7)-.5)*1.2566;vec2 p=root(aT.xy,c),u=-normalize(p),v=vec2(cos(t),sin(t));u=vec2(u.x*v.x-u.y*v.y,u.x*v.y+u.y*v.x);
+vec3 q=aP*vec3(.85+.3*fract(c*5.1),1.,.85+.3*fract(c*5.1))*s;w=vec3(p.x+q.x*u.x-q.z*u.y,aT.z-.06+q.y,p.y+q.x*u.y+q.z*u.x);n=normalize(vec3(aN.x*u.x-aN.z*u.y,aN.y,aN.x*u.y+aN.z*u.x));}
+`
+	const HOME = 'layout(location=0)in vec3 aP;layout(location=1)in vec4 aN;'
+	const MARK = 'flat in uint vI;out vec4 o;void main(){o=vec4(uvec4(vI,vI>>8,vI>>16,255u)&255u)/255.;}'
+	/* The height of a corner of the net. From afar it is the mean of its cell, or a slanting crest would be uneven like a saw. */
+	const CORNER = `uniform vec2 uGrid;float corner(vec2 q,vec2 p){float h=textureLod(uH,q,0.).r;if(p.y>-80.)return h;vec2 e=.5/(uGrid-1.),k=vec2(1,-1);return mix(h,(textureLod(uH,q+e,0.).r+textureLod(uH,q-e,0.).r+textureLod(uH,q+e*k,0.).r+textureLod(uH,q-e*k,0.).r)*.25,mix(mix(.6,.3,smoothstep(250.,320.,-p.y)),1.,aside(p)));}`
+	/* The crests, each a chain of corners: place and height. One that points straight at the eye can show as an upright line one pixel wide. The last four are the near shoulders. */
+	const CRESTS = [[[43, -378, 50], [62, -357, 71], [82, -354, 87], [93, -353, 104], [97, -352, 99], [107, -350, 117], [114, -349, 109], [121, -347, 111], [130, -345, 93], [145, -341, 87], [160, -352, 64], [190, -405, 80], [209, -429, 107], [226, -407, 102], [243, -395, 119], [262, -385, 99], [290, -375, 82], [330, -360, 66]],
+		[[107, -350, 114], [101, -318, 74], [90, -282, 38]],
+		[[126, -346, 97], [133, -308, 62], [140, -272, 32]],
+		[[82, -354, 86], [66, -316, 48]],
+		[[243, -395, 116], [226, -348, 68], [212, -305, 34]],
+		[[209, -429, 104], [188, -380, 56], [176, -335, 34]],
+		[[262, -385, 97], [262, -335, 50]],
+		[[-128, -408, 42], [-155, -390, 64], [-172, -374, 84], [-195, -372, 107], [-208, -366, 99], [-222, -358, 104], [-240, -335, 82], [-280, -340, 70]],
+		[[-195, -372, 104], [-172, -328, 62], [-150, -292, 32]],
+		[[-222, -358, 102], [-206, -308, 56], [-190, -270, 32]],
+		[[0, -442, 48], [-35, -434, 62], [-58, -434, 70], [-70, -431, 77], [-82, -430, 76], [-94, -436, 68], [-107, -436, 72], [-132, -426, 46]],
+		[[-76, -430, 76], [-64, -392, 44]],
+		[[-106, -436, 69], [-102, -395, 42]],
+		[[2, -482, 62], [16, -475, 71], [31, -471, 79], [42, -470, 77], [55, -467, 73], [76, -448, 58]],
+		[[36, -471, 76], [28, -428, 42]],
+		[[-90, -610, 58], [-11, -607, 73], [60, -605, 60]],
+		[[-88, -196, 33], [-104, -160, 45], [-117, -140, 46], [-126, -141, 43], [-142, -152, 52], [-160, -212, 66], [-185, -270, 70]],
+		[[-117, -140, 44], [-104, -129, 22]],
+		[[108, -212, 24], [117, -190, 39], [126, -168, 49], [131, -153, 51], [139, -154, 48], [148, -150, 53], [176, -205, 66]],
+		[[131, -153, 49], [116, -141, 22]]], CORNERS = CRESTS.flat()
+	const TREE_LIMIT = 51, FEATHER = 8
+	const SOURCES = {
+		trees: [FULL, GROWS + `out vec4 o;void main(){float b,c;vec4 g;vec2 p;float a=grows((uint(gl_FragCoord.y)&255u)*256u+uint(gl_FragCoord.x),b,c,g,p);o=vec4(a,g.r,c,1.);}`],
+		tile: [FULL, NOISE + 'in vec2 vP;out vec4 o;void main(){vec2 u=vP*.5+.5,p=u*16.,q=u*8.;float n=tn(p,16.)*.7+tn(p*2.+.5,32.)*.3,e=.3;vec2 x=vec2(e,0);float a=tn(p+x,16.)*.7+tn((p+x)*2.+.5,32.)*.3,b=tn(p+x.yx,16.)*.7+tn((p+x.yx)*2.+.5,32.)*.3;o=vec4(n-a+.5,n-b+.5,n,tn(q,8.)*.5+tn(q*2.+3.,16.)*.26+tn(q*4.+1.,32.)*.14+tn(q*8.,64.)*.07+tn(q*16.,128.)*.03);}'],
+		/* A band of waves from many directions. Whole numbers of periods make the slopes and heights join at the edges. */
+		waves: [FULL, `in vec2 vP;out vec4 o;void main(){vec3 v=vec3(0);for(int i=0;i<32;i++){float j=float(i),a=j*2.4;vec2 k=round(vec2(cos(a),sin(a))*(7.+12.*fract(j*.4142)));float t=3.14159265*dot(k,vP)+j*17.9;v+=vec3(normalize(k)*cos(t),sin(t));}
+/* Light catches the high lip facing the sun. Filter its area, not the height at a pixel centre. */
+float lip=smoothstep(6.3,12.5,.65*v.x-v.z);o=vec4(.5+v.xy*.037,lip*lip,1.);}`],
+		/* Broken faces between joints. A fracture is the divide between two slabs, each tilted its own way. */
+		stone: [FULL, NOISE+`in vec2 vP;out vec4 o;
+vec4 split(vec2 p,float n){vec2 u=floor(p),v=fract(p),r=vec2(0),s=r;float a=4.,b=4.;
+for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){vec2 k=vec2(i,j),t=h2(mod(u+k,n)),q=k+.5+.46*t-v;float d=dot(q,q);
+if(d<a){b=a;a=d;r=t;s=q;}else b=min(b,d);}
+float f=smoothstep(.0,.23,b-a);return vec4(r*.31+s*.23,f*.6+r.x*.2+.1,f);}
+void main(){vec2 u=vP*.5+.5,p=u+(textureLod(uTile,u,0.).rg-.5)*.068+(textureLod(uTile,u*3.,0.).rg-.5)*.024;vec4 a=split(p*13.,13.),b=split(p*34.,34.);o=vec4(.5,.5,0.,0.)+a*.63+b*.37;}`],
+		/* The land: masses placed by hand for the composition, then ridges, then gullies that run downhill. */
+		ground: [FULL, NOISE + `in vec2 vP;out vec4 o;
+vec3 gully(vec2 p,vec2 dir){vec2 i=floor(p),f=fract(p);vec3 v=vec3(0);float t=0.;for(int a=-2;a<=1;a++)for(int b=-2;b<=1;b++){vec2 k=vec2(a,b),q=f+k-h2(i-k)*.5;float w=exp(-dot(q,q)*2.);t+=w;float m=dot(q,dir)*6.2832;v+=vec3(cos(m),-sin(m)*dir)*w;}return v/t;}
+float peak(vec2 p,vec2 c,vec2 r,float h){float l=length((p-c)/r);return h*exp(-pow(l,1.35)*1.5);}
+const vec3 K[]=vec3[](${CORNERS.map((c) => `vec3(${c})`)});
+/* Of each crest the ground it covers, its first and last corner and its height: most places are too far below most of them. */
+const vec4 GROUND[]=vec4[](${CRESTS.map((c) => `vec4(${[Math.min, Math.max].flatMap((f) => [0, 1].map((k) => f(...c.map((v) => v[k]))))})`)});
+const ivec3 CHAIN[]=ivec3[](${CRESTS.map((c) => `ivec3(${CORNERS.indexOf(c[0])},${CORNERS.indexOf(c.at(-1))},${Math.max(...c.map((v) => v[2]))})`)});
+/* A crest sheds buttresses to both sides, each of them ribs in turn, and those have uneven teeth. All are planes that meet in edges, with couloirs in between: the second number tells how much a place is the bed of one. What stays below best does not matter. */
+/* Edges are a little blunt, or the net of the land would make saws of them. */
+float blunt(float x,float w){return sqrt(x*x+w*w)-w;}
+vec2 crags(vec2 p,float best){float chute=0.,W=.15;for(int r=p.y>-235.?16:0,to=p.y<-310.?16:CHAIN.length();r<to;r++)if(float(CHAIN[r].z)+2.2-1.1*length(max(max(p-GROUND[r].zw,GROUND[r].xy-p),0.))>best)for(int s=CHAIN[r].x,end=CHAIN[r].y;s<end;s++){vec3 A=K[s],B=K[s+1];vec2 o=max(max(p-max(A.xy,B.xy),min(A.xy,B.xy)-p),0.);if(max(A.z,B.z)+2.2-1.1*length(o)<best)continue;vec2 u=B.xy-A.xy,q=p-A.xy;float L=length(u);u/=L;float t=dot(q,u),y=dot(q,vec2(-u.y,u.x)),far=max(max(-t,t-L),0.),z=blunt(y,W)+far;if(max(A.z,B.z)+2.-1.1*z<best)continue;
+float id=float(s)*7.3,side=id+step(0.,y)*3.1,H=mix(A.z,B.z,clamp(t/L,0.,1.)),w=28.,c=floor(t/w),bed=H-1.42*z-4.5,v=-99.,e1=0.,e2=0.,rib=0.;
+for(int i=-1;i<=1;i++){float a=c+float(i),j=hash(vec2(a,id)),x=clamp((a+.12+.76*j)*w,0.,L),e=blunt(t-x-(hash(vec2(a,side))-.5)*.9*z,W),C=mix(A.z,B.z,x/L)-7.*fract(j*7.7)*smoothstep(0.,14.,min(x,L-x));
+/* On low buttresses follow the ribs into the scree. Centre the three trials
+   on their mean slant (.2 to .8) or a rib can end in mid-air as z crosses 12.
+   Keep the short ledges that shape the high skyline. */
+float g=floor((C<${TREE_LIMIT}.?max(z-.5*e,0.):z)/12.);
+if(C-1.1*z-.42*e+1.8>max(v,best))
+for(int k=-1;k<=1;k++){float b=g+float(k),m=hash(vec2(b+a*17.,side+5.)),n=max((b+.15+.7*m)*12.,0.),f=blunt(z-n-(.2+.6*m)*e,W),l=C-1.1*n-1.3*e-1.9*f;if(l>v){v=l;e1=e;e2=f;rib=j;}}}
+/* No two teeth are alike in width, height or slant, or the wall would look like a grid. */
+float x=(e1+(rib*1.6-.5)*z)/(3.6+3.*fract(rib*5.3))+id,tooth=floor(x),j=hash(vec2(tooth,side)),f=x-tooth;v+=(min(f/(.2+.6*j),(1.-f)/(.8-.6*j))*(.25+.75*fract(j*7.9))-.3)*min(e2*1.2,3.5);if(max(v,bed)>best){best=max(v,bed);chute=smoothstep(-.5,1.5,bed-v)*smoothstep(3.,12.,z);}}return vec2(best,chute);}
+/* Hard and soft layers: a wall, a ledge, a wall. x is the height, y how far apart, z how much, w the way along the wall. Each layer has its own ledge, which lies higher or lower in it and ends somewhere to either side. */
+float layers(float x,float y,float z,float w){float i=floor(x/y),f=x/y-i,j=fract(sin(i*91.7+y)*437.5);return y*z*(smoothstep(.1+.5*j,1.,f)-f)*smoothstep(-.1,.8,sin(w*(.05+.05*fract(j*7.3))+j*40.));}
+vec2 land(vec2 p){float D=-p.y,bed=0.;if(D<26.)return vec2(-4,0);vec2 q=p+vec2(nd(p*.014).x,nd(p*.014+7.).x)*26.*smoothstep(30.,130.,D);
+float m=pow(pow(peak(q,vec2(104.,-345.),vec2(96.,80.),92.),3.)+pow(peak(q,vec2(34.,-470.),vec2(80.,90.),70.),3.)+pow(peak(q,vec2(-70.,-430.),vec2(110.,80.),64.),3.)+pow(peak(q,vec2(-205.,-370.),vec2(100.,110.),74.),3.)+pow(peak(q,vec2(235.,-400.),vec2(100.,110.),88.),3.)+pow(peak(q,vec2(-10.,-600.),vec2(260.,70.),66.),3.),1./3.);
+float s=abs(q.x-5.)-(17.+.27*D),wall=36.*smoothstep(-4.,78.,s)*smoothstep(28.,120.,D);m=min(m,24.+(m-24.)*.25);m+=wall*(1.-smoothstep(10.,36.,m)*.6);
+/* Under the open lake there is nothing to shape. */
+vec3 n=vec3(0),g=n;float a=.6,f=1.;vec2 r=p*.0165;if(m>.03||D>95.){for(int i=0;i<4;i++){n+=nd(r*f)*a*vec3(1,f,f);a*=.43;f*=2.03;}
+a=.55;f=1.;vec2 dir=n.zy*vec2(1,-1)*1.1;for(int i=0;i<3;i++){g+=gully(r*f*1.9+3.,dir+g.zy*vec2(1,-1)*.75)*a*vec3(1,f,f);a*=.4;f*=2.;}}
+float rough=mix(.62,.2,smoothstep(170.,240.,D)),k=smoothstep(0.,30.,m),h=mix(-4.,1.6,smoothstep(104.,140.,D+nd(p*.05).x*26.))+m*(1.+n.x*rough)+g.x*(1.2+m*.27*rough)*k+nd(p*.16).x*.5*smoothstep(40.,130.,D);
+if(D>110.){h=min(h,20.+(h-20.)*mix(.35,1.,smoothstep(190.,260.,D)));float F=mix(21.,33.,smoothstep(180.,260.,D))+n.x*14.;vec2 bend=vec2(nd(p*.021+3.).x,nd(p*.021+9.).x),both=crags(p+bend*9.+nd(p*.09).yz*.6,min(h,F+(h-F)/.55)-9.);float c=both.x,l=c+p.x*.3+p.y*.05+n.x*6.+bend.y*16.,k=(1.-both.y)*smoothstep(F,F+9.,c)*smoothstep(-.35,.2,bend.x);c+=layers(l,17.,.6*k,p.x+p.y)+layers(l+4.,7.3,.7*k,p.x-p.y);c=c<F?F+(c-F)*.55:c;/* At its foot lies what fell: fans that run out into the wood. */bed=max(both.y,smoothstep(F+2.,F-3.,c)*smoothstep(-.3,.1,n.z+nd(p*.06).x))*smoothstep(-.5,1.5,c-h);h=max(h,c);}
+if(D>48.&&h>-3.8)return vec2(h,bed);
+vec2 b=(p-vec2(21.,-37.))/vec2(18.5,4.3);float e=length(b)+nd(p*.17+3.).x*.42;return vec2(mix(.62,max(h,-4.+5.1*(1.-smoothstep(.35,1.55,e))+nd(p*.7).x*.12),smoothstep(1.3,3.4,length(p-vec2(12.6,-36.)))),bed);}
+void main(){vec2 h=land(unfold(vP*.5+.5));o=vec4(floor(h.x),fract(h.x),h.y,1.);}`],
+		/* Its slope, and where the woods may grow. The height came in two parts, whole and rest, for the sake of its precision. */
+		height: [FULL, NOISE + `in vec2 vP;out vec4 o;uniform sampler2D uNext;
+float at(ivec2 i){return dot(texelFetch(uNext,clamp(i,ivec2(0),textureSize(uNext,0)-1),0).rg,vec2(1));}
+float raw(vec2 p){return dot(textureLod(uNext,fold(p),0.).rg,vec2(1));}
+/* Take the two slopes over the same patch, then undo the shear of the folded sheet. */
+vec3 face(vec2 p,float y){
+ivec2 i=ivec2(gl_FragCoord.xy),x=ivec2(1,0),z=ivec2(0,1);
+float a=at(i-x-z),b=at(i-z),c=at(i+x-z),d=at(i-x),e=at(i+x),f=at(i-x+z),g=at(i+z),h=at(i+x+z);
+float l=(6.-p.y)/float(textureSize(uNext,0).y),u=(a-c+4.*(d-e)+f-h)/(24.*l),v=(f-a+3.*(g-b)+h-c)/(44.773*l);
+float crest=smoothstep(0.,6.*l,4.*y-b-g-d-e);
+return normalize(vec3(u,1.-crest*.35,v+u*p.x/(6.-p.y)));}
+void main(){vec2 p=unfold(vP*.5+.5);ivec2 i=ivec2(gl_FragCoord.xy);float h=at(i),b=texelFetch(uNext,i,0).b;
+if(h<-1.5){o=vec4(h,0.,0.,-b);return;}
+float wide=aside(p);
+vec3 n=vec3(0,1,0);float t=0.;
+/* Above the highest tree only the rock slope is needed, except on the shoulders. */
+if(h<=${TREE_LIMIT}.||wide>0.){
+if(p.y>-90.){float k=.0024*(6.-p.y);n=normalize(vec3(h-raw(p+vec2(k,0)),k,h-raw(p+vec2(0,k))));}
+else if(wide<1.){
+vec2 e=vec2(.0009,.0014)*(6.-p.y);vec4 v=(vec4(raw(p-vec2(e.x,0)),raw(p+vec2(e.x,0)),raw(p-vec2(0,e.y)),raw(p+vec2(0,e.y)))-h)*vec4(1,-1,1,-1)/e.xxyy;
+/* On a crest the steeper side counts, or every edge would be level ground. */
+n=normalize(vec3(v.x<v.y?abs(v.x)>abs(v.y)?v.x:v.y:(v.x+v.y)*.5,1.,v.z<v.w?abs(v.z)>abs(v.w)?v.z:v.w:(v.z+v.w)*.5));}
+/* Far aside an edge crosses the rows of the sheet one by one, and the steeper side would change with each: a comb. The slope over a few rows does not. */
+if(wide>0.){float k=.008*(6.-p.y);n=normalize(mix(n,normalize(vec3(raw(p-vec2(k,0))-raw(p+vec2(k,0)),2.*k,raw(p-vec2(0,k))-raw(p+vec2(0,k)))),wide));}
+if(n.y>.65&&h>.12){float c=nd(p*.045+11.).x+nd(p*.13).x*.5,line=25.+c*15.;t=smoothstep(.12,.5,h)*(1.-smoothstep(line-5.,line+3.,h))*smoothstep(.65,.75,n.y)*max(smoothstep(-.42,-.05,c+.12),smoothstep(7.,3.5,h)*step(p.y,-90.));
+/* No tree stands on an edge, where the net of the land cuts the corner. */
+if(t>0.){vec2 k=vec2(.005,-.005)*(6.-p.y);t*=smoothstep(.45,.25,abs(h-.25*(raw(p+k.xx)+raw(p+k.xy)+raw(p+k.yx)+raw(p+k.yy))));}}}
+if(h>23.)n=normalize(mix(n,face(p,h),smoothstep(23.,36.,h)*(1.-.54*wide)));
+/* Below zero the last number tells of loose ground: the bed of a couloir, or scree. */
+o=vec4(h,n.x,n.z,t*(1.-b)-b);}`],
+		/* For each part of the sheet: the highest ground in it, and how high a thing must stand there to be seen over the land in between, from the shore and in the lake. */
+		sight: [FULL, `in vec2 vP;out vec4 o;void main(){vec2 u=vP*.5+.5,p=unfold(u);float h=-9.,D=length(p),a=-99.,b=-99.;for(int i=0;i<16;i++)h=max(h,textureLod(uH,u+(vec2(i&3,i>>2)-1.5)/1024.,0.).r);
+for(float f=.985;f*D>8.;f*=.95){float g=textureLod(uH,fold(p*f),0.).r;a=max(a,2.6+(g-2.6)/f);if(g>.2&&f>.5)b=max(b,-2.+(g+2.)/f);}o=vec4(h,a,b,1.);}`],
+		/* How much sky each place sees. */
+		open: [FULL, `in vec2 vP;out vec4 o;void main(){vec2 u=vP*.5+.5,p=unfold(u);vec4 g=texture(uH,u);g.a=max(g.a,0.);if(g.r<-1.5){o=vec4(1.,g.a,0.,1.);return;}float d=6.-p.y,a=0.,grade=0.;for(int i=0;i<10;i++){float t=float(i)*.62832,m=0.;vec2 k=vec2(cos(t),sin(t));for(int j=1;j<6;j++){float r=d*.004*pow(2.1,float(j)),s=(textureLod(uH,fold(p+k*r),0.).r-g.r)/r;if(j==1)grade+=s*s;m=max(m,s);}a+=1.-m/sqrt(1.+m*m);}a=pow(a*.1,1.35);
+/* On the headland trees and cabin close the sky as well: their tops, seen from above. */
+vec2 c=(p-vec2(20.,-37.))/16.;if(max(abs(c.x),abs(c.y))<.95){float m=0.;for(int i=0;i<40;i++){float t=float(i)*2.4,r=.12+1.7*float(i)/40.,h=1.-16.*(textureLod(uTop,(c+vec2(cos(t),sin(t))*r/16.)*.5+.5,0.).r*2.-1.)-max(g.r,0.);m+=max(h,0.)/sqrt(h*h+r*r*2.);}a*=1.-.8*min(m/28.,1.);}o=vec4(a,g.a,inversesqrt(1.+grade*.2),1.);}`],
+		/* How high one must stand at each place to see the sun or the moon, and how far away the ridge in between is. As the sun sinks, the shadow of the land behind us climbs from the valley to the peaks. */
+		shade: [FULL, `uniform float uSunk;in vec2 vP;out vec4 o;void main(){vec2 p=unfold(vP*.5+.5);float d=6.-p.y,y=textureLod(uH,vP*.5+.5,0.).r,s=y-12.,far=0.,l=max(length(uL.xz),.05),k=max(uL.y,.02)/l;vec2 g=uL.xz/l,c=(p+uL.xz/max(uL.y,.3)*150.)*.0023;float t=d*.004+.15;for(int i=0;i<56;i++){vec2 q=p+g*t,f=fold(q);vec4 m=textureLod(uH,f,0.);float h=m.r+max(m.a,0.)*2.2*smoothstep(22.,34.,max(abs(q.x-20.),-q.y-34.))-t*k;if(6.-q.y<8.)break;if(h>s){s=h;far=t;}t+=max(t*.071,d*.004);if(t>620.||150.-t*k<s)break;}o=vec4(s,far,1.-.72*uFair*smoothstep(60.,130.,d)*smoothstep(.5,.62,textureLod(uTile,c+vec2(.74,.24),0.).a)-.72*uSunk*(1.-smoothstep(6.,38.,y)),1.);}`],
+		again: [FULL,'uniform sampler2D uNext;out vec4 o;void main(){o=texelFetch(uNext,ivec2(gl_FragCoord.xy),0);}'],
+		/* The trees and the ground as numbers: which of them reaches a pixel. Where only the depth counts, the number is lost. */
+		cast: [PLACE+`uniform float uFirst;flat out uint vI;void main(){vec3 w,n;place(w,n);vI=uint(uFirst)+uint(gl_InstanceID);gl_Position=uFrom*vec4(w,1.);}`,MARK],
+		mark: [CORNER+`flat out uint vI;out float vY;void main(){float r=floor(float(gl_VertexID)/uGrid.x);vec2 q=vec2(float(gl_VertexID)-r*uGrid.x,r)/(uGrid-1.),p=unfold(q);vI=1048576u+uint(gl_VertexID);vY=corner(q,p);gl_Position=uFrom*vec4(p.x,vY,p.y,1.);}`,MARK.replace('void main(){','in float vY;void main(){if(vY<=0.)discard;')],
+		castHome: [HOME+'void main(){gl_Position=uFrom*vec4(home(aP),1.);}','void main(){}'],
+		/* The sky from the scattering of light in air, dust and ozone, for the sun and the moon. */
+		sky: [FULL, `in vec2 vP;out vec4 o;const float R=6371.,A=6461.;const vec3 BR=vec3(5.8,13.5,33.1)*1e-3,BO=vec3(.65,1.88,.085)*1e-3;
+float hit(vec3 p,vec3 d,float r){float b=dot(p,d),c=dot(p,p)-r*r,h=b*b-c;return h<0.?-1.:-b+sqrt(h);}
+vec3 dens(float h){return vec3(exp(-h/8.),exp(-h/1.2),max(0.,1.-abs(h-25.)/15.));}
+vec3 depth(vec3 q){return BR*q.x+vec3(4.4e-3)*uSky3*q.y+BO*q.z;}
+vec3 from(vec3 d,vec3 l,vec3 E){if(E.z<=0.)return vec3(0);vec3 p=vec3(0,R+.4,0);float T=hit(p,d,A),m=dot(d,l),x=0.;vec3 q=vec3(0),r=vec3(0),y=vec3(0);
+for(int i=0;i<28;i++){float a=float(i)/28.,b=float(i+1)/28.;a*=a*T;b*=b*T;float s=b-a;vec3 w=p+d*(a+b)*.5;float h=length(w)-R;vec3 n=dens(h)*s;q+=n*.5;
+float g=dot(w,l),c=length(w-g*l);if(g>0.||c>R-5.){float t=hit(w,l,A)/7.;vec3 k=vec3(0);for(int j=0;j<7;j++)k+=dens(length(w+l*(float(j)+.5)*t)-R)*t;vec3 e=exp(-depth(q+k))*max(smoothstep(-240.,0.,g),smoothstep(R,R+14.,c));r+=n.x*e;y+=n.y*e;}q+=n*.5;}
+float g=.78,hg=.0796*(1.-g*g)/pow(1.+g*g-2.*g*m,1.5),ray=.0597*(1.+m*m);return E*(r*BR*(ray+.035)+y*4e-3*uSky3*(hg+.02));}
+void main(){vec2 u=vP*.5+.5;float a=(u.x-.5)*6.28318,y=clamp(u.y*u.y/.98,.0005,1.),c=sqrt(1.-y*y);vec3 d=vec3(sin(a)*c,y,-cos(a)*c);vec3 k=vec3(0);
+if(uPaint<1.)k=(from(d,uSun,uSunE)+from(d,uMoon,uMoonE)+vec3(.0006,.001,.0024)*uNight)*mix(vec3(1),mix(vec3(.78,.95,1.2),vec3(1.2,.92,1.12),exp(-y*2.6)),uDusk);
+/* By day and in the evening the sky is painted: the colour at the ridges, above them, overhead. */
+if(uPaint>0.)k=mix(k,mix(mix(uLow,uMid,smoothstep(.07,mix(.17,.27,uFair),y)),uOver,smoothstep(mix(.13,.2,uFair),mix(.33,.5,uFair),y))*(1.-.2*smoothstep(.5,1.,y))*(1.+.16*dot(d,uSun)*uFair),uPaint);
+y=exp(-y*uThin)*(.16+pow(max(dot(normalize(d.xz),uGate),0.),3.));k=k*(1.-uBand*min(y*4.,1.))+uGlowC*y;o=vec4(k,1.);}`.replace('in vec2 vP;', 'in vec2 vP;uniform float uSky3,uNight,uDusk,uPaint,uThin;uniform vec2 uGate;uniform vec3 uSunE,uMoonE,uGlowC,uLow,uMid,uOver;')],
+		land: [CORNER+`centroid out vec3 vW;centroid out vec2 vQ;void main(){float r=floor(float(gl_VertexID)/uGrid.x);vQ=vec2(float(gl_VertexID)-r*uGrid.x,r)/(uGrid-1.);vec2 p=unfold(vQ);vW=vec3(p.x,corner(vQ,p),p.y);gl_Position=uVP*vec4(vW*vec3(1,uMirror,1),1.);}`,
+		`centroid in vec3 vW;centroid in vec2 vQ;out vec4 o;uniform sampler2D uStone;
+const vec4 MEAN=vec4(.5,.5,.56,.72);
+vec2 bankAt(vec3 v){return vec2(v.x+v.z*.32,v.y-v.z*.31);}
+float lod;vec4 tile(vec2 p,float k){return textureLod(uTile,p*k,lod+log2(k));}
+/* Where the tile runs through its middle there is a line. It goes before it gets thinner than a pixel. */
+float crack(vec2 p,float k){float b=tile(p,k).b;return mix(smoothstep(.0,.07,abs(b-.5)),.8,smoothstep(1.5,4.,lod+log2(k)));}
+void main(){vec2 p=vW.xz,r=vec2(0),q=vec2(p.x*.8+p.y*.6,vW.y);vec3 dx=dFdx(vW),dy=dFdy(vW);float d=distance(vW,uEye),y=vW.y;
+float winter=1.-smoothstep(-14.,20.,uSnow);
+vec3 a=textureLod(uN,vQ,0.).rgb;lod=9.+.5*log2(max(dot(dx.xz,dx.xz),dot(dy.xz,dy.xz)));
+float n1=tile(p,.021).a,n2=tile(p+2.3+y*vec2(.55,.83),.13).b,n3=tile(p+y*.67,.006).a;
+if(d<160.)r=(tile(p,.09).rg-.5)*.7*(1.-smoothstep(40.,160.,d));
+/* On the headland, clumps of grass above a broken tread of stones. Carry their sides down the bank. */
+float bank=0.,grain=0.,sod=0.,rim=y;
+if(d<70.){
+vec2 v=bankAt(vW),x=bankAt(dx),z=bankAt(dy),scale=vec2(.31,.52),blade=vec2(1.26,.62);
+vec4 stone=textureGrad(uStone,v*scale,x*scale,z*scale)-MEAN;
+vec3 tuft=textureGrad(uTile,v*blade,x*blade,z*blade).rgb-.5;
+bank=stone.z*.23+stone.x*.18+(n2-.5)*.19;grain=stone.w*.54+stone.x*.5;sod=tuft.b+tuft.x*.5+stone.z*.55;
+float soil=1.-smoothstep(.16,.48,y+bank);rim+=soil*(stone.w*.04+stone.z*.048);
+r+=mix(tuft.xy*1.06+stone.xy*.54,stone.xy*1.5+tuft.xy*.52,soil)*(1.-.46*winter);}
+lod=9.+.5*log2(max(dot(dx,dx),dot(dy,dy)));
+float rock=smoothstep(22.,34.,y),wide=aside(p),split=0.;vec4 chip=vec4(0);
+if(y>22.){vec2 v=vec2(p.x*(.3+224./(6.-p.y)),y);chip=(textureLod(uStone,(v+vec2(y*.56,-v.x*.3))*vec2(.04,.032),lod-5.9)-MEAN)*rock;
+/* Only tilted slabs pull apart along the grain. On the shoulders a closed joint
+   loses its groove too (the .6 share of the joint in the stone height). */
+split=smoothstep(.06,.28,chip.x-.45*chip.y+.38*(n1-.5));
+chip.z-=.6*chip.w*wide*(1.-split);}
+/* Bend the sampled slope with the strata and the chips on the face. */
+vec4 g=textureLod(uH,vQ+(chip.xy*vec2(.0032,.0016)+vec2(.0045*(n3-n1)+.001*(n2-.5),.001*(n3-.5))*rock)/vec2(uReach,1.),0.);
+float up=sqrt(max(1.-g.g*g.g-g.b*g.b,0.)),loose=max(-g.a,0.),bare=(1.-smoothstep(.72,.9,up))*(1.-.8*loose),dull=smoothstep(60.,100.,d),fine=1.-smoothstep(190.,300.,d),rise=0.,joint=1.,bed=.5;
+/* Rock lies in slanting beds with a dark joint under each, and cracks part the beds into slabs that lean each its own way. */
+float level=y+p.x*.11+p.y*.05+n1*7.,w=max(fwidth(level),.02);
+/* In the lake the far bank goes on below the water, or sky would show in a crack along the shore. */
+float edge=uMirror>0.?clamp(rim/max(abs(dx.y)+abs(dy.y),.00001)+.5,0.,1.):step(d>70.?-1.:0.,rim);if(edge<=0.)discard;
+if(d>60.&&bare>0.){float l=level+chip.z*.84,k=bare*(1.-smoothstep(.9,2.2,w));bed=tile(vec2(l,q.x*.05),.03).b;
+vec2 tilt=(tile(q*vec2(1.,.5),.11).rg-.5)*(.45+.9*fine)+chip.xy*(1.32+wide*(split*.77-.05));
+if(fine>0.)tilt+=(tile(q*vec2(1.,.4),.05).rg-.5)*.8*fine;
+r+=tilt*bare;
+if(k>0.){float f=fract(l/3.4),part=smoothstep(.45,.62,tile(vec2(l*2.,q.x),.017).b),seam=.76+chip.w*split*1.4;
+/* Below the cliffs the beds set the tilt. Higher up the stone already supplies it. */
+if(rock<1.){float i=floor(l/3.4),x=q.x/2.1+sin(i*12.9)*9.,j=floor(x);vec2 z=fract(sin(vec2(j,j+1.)*91.7+i*7.3)*437.5);
+r+=(mix(z.x,z.y,smoothstep(1.-min(w,.9),1.,x-j))-.5)*k*(1.-rock)*vec2(.55,.4);}
+if(wide<1.)seam=mix(crack(q*vec2(1.,.22)+n1*3.,.024)*mix(1.,crack(q*vec2(1.,.4),.07),.6),seam,mix(rock*.42,1.,wide));
+if(fine>0.)seam*=mix(1.,crack(q*vec2(1.,.35)+5.,.13)*crack(vec2(l*1.4+3.,q.x*.3),.09),.75*fine);
+rise=k*part*.4*smoothstep(.66,.8,f);joint=mix(1.,(1.-.6*part*smoothstep(0.,w*.4,f)*(1.-smoothstep(.05,.12+w*.5,f)))*seam,k);}}
+/* Behind an edge the sheet already tells of the far side. There the facet counts, for it is what one sees. */
+vec3 side=normalize(cross(dx,dy));side*=-sign(dot(side,vW-uEye));if(d>60.)g.gb=mix(side.xz,g.gb,max(smoothstep(-.2,.5,dot(side,vec3(g.g,up,g.b))),1.-dull)),up=sqrt(max(1.-dot(g.gb,g.gb),0.));
+vec3 n=normalize(vec3(g.g+r.x,max(up+rise+.49*chip.z,.05),g.b+r.y));
+/* Warm and cool grey, some ochre, dark streaks where water runs, and light scree at the foot. */
+float streak=smoothstep(.56,.7,tile(q*vec2(1.,.09),.035).b)*(1.-smoothstep(.5,.75,up)),talus=max(loose,smoothstep(.7,.78,up)*(1.-smoothstep(.88,.95,up)));
+vec3 c=mix(vec3(.115,.112,.114),vec3(.2,.187,.168),smoothstep(.2,.8,bed*mix(.5,.2,fine)+n1*.5+.15*fine));c=mix(c,vec3(.24,.175,.11),.5*smoothstep(.52,.66,n3)*smoothstep(.45,.65,bed));c*=(1.-.45*streak)*(.35+.65*joint)*(.8+.4*n2);c=mix(c,vec3(.215,.2,.18)*(.75+.5*n2),talus);c*=mix(vec3(1),vec3(.93,.98,1.02),uFair);
+float grass=smoothstep(.62,.86,n.y+n1*.12-.06)*(1.-smoothstep(24.,40.,y+n1*22.-11.))*(1.-.9*loose);vec3 mead=mix(mix(vec3(.075,.1,.035),vec3(.14,.155,.055),n3),mix(vec3(.2,.13,.045),vec3(.27,.17,.05),n3),uGold);mead*=mix(vec3(1),mix(vec3(1.08,1.18,.72),vec3(1.5,1.3,.75),uGold),uFair);mead*=mix(vec3(1),vec3(.62,1.08,.8),uEve*uLate*(1.-uGold));c=mix(c*mix(.55,1.,dull),leaf(mead),grass);
+vec3 wood=mix(vec3(.022,.042,.022),mix(vec3(.04,.065,.03),vec3(.26,.14,.022),uGold*smoothstep(.42,.6,n1)),n2);c=mix(c,leaf(wood)*mix(vec3(1),mix(vec3(.6,.62,.8),vec3(1.6,2.1,.95),1.-winter),uFair),smoothstep(.1,.55,a.g)*.93);
+/* The far bank lies in the shade of its trees, bare or under snow: little light gets there, and little colour. */
+float foot=1.-.7*(1.-smoothstep(1.,4.5,y))*smoothstep(70.,100.,d),shore=1.-smoothstep(.1,.42,y+bank),wet=1.-smoothstep(.1,.26,rim+(n2-.5)*.12);c=mix(c*(1.+.74*sod),vec3(.062,.06,.052)*(.5+n2+grain),shore*.9)*(1.-.6*wet)*foot;
+/* Between two sides of a crest the normal passes through level. Snow also feels the slope around it, measured in the first ring of sky samples. */
+float line=y-uSnow+(n1-.5)*30.,lie=min(up,mix(abs(side.y)+.04,a.b+.075,rock)),hold=lie+rise*.12+.45*(.6-a.r)-.16*g.g+(n2-.5)*.12+chip.z*.28+.6*loose*smoothstep(0.,16.,line)+.45*grass*winter,s=smoothstep(-.09,.12,hold-mix(1.,.5,smoothstep(-20.,80.,line))+.03*winter)*smoothstep(-14.,-6.,line);
+s=mix(smoothstep(-5.,5.,y-uSnow-(n1-.5)*34.+(n2-.5)*6.)*smoothstep(.54,.72,n.y+(n2-.5)*.3+(n1-.5)*.16+bank*.52+.025*winter),s,dull)*(1.-.3*smoothstep(.2,.6,a.g));c=mix(c,mix(vec3(.8,.85,.92),vec3(.52,.575,.72),uFair)*mix(vec3(.2)*(.1+.8*n2),vec3(1.+sod*.39),(foot-.3)/.7),s);n=normalize(mix(n,vec3(g.g,up+.2,g.b),s*mix(.25,.7,dull)));
+/* What is seen is turned to the eye, and from afar neither rock nor snow is a mirror. */
+vec3 e=normalize(vW-uEye);n=normalize(n-e*max(dot(n,e)+.08,0.)*dull);
+vec3 receiver=vW+(vec3(g.g,up,g.b)+chip.xzy)*(.1+1.6*smoothstep(80.,260.,d))+vec3(0,2.2*a.g*smoothstep(120.,220.,d)+3.*wide+.4*rock,0);
+float l=max(dot(n,uL),0.)*lit(fold(receiver.xz),receiver.y,.001*d*rock)*near(vW+n*.05)*smoothstep(.3,1.,foot);
+/* The last sun reaches the heights through the most air, and paints them. */
+vec3 k=c*(uLC*mix(vec3(1),vec3(1.1,.76,.84),uEve*uLate*smoothstep(8.,34.,y))*(.318*l+.02*a.r)+(ambient(n)+bounce(y,n)*2.4*smoothstep(.4,4.,y)+moonlight(vW,normalize(n+vec3(0,.3,0))))*a.r);if(d<70.)k+=c*lamp(vW,n);float open=l/max(dot(n,uL),1e-3);if(uMirror>0.)k+=shine(n,e,mix(mix(mix(.55,.95,max(dull,max(grass,smoothstep(.1,.55,a.g)))),mix(.42,.85,dull),s),.36,wet*(1.-s)),open*(1.-.6*wet),a.r*(1.-.85*shore));k+=s*uLC*.03*open*pow(max(dot(e,uL),0.),4.);
+/* Snow in the blue hour is paler than the sky above it. */k=mix(vec3(dot(k,vec3(.3,.59,.11))),k,foot*(1.-.4*s*uBand));k=enc(far(k,vW));o=vec4(k*edge,edge);}`],
+		wood: [PLACE+`centroid out vec3 vC,vP;
+void main(){vec3 w,n;place(w,n);float c=aT.w;vP=vec3(aP.x+aP.z*.7+c,aP.y,step(-.5,aN.w));
+float m=textureLod(uTile,aT.xy*.021,0.).a,gold=uGold*smoothstep(.44,.54,m+(c-.5)*.34);vec3 k=mix(mix(vec3(.024,.05,.026),vec3(.05,.085,.034),fract(c*9.7)),mix(vec3(.5,.17,.015),vec3(.62,.36,.03),smoothstep(.1,.7,fract(c*9.7))),gold);k*=mix(vec3(1),mix(vec3(1.25,1.5,.8),vec3(2.5,2.5,1.),fract(c*23.1)*fract(c*23.1)),uFair*(1.-gold)*smoothstep(-14.,20.,uSnow))*mix(vec3(.5,.52,.72),vec3(1),smoothstep(-14.,20.,uSnow));k=mix(k,vec3(.06,.045,.035),step(aN.w,-.5));
+k=leaf(k);float frost=smoothstep(-4.,6.,aT.z-uSnow+4.)*smoothstep(.62,1.12,aN.w*.75+fract(c*3.3)*.4);k=mix(k,mix(vec3(.74,.81,.92),vec3(.53,.585,.74),uFair),frost*.9);
+float deep=mix(.3,1.,clamp(aN.w,0.,1.))*mix(.5,1.,clamp(aP.y,0.,1.));vec3 e=normalize(w-uEye);float sh=lit(w);if(uSet.y<99.)sh*=near(w+uL*.12);float l=max(dot(n,uL)*.75+.25,0.)*sh,rim=pow(max(dot(e,uL),0.),6.)*sh*clamp(aN.w,0.,1.);
+k=k*(uLC*.318*l*deep*1.25+(ambient(n)*.95+bounce(w.y,n)*mix(2.6,5.5,smoothstep(3.,16.,w.y))+moonlight(w,n))*deep+(uSet.y<99.?lamp(w,n):vec3(0)))+(k*.5+.012)*uLC*.35*rim;if(uMirror>0.&&uSet.y<99.)k+=shine(n,e,.5,sh*deep*.7,deep*.25);vC=enc(far(k,w));gl_Position=uVP*vec4(w*vec3(1,uMirror,1),1.);}`,
+		/* Needles hang in tufts, bark runs upwards. */
+		'centroid in vec3 vC,vP;out vec4 o;void main(){float tuft=.5;if(uMirror>0.)tuft=texture(uTile,vP.xy*mix(vec2(9.,.8),vec2(4.6,3.6),vP.z)).b;o=vec4(vC*(.55+.9*tuft),1.);}'],
+		house: [HOME+`out vec3 vW,vP;out vec4 vN;void main(){vP=aP;vW=home(aP);vN=vec4(turn(aN.xyz),aN.w);gl_Position=uVP*vec4(vW*vec3(1,uMirror,1),1.);}`,
+		`in vec3 vW,vP;in vec4 vN;out vec4 o;void main(){vec3 n=normalize(vN.xyz),e=normalize(vW-uEye);int part=int(vN.w+.5);float along=vP.x+vP.z,rows=part==1?18.:12.,row=fract(vP.y*rows),seam=smoothstep(0.,.16,min(row,1.-row)),grain=texture(uTile,part==1?vec2(along*1.1+floor(vP.y*rows)*.37,vP.y*2.):vec2(along*.3,vP.y*4.)).b,snow=part==1?step(uSnow,8.):0.,rough=.7;
+/* Round logs with dark joints and grain, rows of shingles, rough stone; the eaves and the ground take the sky away. */
+vec3 k=vec3(.1,.055,.03),m=n;float open=1.;
+if(part==0){k=mix(vec3(.19,.112,.064),vec3(.3,.18,.1),uFair)*(.45+.55*seam)*(.6+.8*grain);m.y+=(row-.5)*1.1;open=(1.-.65*smoothstep(.2,.42,vP.y)*step(vP.y,.43))*(.5+.5*smoothstep(.04,.2,vP.y));}
+else if(part==1){k=mix(vec3(.1,.078,.07)*(.35+.65*smoothstep(0.,.3,row))*(.45+1.1*grain),mix(vec3(.62,.7,.82),vec3(.48,.54,.68),uFair)*(.85+.3*grain),snow);m.xz+=(grain-.5)*.3*(1.-snow);rough=mix(.5,.42,snow);}
+else if(part==3){float b=texture(uTile,(vP.xy+vP.z)*.9).b;k=vec3(.15,.14,.13)*(.4+1.2*b);m+=(texture(uTile,(vP.xy+vP.z)*.9).rgb-.5)*.8;open=.35+.65*smoothstep(-.1,.1,vP.y);rough=.6;}
+m=normalize(m);float sun=lit(vW+n*.1)*near(vW+n*.05);
+k=k*(uLC*.318*max(dot(m,uL),0.)*sun+ambient(m)*.85*open+moonlight(vW,m)+lamp(vW,m)*(part==1||vP.y>.5?.08:1.6))+shine(m,e,rough,sun,open*.7);
+if(part==2){vec2 q=vec2(abs(vN.x)>abs(vN.z)?vP.z:vP.x-(vP.x<0.?-.3:.3),vP.y-.235),r=abs(q),f=fwidth(q)*.7;float pane=(1.-smoothstep(.1-f.x,.1+f.x,r.x))*(1.-smoothstep(.105-f.y,.105+f.y,r.y))*smoothstep(.011-f.x,.011+f.x,r.x)*smoothstep(.011-f.y,.011+f.y,abs(q.y-.012));k=mix(k,shine(n,e,.08,sun,1.)+ambient(n)*.06+vec3(1.,.5,.16)*(1.2-q.y*3.)*.43*uLamp,pane);}o=vec4(enc(far(k,vW)),1.);}`],
+		/* Mist over the lake, and the sunbeams in it, at a quarter of the size. */
+		mist: ['uniform vec3 uF,uR,uU;out vec2 vP;out vec3 vD;void main(){vP=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;vD=uF+vP.x*uR+vP.y*uU;gl_Position=vec4(vP,0.,1.);}', `in vec2 vP;in vec3 vD;out vec4 o;uniform sampler2D uDeep;uniform vec2 uPart,uTexel;uniform float uMist;
+void main(){float l=length(vD),z=textureLod(uDeep,(vP*.5+.5)*uPart+uTexel,0.).r;vec3 d=vD/l;float t=z>=1.?900.:2.*.5*900./(900.+.5-(z*2.-1.)*(900.-.5))*l;if(d.y<0.)t=min(t,-uEye.y/d.y);float end=min(t,520.);
+/* No mist before the first bank or high above it. */
+if(-end*d.z<18.){o=vec4(0,0,0,1);return;}
+ivec2 g=ivec2(gl_FragCoord.xy)&1;float j=(float((g.x^g.y)*2+g.y)+.5)*.25,T=1.;vec3 c=vec3(0);float m=max(dot(d,uL),0.),hg=.0509/pow(1.36-1.2*m,1.5)*.9+.05;vec3 amb=textureLod(uSky,vec2(atan(d.x,-d.z)/6.28318+.5,mix(.35,.75,uBand)),3.5).rgb;
+for(int i=int(ceil(20.*sqrt(18./(-end*d.z))-j));i<20;i++){float a=(float(i)+j)/20.,b=(float(i)+j+1.)/20.;a*=a*end;b*=b*end;vec3 w=uEye+d*a;float y=max(w.y,0.);if(y>32.)break;vec2 q=w.xz*.0075+vec2(uTime*.0011,uTime*.0004);float n=textureLod(uTile,q,0.).a+(textureLod(uTile,w.xz*.031-vec2(uTime*.0024,0.),0.).a-.5)*.45;
+float low=smoothstep(.4,.7,n)*exp(-y*.55)*.05*smoothstep(18.,70.,-w.z),bank=exp(-y*.36)*.009*uMist*smoothstep(80.,220.,-w.z)*smoothstep(.3,.75,n),r=(low+bank)*uMist,e=exp(-r*(b-a));vec3 s=uLC*hg*lit(w)+amb*.85;c+=T*(1.-e)*s;T*=e;if(T<.02)break;}o=vec4(c*uExp,T);}`],
+		bird: [`uniform vec4 uAt,uGo;uniform vec2 uSize;out vec2 vP;flat out int vPart;
+/* Each wing, breast and tail occupies a pair of triangles. Shorten the farther wing in a bank, the body as it turns towards us. */
+void main(){
+ int i=gl_VertexID%6;vPart=gl_VertexID/6;
+ vec2 q=vec2[6](vec2(0,0),vec2(1,0),vec2(0,1),vec2(0,1),vec2(1,0),vec2(1,1))[i];
+ float side=vPart%2==0?1.:-1.;
+ vec2 p;
+ if(vPart<2){
+  vP=vec2(q.x,mix(-.6,1.,q.y));
+  float x=q.x*side*(1.-.085*abs(uGo.x)-.07*abs(uGo.w)-side*.29*uAt.w);
+  p=vec2(x,vP.y+x*uAt.w);
+ }else{
+  vP=vec2(q.x,(q.y-.5)*.4);
+  vec2 f=normalize(uGo.xy);
+  p=f*vP.x*side*(.23+.32*abs(uGo.x))+vec2(-f.y,f.x)*vP.y;
+ }
+ gl_Position=vec4((uAt.xy+p*uAt.z*vec2(1,-1))/uSize*vec2(2,-2)+vec2(-1,1),0,1);
+}`, `uniform vec4 uGo;uniform float uStars;in vec2 vP;flat in int vPart;out vec4 o;
+void main(){
+ float x=vP.x,y=vP.y,d,edge;
+ if(vPart<2){
+  /* The wrist leads the tip through the stroke. The outer feathers narrow to a point. */
+  float arc=x*(1.-x)*(1.85-1.1*x+.28*uGo.z)+x*(.16+.44*uGo.w);
+  float w=(.121+.018*x)*(1.-x*x);
+  d=w-abs(y-arc);
+  edge=(y-arc)/max(.02,w);
+ }else{
+  float w=vPart==2?(.114-.04*x)*(1.-smoothstep(.57,1.,x)):.12-.067*smoothstep(0.,.55,x)+.07*smoothstep(.55,1.,x);
+  d=min(w-abs(y),.84+abs(y)-x);
+  edge=y*6.;
+ }
+ float a=clamp(.5+d/max(.001,fwidth(d)),0.,1.);
+ /* At dusk the leading edge catches the light. At night the trailing feathers stay in shadow. */
+ vec3 shade=mix(vec3(.035,.057,.108),vec3(.09,.14,.20),uFair);
+ vec3 light=mix(vec3(.81,.91,1.),vec3(1.,.72,.52),uEve*(1.-uBand));
+ float moon=smoothstep(.45,.8,max(uBand,uStars));
+ float lit=(.985-.14*x)*smoothstep(.71-1.45*moon,1.42-1.6*moon,edge);
+ o=vec4(mix(shade,light,lit),1.)*a;
+}`],
+		flake: [`uniform vec3 uF,uR,uU;uniform float uFall,uPx;out float vA;void main(){float i=float(gl_VertexID);vec3 s=fract(fract(sin(vec3(i*12.9898,i*78.233,i*37.719)+1.)*43758.5453)+vec3(uTime*.012+sin(uTime*.4+i)*.004,-uTime*(.05+.03*fract(i*.37)),0.));float z=mix(5.,34.,sqrt(s.z));vec3 w=uEye+normalize(uF)*z+uR*(s.x*2.4-1.2)*z+uU*(s.y*2.4-1.2)*z;gl_Position=uVP*vec4(w,1.);gl_PointSize=uPx*(.02/z);vA=min(1.,gl_PointSize)*uFall;gl_PointSize=max(gl_PointSize,1.);}`,
+		'in float vA;out vec4 o;void main(){float r=length(gl_PointCoord*2.-1.);o=vec4(1.)*vA*(1.-smoothstep(.2,1.,r))*.8;}'],
+		scene: ['uniform vec3 uF,uR,uU;out vec2 vP;out vec3 vD;flat out vec3 vUp,vTop;void main(){vUp=ambient(vec3(0,1,0))/uShade;vTop=skyAt(vec3(0,1,0));vTop/=dot(vTop,vec3(.2126,.7152,.0722));vP=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;vD=uF+vP.x*uR+vP.y*uU;gl_Position=vec4(vP,0.,1.);}', `
+in vec2 vP;in vec3 vD;/* The light from overhead and its hue are the same in every pixel. */flat in vec3 vUp,vTop;out vec4 o;uniform sampler2D uLand,uMir,uAir,uDeep;uniform vec2 uPart,uTexel;uniform float uPix,uStars,uCover,uClear,uSheet,uPuff;uniform vec3 uHigh,uGlow,uF,uU;uniform vec4 uEnds;uniform vec2 uPage;uniform vec4 uTone;
+uniform sampler2D uWaves;uniform float uLip;
+/* A graduated filter, as a photographer sets it before a bright sky: full to the end of the words, gone at the ridge line, and lighter beside them. p is in rem from the top left. */
+float filtered(vec2 p){float a=1.-smoothstep(uEnds.z,max((.5+.5*(uF.y-.12)/uU.y)*uPage.y,uEnds.z+3.),p.y);return uEnds.z>0.?a*(1.-.85*smoothstep(0.,24.,p.x-uEnds.x)):0.;}
+float cl(vec2 u){return textureLod(uTile,u,0.).a*.72+textureLod(uTile,u*3.1+.37,0.).a*.28;}
+/* Fair weather: a few small heaps, placed clear of the words. Each has its direction, the height of its flat base, half its width and its height. The sun lights the tops from the right, the base stays blue. */
+const vec4 HEAPS[8]=vec4[](vec4(.165,.205,.066,.05),vec4(.45,.262,.085,.062),vec4(-.02,.148,.05,.02),vec4(.075,.166,.03,.013),vec4(-.63,.225,.09,.06),vec4(.72,.2,.11,.066),vec4(-.3,.152,.04,.017),vec4(.3,.4,.05,.03));
+vec4 puffs(vec3 d){float x=atan(d.x,-d.z)+.05*sin(uTime*.00157);vec4 o=vec4(0);for(int i=0;i<8;i++){vec4 h=HEAPS[i];vec2 q=(vec2(x,d.y)-h.xy)/h.zw;if(abs(q.x)>1.25||q.y<-.5||q.y>1.5)continue;
+vec2 p=vec2(x,d.y*1.25)*.055/h.z+float(i)*.37;float n=textureLod(uTile,p*3.4+uTime*.00025,0.).a-.5,f=textureLod(uTile,p*12.,0.).a-.5,t=(1.-q.x*q.x)*(.62+n*1.5)+f*.5,w=smoothstep(0.,.34,t-q.y)*smoothstep(-.2,.12,q.y+n*.5+f*.35)*(1.-smoothstep(.8,1.2,abs(q.x)));
+float l=textureLod(uTile,p*3.4+vec2(.035,.05)+uTime*.00025,0.).a-.5,b=clamp(.36+q.y*.62+q.x*.16+(n-l)*2.2+f*.5,0.,1.);o=mix(o,vec4(vec3(b*.36),1.),w);}return o;}
+vec3 heaven(vec3 d,float sharp,float thin){vec3 c=skyAt(d);if(uFair==1.&&sharp==0.)return c;float m=dot(d,uSun),q=dot(d,uMoon);
+if(uStars>0.&&sharp>0.){vec3 g=d*190.,i=floor(g);float h=fract(sin(dot(i,vec3(127.1,311.7,74.7)))*43758.5453);vec3 f=fract(g)-.5-(vec3(fract(h*17.),fract(h*31.),fract(h*47.))-.5)*.6;float b=smoothstep(.93,1.,h);c+=uStars*1.5*b*b*(1.-smoothstep(0.,.16,length(f)))*(.75+.25*sin(uTime*(1.+h*3.)+h*90.))*mix(vec3(1.,.8,.6),vec3(.7,.85,1.),fract(h*71.))*.5*smoothstep(.02,.3,d.y);
+float w=dot(d,normalize(vec3(.55,.62,.42)));vec2 u=vec2(d.x+d.z*.4,d.y-d.z*.3);c+=uStars*exp(-w*w*16.)*vec3(.012,.013,.02)*smoothstep(.3,.85,cl(u*.32))*1.4*smoothstep(.05,.4,d.y);}
+float e=0.;
+if(uSheet>0.){vec2 u=d.xz/(d.y+.09)*.034+vec2(uTime*.00025+.875,0.),k=normalize(mix(uSun.xz,uMoon.xz,uStars))*.012;float mean=textureLod(uTile,u*vec2(.8,1.5),6.).a-.45,a=cl(u*vec2(.8,1.5))-mean+.36*exp(-d.y*4.)-.14;if(sharp>0.&&a>uCover-.16)a+=((textureLod(uTile,u*7.+.11,0.).a-.5)*.34+(textureLod(uTile,u*23.+.6,0.).a-.5)*.2)*(.35+.65*uEve);e=smoothstep(uCover,uCover+.26,a)*smoothstep(.015,.13,d.y)*(1.-thin*uClear)*uSheet;
+if(e>0.){float b=(cl((u+k)*vec2(.8,1.5))-mean)*.5+a*.5,s=exp(-max(b-uCover,0.)*7.),r=max(mix(m,q,uStars),0.);c=mix(c,uHigh*mix(vec3(1),mix(vec3(.6,.72,1.05),mix(vec3(1.25,1.,.7),vec3(1.08,.95,.95),smoothstep(.12,.36,d.y)),s),uEve*uLate)*(.06+.27*s+.35*pow(r,10.)*s+.9*pow(r,90.)*s)+vUp*.75,e*.82*(1.-exp(-d.y*22.)));}}
+if(uPuff>0.&&sharp>0.&&d.y>.12&&d.y<.46){vec4 k=puffs(d);c=mix(c,uHigh*k.rgb+vUp*.5*(1.-k.r),k.a*uPuff*(1.-smoothstep(.6,.95,thin)));}
+/* The reflected discs spread their light over the ripples within a pixel. */
+c+=uSunC*(uDisc*uDisc*uDisc*smoothstep(.9999-.0004*(1.-uDisc)-.00009*(1.-sharp),.99995,m)*mix(10.,16.,sharp)*(1.-e*.85)+pow(max(m,0.),1400.)*(.06+.64*uDisc)+pow(max(m,0.),420.)*.035*(1.-uDisc)+pow(max(m,0.),180.)*(.02+.04*uDisc))*(1.-uFair);
+if(uMoonC.b>0.){float disc=sharp>0.?smoothstep(.99991,.99997,q):.78*smoothstep(.99979,.99998,q);if(disc>0.){vec2 f=(d.xy-uMoon.xy)*90.;c+=vec3(.43,.43,.4)*(.62+.38*smoothstep(.36,.6,textureLod(uTile,f*.1+.2,0.).a))*disc*smoothstep(.01,.12,uMoonC.b)*(1.-e*.5);}c+=uMoonC*(pow(max(q,0.),2400.)*.16+pow(max(q,0.),160.)*.045);}return c;}
+/* How far the land lies beyond the words. The last few lines may stop short of the title. */
+float margin(vec2 p,float left){
+float bottom=p.y-uEnds.z,right=mix(uEnds.x,uEnds.y,smoothstep(-9.5,-6.5,bottom));
+return max(max(p.x-right,(left-p.x)*2.6),bottom*3.5);}
+
+vec3 page(vec3 c,vec3 d,vec2 p,float land){
+/* The sky and its reflection share a graduated filter. */
+float a=filtered(p);
+if(land>0.){
+/* In a short view the words cross the rock and forest. Count mixed pixels
+   on the skyline with the sky, those on the far shore with the bank.
+   The bank keeps its screen height even where the water reflects the sky. */
+if(uTone.w!=0.){
+bool bank=vD.y<0.&&d.y*70.<uEye.y;
+vec2 at=vec2(p.x,(.5-.5*vP.y)*uPage.y);
+float edge=margin(at,uEnds.w);
+if((land>=.998||bank)&&edge<16.){
+/* Open the shadows for dark ink. For white, soften the highlights,
+   keeping the cool blue of rock and snow in shade. */
+float y=dot(c,vec3(.2126,.7152,.0722));
+vec3 tone=uTone.w>0.?c+max(0.,.415-.645*y)*(1.+.85*(c-y)):c/(1.+vec3(1.36,1.21,.78)*y);
+return mix(c,tone,filtered(at)*(1.-smoothstep(0.,16.,edge)));}}
+/* In a full-height view the filter comes in under the first letters. */
+a*=1.-land*smoothstep(0.,16.,margin(p,uEnds.w+min(uEnds.w*.35,2.8)));}
+float o=1.-max(dot(d,uMoon)-step(uStars,0.),dot(d,uSun)-step(uDisc,0.));o=1.+o*560.;a*=1.-inversesqrt(o*o*o);if(a<=0.)return c;
+vec3 l=pow(c,vec3(2.2))+1e-4;float y=dot(l,vec3(.2126,.7152,.0722)),top=uTone.x*(1.+uTone.z*smoothstep(.5,.85,min(l.r,l.b)/max(l.r,l.b))),x=y*y/(top*top),k=y*mix(inversesqrt(sqrt(sqrt(1.+x*x*x*x))),pow(1.+2.*x,-.4),land),x4=k*k*k*k,b4=uTone.y*uTone.y*uTone.y*uTone.y;k=sqrt(sqrt(sqrt(x4*x4+b4*b4)));
+l=mix(vec3(y),l,k>y?1.-.9*land*(1.-y/k):1.+(.4+mix(mix(.8,.5,uBand),.15,land)*uEve)*(1.-k/y));/* Bright rock and snow have lost the colour of the last light to the film; dimmed, they show it again, the paler the more. */l*=mix(vec3(1),mix(vec3(1.12,.92,1.1),vec3(1.34,.77,1.2),smoothstep(.3,.75,l.g/max(l.r,l.b))),land*uEve*(1.-uBand)*clamp(2.*(1.-k/y),0.,1.));
+/* Dimmed gold would be brown, so the sky gives way to the blue overhead as far as it is dimmed: wholly in the morning, by a third in the evening. */
+l=mix(l,mix(vTop,vec3(1),.3*(1.-uEve))*y,(1.-mix(.7,1.,uBand)*uEve)*(1.-uStars)*(1.-land)*mix(.6*smoothstep(-.1,.6,(l.r-l.b)/y),1.,(1.-smoothstep(0.,1.6,uTone.z))*(1.-uFair))*(1.-smoothstep(.45,.9,y))*smoothstep(0.,.22,1.-k/y));return mix(c,pow(max(l*k/y,0.),vec3(.4545)),a);}
+void main(){vec2 s=vP*.5+.5,q=vec2(s.x,1.-s.y)*uPage;float land=0.;vec3 d=normalize(vD),c=vec3(0);
+/* The closest water is in front of both the first mist and the first land. */
+bool clear=d.y<=-.16;vec4 L=clear?vec4(0):textureLod(uLand,min(s*uPart,uPart-uTexel),0.);if(L.a<.998){if(d.y>-.0002)c=heaven(vec3(d.x,max(d.y,0.),d.z),1.,filtered(q))*uExp;else{
+float t=-uEye.y/d.y;vec2 p=uEye.xz+d.xz*t;float lod=log2(max(t*uPix/sqrt(-d.y)*30.,1.)),wind=mix(.18,1.25,smoothstep(.42,.62,textureLod(uTile,p*vec2(.004,.011)+uTime*.0006,0.).a));
+/* The long swell carries the short waves, which catch even a light breath close to the eye. */
+float close=1.-smoothstep(8.,23.,t);
+vec3 wave=textureLod(uTile,p*vec2(.05,.15)+uTime*vec2(-.009,.012),lod).rgb-.5;
+vec2 ripple=textureLod(uWaves,p*vec2(.15,.223)+uTime*vec2(.02,.013)+wave.xy*.025,lod+.55).rg-.5;
+vec3 cap=textureLod(uWaves,p*vec2(.45,.64)-uTime*vec2(.017,.011)+ripple*.045,lod+1.65).rgb;
+vec2 tip=cap.xy-.5,g=(wave.xy+ripple*.59+tip*(.18+.21*close))*wind;
+vec2 f=fold(p);float h=p.y>-25.?4.:max(-textureLod(uH,f,0.).r,0.),k=smoothstep(0.,1.4,h)/(1.+t*.022);/* Waves need depth, so at the edge the mirror is still. It begins at the far waterline: a wave that looks above it would find no woods there, only sky. */
+vec2 mu=s+(g*vec2(.05,.16)+close*vec2(.028,.013)*tip)*k;mu.y=min(mu.y,.5-.5*(uF.y+uEye.y/80.)/uU.y-.007*k);
+/* Nearer waves spread the image over a wider patch. Keep that patch inside a reduced mirror. */
+vec4 M=textureLod(uMir,min(mu*uPart,uPart-uTexel*(uPart.x<1.?12.:0.)),.8+.95*close);
+vec2 slope=g*(1.-.34*close);vec3 n=normalize(vec3(slope.x*.16,1.,slope.y*.24)),r=reflect(d,n);/* What lies lower is behind the ridge. */r.y=max(r.y,max(.1,-d.y*.85))+.07*uEve;r=normalize(r);
+float sun=lit(f,.15,0.),near=1.-smoothstep(55.,85.,t);vec3 body=mix(mix(vec3(.035,.075,.06),vec3(.09,.62,.56),uFair*near),vec3(.004,.018,.022),1.-exp(-h*.9))*(vUp*1.4+uLC*.05*sun);
+float F=.02+.98*pow(1.-max(dot(-d,n),0.),5.);F=mix(F,1.,.12)*mix(1.,.45,uFair*near*exp(-h*1.6));land=M.a;q.y=(1.+uF.y/uU.y)*uPage.y-q.y;vec3 mir=dec(M.rgb);mir=mix(mir,vec3(dot(mir,vec3(.3,.59,.11))),.22*uEve*M.a);if(M.a<.998)mir+=(1.-M.a)*heaven(r,0.,filtered(q))*uExp;c=mix(body*uExp,mir,F);
+float sp=pow(max(dot(reflect(d,normalize(vec3(g.x*.5,1.,g.y*.75))),uL),0.),260.)*sun;vec3 gl=uLC*uExp*(sp*.8+.02*pow(max(dot(r,uL),0.),40.));c+=gl/(1.+gl*.25);
+/* A cap glints as the swell tips it into the light. */
+if(uFair>0.&&t<46.&&d.x>0.)c+=uFair*uLC*uExp*.86*cap.b*sun*smoothstep(-.19,.21,dot(wave.xy+ripple,uL.xz)+wave.z*.48)*smoothstep(.2,1.1,wind)*smoothstep(.1,.58,d.x)*smoothstep(.4,2.,h)*(1.-smoothstep(15.,46.,t));
+c*=mix(.5,1.,smoothstep(0.,.7,h));}
+c=min(c,vec3(40.));}
+if(!clear){c=mix(c,dec(L.rgb/max(L.a,.002)),L.a);
+/* The four neighbouring rays take turns along the march. Interpolate their mean wherever
+   there is mist, keeping foreground trees clear. A cutoff in thin mist makes square steps. */
+vec2 size=vec2(textureSize(uAir,0)),uv=s*size-.5,base=floor(uv);
+vec4 A=textureLod(uAir,(base+1.)/size,0.);
+if(A.a<1.&&d.y<.26){
+vec2 f=uv-base;
+vec3 x=vec3(1.-f.x,1.,f.x),y=vec3(1.-f.y,1.,f.y);
+/* The depth buffer stops at the bank. Count the lake too, out to the near edge of the filter. */
+float lake=max(0.,(uU.y/size.y-.5*vD.y)/uEye.y-.5/900.),z=max(lake,1.-textureLod(uDeep,s*uPart,0.).r),ws=0.,qm=0.;
+A=vec4(0);
+for(int i=0;i<9;i++){
+ivec2 k=ivec2(i%3,i/3);vec2 at=(base+vec2(k)+.5)/size;
+float q=max(lake,1.-textureLod(uDeep,at*uPart+uTexel,0.).r),w=(x[k.x]*y[k.y]+.0004)/(.004+abs(q-z)/max(max(q,z),1e-5));
+A+=texelFetch(uAir,clamp(ivec2(base)+k,ivec2(0),ivec2(size)-1),0)*w;ws+=w;qm=max(qm,q);}
+A/=ws;A=mix(A,vec4(A.rgb*.2,mix(1.,A.a,.2)),smoothstep(1.15,1.6,z/max(qm,1e-5))*smoothstep(.006,.009,z));}
+c=c*A.a+A.rgb;}
+vec2 v=(vP-uGlow.xy)*vec2(uTexel.y/uTexel.x,1.);float w=dot(v,v);if(uLamp>0.&&w<.05)c+=vec3(1.,.42,.12)*uLamp*uExp*uGlow.z*(.006*exp(-w*1100.)+.0032*exp(-w*150.));
+c=film(c);c=pow(clamp(c,0.,1.),vec3(.4545));float gr=dot(c,vec3(.3,.59,.11));c=clamp(mix(vec3(gr),c,1.08),0.,1.);if(d.y>0.||L.a>0.||land<1.)c=mix(c,page(c,vec3(d.x,abs(d.y),d.z),q,L.a),max(1.-land,L.a));c+=(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5)/255.;o=vec4(c,clamp((uLip-gl_FragCoord.y)*${1 / FEATHER},0.,1.));}`]
+	}
+	/* END LAKE SHADERS */
+	let P, side
+	/* Everything the card holds is made from here on, at the start and again after the browser has taken the context away. */
+	function compile() {
+		gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
+		side = gl.getExtension('KHR_parallel_shader_compile')
+		P = {}
+		for (const k in SOURCES) {
+			const p = gl.createProgram()
+			SOURCES[k].forEach((text, i) => { const s = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(s, HEAD + text); gl.compileShader(s); gl.attachShader(p, s) })
+			gl.linkProgram(p)
+			P[k] = { p }
+		}
+	}
+	const linked = () => !side || Object.keys(P).every((k) => gl.getProgramParameter(P[k].p, side.COMPLETION_STATUS_KHR))
+	function inspect(k) {
+		const { p } = P[k], at = P[k].at = []
+		if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(k + ': ' + gl.getProgramInfoLog(p) + gl.getAttachedShaders(p).map((s) => gl.getShaderInfoLog(s)).join(''))
+		for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const { name, type } = gl.getActiveUniform(p, i); at.push([name, gl.getUniformLocation(p, name), type]) }
+	}
+	function use({ p, at }, values) {
+		gl.useProgram(p)
+		for (const [name, where, type] of at) {
+			const v = values[name]
+			if (v === undefined) continue
+			if (type === gl.FLOAT) gl.uniform1f(where, v)
+			else if (type === gl.FLOAT_VEC2) gl.uniform2fv(where, v)
+			else if (type === gl.FLOAT_VEC3) gl.uniform3fv(where, v)
+			else if (type === gl.FLOAT_VEC4) gl.uniform4fv(where, v)
+			else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(where, false, v)
+			else gl.uniform1i(where, v)
+		}
+	}
+	const UNIT = { uH: 0, uS: 1, uMir: 2, uN: 3, uSky: 4, uTile: 5, uLand: 6, uDeep: 7, uAir: 8, uCast: 9, uTop: 10, uNext: 11, uWaves: 12, uStone: 13 }
+	let made = []
+	const HALF = [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null], BYTE = [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null]
+	function texture(unit, w, h, [inside, format, type, data], filter = gl.LINEAR, wrap = gl.CLAMP_TO_EDGE, across = wrap) {
+		const t = gl.createTexture()
+		made.push(t)
+		gl.activeTexture(gl.TEXTURE0 + unit)
+		gl.bindTexture(gl.TEXTURE_2D, t)
+		gl.texImage2D(gl.TEXTURE_2D, 0, inside, w, h, 0, format, type, data)
+		for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, across], [gl.TEXTURE_WRAP_T, wrap]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+		return t
+	}
+	const frameOf = (colour, depth) => {
+		const f = gl.createFramebuffer()
+		gl.bindFramebuffer(gl.FRAMEBUFFER, f)
+		for (const [at, what] of [[gl.COLOR_ATTACHMENT0, colour], [gl.DEPTH_ATTACHMENT, depth]]) {
+			if (what instanceof WebGLTexture) gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, what, 0)
+			else if (what) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, what)
+		}
+		return f
+	}
+	const store = (samples, format, w, h) => { const b = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h); return b }
+	let empty
+	function sheet(name, frame, w, h, values, y = 0) {
+		gl.disable(gl.DEPTH_TEST)
+		gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+		gl.viewport(0, y, w, h)
+		use(P[name], values)
+		gl.bindVertexArray(empty)
+		gl.drawArrays(gl.TRIANGLES, 0, 3)
+	}
+	const mips = (unit, near = gl.LINEAR_MIPMAP_LINEAR) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, near) }
+
+	/* Shapes: a detailed conifer for the near shore, a plain one for the slopes, and a cabin. */
+	const rand = (i) => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s) }
+	function shape(make) {
+		const v = [], at = [], known = new Map()
+		const corner = (c) => { const k = c.map((x) => x.toFixed(4)).join(); if (!known.has(k)) { known.set(k, known.size); v.push(...c) } at.push(known.get(k)) }
+		const tri = (a, b, c, na, nb, nc, wa, wb = wa, wc = wa) => [[a, na, wa], [b, nb, wb], [c, nc, wc]].forEach(([p, n, w]) => { const l = Math.hypot(...n) || 1; corner([...p, ...n.map((x) => x / l), w]) })
+		make(tri)
+		const vao = gl.createVertexArray()
+		gl.bindVertexArray(vao)
+		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW)
+		;[[0, 3, 0], [1, 4, 12]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, o) })
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
+		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(at), gl.STATIC_DRAW)
+		return { vao, n: at.length }
+	}
+	/* A near conifer, seen from all sides. */
+	const conifer = (tiers, sides) => (tri) => {
+		for (let i = 0; i < 5; i++) { const [a, b] = [i, i + 1].map((k) => (k / 5) * 6.2832), p = (t, y, r) => [Math.cos(t) * r, y, Math.sin(t) * r]; tri(p(a, 0, 0.035), p(b, 0, 0.035), p(a, 0.35, 0.025), p(a, 0, 1), p(b, 0, 1), p(a, 0, 1), -1) }
+		for (let t = 0; t < tiers; t++) {
+			const u = t / tiers, y0 = 0.1 + 0.88 * u, tall = (1.02 - u) * 0.36 + 0.06, r = 0.25 * (1 - u) ** 0.86 + 0.02, top = [0, Math.min(1.04, y0 + tall), 0]
+			for (let i = 0; i < sides; i++) {
+				const at = (k, out) => { const a = ((k + t * 0.37) / sides) * 6.2832, j = 0.72 + 0.5 * rand((k % sides) * 7 + t * 31 + (out ? 0 : 3)); return [Math.cos(a) * r * (out ? j : 0.55), y0 - (out ? 0.035 * j : -0.03), Math.sin(a) * r * (out ? j : 0.55)] }
+				const nor = (p) => [p[0], 0.42 * Math.hypot(p[0], p[2]) + 0.02, p[2]]
+				const l = at(i, false), m = at(i + 0.5, true), n = at((i + 1) % sides, false); if (i === sides - 1) { const a = at(0, false); n.splice(0, 3, ...a) } tri(l, m, top, nor(l), nor(m), nor(m), 0.35, 1, 0.55); tri(m, n, top, nor(m), nor(n), nor(m), 1, 0.35, 0.55)
+			}
+		}
+	}
+	/* A far spruce: a slim spire of uneven tiers, each a fan of boughs that hang. Its sides that face away are left out. */
+	const spruce = (tiers, boughs) => (tri) => {
+		for (let t = 0; t < tiers; t++) {
+			const u = t / tiers, y = 0.07 + 0.86 * u ** 0.92, r = 0.215 * (1 - u) ** 0.8 + 0.018, top = [0, Math.min(1.05, y + (1.05 - y) * (t === tiers - 1 ? 1 : 0.62)), 0], n = boughs * 2
+			const at = (k) => { const a = ((k + t * 0.7) / n) * 6.2832, tip = k % 2, j = tip ? 0.8 + 0.42 * rand((k % n) * 5 + t * 17) : 0.56; return [Math.cos(a) * r * j, y - (tip ? 0.045 * j * (1 - u * 0.6) : -0.022), Math.sin(a) * r * j, tip] }
+			for (let k = 0; k < n; k++) if (Math.cos(((k + 0.5 + t * 0.7) / n) * 6.2832) > -0.35) { const [a, b] = [at(k), at((k + 1) % n)], nor = ([x, , z]) => [x, 0.4 * Math.hypot(x, z) + 0.02, z]; tri(a.slice(0, 3), b.slice(0, 3), top, nor(a), nor(b), [Math.cos(((k + 0.5 + t * 0.7) / n) * 6.2832), 0.5, Math.sin(((k + 0.5 + t * 0.7) / n) * 6.2832)], a[3] ? 1 : 0.3, b[3] ? 1 : 0.3, 0.42) }
+		}
+	}
+	const cabin = (tri) => {
+		/* Each part has its number: 0 logs, 1 roof, 2 window, 3 stone, 4 trim. */
+		const quad = (a, b, c, d, n, w) => { tri(a, b, c, n, n, n, w); tri(a, c, d, n, n, n, w) }, x = 0.52, z = 0.36, y = 0.42, r = 0.78, o = 0.09
+		const box = ([a, b, c], [d, e, f], w) => { quad([a, b, f], [d, b, f], [d, e, f], [a, e, f], [0, 0, 1], w); quad([a, b, c], [a, b, f], [a, e, f], [a, e, c], [-1, 0, 0], w); quad([d, b, f], [d, b, c], [d, e, c], [d, e, f], [1, 0, 0], w); quad([a, e, f], [d, e, f], [d, e, c], [a, e, c], [0, 1, 0], w) }
+		quad([-x, -0.3, z], [x, -0.3, z], [x, y, z], [-x, y, z], [0, 0, 1], 0); quad([-x, -0.3, -z], [x, -0.3, -z], [x, y, -z], [-x, y, -z], [0, 0, -1], 0)
+		for (const s of [-1, 1]) { quad([s * x, -0.3, -z], [s * x, -0.3, z], [s * x, y, z], [s * x, y, -z], [s, 0, 0], 0); tri([s * x, y, -z], [s * x, y, z], [s * x, r, 0], [s, 0, 0], [s, 0, 0], [s, 0, 0], 0) }
+		for (const s of [-1, 1]) quad([-x - o, y - 0.07, s * (z + o)], [x + o, y - 0.07, s * (z + o)], [x + o, r + 0.03, 0], [-x - o, r + 0.03, 0], [0, 0.7, s * 0.7], 1)
+		for (const s of [-1, 1]) quad([s * (x + o), y - 0.1, z + o], [s * (x + o), y - 0.05, z + o], [s * (x + o), r + 0.05, 0], [s * (x + o), r - 0.02, 0], [s, 0, 0], 4)
+		quad([-x - o, y - 0.1, z + o], [x + o, y - 0.1, z + o], [x + o, y - 0.06, z + o], [-x - o, y - 0.06, z + o], [0, 0, 1], 4)
+		box([-x - 0.03, -0.3, -z - 0.03], [x + 0.03, 0.05, z + 0.03], 3)
+		box([-0.13, -0.3, z], [0.13, 0.025, z + 0.16], 3)
+		box([0.2, 0.55, -0.02], [0.34, 1, 0.12], 3)
+		for (const c of [-0.3, 0.3]) quad([c - 0.125, 0.105, z + 0.006], [c + 0.125, 0.105, z + 0.006], [c + 0.125, 0.365, z + 0.006], [c - 0.125, 0.365, z + 0.006], [0, 0, 1], 2)
+		quad([-x - 0.006, 0.105, -0.125], [-x - 0.006, 0.105, 0.125], [-x - 0.006, 0.365, 0.125], [-x - 0.006, 0.365, -0.125], [-1, 0, 0], 2)
+		quad([-0.075, 0.05, z + 0.006], [0.075, 0.05, z + 0.006], [0.075, 0.36, z + 0.006], [-0.075, 0.36, z + 0.006], [0, 0, 1], 4)
+	}
+	/* Matrices, by columns. */
+	const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o }
+	const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+	const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+	const basis = (yaw, pitch) => { const f = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, Math.sin(yaw)]; return { f, r, u: cross(r, f) } }
+	const look = (e, { f, r, u }) => new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, e), -dot(u, e), dot(f, e), 1])
+	const lens = (fov, aspect, n, f) => { const t = 1 / Math.tan(fov / 2); return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0]) }
+	const cube = (l, c, r) => { const x = basis(Math.atan2(l[0], -l[2]), Math.asin(l[1])), k = [x.r, x.u, l.map((v) => -v)]; return new Float32Array([0, 1, 2].flatMap((i) => [...k.map((v) => v[i] / r), 0]).concat(k.map((v) => -dot(v, c) / r), 1)) }
+	const ray = (az, up) => [Math.sin(az) * Math.cos(up), Math.sin(up), -Math.cos(az) * Math.cos(up)]
+	const RAD = Math.PI / 180, step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
+
+	/* The hour gives the sun, the moon, the colour of their light and how long the eye would open. */
+	const SUN = 20, MOON = 0.4
+	const through = (up) => { const e = Math.max(up, -1.2) + 2.6 * step(9, -1, up), m = 1 / (Math.sin(Math.max(e, 0) * RAD) + 0.15 * (e + 3.885) ** -1.253); return [0.0464, 0.108, 0.2648].map((r, i) => Math.exp(-m * 0.92 * (r + 0.0058 + [0.0098, 0.0282, 0.0013][i])) * step(-2.4, 1.4, up)) }
+	const OPEN = [[-14, 5.6], [-6, 5.5], [-4.4, 4.9], [-3, 2.9], [-1, 1], [1, 0.45], [4, 0.27], [9, 0.25], [20, 0.3], [55, 0.33]]
+	/* The painted sky by the height of the sun, as it shall look: at the ridges, above them, overhead, and the light on the clouds. Down to the morning's end, then through the evening and the blue hour. */
+	const film = (c) => { const f = (x) => x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), m = Math.max(...c), k = f(m); return c.map((v) => f(v) + (v / m * k - f(v)) * (0.6 - 0.5 * k ** 3)) }
+	/* The light that the film turns into this colour. */
+	const tint = (c) => { const goal = [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2); let v = goal; for (let n = 0; n < 30; n++) v = film(v).map((y, i) => v[i] * goal[i] / y); return v }
+	const SKY = [[-12, '#2a5088', '#17356c', '#0c1d49', '#1c3460'], [-7.5, '#62aad2', '#2a66b8', '#132f80', '#3f68b0'], [-4.2, '#9cc0dc', '#4a80cc', '#1d43a4', '#6484cc'], [-1.8, '#eca894', '#b878b0', '#4c56a6', '#e08aa0'], [1, '#f4b894', '#d086b0', '#646cb4', '#f2a49c'], [5, '#f6c49c', '#ce98c4', '#687ebe', '#f4b2b0'], [10, '#f6cca8', '#c8a2ce', '#5c82ce', '#f6c2b0'], [15, '#e6e0d8', '#8cb8e4', '#4884d0', '#f0e6d6'], [22, '#b4daf0', '#68a9df', '#3a80ca', '#f2eee6'], [55, '#9ccdee', '#599ddb', '#2f73c3', '#f2f0ea']].map(([up, ...c]) => [up, ...c.map(tint)])
+	const between = (list, x) => { const i = clamp(list.filter(([a]) => a <= x).length, 1, list.length - 1), [a, ...p] = list[i - 1], [b, ...q] = list[i], k = clamp((x - a) / (b - a), 0, 1); return p.map((v, n) => v.map((w, m) => w + (q[n][m] - w) * k)) }
+	const shortView = () => leaf[1] < 42
+	function light(hour) {
+		const ground = shortView() ? 1 : 0
+		const high = sunHeight(hour), x = (hour + 6) % 24, dusk = hour > 12
+		/* The sun comes up in the pass, a little ahead of its light, swings aside to model the peaks and goes down behind us. The moon crosses the same pass. */
+		const az = (7.4 + 66 * step(6.4, 8.4, hour) + 4.2 * Math.max(0, hour - 6.3) + 18 * step(13, 18, hour)) * RAD, moon = ray((7.5 + x * 0.2) * RAD, (10.4 + 3 * Math.sin(Math.PI * clamp(x / 12, 0, 1))) * RAD)
+		const fair = step(9, 20, high), late = dusk ? step(-8, 0, high) * step(23, 7, high) : 0, eve = dusk ? step(-8, -4, high) * step(16, 7, high) : 0, blue = dusk ? step(0, -4, high) * step(-14, -9, high) : 0
+		const rise = dusk ? 0 : step(-1, 3, high) * step(15, 8, high), glow = eve * step(9, 0, high), sun = ray(az, (high + (dusk ? 0 : 9 * step(14, -4, high))) * RAD), sunC = through(high).map((v, i, [r]) => (v + glow * r * [0, 0.4, 0.56][i]) * SUN * (1 + fair * [0.92, 0.72, 0.46][i]) * (1 + eve * [1.7, 0.75, 0.9][i] + rise * [0.9, 0.6, 0.15][i])), dim = dusk ? step(-8, -17, high) : step(-3.5, -9, high), moonC = [0.62, 0.9, 1.36].map((v) => v * MOON * dim)
+		const byDay = high > -3, open = Math.exp(between(OPEN.map(([a, v]) => [a, [Math.log(v)]]), high)[0][0]) * (1 + late ** 2)
+		const paint = dusk ? step(-14, -10, high) : fair, [low, mid, top, cloud] = between(SKY, dusk ? high : Math.max(high, 15)).map((c) => c.map((v) => v / open))
+		/* How much there is in the air: a golden layer at dawn, a ribbon on the water at night, next to nothing by day. */
+		const air = 0.004 + 0.06 * (dusk ? dim : 1 - step(2, 16, high)) + (dusk ? 0 : 0.68 * step(-9, 0, high) * step(17, 7, high))
+		return {
+			high, air, uFair: fair, uEve: eve, uLate: late, uSunk: dusk ? step(8, 1.5, high) : 0, uDisc: dusk ? 0 : step(15, 10, high), uStars: dusk ? step(-4.2, -9.5, high) : dim, uExp: open,
+			uSun: sun, low: ray(az, high * RAD), uSunC: sunC, uMoon: moon, uMoonC: moonC, uL: byDay ? sun : moon, uLC: byDay ? sunC : moonC,
+			uPaint: paint, uLow: low, uMid: mid, uOver: top, uSunE: [SUN, SUN, SUN], uMoonE: moonC.map((v) => v * 0.5), uNight: dim + (dusk ? 0 : 9 * step(9, -2, high) * step(-10, -4, high)), uSky3: 1 - 0.55 * step(9, 19, high), uDusk: dusk ? 0 : step(-9, -1, high) * step(14, 5, high),
+			/* The glow in the pass: gold before sunrise, the last warm band in the blue hour. */
+			uGate: dusk ? [0.05, -0.999] : [Math.sin(az), -Math.cos(az)], uThin: dusk ? 25 : 7, uBand: blue, uGlowC: dusk ? [1, 0.36, 0.12].map((v) => v * 6 * blue * step(-10, -5, high) / open) : [1, 0.36, 0.2].map((v) => v * 0.3 * step(-5.5, -2.2, high) * step(14, 6, high)),
+			/* The light of the sky on the land, and what the lit peaks add in the evening. */
+			uShade: [0, 1, 2].map((i) => 1 + fair * [-0.22, -0.22, -0.4][i] + blue * [6.2, 7, 5.6][i] + eve * (1 - blue) * [0.3, 0.62, 1.2][i]), uRose: [1, 0.7, 0.84].map((v) => v * 0.18 * eve * step(13, 5, high) * step(-2.5, 1, high)),
+			/* High clouds in the evening, at night and at dawn, small heaps by day. */
+			uSheet: 1 - step(9, 15, high), uPuff: step(12, 18, high), uCover: 0.45, uHigh: through(Math.max(high + 3.4, 1.4)).map((v, i) => (v * SUN * step(-7, 1.5, high) ** 2 + moonC[i] * 0.6) * (1 - paint) + 3 * cloud[i] * paint),
+			/* The sky's limits. On the land a positive fourth value lifts
+			   shadows for dark ink, a negative one dims highlights for white. */
+			uTone: high < TURN ? [0.172, 0.16 * step(0, TURN, high), 0, -ground] : [0.16 * Math.exp(0.45 * (high - TURN)), 0.186, 5 * step(TURN, 14.5, high), ground], uClear: step(16, 11.5, high) * step(3, 9, high),
+			uLamp: 12 * step(6, -4, high) / open
+		}
+	}
+	/* Land and its reflection are drawn only when the light or the camera changes. */
+	const COLUMNS = small ? 300 : 420, ROWS = small ? 340 : 480, HW = small ? 1024 : 2048, SW = small ? 384 : 512, CW = small ? 512 : 1024
+	let layers = null, boxW = 0, boxH = 0, wide = 1, narrow = false, drawnAs = '', shownAs = '', litAs = '', framed = '', stirred = false, ready = false, leant = 0, seen = true
+	let stood = null, painted = '', flight = [], leaf = [0, 0], ends = [0, 0, 0, 0], rested = 0, strip = 0, sight, near, front, plain, slips, house, counted = false, chosen = 0, shadeF, skyF, castF, topF, openF
+	const aim = { x: 0, y: 0 }, lean = { x: 0, y: 0 }, cabinAt = [12.6, 0.64, -36]
+	/* How far the land reaches to either side, as a share of the distance: enough for this window, and more for a very wide one. */
+	let reach = 0, COLS = 0
+	const spans = () => Math.max(...bounds().map(Math.abs)) > 0.95 ? 1.5 : 1
+
+	/* Room for a turn, in CSS pixels. Stay left of the pass on a phone and
+	   above it on a wide screen. When the words or a close lens fill the sky,
+	   use the margin above the words, clear of the tools. */
+	function orbit(w, h, lines, low, rem) {
+		if (w < h) {
+			const top = Math.max(h * 0.39, low * rem + 22)
+			if (top < h * 0.5) return [24, w / 2 - 65, top, Math.max(h * 0.49, top + 44)]
+		} else if (w / h < 4.3) {
+			const bottom = h * 0.18
+			const upper = Math.max(0, ...lines.filter(([, , , top]) => top * rem < bottom + 12).map(([x]) => x * rem))
+			const left = Math.max(w / 2 - 12, upper + 38)
+			const right = Math.min(w - 140, w / 2 + h * 0.38)
+			if (right - left > 76) return [left, right, Math.max(20, h * 0.06), bottom]
+		}
+		return [Math.max(32, w / 2 - 240), w / 2, 15, 33]
+	}
+	/* The page in rem, and where the words end in it: right, right in the last lines, down, and left. */
+	function measure(w, h) {
+		const line = document.createRange(), at = canvas.getBoundingClientRect(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), words = document.createTreeWalker(page, NodeFilter.SHOW_TEXT), all = []
+		while (words.nextNode()) { line.selectNodeContents(words.currentNode); for (const r of line.getClientRects()) if (r.width) all.push([(r.right - at.left) / rem, (r.bottom - at.top) / rem, (r.left - at.left) / rem, (r.top - at.top) / rem]) }
+		const low = Math.max(...all.map(([, y]) => y))
+		leaf = [w / rem, h / rem]
+		flight = orbit(w, h, all, low, rem)
+		ends = [Math.max(...all.map(([x]) => x)), Math.max(...all.filter(([, y]) => y > low - 5).map(([x]) => x)), low, Math.min(...all.map(([, , x]) => x))]
+		/* When longer messages reach the ridge in a full-height view,
+		   start the land filter in the margin beside the first letters. */
+		if (w >= h && !shortView() && low > leaf[1] * 0.34) ends[3] -= 1.5
+	}
+	function drop() {
+		chosen++
+		if (!layers) return
+		layers.textures.forEach((t) => gl.deleteTexture(t)); layers.stores.forEach((b) => gl.deleteRenderbuffer(b)); layers.frames.forEach((f) => gl.deleteFramebuffer(f))
+		made = made.filter((t) => !layers.textures.includes(t)); layers = null
+	}
+	function size(w, h) {
+		if (!w || !h) return
+		measure(w, h)
+		boxW = w; boxH = h
+		wide = w / h
+		narrow = wide < 1
+		if (spans() > reach) return start()
+		const [W, H] = stretch(w, h), frame = [W, H].join()
+		if (framed !== frame) { framed = frame; stood = null; strips('open', openF, HW / 2, 1, columns(HW / 2)); choose() }
+		shownAs = ''
+		if (layers?.w === W && layers.h === H) return
+		drop()
+		const mw = Math.ceil(W / 2), mh = Math.ceil(H / 2), aw = Math.ceil(W / 4), ah = Math.ceil(H / 4)
+		const land = texture(UNIT.uLand, W, H, BYTE), deep = texture(UNIT.uDeep, W, H, [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null], gl.NEAREST), next = texture(UNIT.uNext, W, H, BYTE, gl.NEAREST), mirror = texture(UNIT.uMir, mw, mh, BYTE), air = texture(UNIT.uAir, aw, ah, HALF)
+		const stores = [store(4, gl.RGBA8, W, H), store(4, gl.DEPTH_COMPONENT24, W, H), store(0, gl.DEPTH_COMPONENT24, mw, mh), store(0, gl.RGBA8, W, H), store(0, gl.DEPTH_COMPONENT24, W, H)]
+		const smooth = frameOf(stores[0], stores[1]), flat = frameOf(land, deep), below = frameOf(mirror, stores[2]), airF = frameOf(air), nextF = frameOf(next, stores[4]), whole = frameOf(stores[3])
+		layers = { w: W, h: H, mw, mh, aw, ah, smooth, flat, below, airF, nextF, whole, textures: [land, deep, next, mirror, air], stores, frames: [smooth, flat, below, airF, nextF, whole] }
+		drawnAs = ''
+	}
+	/* Where trees are sown: from, to, how far aside, how many. On the headland, on the far shore, and up the slopes until the ground lets none grow. */
+	const NEAR = [24, 64, 0.8, 1100], PLAIN = [58, 240, 0.78, small ? 15000 : 27000], HIGH = [240, 380, 0.78, small ? 14000 : 30000], SETS = [NEAR, PLAIN, HIGH], FRONT = 150, HEADLAND = [20, 1, -37], SEEN = 256
+	/* A very wide window looks closer instead of farther to the sides, where a picture only stretches. */
+	const angle = () => Math.min(Math.tan((narrow ? 0.96 : 0.62) / 2), 1.4 / wide)
+	/* From the one place on the shore most of the land hides behind other land or lies beside the view. Only the rest is drawn, the nearest first. */
+	const bounds = () => [-1, 1].map((k) => Math.tan((narrow ? 0.17 : 0) + k * Math.atan(angle() * wide)) + k * 0.05)
+	/* In strips, so that no single piece of work holds the display. */
+	async function strips(name, frame, w, n, [a, b] = [0, w * reach]) {
+		gl.enable(gl.SCISSOR_TEST)
+		for (let i = 0; i < n; i++) {
+			gl.scissor(a, (w / n) * i, b - a, w / n)
+			sheet(name, frame, w * reach, w, { ...UNIT, uHome: cabinAt })
+			if (n > 1) await drained()
+		}
+		gl.disable(gl.SCISSOR_TEST)
+	}
+	/* The columns of a sheet w high that this window sees. */
+	const columns = (w) => bounds().map((v, i) => clamp(Math.round((v / 2 + reach / 2) * w) + i * 16 - 8, 0, w * reach))
+	const drawn = [{}, {}]
+	function choose() {
+		const [left, right] = bounds(), inside = (x, d, room) => x > left * (d - 6) - room && x < right * (d - 6) + room
+		const shows = (u, v, tall, eye) => { const i = (clamp(Math.round(v * SEEN - 0.5), 0, SEEN - 1) * SEEN + clamp(Math.round(u * SEEN - 0.5), 0, SEEN - 1)) * 3, top = sight[i]; /* The lake also shows the bank just below the water. */return top > (eye > 1 ? -1.5 : -0.1) && top + tall > sight[i + eye] }
+		const some = (tree) => tree.spots.filter(([x, z]) => inside(x, 6 - z, 4) && shows(x / (6 - z) / (2 * reach) + 0.5, Math.log((6 - z) / 8) / 4.4773, 4.5, 1)), woods = some(plain), headland = some(near)
+		load(gl.ARRAY_BUFFER, near.seen, new Float32Array(headland.flat())); near.count = headland.length
+		drawn.forEach((view, lake) => {
+			const quads = []
+			for (let j = 0; j + 1 < ROWS; j++) for (let i = 0; i + 1 < COLS; i++) {
+				const u = (i + 0.5) / (COLS - 1), v = (j + 0.5) / (ROWS - 1), d = 8 * Math.exp(v * 4.4773)
+				if (inside((u - 0.5) * 2 * reach * d, d, 3 + d * 0.01) && shows(u, v, (lake ? 3 : 1.5) + d * 0.01, 1 + lake)) quads.push(j * COLS + i)
+			}
+			/* High up the trees are too small for the lake to show. */
+			view.quads = quads
+			keep(view, lake ? woods.filter(([, z]) => z > -PLAIN[1]) : woods, net(quads, () => true))
+		})
+		counted = false; chosen++
+	}
+	const load = (where, buffer, data) => { gl.bindVertexArray(null); gl.bindBuffer(where, buffer); gl.bufferData(where, data, gl.STATIC_DRAW) }
+	/* The trees come in three kinds: up to view.front with all boughs, up to view.full plain, the rest as one triangle each. */
+	const SLIP = [[0.05, 0.06, -0.17, 0.81, 0.32, -0.49, 0.8], [0.05, 0.06, 0.17, 0.81, 0.32, 0.49, 0.8], [0, 1, 0, 0.89, 0.45, 0, 0.42]]
+	function keep(view, trees, corners, rest = []) {
+		Object.assign(view, { trees: trees.concat(rest), full: trees.length, corners: corners.length, front: view === drawn[0] ? trees.filter(([, z]) => z > -FRONT).length : 0 })
+		load(gl.ARRAY_BUFFER, view.list ??= gl.createBuffer(), new Float32Array(trees.flat()))
+		const leaves = new Float32Array(rest.length * 33)
+		rest.forEach((tree, i) => SLIP.forEach((corner, k) => { leaves.set(corner, i * 33 + k * 11); leaves.set(tree, i * 33 + k * 11 + 7) }))
+		load(gl.ARRAY_BUFFER, view.slips ??= gl.createBuffer(), leaves)
+		load(gl.ELEMENT_ARRAY_BUFFER, view.net ??= gl.createBuffer(), new Uint32Array(corners))
+	}
+	/* The net of the ground in blocks of 4 by 4 pieces: whole where fine says so, else two triangles. Along a whole neighbour a coarse block takes all its corners, so that no crack opens. Pieces are cut from right to left, but far on the left the other way, along the crest that runs there, or it would be a saw. */
+	const turned = (i) => i < (COLS - 1) * (0.5 - 0.31 / reach)
+	function net(quads, fine) {
+		const has = new Uint8Array(COLS * ROWS), whole = (i, j) => i >= 0 && j >= 0 && i < COLS - 1 && j < ROWS - 1 && fine(i, j), corners = []
+		for (const a of quads) has[a] = 1
+		for (let j = 0; j < ROWS - 1; j += 4) for (let i = 0; i < COLS - 1; i += 4) {
+			const I = Math.min(i + 4, COLS - 1), J = Math.min(j + 4, ROWS - 1), id = (x, y) => y * COLS + x, cells = [], all = whole(i, j)
+			for (let y = j; y < J; y++) for (let x = i; x < I; x++) if (has[id(x, y)]) cells.push(id(x, y))
+			if (!cells.length) continue
+			if (all) { for (const a of cells) corners.push(a, a + 1, a + COLS + turned(i), a + !turned(i), a + COLS + 1, a + COLS); continue }
+			const ring = [], side = (x, y, X, Y, split) => { const n = split ? Math.max(Math.abs(X - x), Math.abs(Y - y)) : 1; for (let k = 0; k < n; k++) ring.push(id(x + (X - x) * k / n, y + (Y - y) * k / n)) }
+			side(i, j, I, j, whole(i, j - 4)); side(I, j, I, J, whole(i + 4, j)); side(I, J, i, J, whole(i, j + 4)); side(i, J, i, j, whole(i - 4, j))
+			if (ring.length === 4) corners.push(ring[0], ring[1], ring[3 - turned(i)], ring[+!turned(i)], ring[2], ring[3])
+			else ring.forEach((a, k) => corners.push(a, ring[(k + 1) % ring.length], id((i + I) >> 1, (j + J) >> 1)))
+		}
+		return corners
+	}
+	/* Of these about half still hides behind the trees in front. So, soon after the first picture, each tree and each piece of ground is drawn as a number from the middle and the four corners the pointer can lead to, and what reaches no pixel is drawn in its simplest form from then on: a pointer between those places may still find it. It goes in small steps, and rarely while something moves. */
+	async function census() {
+		counted = true
+		const { w, h, mw, mh, nextF } = layers, mine = chosen, all = new Uint8Array(w * h * 4), found = drawn.map((view) => new Uint8Array(1 + view.trees.length)), seen = drawn.map(() => new Uint8Array(COLS * ROWS))
+		for (const lake of [0, 1]) for (const [x, y] of [[0, 0], [-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+			await rest(stirred ? 400 : 0)
+			if (mine !== chosen) return
+			if (!moving()) { counted = false; return }
+			const view = drawn[lake], [W, H] = lake ? [mw, mh] : [w, h], into = gl.createBuffer(), { eye, vp } = stand(x, y), s = { ...UNIT, uFrom: lake ? mul(vp, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) : vp, uEye: eye, uGrid: [COLS, ROWS] }
+			gl.enable(gl.DEPTH_TEST)
+			gl.bindFramebuffer(gl.FRAMEBUFFER, nextF)
+			gl.viewport(0, 0, W, H)
+			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+			use(P.cast, { ...s, uSet: NEAR, uSize: 2.25, uFirst: 2 ** 23 })
+			grove(near, near.seen, 0, near.count)
+			use(P.cast, { ...s, uSet: PLAIN, uSize: 2.5, uFirst: 1 })
+			grove(view.front ? front : plain, view.list, 0, view.front)
+			use(P.cast, { uFirst: 1 + view.front })
+			grove(plain, view.list, view.front, view.trees.length)
+			use(P.mark, s)
+			ground(view, 0, view.corners / 3)
+			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, into)
+			gl.bufferData(gl.PIXEL_PACK_BUFFER, W * H * 4, gl.STREAM_READ)
+			gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+			try {
+				await drained()
+				gl.bindBuffer(gl.PIXEL_PACK_BUFFER, into)
+				gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, all, 0, W * H * 4)
+				gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+			} finally { gl.deleteBuffer(into) }
+			const marks = new Uint32Array(all.buffer, 0, W * H)
+			for (let from = 0; from < marks.length; from += 2 ** 18) {
+				await rest(0)
+				if (mine !== chosen) return
+				for (let i = from, end = Math.min(marks.length, from + 2 ** 18); i < end; i++) { const v = marks[i] & 0xffffff; if (v < 2 ** 20) found[lake][v] += found[lake][v] < 255; else if (v < 2 ** 23) seen[lake][v - 2 ** 20] = 1 }
+			}
+		}
+		for (const lake of [0, 1]) {
+			await rest(0)
+			if (mine !== chosen) return
+			/* A piece of ground bears the number of the corner behind it, or of the next one where it is cut the other way. */
+			const view = drawn[lake], fine = (i, j) => { for (let y = -RIM; y < 4 + RIM; y++) for (let x = -RIM; x < 4 + RIM + turned(i); x++) if (seen[lake][(j + y + 1) * COLS + i + x]) return true }, shown = (_, i) => found[lake][i + 1] > FEW
+			keep(view, view.trees.filter(shown), net(view.quads, fine), view.trees.filter((...t) => !shown(...t)))
+		}
+		rested = Math.min(rested, CALM)
+	}
+	function grove(tree, list, from, to) {
+		gl.bindVertexArray(tree.vao)
+		gl.bindBuffer(gl.ARRAY_BUFFER, list)
+		gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 16, from * 16)
+		gl.drawElementsInstanced(gl.TRIANGLES, tree.n, gl.UNSIGNED_SHORT, 0, to - from)
+	}
+	function thicket({ slips: list }, from, to) {
+		gl.bindVertexArray(slips)
+		gl.bindBuffer(gl.ARRAY_BUFFER, list)
+		;[[3, 0], [4, 12], [4, 28]].forEach(([n, o], i) => gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, o))
+		gl.drawArrays(gl.TRIANGLES, from * 3, (to - from) * 3)
+	}
+	function ground({ net }, from, to) {
+		gl.bindVertexArray(empty)
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, net)
+		gl.drawElements(gl.TRIANGLES, (to - from) * 3, gl.UNSIGNED_INT, from * 12)
+	}
+	/* The headland as the light sees it, or the sky above it. */
+	function casting(s, frame) {
+		gl.enable(gl.DEPTH_TEST)
+		gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+		gl.viewport(0, 0, CW, CW)
+		gl.clear(gl.DEPTH_BUFFER_BIT)
+		use(P.castHome, s)
+		gl.bindVertexArray(house.vao)
+		gl.drawElements(gl.TRIANGLES, house.n, gl.UNSIGNED_SHORT, 0)
+		use(P.cast, { ...s, uSet: NEAR, uSize: 2.25 })
+		grove(near, near.all, 0, near.spots.length)
+	}
+	/* The land comes in PARTS of about the same cost: the headland, five of woods, the rest ground. */
+	const PARTS = 14, FEW = 2, RIM = 0
+	function solid(s, mirrored, part = -1) {
+		const slice = (n, k, of) => part < 0 ? [0, n] : [Math.floor(n * k / of), Math.floor(n * (k + 1) / of)]
+		if (part < 1) {
+			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+			use(P.house, s)
+			gl.bindVertexArray(house.vao)
+			gl.drawElements(gl.TRIANGLES, house.n, gl.UNSIGNED_SHORT, 0)
+			use(P.wood, { ...s, uSet: NEAR, uSize: 2.25 })
+			grove(near, near.seen, 0, near.count)
+		}
+		const view = drawn[+mirrored]
+		if (part < 6 && part) {
+			const [from, to] = slice(view.trees.length, part - 1, 5)
+			use(P.wood, { ...s, uSet: PLAIN, uSize: 2.5 })
+			const cut = clamp(view.front, from, to), end = clamp(view.full, from, to)
+			if (cut > from) grove(front, view.list, from, cut)
+			if (end > cut) grove(plain, view.list, cut, end)
+			if (to > end) thicket(view, end - view.full, to - view.full)
+		}
+		if (part < 0 || part > 5) {
+			use(P.land, { ...s, uGrid: [COLS, ROWS] })
+			/* Only the reflected eye, below ground, sees the underside of the bank. */
+			if (!mirrored) gl.enable(gl.CULL_FACE)
+			ground(view, ...slice(view.corners / 3, part - 6, PARTS - 6))
+			if (!mirrored) gl.disable(gl.CULL_FACE)
+		}
+	}
+	/* Once the picture rests, the land is drawn a few more times, each a part of a pixel aside, and averaged for clean edges. Each frame takes one part of that, and the first motion ends it. */
+	const SHIFTS = [[0.31, 0.44], [-0.44, 0.19], [0.12, -0.38]], CALM = 14
+	function refine(s, step) {
+		const time = Math.floor(step / (PARTS + 1)), part = step % (PARTS + 1)
+		if (time >= SHIFTS.length) return
+		gl.enable(gl.DEPTH_TEST)
+		gl.bindFramebuffer(gl.FRAMEBUFFER, layers.smooth)
+		if (part < PARTS) {
+			const [x, y] = SHIFTS[time], shift = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x * 2 / layers.w, y * 2 / layers.h, 0, 1])
+			gl.viewport(0, 0, layers.w, layers.h)
+			return solid({ ...s, uVP: mul(shift, s.uVP) }, false, part)
+		}
+		copy(layers.smooth, layers.nextF, gl.COLOR_BUFFER_BIT)
+		gl.enable(gl.BLEND)
+		gl.blendColor(0, 0, 0, 1 / (time + 2))
+		gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
+		gl.depthMask(false)
+		sheet('again', layers.flat, layers.w, layers.h, UNIT)
+		gl.depthMask(true)
+		gl.disable(gl.BLEND)
+	}
+	function mirror(s) {
+		gl.enable(gl.DEPTH_TEST)
+		gl.bindFramebuffer(gl.FRAMEBUFFER, layers.below)
+		gl.viewport(0, 0, layers.mw, layers.mh)
+		solid({ ...s, uMirror: -1 }, true)
+		mips(UNIT.uMir)
+	}
+	function copy(from, to, what, w = layers.w, h = layers.h) {
+		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from)
+		gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to)
+		gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, what, gl.NEAREST)
+	}
+	const STRIPS = 11, project = (vp, [x, y, z]) => { const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; return [(vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w] }
+	const stand = (x, y) => { const h = angle(), eye = [x * 0.55, 2.3 + y * 0.22, 0], yaw = (narrow ? 0.17 : 0) - x * 0.012, b = basis(yaw, Math.atan(h * (narrow ? 0.36 : 0.25))); return { h, eye, yaw, b, vp: mul(lens(Math.atan(h) * 2, wide, 0.5, 900), look(eye, b)) } }
+	/* Keep the initial phase small for the shaders. The wind and mist don't loop together. */
+	let previous = phase(), t = previous % 4000
+	const signature = ({ hour, season, birds, paused }) => [hour, season, birds, paused].join()
+	async function render(ms) {
+		if (!layers) return
+		const current = settings()
+		const { hour, season, paused } = current
+		painted = signature(current)
+		const weather = SEASONS[season]
+		const drift = 1 - Math.exp(-clamp(ms - leant, 0, 100) / 260)
+		leant = ms
+		if (paused || slow) Object.assign(aim, lean)
+		else {
+			const at = phase()
+			t += at - previous + (at < previous - PERIOD / 2 ? PERIOD : 0)
+			previous = at
+		}
+		for (const w of ['x', 'y']) lean[w] = Math.abs(aim[w] - lean[w]) < 0.006 ? aim[w] : lean[w] + (aim[w] - lean[w]) * drift
+		const now = light(hour), { h, eye, yaw, b, vp } = stand(lean.x, lean.y)
+		const [gx, gy] = project(vp, [cabinAt[0], cabinAt[1] + 0.32, cabinAt[2]])
+		const s = { ...now, ...UNIT, ...weather, uTime: t, uMirror: 1, uEye: eye, uVP: vp, uHaze: 0.0002 + 0.0003 * now.air, uMist: now.air, uF: b.f, uR: b.r.map((v) => v * h * wide), uU: b.u.map((v) => v * h), uPix: (2 * h) / layers.h, uHome: cabinAt, uGlow: [gx, gy, 1], uFrom: cube(now.uL, HEADLAND, 16), uPage: leaf, uEnds: ends }
+		const as = [...eye, yaw, hour, season].join()
+		stirred = as !== drawnAs
+		if (hour !== litAs) {
+			litAs = hour
+			sheet('sky', skyF, 256, 128, { ...s, uSun: now.low })
+			mips(UNIT.uSky)
+		}
+		if (!stood || dot(stood, s.uL) < 1 - 2e-6) {
+			const [a, b] = columns(SW)
+			stood = s.uL
+			gl.enable(gl.SCISSOR_TEST)
+			gl.scissor(a, 0, b - a, SW)
+			sheet('shade', shadeF, SW * reach, SW, s)
+			gl.disable(gl.SCISSOR_TEST)
+			casting(s, castF)
+			if (slow || !ready) await drained()
+		}
+		if (stirred) {
+			drawnAs = as
+			mirror(s)
+			if (slow || !ready) await drained()
+			const { w, h } = layers
+			gl.enable(gl.DEPTH_TEST)
+			gl.bindFramebuffer(gl.FRAMEBUFFER, layers.smooth)
+			gl.viewport(0, 0, w, h)
+			solid(s, false)
+			copy(layers.smooth, layers.flat, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, w, h)
+			gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT])
+			if (slow || !ready) await drained()
+		}
+		rested = stirred ? 0 : rested + 1
+		if (rested > CALM) refine(s, rested - CALM - 1)
+		s.uPart = [1, 1]
+		s.uTexel = [0.5 / layers.w, 0.5 / layers.h]
+		s.uLip = layers.h + FEATHER
+		/* At rest only the water is new in every frame. Clouds and mist drift so slowly that the rest of the picture takes turns, one strip in each. */
+		const same = [as, ...s.uEnds].join(), shore = Math.ceil(layers.h * (0.5 - s.uF[1] / s.uU[1] / 2)) + 2
+		if (stirred) shownAs = ''
+		if (stirred || same !== shownAs || strip === 0) sheet('mist', layers.airF, layers.aw, layers.ah, s)
+		if (stirred) sheet('scene', null, layers.w, layers.h, s)
+		else {
+			if (same !== shownAs) { shownAs = same; strip = 0; sheet('scene', layers.whole, layers.w, layers.h, s) }
+			else {
+				gl.enable(gl.SCISSOR_TEST)
+				const at = (k) => shore + Math.round((layers.h - shore) * k / STRIPS)
+				const draw = (y, to) => { gl.scissor(0, y, layers.w, to - y); sheet('scene', layers.whole, layers.w, layers.h, s) }
+				draw(0, shore)
+				/* At the advancing edge high clouds can be ten frames apart. Feather the first few rows of the next strip. */
+				const to = at(strip + 1)
+				if (s.uSheet && strip + 1 < STRIPS) {
+					gl.enable(gl.BLEND)
+					gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+					s.uLip = to + FEATHER
+					draw(at(strip), s.uLip)
+					gl.disable(gl.BLEND)
+				} else draw(at(strip), to)
+				gl.disable(gl.SCISSOR_TEST)
+				strip = (strip + 1) % STRIPS
+			}
+			copy(layers.whole, null, gl.COLOR_BUFFER_BIT)
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+		}
+		gl.enable(gl.BLEND)
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+		/* A slow frame may have waited for the card while a new record arrived. */
+		const birds = settings().birds
+		if (birds) {
+			const [left, right, top, bottom] = flight
+			const width = right - left, height = bottom - top
+			/* Leave room to bank at either end. Project the span in CSS pixels
+			   so that a change of lens or pixel density never hides the flock. */
+			const gap = Math.min(2 * Math.PI / birds, width < 160 || height < 56 ? 0.94 : 0.7)
+			const span = Math.min(narrow ? 14 : 15, width * gap * 0.2, Math.max(10, height * gap * 0.35))
+			const cx = (left + right) / 2 + lean.x * boxH * (narrow ? 0.01 : 0.017)
+			const cy = (top + bottom) / 2 + lean.y * 2
+			use(P.bird, { uSize: [boxW, boxH], uFair: now.uFair, uEve: now.uEve, uBand: now.uBand, uStars: now.uStars })
+			gl.bindVertexArray(empty)
+			for (let i = 0; i < birds; i++) {
+				const a = t * 0.21 + i * gap + 0.06 * Math.sin(i * 2 + t * 0.38)
+				const x = Math.cos(a), z = Math.sin(a)
+				const across = cx + width * x * (0.46 + 0.04 * Math.sin(t * 0.39 + i * 5))
+				const up = cy - height * z * (0.435 + 0.085 * Math.sin(t * 0.84 + i * 4))
+				const bank = x * 0.32 + Math.sin(a * 3 + i) * 0.16
+				const beat = t * 6 + i * 1.7, stroke = clamp(Math.sin(t * 0.7 + i * 2) * 2 + 0.4, 0, 1)
+				use(P.bird, {
+					uAt: [across, up, span * (1 + z * 0.09 + (1 - i % 3) * 0.05), bank],
+					uGo: [-z, x * 0.45, Math.sin(beat) * stroke, Math.sin(beat - 0.8) * stroke]
+				})
+				gl.drawArrays(gl.TRIANGLES, 0, 24)
+			}
+		}
+		if (weather.uFall) { use(P.flake, { ...s, uPx: layers.h / h }); gl.bindVertexArray(empty); gl.drawArrays(gl.POINTS, 0, 900) }
+		gl.disable(gl.BLEND)
+		/* Change ink in the very frame in which the light changes. */
+		if (ready) {
+			head.classList.toggle('bright', now.high >= TURN)
+			if (!canvas.classList.contains('lit')) canvas.classList.add('lit')
+		}
+	}
+	/* Never queue pictures faster than the device can finish them. Slow devices keep
+	   a full-size still and draw only the last change made while they were busy. */
+	let tick, fence, last = 0, slow = false, late = 0, dirty = false, painting = false
+	const moving = () => seen && !document.hidden && !slow && !settings().paused
+	function next() {
+		if (ready && seen && !document.hidden && !tick && !painting) tick = requestAnimationFrame(loop)
+	}
+	function wake() { dirty = true; next() }
+	async function loop(ms) {
+		tick = 0
+		if (!ready || !seen || document.hidden || gl.isContextLost()) return
+		if (fence) {
+			if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return next()
+			gl.deleteSync(fence)
+			fence = null
+			if (!dirty && last && ms - last > 100 && ++late >= 3) slow = true
+			else if (ms - last < 60) late = 0
+		}
+		if (!dirty && !moving()) return
+		if (!dirty && !stirred && ms - last < 30) return next()
+		dirty = false
+		last = ms
+		if (boxW !== canvas.clientWidth || boxH !== canvas.clientHeight) {
+			size(canvas.clientWidth, canvas.clientHeight)
+			if (!ready) return
+		}
+		painting = true
+		try { await render(ms) } catch (error) { return failed(error) }
+		painting = false
+		fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+		if (moving() && !counted && rested > 20) census().catch(failed)
+		if (dirty || moving()) next()
+	}
+	function update() {
+		if (!ready) return
+		const w = canvas.clientWidth, h = canvas.clientHeight
+		if (!w || !h) return
+		if (boxW !== w || boxH !== h) return wake()
+		const old = [ends, flight].join()
+		measure(w, h)
+		if (old !== [ends, flight].join() || signature(settings()) !== painted) wake()
+	}
+
+	/* Getting ready goes piece by piece. A lost context or a different theme
+	   cancels even the work waiting for the graphics card. */
+	const GONE = {}
+	let turn = 0, rest
+	const drained = async () => {
+		const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+		gl.flush()
+		try {
+			do await rest(8); while (gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED)
+		} finally { gl.deleteSync(f) }
+	}
+	async function prepare() {
+		const mine = ++turn
+		dirty = ready = false
+		rest = async (ms) => {
+			await new Promise((done) => setTimeout(done, ms))
+			if (mine !== turn || gl.isContextLost()) throw GONE
+		}
+		const piece = async (act) => { await rest(0); return act() }
+		wide = canvas.clientWidth / canvas.clientHeight
+		narrow = wide < 1
+		framed = resolve(canvas.clientWidth, canvas.clientHeight).join()
+		/* Widening the view repopulates the same geometry buffers. Only a
+		   fresh context needs new programs and meshes. */
+		if (!P) {
+			await piece(compile)
+			while (!linked()) await rest(8)
+			/* A question to a busy card holds the page, so all are asked while it has nothing to do, a few at a time. */
+			await drained()
+			for (let i = 0, all = Object.keys(P); i < all.length; i += 6) await piece(() => all.slice(i, i + 6).forEach(inspect))
+			await piece(() => {
+				empty = gl.createVertexArray()
+				near = shape(conifer(9, 8)); front = shape(spruce(6, 6)); plain = shape(spruce(3, 3)); house = shape(cabin)
+				for (const tree of [near, front, plain]) { gl.bindVertexArray(tree.vao); gl.enableVertexAttribArray(2); gl.vertexAttribDivisor(2, 1) }
+				near.all = gl.createBuffer(); near.seen = gl.createBuffer(); drawn.forEach((view) => { view.list = view.slips = view.net = null })
+				slips = gl.createVertexArray(); gl.bindVertexArray(slips); for (const i of [0, 1, 2]) gl.enableVertexAttribArray(i)
+			})
+		}
+		/* A window much wider than before needs more land: the last picture stays until the new one is there. */
+		drop()
+		stood = null; drawnAs = shownAs = litAs = ''
+		if (made.length) {
+			for (const f of [castF, topF, shadeF, skyF, openF]) gl.deleteFramebuffer(f)
+			made.forEach((t) => gl.deleteTexture(t))
+			made = []
+		}
+		UNIT.uReach = reach = spans(); COLS = COLUMNS * reach
+		let answer, listF, list
+		await piece(async () => {
+			for (const [name, unit, w] of [['tile', UNIT.uTile, 512], ['waves', UNIT.uWaves, 256], ['stone', UNIT.uStone, 256]]) {
+				const frame = frameOf(texture(unit, w, w, BYTE, gl.LINEAR, gl.REPEAT))
+				sheet(name, frame, w, w, UNIT)
+				mips(unit)
+				gl.deleteFramebuffer(frame)
+			}
+			const ground = texture(UNIT.uNext, HW * reach, HW, HALF), groundF = frameOf(ground), heightF = frameOf(texture(UNIT.uH, HW * reach, HW, HALF))
+			await strips('ground', groundF, HW, 16)
+			await strips('height', heightF, HW, 4)
+			gl.deleteFramebuffer(heightF); gl.deleteFramebuffer(groundF); gl.deleteTexture(ground)
+		})
+		await piece(() => {
+			const depth = [gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null], sharp = texture(UNIT.uCast, CW, CW, depth)
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE)
+			castF = frameOf(null, sharp)
+			topF = frameOf(null, texture(UNIT.uTop, CW, CW, depth, gl.NEAREST))
+			shadeF = frameOf(texture(UNIT.uS, SW * reach, SW, HALF))
+			skyF = frameOf(texture(UNIT.uSky, 256, 128, HALF, gl.LINEAR, gl.CLAMP_TO_EDGE, gl.REPEAT))
+		})
+		/* What the page must know: the trees that grow, near and far, and what can be seen. It comes back in one piece and without holding the page. */
+		await piece(() => {
+			list = texture(UNIT.uAir, 256, 1024, HALF); listF = frameOf(list); answer = gl.createBuffer()
+			;SETS.forEach((set, i) => sheet('trees', listF, 256, 256, { ...UNIT, uSet: set }, i * 256))
+			sheet('sight', listF, SEEN, SEEN, UNIT, 768)
+			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, answer)
+			gl.bufferData(gl.PIXEL_PACK_BUFFER, 256 * 1024 * 16, gl.STREAM_READ)
+			gl.readPixels(0, 0, 256, 1024, gl.RGBA, gl.FLOAT, 0)
+			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+		})
+		await drained()
+		const told = new Float32Array(256 * 1024 * 4)
+		await piece(() => { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, answer); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, told); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(answer); gl.deleteFramebuffer(listF); gl.deleteTexture(list) })
+		await piece(() => {
+			/* Of a place and those around it the highest top counts, and the lowest line of sight. */
+			sight = new Float32Array(SEEN * SEEN * 3)
+			for (let k = 0; k < 3; k++) {
+				const pick = k ? Math.min : Math.max, at = (x, y) => told[(768 * 256 + y * SEEN + x) * 4 + k], edge = (i) => clamp(i, 0, SEEN - 1), rows = new Float32Array(SEEN * SEEN)
+				for (let y = 0; y < SEEN; y++) for (let x = 0; x < SEEN; x++) rows[y * SEEN + x] = pick(at(edge(x - 1), y), at(x, y), at(edge(x + 1), y))
+				for (let y = 0; y < SEEN; y++) for (let x = 0; x < SEEN; x++) sight[(y * SEEN + x) * 3 + k] = pick(rows[edge(y - 1) * SEEN + x], rows[y * SEEN + x], rows[edge(y + 1) * SEEN + x])
+			}
+			;SETS.forEach(([from, to, wide, all], set) => {
+				const tree = set ? plain : near, at = set * 256 * 1024
+				const part = (i, k) => (Math.imul(i, k) >>> 0) / 2 ** 32
+				if (set < 2) tree.spots = []
+				for (let i = 0; i < all * reach / wide; i++) if (told[at + i * 4]) {
+					const j = i - all, b = part(i, 2447445414), side = (part(i, 3242174889) - 0.5) * 2, D = Math.sqrt(from ** 2 + (to ** 2 - from ** 2) * (j < 0 ? i + b : (j + b) * wide / (reach - wide)) / all)
+					tree.spots.push([(j < 0 ? side * wide : Math.sign(side) * (wide + (reach - wide) * Math.abs(side))) * (D + 6), -D, told[at + i * 4 + 1], told[at + i * 4 + 2]])
+				}
+				tree.spots.sort((a, b) => b[1] - a[1])
+			})
+			load(gl.ARRAY_BUFFER, near.all, new Float32Array(near.spots.flat()))
+			casting({ ...UNIT, uHome: cabinAt, uFrom: cube([0, 1, 0], HEADLAND, 16) }, topF)
+			openF = frameOf(texture(UNIT.uN, HW * reach / 2, HW / 2, BYTE))
+			return strips('open', openF, HW / 2, 8, columns(HW / 2))
+		})
+		await piece(choose)
+		await drained()
+		const before = performance.now()
+		size(canvas.clientWidth, canvas.clientHeight)
+		if (mine !== turn) return
+		await render(before)
+		await drained()
+		slow = performance.now() - before > 250
+		ready = true
+		/* If the reader moved the slider while this first picture was drawing, keep
+		   the matching flat view until the new picture and its ink can appear together. */
+		if (painted === signature(settings())) canvas.classList.add('lit')
+		update()
+		next()
+	}
+	function failed(error) {
+		if (error === GONE || gl.isContextLost()) return
+		console.warn('Lake could not be drawn', error)
+		lost()
+	}
+	function start() { prepare().catch(failed) }
+	function lost() {
+		turn++
+		chosen++
+		painting = ready = false
+		cancelAnimationFrame(tick)
+		tick = last = late = 0
+		layers = P = stood = fence = null
+		made = []
+		framed = ''
+		canvas.classList.remove('lit')
+		lightPage()
+	}
+	const events = new AbortController(), { signal } = events
+	canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost() }, { signal })
+	canvas.addEventListener('webglcontextrestored', start, { signal })
+	const fit = new ResizeObserver(update)
+	fit.observe(canvas)
+	fit.observe(page)
+	const visible = new IntersectionObserver(([e]) => {
+		seen = e.isIntersecting
+		if (seen) { update(); next() }
+		else last = late = 0
+	})
+	visible.observe(canvas)
+	document.addEventListener('visibilitychange', () => {
+		if (document.hidden) last = late = 0
+		else next()
+	}, { signal })
+	calm.addEventListener('change', wake, { signal })
+	head.addEventListener('pointermove', (e) => {
+		if (!ready || !moving() || e.buttons || e.pointerType !== 'mouse' || e.target.closest('#tools')) return
+		aim.x = (e.pageX / innerWidth) * 2 - 1
+		aim.y = 1 - (e.pageY / boxH) * 2
+		wake()
+	}, { signal })
+	start()
+	return {
+		wake, update, lit: () => canvas.classList.contains('lit'),
+		stop() {
+			events.abort()
+			fit.disconnect()
+			visible.disconnect()
+			lost()
+			canvas.remove()
+			if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
+		}
+	}
 }
 </script>
 <i id="ready" hidden></i>

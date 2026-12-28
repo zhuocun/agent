@@ -3,6 +3,45 @@ import { expect, test, type Locator, type Page } from "./coverage-fixture";
 import { disableGlass, enableGlass, expectGlassOff } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
 
+async function callLiveShell(
+  page: Page,
+  action: "openDetails" | "setTitle",
+  title?: string,
+): Promise<void> {
+  await page.evaluate(
+    ({ action, title }) => {
+      const start = document.querySelector("[data-shell-frame]");
+      if (!start) throw new Error("missing shell frame");
+      const fiberKey = Object.keys(start).find((name) =>
+        name.startsWith("__reactFiber$"),
+      );
+      type Fiber = {
+        memoizedProps?: {
+          value?: {
+            setDetailsOpen?: (open: boolean) => void;
+            setDetailsTitle?: (next: string) => void;
+          };
+        };
+        return?: Fiber;
+      };
+      let fiber = fiberKey
+        ? (start as unknown as Record<string, Fiber>)[fiberKey]
+        : undefined;
+      while (fiber) {
+        const api = fiber.memoizedProps?.value;
+        if (api?.setDetailsOpen) {
+          if (action === "openDetails") api.setDetailsOpen(true);
+          if (action === "setTitle" && title) api.setDetailsTitle?.(title);
+          return;
+        }
+        fiber = fiber.return;
+      }
+      throw new Error("shell details API not found");
+    },
+    { action, title },
+  );
+}
+
 test.describe("glass shell and notices", () => {
   test("flag off keeps the current shell", async ({ page }) => {
     await disableGlass(page);
@@ -778,6 +817,71 @@ test.describe("glass shell and notices", () => {
     await page.getByRole("button", { name: "Back to chat" }).click();
     await expect(page.locator(".g-shell-compare-screen")).toHaveCount(0);
     await expect(menu).toBeFocused();
+  });
+
+  test("docked details sit after the list and conversation at 1280", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    const composer = page.getByTestId("composer-textarea");
+    await composer.fill("kept while details open");
+    await callLiveShell(page, "openDetails");
+    const list = page.locator(".g-shell-list");
+    const main = page.locator("main.g-shell-main");
+    const details = page.locator(".g-shell-details");
+    await expect(details).toBeVisible();
+    const listBox = await list.boundingBox();
+    const mainBox = await main.boundingBox();
+    const detailsBox = await details.boundingBox();
+    expect(listBox && mainBox && detailsBox).toBeTruthy();
+    expect(listBox!.x).toBeLessThan(mainBox!.x);
+    expect(mainBox!.x).toBeLessThan(detailsBox!.x);
+    const order = await page.locator("[data-shell-frame]").evaluate((frame) => {
+      const nodes = [
+        frame.querySelector(".g-shell-list"),
+        frame.querySelector("main.g-shell-main"),
+        frame.querySelector(".g-shell-details"),
+      ];
+      return nodes.map((node) =>
+        node ? [...frame.querySelectorAll("*")].indexOf(node) : -1,
+      );
+    });
+    expect(order[0]).toBeGreaterThanOrEqual(0);
+    expect(order[0]).toBeLessThan(order[1]!);
+    expect(order[1]).toBeLessThan(order[2]!);
+    await expect(composer).toHaveValue("kept while details open");
+  });
+
+  test("phone details sheet title follows the details content", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/glass-gallery");
+    const probe = page.getByTestId("shell-pane-probe");
+    await probe.getByRole("button", { name: "Open details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Details" });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Name details 3 Sources" }).click();
+    await expect(page.getByRole("dialog", { name: "3 Sources" })).toBeVisible();
+  });
+
+  test("live phone details sheet title follows setDetailsTitle", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeVisible();
+    await callLiveShell(page, "openDetails");
+    await expect(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+    await callLiveShell(page, "setTitle", "3 Sources");
+    await expect(page.getByRole("dialog", { name: "3 Sources" })).toBeVisible();
   });
 
   test("details open makes the list step aside", async ({ page }) => {

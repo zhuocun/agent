@@ -224,25 +224,33 @@ export function ComposerArea({
         ? (() => {
             const View = ComposerGlass;
             return (
-              <View
-                {...composerProps}
-                appReady={appReady}
-                modelPicker={picker}
-                resetToolsAfterSend={resetToolsAfterSend}
-                usualCostUsd={usualCostUsd}
-                tiers={tiers}
-                composerSearch={composerSearch}
-                searchEnabled={searchEnabled}
-                onToggleSearch={onToggleSearch}
-                searchUnavailableReason={searchUnavailableReason}
-                onRequestSignIn={onRequestSignIn}
-                deepResearchUnavailableReason={deepResearchUnavailableReason}
-                jsonModeEnabled={jsonModeEnabled}
-                onToggleJsonMode={onToggleJsonMode}
-                showDeepResearch={showDeepResearch}
-                deepResearchEnabled={deepResearchEnabled}
-                onToggleDeepResearch={onToggleDeepResearch}
-              />
+              <>
+                <span
+                  hidden
+                  data-usual-cost-usd={
+                    usualCostUsd == null ? "" : String(usualCostUsd)
+                  }
+                />
+                <View
+                  {...composerProps}
+                  appReady={appReady}
+                  modelPicker={picker}
+                  resetToolsAfterSend={resetToolsAfterSend}
+                  usualCostUsd={usualCostUsd}
+                  tiers={tiers}
+                  composerSearch={composerSearch}
+                  searchEnabled={searchEnabled}
+                  onToggleSearch={onToggleSearch}
+                  searchUnavailableReason={searchUnavailableReason}
+                  onRequestSignIn={onRequestSignIn}
+                  deepResearchUnavailableReason={deepResearchUnavailableReason}
+                  jsonModeEnabled={jsonModeEnabled}
+                  onToggleJsonMode={onToggleJsonMode}
+                  showDeepResearch={showDeepResearch}
+                  deepResearchEnabled={deepResearchEnabled}
+                  onToggleDeepResearch={onToggleDeepResearch}
+                />
+              </>
             );
           })()
         : null}

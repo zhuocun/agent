@@ -8,13 +8,13 @@ export default function (amp) {
         if (!root || event.status !== 'done' || !event.thread?.id) return
 
         try {
-            const cwd = amp.helpers.filePathFromURI(root)
-            const output = execFileSync('python3', [__HOOK_PATH__, '--host', 'amp'], {
-                input: JSON.stringify({ thread: { id: event.thread.id }, status: event.status, cwd }),
+            const output = execFileSync('python3', [__HOOK_PATH__, 'hook'], {
+                input: JSON.stringify({ session_id: event.thread.id, cwd: amp.helpers.filePathFromURI(root) }),
                 encoding: 'utf8', timeout: 30000, stdio: ['pipe', 'pipe', 'pipe'],
             })
-            const result = JSON.parse(output)
-            if (result.action === 'continue') return result
+            const { reason } = JSON.parse(output)
+            // The loop's own budget is the limit; Amp would otherwise stop after five turns in a row.
+            if (reason) return { action: 'continue', userMessage: reason, maxContinuations: Number.MAX_SAFE_INTEGER }
         } catch {
             amp.logger.log('Cannot run the agent-loop hook. Check the workspace, Python and installed hook path.')
         }

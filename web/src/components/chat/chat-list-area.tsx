@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 
 import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import type { CommandAction } from "@/components/chat/command-palette";
+import { ChatListLoadFailure } from "@/components/chat/chat-list-load-failure";
 import { Sidebar, type SidebarProps } from "@/components/chat/sidebar";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +23,8 @@ import type { ConversationSummary, Project, Tag } from "@/lib/types";
 
 export type ChatListSidebarProps = SidebarProps & {
   listLoading?: boolean;
+  listFailed?: boolean;
+  onRetryList?: () => void;
 };
 
 export function ChatListSidebar(props: ChatListSidebarProps) {
@@ -33,9 +36,21 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
     const View = Glass;
     return <View current={Sidebar} {...props} />;
   }
-  const { listLoading: _listLoading, ...sidebarProps } = props;
+  const {
+    listLoading: _listLoading,
+    listFailed,
+    onRetryList,
+    ...sidebarProps
+  } = props;
   void _listLoading;
-  return <Sidebar {...sidebarProps} />;
+  const current = <Sidebar {...sidebarProps} hideEmptyChats={!!listFailed} />;
+  if (!listFailed) return current;
+  return (
+    <div data-chat-list-failed="">
+      <ChatListLoadFailure onRetryList={onRetryList} />
+      {current}
+    </div>
+  );
 }
 
 export interface ChatListSearchProps {

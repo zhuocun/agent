@@ -319,14 +319,17 @@ jobs:
           COVERAGE=1 pnpm exec playwright test --retries=1 --shard=${{ matrix.shard }}/4
         timeout-minutes: 35
 
+      - name: Merge shard coverage
+        working-directory: web
+        run: node scripts/merge-shard-coverage.mjs
+
       - name: Upload shard coverage
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: nyc-output-${{ matrix.shard }}
-          path: web/coverage/.nyc_output
+          path: web/coverage/shard
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 1
 
   web-coverage:

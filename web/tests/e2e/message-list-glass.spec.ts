@@ -117,6 +117,8 @@ test.describe("glass message list", () => {
     page,
   }) => {
     test.setTimeout(90_000);
+    // Short enough that one answer overflows, so there is a scroll position to keep.
+    await page.setViewportSize({ width: 1280, height: 420 });
     let releaseList: (() => void) | undefined;
     const listHeld = new Promise<void>((resolve) => {
       releaseList = resolve;
@@ -147,6 +149,7 @@ test.describe("glass message list", () => {
       marked: node.getAttribute("data-b1-scroller"),
     }));
     expect(before.marked).toBe("held");
+    expect(before.top).toBeGreaterThan(40);
     releaseList?.();
     await expect(
       page.locator('[data-glass-mount="message-list-glass"]'),

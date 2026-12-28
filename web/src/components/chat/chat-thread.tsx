@@ -6109,6 +6109,17 @@ export function ChatThread() {
       {glass ? (
         <div hidden>
           <ResearchArea
+            messageIds={
+              compareMode
+                ? []
+                : [
+                    ...messages.map((message) => message.id),
+                    ...(pendingMessage &&
+                    !messages.some((m) => m.id === pendingMessage.id)
+                      ? [pendingMessage.id]
+                      : []),
+                  ]
+            }
             liveSubagents={state.subagents}
             liveRunCost={state.runCost}
             agenticCoercion={state.agenticCoercion}

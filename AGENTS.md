@@ -37,10 +37,12 @@ suite before `deploy-api`. Do not replace this with a workflow-level `paths:`
 filter: a workflow skipped that way never reports, so a required check stays
 pending and blocks the merge.
 
-**Playwright runs in four shards.** `web-e2e-shard` and `web-coverage-shard`
-each split the suite with `--shard=N/4`. The jobs named `web-e2e` and
+**Playwright runs in shards.** `web-e2e-shard` (3) and `web-coverage-shard`
+(5) each split the spec files by measured time with
+`web/scripts/shard-specs.mjs`; refresh `web/tests/shard-weights.json` when
+shard durations drift apart. The jobs named `web-e2e` and
 `web-coverage` wait for every shard and fail if any shard fails, times out, or
-is cancelled. Coverage shards upload istanbul JSON; `web-coverage` fails unless all four
+is cancelled. Coverage shards upload istanbul JSON; `web-coverage` fails unless all five
 shard reports are present and non-empty, then merges those files, runs
 `nyc check-coverage`, and uploads the lcov artifact. Keep the required check
 names `api`, `web-e2e` and `web-coverage`.
@@ -386,7 +388,7 @@ Standard commands are in `api/README.md` and `web/README.md`. Summary:
 - API: `cd api && uv run ruff check . && uv run mypy app && uv run pytest`
 - Web: `cd web && pnpm lint && pnpm build`
 - E2E: `cd web && pnpm test:e2e` (starts BE+FE; ports **3000** and **8000** must be free; first run `pnpm test:e2e:install`)
-- E2E coverage: `cd web && pnpm test:e2e:coverage && pnpm coverage:report` (FE-only Istanbul coverage via the same suite; `coverage:report` ends in `nyc check-coverage` and fails below the `web/.nycrc.json` floor — statements 73 / lines 77 / functions 75 / branches 64, set ~3 pts under achieved, with `src/app/**` RSC entries excluded). CI splits the suite across four `web-coverage-shard` jobs, then the `web-coverage` job merges the istanbul output, enforces the floor, and uploads the lcov artifact.
+- E2E coverage: `cd web && pnpm test:e2e:coverage && pnpm coverage:report` (FE-only Istanbul coverage via the same suite; `coverage:report` ends in `nyc check-coverage` and fails below the `web/.nycrc.json` floor — statements 73 / lines 77 / functions 75 / branches 64, set ~3 pts under achieved, with `src/app/**` RSC entries excluded). CI splits the suite across five `web-coverage-shard` jobs, then the `web-coverage` job merges the istanbul output, enforces the floor, and uploads the lcov artifact.
 
 ### Provider keys and pytest
 

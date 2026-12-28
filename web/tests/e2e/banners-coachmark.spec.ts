@@ -8,7 +8,7 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { waitForBootstrap } from "./helpers";
+import { renderedBox, waitForBootstrap } from "./helpers";
 
 test.describe("temporary chat banner", () => {
   test("enabling temporary mode shows the banner; Turn off dismisses it", async ({
@@ -174,13 +174,9 @@ async function assertBannerClearOfThread(page: Page, bannerTestId: string) {
   await expect(banner).toBeVisible();
   await expect(message).toBeVisible();
   await expect(composer).toBeVisible();
-  const bannerBox = await banner.boundingBox();
-  const messageBox = await message.boundingBox();
-  const composerBox = await composer.boundingBox();
-  expect(bannerBox).not.toBeNull();
-  expect(messageBox).not.toBeNull();
-  expect(composerBox).not.toBeNull();
-  if (!bannerBox || !messageBox || !composerBox) return;
+  const bannerBox = await renderedBox(banner);
+  const messageBox = await renderedBox(message);
+  const composerBox = await renderedBox(composer);
   expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(messageBox.y + 1);
   expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(composerBox.y + 1);
 }

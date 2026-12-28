@@ -20,6 +20,8 @@ export interface ResearchAreaProps {
   detailsOpen?: boolean;
   onDetailsOpenChange?: (open: boolean) => void;
   onStopResearch?: () => void;
+  // The chat's message ids, so the glass details can follow their answer.
+  messageIds?: string[];
 }
 
 export function ResearchArea(props: ResearchAreaProps) {

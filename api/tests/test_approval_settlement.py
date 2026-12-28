@@ -1527,6 +1527,12 @@ async def test_bypass_claim_locks_race_defers_loser_to_live_winner(
     t1 = asyncio.create_task(_approve("claim-bypass-a"))
     t2 = asyncio.create_task(_approve("claim-bypass-b"))
     await asyncio.wait_for(entered.wait(), timeout=5.0)
+    # The loser must return while the winner is still parked. Released any
+    # sooner, a slow loser finds the settled result and rightly replays it.
+    done, _ = await asyncio.wait(
+        {t1, t2}, timeout=5.0, return_when=asyncio.FIRST_COMPLETED
+    )
+    assert done, "loser did not return while the winner was executing"
     assert await _durable_tool_result(session_factory, msg.id, tool_call_id) is None
 
     release.set()

@@ -102,7 +102,7 @@ Where Increase Contrast differs:
 | State | On a page, cell or card | On glass and panels |
 | --- | --- | --- |
 | Base fill of a button, segment or field | `--fill`: `rgba(118,118,128,.13)`; dark `rgba(120,120,128,.26)` | `--lg-fill`: `rgba(60,60,80,.10)`; dark `rgba(200,204,225,.13)` |
-| Hover, mouse only | `--fill` on something that has no fill. A filled button keeps its fill at brightness .93; dark 1.12 | `--lg-fill` for rows and sources; `--lg-fill2` for controls |
+| Hover, mouse only | `--fill` on something that has no fill. A filled button keeps its fill at brightness .93; dark 1.12 | `--lg-fill` for rows and sources; `--lg-fill2` for controls. Exception: the composer's model button uses `--lg-fill`, because with chat text behind it `--lg-fill2` takes High and Max below 4.5:1 |
 | Pressed | `--fill` on cells and icon buttons; brightness .88 on filled buttons | `--lg-fill`, or `--lg-fill2` with a mouse. Toolbar icons go to 55% opacity |
 | You are here: open chat, settings section, chosen source, highlighted result | `--fill2`: `rgba(118,118,128,.22)`; dark `rgba(120,120,128,.38)` | `--lg-fill2`: `rgba(60,60,80,.17)`; dark `rgba(200,204,225,.21)` |
 | Chosen option | Checkmark in the accent, never a fill alone | Same |
@@ -839,7 +839,7 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 
 - The space before the effort is 6 px in a button, 5 px in the phone's switch and 0.38em in a line of text. The padding on the right belongs to the effort: without it the gradient cuts off the slanted last letter.
 - **Increase Contrast and forced colours** have no gradient and no effort colour. The effort takes the colour of the text around it, `HighlightText` in a selected segment, and only the type sets it apart.
-- **Contrast is at least 4.5:1 at the weakest point of each gradient,** on the glass as drawn, with text or a picture behind it, and on hover. Measured lowest: 4.83 in light and 4.87 in dark, both Max on hover at 1280. On a phone 5.05 and 5.81. In the phone's switch, selected, 8.05 and 4.85.
+- **Contrast is at least 4.5:1 at the weakest point of each gradient,** on the glass as drawn, with text or a picture behind it, and on hover. Lowest on hover, with `--lg-fill`: 4.98 in light and 5.24 in dark, measured in the app with chat text behind the button; 5.45 and 5.89 calculated with no text behind it. On a phone 5.05 and 5.81. In the phone's switch, selected, 8.05 and 4.85.
 - All four efforts have it, the default High included. A model without an effort setting shows only its name.
 - **It is used wherever a control or an answer shows a model with its effort:** this button, both buttons over Compare's columns, the phone's switch in Compare, the attribution line and shared pages. Sentences, titles, exports and accessible names write "V4 Pro · Max" in plain text. The effort control in the picker keeps its look: nothing there stands beside a name.
 

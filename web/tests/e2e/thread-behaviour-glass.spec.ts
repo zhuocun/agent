@@ -172,6 +172,14 @@ async function pinnedQuestionGap(page: Page): Promise<number> {
   });
 }
 
+async function expectTemporaryToolbar(page: Page): Promise<void> {
+  const bar = page.locator(".g-toolbar");
+  await expect(
+    bar.getByRole("heading", { name: "Temporary Chat", exact: true }),
+  ).toBeVisible();
+  await expect(bar.getByText("Not saved", { exact: true })).toBeVisible();
+}
+
 test.describe("thread behaviour with the glass flag off", () => {
   test("tools stay on after send and the list follows the answer", async ({
     page,
@@ -480,13 +488,12 @@ test.describe("thread behaviour with the glass flag on", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await page.getByRole("button", { name: "Chat menu" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
-    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
+    await page.getByRole("button", { name: "Temporary chat" }).click();
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
 
     await setWebSearch(page, true);
     await send(page, "Temporary search leaves nothing");
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await expectTemporaryToolbar(page);
     await expect(page.getByTestId("assistant-message").last()).toHaveAttribute(
       "data-status",
       "done",
@@ -516,9 +523,8 @@ test.describe("thread behaviour with the glass flag on", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await page.getByRole("button", { name: "Chat menu" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
-    await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
+    await page.getByRole("button", { name: "Temporary chat" }).click();
+    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
 
     await setWebSearch(page, true);
     const first = page.waitForRequest((request) =>
@@ -533,7 +539,7 @@ test.describe("thread behaviour with the glass flag on", () => {
       "done",
       { timeout: 15_000 },
     );
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
+    await expectTemporaryToolbar(page);
     expect(await searchIsOn(page)).toBe(true);
 
     const second = page.waitForRequest((request) =>

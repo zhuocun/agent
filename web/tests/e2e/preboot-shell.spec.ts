@@ -564,6 +564,33 @@ test.describe("preboot welcome shell", () => {
     await expect(page.getByRole("list", { name: "Suggested prompts" })).toBeHidden();
   });
 
+  test("flag on never shows the temporary banner while loading", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await enableTemporaryByDefault(page);
+
+    await enableGlass(page);
+    const release = await holdLoad(page);
+    await page.goto("/?glass=1", { waitUntil: "commit" });
+    await expect(page.getByTestId("composer-textarea")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-temporary",
+      "",
+    );
+    await expect(page.getByTestId("temporary-chat-banner")).toBeHidden();
+    release();
+    await waitForBootstrap(page);
+    await expect(
+      page.locator('[data-glass-mount="welcome-screen-glass"]'),
+    ).toBeAttached();
+    await expect(page.getByTestId("temporary-chat-banner")).toContainText(
+      "won’t be saved",
+    );
+    await expect(page.getByRole("button", { name: "Turn off" })).toHaveCount(0);
+  });
+
   test("a bootstrap error still offers retry", async ({ page }) => {
     let calls = 0;
     await page.route("**/api/bootstrap", async (route) => {

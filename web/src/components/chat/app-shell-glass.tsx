@@ -57,7 +57,6 @@ function preloadNotices() {
   void import("@/lib/glass-lazy-entry").then((mod) => {
     for (const surface of [
       "offline",
-      "temporary",
       "degraded",
       "usage",
       "toast",

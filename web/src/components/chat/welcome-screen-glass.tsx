@@ -50,7 +50,7 @@ export function WelcomeScreenGlass({
       <span hidden data-glass-mount="welcome-screen-glass" />
       <div className="g-welcome-hd">
         {temporary ? (
-          <div className="g-welcome-temp">
+          <div className="g-welcome-temp" data-testid="temporary-chat-banner">
             <Ghost
               aria-hidden="true"
               className="g-welcome-ghost"

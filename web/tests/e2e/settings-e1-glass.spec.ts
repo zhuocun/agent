@@ -17,9 +17,6 @@ async function openSettings(page: Page): Promise<void> {
   if ((await openSidebar.count()) > 0) {
     await openSidebar.click();
   }
-  // The glass sidebar replaces the first one after the app is ready, and a
-  // click that lands during the swap opens no menu.
-  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(
@@ -89,6 +86,26 @@ async function openMemberSettings(page: Page): Promise<void> {
   await gotoWithGlass(page);
   await waitForBootstrap(page);
   await openSettings(page);
+}
+
+async function paintedPixel(
+  page: Page,
+  x: number,
+  y: number,
+): Promise<number[]> {
+  const png = (
+    await page.screenshot({ clip: { x, y, width: 1, height: 1 } })
+  ).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, png);
 }
 
 // A guest's Chat Defaults, with the Default Model row and its menu.
@@ -644,6 +661,58 @@ test.describe("glass settings, usage and keys", () => {
     await expect(ask).toHaveCount(0);
     await save.click();
     await expect.poll(() => saves).toBe(1);
+  });
+
+  test("phone: Settings opened from the chat list dims what is behind it", async ({
+    page,
+  }) => {
+    await openPhoneSettings(page);
+    // The strip above the sheet is what stays visible of the list.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.elementFromPoint(4, 4)?.classList.contains("g-scrim"),
+        ),
+      )
+      .toBe(true);
+  });
+
+  for (const { scheme, colour } of [
+    { scheme: "light", colour: [242, 242, 247] },
+    { scheme: "dark", colour: [28, 28, 30] },
+  ] as const) {
+    test(`phone Settings sheet is painted in the grouped colour (${scheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openPhoneSettings(page);
+      await page.getByRole("button", { name: "Chat Defaults" }).click();
+      // Under the last row, where only the background shows: inside the top
+      // corner, on the left edge, and clear of the edge.
+      for (const [x, y] of [
+        [12, 23],
+        [1, 500],
+        [1, PHONE.height - 40],
+        [8, PHONE.height - 40],
+      ]) {
+        await expect.poll(() => paintedPixel(page, x, y)).toEqual(colour);
+      }
+    });
+  }
+
+  test("row separators are a whole pixel tall on a 1x screen", async ({
+    page,
+  }) => {
+    // WebKit can drop a .5px box altogether at this scale.
+    const { row } = await openDefaultModel(page, { width: 1280, height: 800 });
+    await expect(row).toBeVisible();
+    const lines = await page
+      .locator(".g-set .g-row + .g-row")
+      .evaluateAll((rows) =>
+        rows.map((node) => getComputedStyle(node, "::before").height),
+      );
+    expect(lines.length).toBeGreaterThan(0);
+    expect([...new Set(lines)]).toEqual(["1px"]);
   });
 
   test("phone drag down asks before it closes Settings over input", async ({

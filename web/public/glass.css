@@ -39,11 +39,19 @@ html[data-glass] {
   --z-sheet: 31; --z-toast: 33; --z-palette: 36; --z-menu: 45; --z-full: 50;
   --z-tip: 70; --z-skip: 80;
 
+  --hair: .5px;
+
   --background: var(--bg);
   --foreground: var(--label);
   color: var(--label);
   background: var(--bg);
   font-family: var(--font);
+}
+
+/* WebKit snaps both edges of a box to device pixels, so below 2x a .5px line
+   can come out with no height at all. */
+@media not all and (min-resolution: 2dppx) {
+  html[data-glass] { --hair: 1px; }
 }
 
 html[data-glass].dark {
@@ -78,6 +86,9 @@ html[data-glass] {
   html[data-glass] { --ct: 36px; }
   html[data-glass] .g-toolbar .g-ibtn {
     width: 36px; height: 36px; border-radius: 18px;
+  }
+  html[data-glass] .g-toolbar .g-ibtn[aria-pressed="true"] {
+    background: var(--lg-fill2);
   }
 }
 html[data-glass].rt {
@@ -415,6 +426,7 @@ html[data-glass] .g-ibtn {
   background: transparent; color: var(--label);
 }
 html[data-glass] .g-ibtn:active { opacity: .55; }
+html[data-glass] .g-toolbar .g-ibtn[aria-pressed="true"] { color: var(--tint); }
 html[data-glass] .g-ibtn:disabled,
 html[data-glass] .g-ibtn[aria-disabled="true"] {
   opacity: 1;
@@ -497,7 +509,7 @@ html[data-glass] .g-row {
   font-size: var(--bd); line-height: var(--bd-l);
 }
 html[data-glass] .g-row + .g-row::before {
-  content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: .5px; background: var(--sep);
+  content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: var(--hair); background: var(--sep);
 }
 html[data-glass] button.g-row:active { background: var(--fill); }
 html[data-glass] .g-row:disabled { color: var(--label3); }
@@ -638,6 +650,9 @@ html[data-glass] .g-sheet.large {
 html[data-glass] .g-solid {
   position: absolute; inset: 0; border-radius: inherit;
   background: var(--elev); opacity: 0; pointer-events: none;
+  /* Over the glass and under the sheet's content (.lg-body, also 1, comes
+     later), so it fades all the glass out as the sheet rises. */
+  z-index: 1;
 }
 html[data-glass] .g-sheet.full .g-sheet-glass > .fx .a,
 html[data-glass] .g-sheet.full .g-sheet-glass > .fx .e,
@@ -833,6 +848,7 @@ html[data-glass] .g-page-title {
 html[data-glass] .g-shell-main [data-print-hide]:has(.g-toolbar) {
   padding-top: 0 !important; padding-bottom: 0 !important;
 }
+html[data-glass] [data-preboot-temporary-banner] { display: none; }
 html[data-glass] .g-notice-slot {
   display: flex; justify-content: center; padding: 6px 16px 0;
 }
@@ -1047,12 +1063,17 @@ html[data-glass] .g-toolbar-title-tx {
   display: block; max-width: 100%; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap;
 }
+html[data-glass] .g-toolbar-title-sub {
+  font-size: 12px; line-height: 15px; font-weight: 400; color: var(--lg-label2);
+}
 html[data-glass] .g-shell-list-float {
   position: absolute; z-index: var(--z-panel); top: 8px; bottom: 8px; left: 8px;
   width: var(--list-w);
 }
 html[data-glass] .g-shell-list-screen {
-  position: fixed; inset: 0; z-index: var(--z-sheet);
+  position: fixed; inset: 0;
+  /* Under the scrim, so a sheet opened from the list dims it. */
+  z-index: calc(var(--z-scrim) - 1);
   display: flex; flex-direction: column; background: var(--bg);
   padding-top: var(--g-safe);
   padding-bottom: env(safe-area-inset-bottom);
@@ -1076,6 +1097,10 @@ html[data-glass] [class*="chat-chrome-pad-top"] {
   html[data-glass] .g-toolbar-title {
     height: var(--ct); left: 22px; right: 20px; align-items: flex-start;
     text-align: left; font-size: min(var(--hl), 23px); line-height: 1.3;
+  }
+  html[data-glass] .g-toolbar-title > * { flex: none; }
+  html[data-glass] .g-toolbar-title-sub {
+    font-size: clamp(12px, var(--c1), 15px); line-height: 1.25;
   }
   html[data-glass] .g-edge-top { height: calc(var(--g-top) + var(--ct) + 26px); }
   html[data-glass] .g-edge-blur, html[data-glass] .g-edge-top::before { display: none; }

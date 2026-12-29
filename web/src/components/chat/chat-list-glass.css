@@ -128,7 +128,7 @@ html[data-glass] .g-list-phone .g-rowwrap:not(:last-child)::after {
   left: 20px;
   right: 0;
   bottom: 0;
-  height: 0.5px;
+  height: var(--hair);
   background: var(--sep);
 }
 html[data-glass] .g-list-phone .g-selecting .g-rowwrap::after { left: 58px; }
@@ -317,6 +317,24 @@ html[data-glass] .g-list-foot {
   align-items: center;
   flex: none;
   gap: 2px;
+}
+/* A line of its own, or it takes the account's room. */
+html[data-glass] .g-list-foot > [data-testid="install-app-row"] {
+  flex: 0 0 100%;
+}
+html[data-glass] .g-list-foot > [data-testid="install-app-row"] > :first-child {
+  min-height: var(--ct);
+  height: auto;
+  gap: 10px;
+  padding-inline: 11px;
+  border-radius: 12px;
+  color: var(--label);
+  font-size: min(var(--co), 23px);
+}
+html[data-glass] .g-list-foot > [data-testid="install-app-row"] > :first-child svg {
+  width: 20px;
+  height: 20px;
+  color: var(--tint);
 }
 html[data-glass] .g-acct {
   display: flex;

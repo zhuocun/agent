@@ -1210,6 +1210,14 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(focused).toContainText("Playwright");
     await second.click();
     await expect(focused).toContainText("Kubernetes");
+    // The panel asks for focus again on the next frame. Let that happen first,
+    // or it takes focus back from the citation.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
     await page.keyboard.press("Escape");
     await expect(second).toBeFocused();
     await second.click();

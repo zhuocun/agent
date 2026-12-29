@@ -182,9 +182,20 @@ async function exerciseFlaggedSurfaces(page: Page): Promise<Set<string>> {
   await page.keyboard.press("Escape");
 
   await field.fill("glass mount welcome send");
+  // The indicator leaves with the first text, so hold the send until it is seen.
+  const messages = "**/api/conversations/*/messages";
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(messages, async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.getByTestId("composer-send").click();
   await expectMount(page, "typing-indicator-glass");
   await remember();
+  release();
   const firstAnswer = page.getByTestId("assistant-message").last();
   await expect(firstAnswer).toHaveAttribute("data-status", "done", {
     timeout: 20_000,

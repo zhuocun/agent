@@ -669,7 +669,6 @@ test.describe("thread behaviour with the glass flag on", () => {
       if (request.method() !== "POST") return false;
       return /\/api\/conversations\/[^/]+\/messages$/.test(request.url());
     });
-    await assistant.getByTestId("message-actions-overflow").click();
     await page.getByTestId("continue-turn").click();
     const request = await continued;
     const body = request.postDataJSON() as {

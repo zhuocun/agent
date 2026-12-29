@@ -2137,6 +2137,8 @@ async def test_research_workers_do_not_move_to_a_model_that_cannot_see_the_image
     # Sonnet research is estimated well above the default $2.
     _research(env, AGENTIC_RUN_BUDGET_USD="50")
     chat = await _claude_chat(client, models, "tier")
+    # Research on an own key moves only to other saved keys.
+    await _add_key(client, "deepseek")
     real_stream = models.stream
 
     async def stream(adapter: Any, **kwargs: Any) -> Any:
@@ -2170,6 +2172,8 @@ async def test_a_worker_that_had_switched_stays_switched_on_resume(
     # Sonnet research is estimated well above the default $2.
     _research(env, AGENTIC_RUN_BUDGET_USD="50")
     chat = await _claude_chat(client, models, "tier")
+    # Research on an own key moves only to other saved keys.
+    await _add_key(client, "deepseek")
     real_stream = models.stream
     asked = False
 
@@ -2226,6 +2230,8 @@ async def test_a_plan_approval_resume_keeps_a_replacement_from_the_stored_image(
 ) -> None:
     _research(env, AGENTIC_RUN_BUDGET_USD="50", AGENTIC_PLAN_APPROVAL="true")
     chat = await _claude_chat(client, models, "tier")
+    # Research on an own key moves only to other saved keys.
+    await _add_key(client, "deepseek")
     real_stream = models.stream
 
     async def stream(adapter: Any, **kwargs: Any) -> Any:

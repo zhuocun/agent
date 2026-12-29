@@ -21,6 +21,9 @@ import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 
 export interface SheetPageHeader {
+  // Replaces the title the page was pushed with, as after a rename. Leave the
+  // key out to keep that one.
+  title?: string;
   done?: string;
   doneDisabled?: boolean;
   onDone?: () => void;
@@ -87,6 +90,7 @@ export function useSheetGlassPageHeader(header: SheetPageHeader): boolean {
 function headerSignature(header: SheetPageHeader): string {
   return JSON.stringify([
     Object.keys(header).sort(),
+    header.title,
     header.done,
     header.doneDisabled,
     header.doneTestId,
@@ -219,7 +223,10 @@ export function SheetGlassPages({ children }: { children?: ReactNode }) {
   const current = top
     ? { ...top.page.props, ...published.get(top.key)?.header }
     : undefined;
-  const previousTitle = stack[stack.length - 2]?.page.props.title ?? null;
+  const under = stack[stack.length - 2];
+  const previousTitle = under
+    ? (published.get(under.key)?.header.title ?? under.page.props.title)
+    : null;
 
   const focusSheet = () => {
     panesRef.current

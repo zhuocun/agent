@@ -107,6 +107,7 @@ export interface ByokFormGlassProps {
   onDirtyChange?: (dirty: boolean) => void;
   onAskDiscard?: (leave: () => void, anchor: HTMLElement | null) => void;
   onSaved?: () => void;
+  onRemoved?: () => void;
 }
 
 export function ByokFormGlass({
@@ -119,6 +120,7 @@ export function ByokFormGlass({
   onDirtyChange,
   onAskDiscard,
   onSaved,
+  onRemoved,
 }: ByokFormGlassProps): JSX.Element {
   const keyFieldId = useId();
   const [provider] = useState<string>(
@@ -228,6 +230,7 @@ export function ByokFormGlass({
         result: "success",
       });
       reset();
+      onRemoved?.();
       showToast({
         severity: "success",
         title: "Key removed",
@@ -301,8 +304,8 @@ export function ByokFormGlass({
           })}
         </CardGlass>
         <p className="g-ft">
-          Encrypted on the server and never sent to other providers. Messages on
-          your key are billed by that provider.
+          Encrypted on {PRODUCT_NAME}&apos;s servers and never sent to other
+          providers. Messages on your key are billed by that provider.
         </p>
       </section>
     );
@@ -331,7 +334,7 @@ export function ByokFormGlass({
                 reportByokFormOpened("replace");
               }}
             >
-              Replace key
+              Replace Key
             </CardRowGlass>
             <ConfirmGlass>
               <ConfirmGlassTrigger

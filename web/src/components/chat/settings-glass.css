@@ -144,6 +144,35 @@
   background: linear-gradient(transparent, var(--elev) 24%);
 }
 
+:root[data-glass] .g-dlg.g-set .g-shf .g-btn {
+  min-width: 88px;
+}
+
+/* A sheet's last row clears the home indicator. */
+:root[data-glass] .g-sheet.g-set .g-pane {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+:root[data-glass] .g-set-intro {
+  padding: 4px 32px 22px;
+}
+
+:root[data-glass] .g-set-intro h2 {
+  margin: 0;
+}
+
+:root[data-glass] .g-set-intro p {
+  margin: 6px 0 0;
+}
+
+:root[data-glass] .g-set .g-set-wide-btn {
+  width: 100%;
+}
+
+:root[data-glass] .g-row .g-lead.g-limit-icon {
+  color: var(--orange);
+}
+
 :root[data-glass] .g-dlg.g-set:has(.g-shf) .g-panes .g-pane[data-current="true"] {
   padding-bottom: 76px;
   scroll-padding-bottom: 84px;
@@ -215,6 +244,10 @@
 :root[data-glass] .g-row .g-pick {
   color: var(--label3);
   flex: none;
+}
+
+:root[data-glass] .g-row .g-pick {
+  color: var(--label2);
 }
 
 :root[data-glass] .g-row .g-lead {
@@ -426,8 +459,14 @@
   padding: 0 16px 12px;
 }
 
-:root[data-glass] .g-theme-check {
-  margin-left: auto;
+/* A footnote sits under its card as on the other pages. */
+:root[data-glass] .g-set .e2-group:has(+ .e2-foot) {
+  margin-bottom: 0;
+}
+
+/* A pushed edit page is not hosted, so its cards need the same side space. */
+:root[data-glass] .g-set .g-pane > .e2-body {
+  padding-inline: 16px;
 }
 
 :root[data-glass] .g-status-hero {
@@ -490,6 +529,47 @@
 
 :root[data-glass].ax .g-set .g-ni {
   padding-block: 8px;
+  font-size: 23px;
+  line-height: 28px;
+}
+
+:root[data-glass].ax .g-set .g-snav h2 {
+  font-size: 28px;
+  line-height: 34px;
+}
+
+/* A group heading stays smaller than the section names under it. */
+:root[data-glass].ax .g-set .g-snav h3 {
+  font-size: 19px;
+  line-height: 24px;
+}
+
+/* Increase Contrast outlines the whole card being typed in, which follows its
+   corners, not a square box around the text. */
+@media not all and (forced-colors: active) {
+  :root[data-glass].ic .g-set .g-row .g-field:focus-visible {
+    outline: none !important;
+  }
+
+  :root[data-glass].ic .g-set .g-card:has(.g-row .g-field:focus-visible) {
+    outline: 3px solid var(--tint);
+  }
+
+  /* The edit page scrolls, so a ring outside its first card is cut off. */
+  :root[data-glass].ic .g-set .e2-body .g-card:has(.g-row .g-field:focus-visible) {
+    outline-offset: -3px;
+  }
+
+  /* With more than one row, the card would not say which field has focus. */
+  :root[data-glass].ic .g-set .g-card:has(.g-row + .g-row):has(.g-row .g-field:focus-visible) {
+    outline: none;
+  }
+
+  :root[data-glass].ic .g-set .g-card:has(.g-row + .g-row) .g-row:has(.g-field:focus-visible) {
+    outline: 3px solid var(--tint);
+    outline-offset: -3px;
+    border-radius: inherit;
+  }
 }
 
 :root[data-glass] .g-keep-mounts {

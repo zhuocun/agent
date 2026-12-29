@@ -201,6 +201,7 @@ function usagePercent(usage: UsageBudget, presentation: UsagePresentation): numb
  */
 export function getUsageLimitNotice(
   usage: UsageBudget,
+  guest = false,
 ): UsageLimitNotice | null {
   if (usage.isByok) return null;
   const presentation = getUsagePresentation(usage);
@@ -223,13 +224,29 @@ export function getUsageLimitNotice(
       pct >= 80);
   if (!exhausted && !critical && !warning) return null;
 
+  // A guest has a message allowance. Speak of messages only when their count
+  // raised the notice; an API warning is about money.
+  const byMessages =
+    guest &&
+    !usage.warning &&
+    presentation.limit > 0 &&
+    (exhausted ? presentation.remaining === 0 : presentation.pct >= 80);
+  const messages = `You've used ${presentation.used.toLocaleString("en-US")} of ${presentation.limit.toLocaleString("en-US")} guest messages this month.`;
+  const approaching = byMessages
+    ? "Approaching your message limit"
+    : "Approaching your budget";
+
   if (exhausted) {
     return {
       level: "exhausted",
-      title: usage.warning?.title ?? "Usage limit reached",
+      title:
+        usage.warning?.title ??
+        (byMessages ? "Message limit reached" : "Usage limit reached"),
       body:
         usage.warning?.body ??
-        "You've reached your usage budget for this period.",
+        (byMessages
+          ? messages
+          : "You've reached your usage budget for this period."),
       sendBlocked: true,
       showContinue: true,
     };
@@ -237,20 +254,24 @@ export function getUsageLimitNotice(
   if (critical) {
     return {
       level: "critical",
-      title: usage.warning?.title ?? "Approaching your budget",
+      title: usage.warning?.title ?? approaching,
       body:
         usage.warning?.body ??
-        `You've used about ${pct}% of your usage budget for this period.`,
+        (byMessages
+          ? messages
+          : `You've used about ${pct}% of your usage budget for this period.`),
       sendBlocked: false,
       showContinue: true,
     };
   }
   return {
     level: "warning",
-    title: usage.warning?.title ?? "Approaching your budget",
+    title: usage.warning?.title ?? approaching,
     body:
       usage.warning?.body ??
-      `You've used about ${pct}% of your usage budget for this period.`,
+      (byMessages
+        ? messages
+        : `You've used about ${pct}% of your usage budget for this period.`),
     sendBlocked: false,
     showContinue: false,
   };

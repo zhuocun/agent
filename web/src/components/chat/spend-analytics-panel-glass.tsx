@@ -93,9 +93,11 @@ function downloadBlob(filename: string, contents: string, mime: string): void {
 export function SpendAnalyticsPanelGlass({
   active = true,
   afterBreakdown,
+  onOpenChat,
 }: {
   active?: boolean;
   afterBreakdown?: ReactNode;
+  onOpenChat: (conversationId: string, row: HTMLElement) => void;
 }): JSX.Element {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<SpendAnalytics | null>(null);
@@ -210,18 +212,19 @@ export function SpendAnalyticsPanelGlass({
       ) : null}
 
       {loading ? (
-        <div aria-hidden="true">
+        <>
           <p className="sr-only" role="status">
             Loading usage
           </p>
+          <div aria-hidden="true">
           <section className="g-grp">
             <CardGlass>
               <div className="g-spend-skel">
-                <SkeletonGlass width="92px" height={10} label="Loading usage" />
+                <SkeletonGlass width="92px" height={10} announce={false} />
                 <SkeletonGlass
                   width="136px"
                   height={24}
-                  label="Loading usage"
+                  announce={false}
                   style={{ marginTop: 12 }}
                 />
                 <div className="g-chart g-chart-skel">
@@ -240,18 +243,19 @@ export function SpendAnalyticsPanelGlass({
             <CardGlass>
               {[70, 54, 62].map((width) => (
                 <div key={width} className="g-spend-skel-row">
-                  <SkeletonGlass width={`${width}%`} label="Loading usage" />
+                  <SkeletonGlass width={`${width}%`} announce={false} />
                   <SkeletonGlass
                     width="100%"
                     height={6}
-                    label="Loading usage"
+                    announce={false}
                     style={{ marginTop: 13 }}
                   />
                 </div>
               ))}
             </CardGlass>
           </section>
-        </div>
+          </div>
+        </>
       ) : null}
 
       {displayed ? (
@@ -425,7 +429,6 @@ export function SpendAnalyticsPanelGlass({
                           }}
                         />
                       </div>
-                      <span className="t-fn g-sec">{model.messageCount} msg</span>
                     </div>
                   ))}
                 </div>
@@ -439,14 +442,14 @@ export function SpendAnalyticsPanelGlass({
               <CardGlass>
                 <div data-testid="spend-by-conversation">
                   {displayed.byConversation.map((convo) => (
-                    <CardRowGlass key={convo.conversationId}>
-                      <span className="g-m">
-                        {convo.title || "Untitled"}
-                        <span className="t-fn g-sec">
-                          {" "}
-                          {convo.messageCount} msg
-                        </span>
-                      </span>
+                    <CardRowGlass
+                      key={convo.conversationId}
+                      as="button"
+                      onClick={(event) =>
+                        onOpenChat(convo.conversationId, event.currentTarget)
+                      }
+                    >
+                      <span className="g-m">{convo.title || "Untitled"}</span>
                       <span className="g-v g-num">
                         {formatUsdCurrency(convo.costUsd)}
                       </span>

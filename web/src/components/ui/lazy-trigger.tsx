@@ -199,8 +199,9 @@ export function PassthroughTrigger({
   });
   const handleKeyDown = mergeHandler(props.onKeyDown, (event) => {
     if (props.disabled) return;
+    // Enter is left to the click it causes. Opening here as well can swap in
+    // the real trigger first, and that click then closes what just opened.
     if (
-      event.key === "Enter" ||
       event.key === " " ||
       (openOnArrow && (event.key === "ArrowDown" || event.key === "ArrowUp"))
     ) {
@@ -231,7 +232,6 @@ export function PassthroughTrigger({
       onKeyDown: mergeHandler(child.props.onKeyDown, (event) => {
         if (props.disabled) return;
         if (
-          event.key === "Enter" ||
           event.key === " " ||
           (openOnArrow && (event.key === "ArrowDown" || event.key === "ArrowUp"))
         ) {

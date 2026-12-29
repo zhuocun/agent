@@ -412,6 +412,64 @@ async function openPlaceholderPage(page: Page): Promise<void> {
   await setOverlayMountHeld(page, true);
 }
 
+// The real trigger can be ready while the placeholder is still handling Enter.
+test.describe("deferred overlay Enter", () => {
+  for (const item of FOCUS_CASES) {
+    test(`${item.name}: stays open when the trigger is swapped during Enter`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(item.viewport);
+      await page.goto("/");
+      await waitForBootstrap(page);
+      const trigger = item.trigger(page);
+      // Wait for the real trigger, so its code is loaded, then hold the
+      // placeholder back in its place.
+      await expect(trigger).toHaveAttribute("id", /^base-ui-/);
+      await setOverlayMountHeld(page, true);
+      await expect(trigger).not.toHaveAttribute("id", /^base-ui-/);
+      const placeholder = (await trigger.elementHandle())!;
+      await trigger.focus();
+      await page.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          () =>
+            window.dispatchEvent(
+              new CustomEvent("olune:overlay-mount-hold", { detail: false }),
+            ),
+          { capture: true, once: true },
+        );
+      });
+
+      await page.keyboard.press("Enter");
+
+      expect(await placeholder.evaluate((node) => node.isConnected)).toBe(false);
+      await expect(item.overlay(page)).toBeVisible();
+      await expect(
+        page.locator('[data-lazy-trigger][aria-expanded="true"]'),
+      ).toHaveCount(1);
+    });
+  }
+
+  test("Enter before the menu code has loaded opens the menu once", async ({
+    page,
+  }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/dropdown-menu-impl/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Chat menu" }).focus();
+    await page.keyboard.press("Enter");
+    release();
+    await expectMenuOpenOnce(page);
+  });
+});
+
 test.describe("deferred overlay focus", () => {
   for (const item of FOCUS_CASES) {
     test(`${item.name}: a focused trigger keeps focus across the swap`, async ({

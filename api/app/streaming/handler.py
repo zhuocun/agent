@@ -1585,11 +1585,14 @@ async def stream_and_persist(
             search_budget=turn_search_budget,
         )
         started_at = turn_money.stamp_call_start()
-        return price_provider_call(
-            raw,
-            binding=binding,
-            image_count=image_attachment_count,
-            started_at=started_at,
+        return turn_money.track_spend(
+            price_provider_call(
+                raw,
+                binding=binding,
+                image_count=image_attachment_count,
+                started_at=started_at,
+            ),
+            own_key=active_api_key is not None,
         )
 
     def _agentic_fresh_make_stream(
@@ -1666,11 +1669,14 @@ async def stream_and_persist(
                 search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
-            return price_provider_call(
-                raw,
-                binding=binding,
-                image_count=0,
-                started_at=started_at,
+            return turn_money.track_spend(
+                price_provider_call(
+                    raw,
+                    binding=binding,
+                    image_count=0,
+                    started_at=started_at,
+                ),
+                own_key=active_api_key is not None,
             )
 
         return _make
@@ -1838,13 +1844,15 @@ async def stream_and_persist(
                 search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
-            priced = price_provider_call(
-                raw,
-                binding=fb_binding,
-                image_count=image_attachment_count,
-                started_at=started_at,
+            return turn_money.track_spend(
+                price_provider_call(
+                    raw,
+                    binding=fb_binding,
+                    image_count=image_attachment_count,
+                    started_at=started_at,
+                ),
+                own_key=fb_api_key is not None,
             )
-            return priced if fb_api_key is None else turn_money.track_own_key(priced)
 
         return _make
 

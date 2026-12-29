@@ -32,7 +32,10 @@ from app.providers.protocol import (
     ToolCall,
     UsageUpdate,
 )
+from app.providers.tiers import TIER_BINDINGS
 from app.routes import conversations as conversations_route
+from app.streaming.turn_money import TurnMoney
+from app.streaming.turn_reducer import TurnState
 from tests.conftest import sign_in
 
 FLASH = "deepseek-flash"
@@ -1928,3 +1931,35 @@ async def test_research_workers_on_a_saved_key_cost_the_platform_nothing(
         assert await usage_repo.get_conversation_cost(
             session, UUID(chat["id"])
         ) == pytest.approx(due)
+
+
+@pytest.mark.parametrize(
+    ("run_total", "platform_pays"),
+    [
+        # The total holds both calls.
+        (0.471, FLASH_COST),
+        # A stop or a failed planner dropped the saved-key call from the total.
+        (FLASH_COST, FLASH_COST),
+    ],
+)
+async def test_a_dropped_saved_key_call_does_not_discount_platform_calls(
+    run_total: float, platform_pays: float
+) -> None:
+    money = TurnMoney(
+        settings=get_settings(),
+        binding=TIER_BINDINGS[0],
+        fallback_binding=None,
+        image_attachment_count=0,
+        state=TurnState(),
+        agentic_active=True,
+        resume_seed=None,
+    )
+
+    async def call(cost: float) -> Any:
+        yield UsageUpdate(priced_cost_usd=cost)
+
+    for cost, own_key in ((FLASH_COST, False), (SONNET_COST, True)):
+        async for _ in money.track_spend(call(cost), own_key=own_key):
+            pass
+
+    assert money.platform_share_usd(run_total) == pytest.approx(platform_pays)

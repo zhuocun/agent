@@ -253,6 +253,17 @@ test.describe("on-demand script recovery", () => {
     await page.getByRole("button", { name: "Chat menu" }).click();
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 
+    // Each failed load is retried once on its own. Wait for those retries to
+    // fail too, or one can succeed once the routes are lifted and open the menu
+    // before Retry is pressed.
+    await expect
+      .poll(() =>
+        state.failed.every(
+          (url) => state.failed.indexOf(url) !== state.failed.lastIndexOf(url),
+        ),
+      )
+      .toBe(true);
+
     await page.unroute("**/*");
     const urlBefore = page.url();
     await page.getByRole("button", { name: "Retry" }).click();
@@ -422,3 +433,33 @@ test.describe("on-demand script recovery", () => {
     await expect(pending).toHaveCount(0);
   });
 });
+
+for (const fail of ["abort", "500"] as const) {
+  test(`a script still loading survives another script's ${fail}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem("olune.glass", "1"));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The glass sidebar is imported once: nothing asks for it again.
+    await page.route(/sidebar-glass.*\.js/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.route(/checkbox-impl.*\.js/, async (route) => {
+      if (fail === "abort") await route.abort();
+      else await route.fulfill({ status: 500, body: "" });
+    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    // The banner shows once the failed load has been reset and retried.
+    await expect(page.getByTestId("chunk-recovery-banner")).toBeVisible();
+
+    release();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).not.toHaveCount(0, { timeout: 15_000 });
+  });
+}

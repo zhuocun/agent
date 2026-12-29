@@ -4859,14 +4859,16 @@ export function ChatThread() {
   // keeps a visible title through the first send.
   let pageTitle = activeConversationTitle ?? "New chat";
   if (glass && messages.length > 0 && pageTitle === "New chat") {
-    const asked = messages
-      .find((message) => message.role === "user")
-      ?.parts.find((part) => part.type === "text");
+    const asked = messages.find((message) => message.role === "user")?.parts;
+    const text = asked?.find((part) => part.type === "text");
+    const file = asked?.find((part) => part.type === "attachment");
     pageTitle = isTemporary
       ? "Temporary Chat"
-      : (asked?.type === "text" &&
-          asked.text.replace(/\s+/g, " ").trim().slice(0, 44)) ||
-        "New Chat";
+      : ((text?.type === "text" && text.text.trim()) ||
+          (file?.type === "attachment" && file.name) ||
+          "New Chat")
+          .replace(/\s+/g, " ")
+          .slice(0, 44);
   }
 
   // Project/Space context for a NEW chat: when the user is viewing a

@@ -527,6 +527,9 @@ test("the install row leaves the account its own line", async ({ page }) => {
   });
   const row = page.getByTestId("install-app-row");
   await expect(row).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Install App", exact: true }),
+  ).toBeVisible();
   const account = page.locator(".g-acct");
   const name = account.locator(".g-clip").first();
   const rowBox = (await row.boundingBox())!;

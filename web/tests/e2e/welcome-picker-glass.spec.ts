@@ -780,15 +780,26 @@ test.describe("glass new chat toolbar and spacing", () => {
       await temporary.click();
       await expect(temporary).toHaveAttribute("aria-pressed", "false");
 
+      const compare = toolbar.getByRole("button", { name: "Compare models" });
+      const close = toolbar.getByRole("button", { name: "Close Compare" });
+      await compare.focus();
+      await page.keyboard.press("Enter");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(compare).toBeFocused();
+
       // A chat with messages keeps Compare in its menu.
       await page.getByTestId("composer-textarea").fill("Fill the chat");
       await page.getByTestId("composer-send").click();
       await expect(temporary).toHaveCount(0);
-      await menu.click();
-      await page.getByRole("menuitem", { name: "Compare Models" }).click();
-      await expect(
-        toolbar.getByRole("button", { name: "Close Compare" }),
-      ).toBeVisible();
+      await menu.focus();
+      await page.keyboard.press("Enter");
+      const item = page.getByRole("menuitem", { name: "Compare Models" });
+      await item.focus();
+      await page.keyboard.press("Enter");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(menu).toBeFocused();
     });
   }
 
@@ -821,6 +832,60 @@ test.describe("glass new chat toolbar and spacing", () => {
         return Math.round(card.y - (notice.y + notice.height));
       })
       .toBe(28);
+  });
+
+  for (const width of [390, 820, 1280]) {
+    test(`a temporary chat with messages says Not saved at ${width}`, async ({
+      page,
+    }) => {
+      await open(page, width, 844);
+      await startTemporaryChat(page);
+      const bar = page.locator(".g-toolbar");
+      const note = bar.getByText("Not saved", { exact: true });
+      await expect(note).toHaveCount(0);
+
+      await page.getByTestId("composer-textarea").fill("Off the record");
+      await page.getByTestId("composer-send").click();
+      await expect(note).toBeVisible();
+      // Under the title, and not part of its name.
+      const title = bar.getByRole("heading", {
+        name: "Temporary Chat",
+        exact: true,
+      });
+      const titleBox = (await title.boundingBox())!;
+      expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(
+        titleBox.y + titleBox.height - 1,
+      );
+      await expect(bar.locator(".g-toolbar-title")).toMatchAriaSnapshot(`
+        - heading "Temporary Chat" [level=1]
+        - text: Not saved
+      `);
+    });
+  }
+
+  test("files sent without text name the page", async ({ page }) => {
+    await open(page, 1280, 800);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles(
+        ["first notes.txt", "second.txt"].map((name) => ({
+          name,
+          mimeType: "text/plain",
+          buffer: Buffer.from("a"),
+        })),
+      );
+    await page.getByTestId("composer-send").click();
+    await expect(page.locator(".g-toolbar h1")).toHaveText("first notes.txt");
+    release();
   });
 
   test("the first send keeps a visible page title", async ({ page }) => {

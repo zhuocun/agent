@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import {
   ClipboardCopy,
   Columns2,
@@ -73,12 +78,32 @@ export function AppHeaderGlass({
   const phone = layout.mode === "phone";
   const listHidden = phone || layout.list === "hidden";
   const compareOpen = shell?.compareOpen ?? false;
+  // Opening or closing Compare removes the button that did it. On the phone the
+  // shell puts focus back.
+  const compareWasOpenRef = useRef(compareOpen);
+  useLayoutEffect(() => {
+    if (compareWasOpenRef.current === compareOpen) return;
+    compareWasOpenRef.current = compareOpen;
+    if (phone) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      document
+        .querySelector<HTMLElement>(
+          compareOpen
+            ? '.g-toolbar [aria-label="Close Compare"]'
+            : '.g-toolbar [aria-label="Compare models"], .g-toolbar [aria-label="Chat menu"]',
+        )
+        ?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [compareOpen, phone]);
   const observedTitle = useSyncExternalStore(
     subscribeToolbarTitle,
     readToolbarTitle,
     () => "",
   );
   const phoneCompare = phone && compareOpen;
+  const notSaved = isTemporary && !emptyChat && !compareOpen;
   const liveTitle = compareOpen ? "Compare" : (title ?? observedTitle);
 
   // Wide and docked: the list already holds search and new chat, so the
@@ -188,18 +213,18 @@ export function AppHeaderGlass({
       {compareOpen && !phone ? (
         // The model buttons name the page on screen.
         <h1 className="g-page-title">{liveTitle}</h1>
-      ) : liveTitle ? (
-        <h1
-          className="g-toolbar-title"
-          style={{ left: titleLeft, right: titleRight }}
-        >
-          <span className="g-toolbar-title-tx">{liveTitle}</span>
-        </h1>
       ) : (
         <div
           className="g-toolbar-title"
           style={{ left: titleLeft, right: titleRight }}
-        />
+        >
+          {liveTitle ? (
+            <h1 className="g-toolbar-title-tx">{liveTitle}</h1>
+          ) : null}
+          {notSaved ? (
+            <span className="g-toolbar-title-sub">Not saved</span>
+          ) : null}
+        </div>
       )}
       {rightCount > 0 ? (
       <Glass

@@ -206,8 +206,9 @@ export interface ModelAttribution {
   // turn. `outputFormat` echoes the requested format; `outputValid` reports
   // whether the model's output parsed/validated as JSON. Mirrors the new
   // optional fields on the BE `terminal` frame's attribution.
-  outputFormat?: "json_object" | "json_schema";
-  outputValid?: boolean;
+  // A chat read back sends null for both on a turn that did not ask.
+  outputFormat?: "json_object" | "json_schema" | null;
+  outputValid?: boolean | null;
   // Transparent long-term memory: how many saved facts were injected into
   // this turn. Present (and > 0) only when memory was applied — the FE renders
   // the "Memory used here" chip from this turn-level count. Mirrors the new

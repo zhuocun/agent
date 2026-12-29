@@ -54,7 +54,7 @@ export function AttributionRowGlass({
     effort && !research ? EFFORTS[effort].spoken : null,
     providerLabel ? `provider ${providerLabel}` : null,
     isByok ? `billed to ${byokLabel.toLowerCase()}` : null,
-    outputFormat !== undefined
+    outputFormat != null
       ? jsonInvalid
         ? "structured JSON output (invalid)"
         : "structured JSON output"
@@ -93,7 +93,7 @@ export function AttributionRowGlass({
             </span>
           )}
           {isByok ? <span>{byokLabel}</span> : null}
-          {outputFormat !== undefined ? (
+          {outputFormat != null ? (
             <span>{jsonInvalid ? "JSON output (invalid)" : "JSON output"}</span>
           ) : null}
         </div>

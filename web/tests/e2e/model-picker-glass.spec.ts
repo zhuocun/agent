@@ -1066,6 +1066,35 @@ test.describe("model picker: a crowded phone row", () => {
   }
 });
 
+test("a reopened answer says JSON output only if it used it", async ({ page }) => {
+  await createAccount(page);
+  await start(page);
+  const reopened = async (text: string) => {
+    await send(page, text);
+    await answered(page);
+    await page.reload();
+    await start(page);
+    const id = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    await openFromSidebar(page, id!);
+    return page.getByTestId("message-attribution").last();
+  };
+
+  const plain = await reopened("hello");
+  await expect(plain).toContainText("DeepSeek V4.1 Flash");
+  await expect(plain).not.toContainText("JSON output");
+  await expect(plain).not.toHaveAttribute("aria-label", /JSON/);
+
+  await newChat(page);
+  await page.getByTestId("composer-more-actions").click();
+  await page.getByTestId("json-mode-toggle").click();
+  await page.keyboard.press("Escape");
+  const structured = await reopened("Give me a structured result");
+  await expect(structured).toContainText("JSON output");
+});
+
 test.describe("model picker: the effort alone on a touch phone", () => {
   test.use({ hasTouch: true, isMobile: true });
 

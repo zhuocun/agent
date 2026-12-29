@@ -18,6 +18,7 @@ import { expect, test } from "./coverage-fixture";
 import {
   BE_URL,
   modelModeTrigger,
+  openFromSidebar,
   reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
@@ -404,6 +405,43 @@ test.describe("streaming", () => {
       "aria-label",
       /invalid/i,
     );
+
+    // It still says so once the chat is read back.
+    const id = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    await page.reload();
+    await waitForBootstrap(page);
+    await openFromSidebar(page, id!);
+    await expect(attribution).toHaveAttribute(
+      "aria-label",
+      /structured json output/i,
+    );
+  });
+
+  test("a reopened plain answer says nothing about JSON output", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-textarea").fill("hello");
+    await page.getByTestId("composer-send").click();
+    const assistant = page.getByTestId("assistant-message").last();
+    await expect(assistant).toHaveAttribute("data-status", "done", {
+      timeout: 15_000,
+    });
+    const id = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    await page.reload();
+    await waitForBootstrap(page);
+    await openFromSidebar(page, id!);
+    const attribution = assistant.getByTestId("message-attribution");
+    await expect(attribution).toBeVisible();
+    await expect(attribution).not.toHaveAttribute("aria-label", /json/i);
+    await expect(attribution).not.toContainText("JSON output");
   });
 
   // Mermaid rendering path. The FakeProvider emits a well-formed, closed

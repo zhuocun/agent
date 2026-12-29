@@ -1095,6 +1095,8 @@ FLASH_COST = 0.021
 class _Models:
     def __init__(self) -> None:
         self.down: set[str] = set()
+        # Models that fail with something other than a provider error.
+        self.broken: set[str] = set()
         self.calls: list[dict[str, Any]] = []
 
     @property
@@ -1122,6 +1124,8 @@ class _Models:
                 ),
                 status_code=503,
             )
+        if kwargs["model_id"] in self.broken:
+            raise RuntimeError("broken")
         yield AnswerDelta(text="An answer.")
         usage = UsageUpdate(input_tokens=100_000, output_tokens=10_000)
         yield usage
@@ -1603,3 +1607,41 @@ async def test_research_workers_that_switch_keep_their_effort_low_and_name_the_k
     assert [(w["modelId"], w["isByok"], w["effort"]) for w in workers] == [
         ("gpt-5.4", True, "off")
     ] * 2
+
+
+async def test_a_replacement_that_breaks_still_reports_the_chosen_model(
+    client: AsyncClient, models: _Models, env: Any
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=FLASH)
+    models.down = {FLASH}
+    models.broken = {HAIKU}
+
+    frames = await _send(client, chat["id"], modelId=FLASH)
+
+    assert models.called == [FLASH, HAIKU]
+    assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
+    assert frames["error"]["meta"] == {"modelId": FLASH, "fallbackModelId": FLASH}
+
+
+async def test_research_on_the_persons_own_key_does_not_move_to_the_platform(
+    client: AsyncClient, models: _Models, env: Any
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "deepseek")
+    chat = await _create(client, selectedModelId=FLASH)
+    models.down = {FLASH}
+
+    await _post(
+        client,
+        chat["id"],
+        modelId=FLASH,
+        agenticMode="deep_research",
+        text="Compare solar and wind energy tradeoffs",
+    )
+
+    assert models.called
+    assert set(models.called) == {FLASH}

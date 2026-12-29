@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, hideNextDevOverlay } from "./glass-helpers";
 import {
   BE_URL,
   createAccount,
@@ -1017,4 +1017,64 @@ test.describe("model picker: the effort's type and colour", () => {
       });
     });
   }
+});
+
+test.describe("model picker: a crowded phone row", () => {
+  for (const width of [320, 390]) {
+    test(`with two tools on nothing in the row overlaps at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await hideNextDevOverlay(page);
+      await createAccount(page);
+      await start(page);
+      await choose(page, ["effort-option-off"]);
+      // Search off, so the globe says something unusual, and both tools on.
+      for (const tool of [
+        "web-search-toggle",
+        "deep-research-toggle",
+        "json-mode-toggle",
+      ]) {
+        await page.getByTestId("composer-more-actions").click();
+        await page.getByTestId(tool).click();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId(tool)).toHaveCount(0);
+      }
+      await page.getByTestId("composer-textarea").fill("Compare the two");
+      await expect(trigger(page).getByTestId("effort-tag")).toBeVisible();
+      // Pairs of buttons in the row whose boxes cross.
+      const crossed = () =>
+        page.getByTestId("composer-textarea").evaluate((node) => {
+          const boxes = [
+            ...node.parentElement!.querySelectorAll(".g-composer-row button"),
+          ]
+            .map((button) => button.getBoundingClientRect())
+            .filter((box) => box.width > 0)
+            .sort((a, b) => a.left - b.left);
+          return boxes.filter(
+            (box, index) => index > 0 && boxes[index - 1]!.right > box.left + 1,
+          ).length;
+        });
+      await expect.poll(crossed).toBe(0);
+    });
+  }
+});
+
+test("the whole signed-in picker is in view at 1280x800", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // A short name: the greeting stays on one line, which places the composer.
+  const upgraded = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
+    data: { email: `yue@r${Date.now()}.example.com`, password: "supersecret" },
+  });
+  expect(upgraded.ok()).toBe(true);
+  await start(page);
+  await trigger(page).click();
+  await expect(page.getByTestId(`model-option-${V4_PRO}`)).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator(".g-model-popup .g-pane")
+        .evaluate((node) => node.scrollHeight - node.clientHeight),
+    )
+    .toBeLessThanOrEqual(0);
 });

@@ -380,9 +380,13 @@ function rowOverflows(card: HTMLElement): boolean {
   const row = card.querySelector<HTMLElement>(".g-composer-row");
   if (!row) return false;
   if (row.scrollWidth > row.clientWidth + 0.5) return true;
-  return [...row.querySelectorAll<HTMLElement>(".g-composer-tool span")].some(
-    (word) => word.scrollWidth > word.clientWidth + 0.5,
-  );
+  // The tools shrink instead of widening the row, so their buttons can run on
+  // under the model button unless they are measured themselves.
+  return [
+    ...row.querySelectorAll<HTMLElement>(
+      ".g-composer-tools, .g-composer-tool span",
+    ),
+  ].some((node) => node.scrollWidth > node.clientWidth + 0.5);
 }
 
 // When the phone's row is too narrow the effort stays. The rest gives way one

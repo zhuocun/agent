@@ -147,8 +147,10 @@
     padding: 0 10px;
     border-radius: 18px;
   }
+  /* The lighter fill: under the darker one, High and Max fall below 4.5:1 with
+     chat text behind the composer. */
   :root[data-glass] .g-model-pill:hover:not(:disabled) {
-    background: var(--lg-fill2);
+    background: var(--lg-fill);
   }
 }
 
@@ -231,10 +233,25 @@
 
 @media (min-width: 768px) and (min-height: 480px) {
   :root[data-glass] .g-model-popup .g-model-pane .g-grp {
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   :root[data-glass] .g-model-popup .g-model-pane .g-grp:last-child {
     margin-bottom: 0;
+  }
+  /* The signed-in picker fits the 400px above the button at 1280x800. */
+  :root[data-glass] .g-model-popup.g-pop-popup .g-shh {
+    height: 52px;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  :root[data-glass] .g-model-popup.g-pop-popup .g-pane {
+    padding-bottom: 10px;
+  }
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp > .g-ft {
+    padding-top: 4px;
+  }
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp > h3 {
+    padding-bottom: 6px;
   }
 }
 
@@ -257,6 +274,11 @@
 }
 :root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill:has(.g-effort-tag) .g-model-pill-label {
   display: none;
+}
+
+/* The effort alone, at the narrowest: three tools and Instant just fit 320. */
+:root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill {
+  padding: 0 2px;
 }
 
 @media (forced-colors: active) {

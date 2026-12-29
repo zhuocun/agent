@@ -97,18 +97,6 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
   // What has been pressed or typed in. Only a list that was used can have a
   // dialog on the way, so an unused one need not wait for the dialog's code.
   const usedRef = useRef(new Set<EventTarget>());
-  useEffect(() => {
-    if (!document.documentElement.hasAttribute("data-glass")) return;
-    const note = (event: Event) => {
-      if (event.target) usedRef.current.add(event.target);
-    };
-    document.addEventListener("pointerdown", note, true);
-    document.addEventListener("keydown", note, true);
-    return () => {
-      document.removeEventListener("pointerdown", note, true);
-      document.removeEventListener("keydown", note, true);
-    };
-  }, []);
   const listInUse = useCallback(
     (host: HTMLElement) =>
       sidebarInUse(
@@ -125,6 +113,26 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
     markerRef,
     waiting ? placeholderInUse : gaveUp ? shownListInUse : sidebarInUse,
   );
+  // Nothing is noted once the list under the shell has been dealt with: the set
+  // would keep every node pressed afterwards, long after it has left the page.
+  const watching =
+    underShell !== false &&
+    !(underShell && Wait !== null && idle) &&
+    !(Glass && ready);
+  useEffect(() => {
+    if (!watching || !document.documentElement.hasAttribute("data-glass")) return;
+    const used = usedRef.current;
+    const note = (event: Event) => {
+      if (event.target) used.add(event.target);
+    };
+    document.addEventListener("pointerdown", note, true);
+    document.addEventListener("keydown", note, true);
+    return () => {
+      document.removeEventListener("pointerdown", note, true);
+      document.removeEventListener("keydown", note, true);
+      used.clear();
+    };
+  }, [watching]);
 
   if (Glass && ready) {
     const View = Glass;

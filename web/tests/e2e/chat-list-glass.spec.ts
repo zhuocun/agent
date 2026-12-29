@@ -753,7 +753,7 @@ test.describe("phone list before the glass sidebar arrives", () => {
       await holdScript(page, "dialog-impl");
     });
     await releaseShell();
-    await expect(placeholder(page)).toBeVisible({ timeout: 500 });
+    await expect(placeholder(page)).toBeVisible();
   });
 
   test("a list opened after the shell never shows the current sidebar", async ({

@@ -1,4 +1,10 @@
-import { expect, test, type Locator, type Page } from "./coverage-fixture";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Request,
+} from "./coverage-fixture";
 
 import {
   disableGlass,
@@ -503,7 +509,28 @@ test.describe("glass new chat at the largest text size", () => {
         // Fetched outside the page, which is offline by now.
         await route.fulfill({ response: await route.fetch() });
       });
+      const loading = new Set<Request>();
+      page.on("request", (request) => {
+        const url = request.url();
+        if (
+          request.resourceType() === "script" &&
+          !url.includes("offline-banner-glass")
+        ) {
+          loading.add(request);
+        }
+      });
+      page.on("requestfinished", (request) => loading.delete(request));
+      page.on("requestfailed", (request) => loading.delete(request));
       await open(page, width, 480);
+      // A script that fails once the network drops also strands the ones still
+      // loading, the held notice among them. Let the idle preload of the
+      // overlays finish first.
+      await page.waitForFunction(() =>
+        performance
+          .getEntriesByType("resource")
+          .some((entry) => entry.name.includes("checkbox-impl")),
+      );
+      await expect.poll(() => loading.size).toBe(0);
       await context.setOffline(true);
       const notice = page.getByTestId("offline-banner");
       const bell = page.locator(".g-welcome-bell");

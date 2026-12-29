@@ -341,6 +341,9 @@ export function MessageListGlass({
   const jumpSlotRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const atAbsoluteBottomRef = useRef(true);
+  // Set while an opened chat is held at its end: where we last put it. Rows are
+  // measured after that jump, so the end moves away from it.
+  const openEndRef = useRef<{ top: number; height: number } | null>(null);
   // Where the reader was at the last size the list saw, for a resize to keep.
   const sizeRef = useRef("");
   const heldPlaceRef = useRef<"question" | "end" | null>(null);
@@ -535,6 +538,7 @@ export function MessageListGlass({
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToLatest(false);
+      openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
       return;
     }
     el.scrollTop = 0;
@@ -586,7 +590,16 @@ export function MessageListGlass({
       setJumpVisible(on);
       jumpSpring.to(on ? 1 : 0);
       atBottomRef.current = !far;
-      atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
+      // A move up with nothing resized is the reader's, such as a screen
+      // reader's scroll, which sends no touch or key event.
+      const held = openEndRef.current;
+      if (held && held.top - el.scrollTop > 1 && el.scrollHeight === held.height) {
+        openEndRef.current = null;
+      }
+      // Until then the scroll event from our own jump may find the end further
+      // down, which does not mean the reader left it.
+      atAbsoluteBottomRef.current =
+        openEndRef.current !== null || absoluteGapPx(el) < 8;
       // Mid-resize geometry says nothing about where the reader chose to be.
       if (scrollerSize(el) !== sizeRef.current) return;
       const row = pinnedQuestionId
@@ -658,6 +671,26 @@ export function MessageListGlass({
     return () => node.removeEventListener("scroll", onScroll);
   }, [recompute, scrollerNode]);
 
+  // Anything the reader does in the list ends the hold.
+  useEffect(() => {
+    const node = scrollerNode;
+    if (!node) return;
+    const release = () => {
+      if (!openEndRef.current) return;
+      openEndRef.current = null;
+      atAbsoluteBottomRef.current = absoluteGapPx(node) < 8;
+    };
+    const types = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const type of types) {
+      node.addEventListener(type, release, { capture: true, passive: true });
+    }
+    return () => {
+      for (const type of types) {
+        node.removeEventListener(type, release, { capture: true });
+      }
+    };
+  }, [scrollerNode]);
+
   useLayoutEffect(() => {
     if (!restoreRef.current || !scrollerNode) return;
     applyHeldScroll();
@@ -684,9 +717,11 @@ export function MessageListGlass({
     const grew = current.length > (prev?.length ?? 0);
 
     if (firstCommit || disjoint) {
+      openEndRef.current = null;
       setEntered((cur) => (cur.size === 0 ? cur : new Set()));
       window.requestAnimationFrame(pinScrollForContent);
     } else if (grew) {
+      openEndRef.current = null;
       const added = current.filter((id) => !prevSet.has(id));
       if (added.length > 0) {
         setEntered((cur) => {
@@ -728,6 +763,9 @@ export function MessageListGlass({
       }
       if (atAbsoluteBottomRef.current) {
         el.scrollTop = el.scrollHeight;
+        if (openEndRef.current) {
+          openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
+        }
         refreshVirtualViewport();
         syncJump(false);
         return;

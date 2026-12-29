@@ -316,7 +316,7 @@ test.describe("model and effort picker", () => {
     );
     await expect(answer.getByTestId("message-attribution")).toHaveAttribute(
       "aria-label",
-      /Rerouted from DeepSeek V4 Pro, served by DeepSeek V4\.1 Flash, High effort/,
+      /^served by DeepSeek V4\.1 Flash, High effort/,
     );
     // The chat keeps its model.
     await expectChoice(page, "DeepSeek V4 Pro", "High");
@@ -345,10 +345,17 @@ test.describe("model and effort picker", () => {
       const change = page.getByTestId("assistant-error-change-model");
       await expect(change).toHaveCount(keys ? 1 : 0);
       if (keys) {
-        await change.click();
-        await expect(page.getByTestId(`model-option-${FLASH}`)).toBeVisible();
-        await page.keyboard.press("Escape");
-        await expect(page.getByTestId(`model-option-${FLASH}`)).toHaveCount(0);
+        const option = page.getByTestId(`model-option-${FLASH}`);
+        // A key's own click must not close the picker it just opened.
+        for (const key of [null, "Enter", "Space"]) {
+          if (key) await change.press(key);
+          else await change.click();
+          await expect(option).toBeVisible();
+          await page.waitForTimeout(500);
+          await expect(option).toBeVisible();
+          await page.keyboard.press("Escape");
+          await expect(option).toHaveCount(0);
+        }
       }
       const retried = page.waitForRequest("**/api/conversations/*/messages");
       await page.getByTestId("assistant-error-retry").click();
@@ -828,18 +835,38 @@ test.describe("model picker: what an answer and a failure say", () => {
     await expect(page.getByTestId("attribution-substitution")).toHaveText(
       "DeepSeek V4 Pro answered instead of Claude Sonnet 4.6, which had too many requests. It ran at High, not Max. It counts toward your monthly limit, not your Anthropic key.",
     );
-    const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Chat menu" }).click();
-    await page.getByRole("menuitem", { name: "Download Markdown" }).click();
-    const file = await (await download).createReadStream();
-    const chunks: Buffer[] = [];
-    for await (const chunk of file) chunks.push(chunk as Buffer);
-    expect(Buffer.concat(chunks).toString()).toContain(
-      "_DeepSeek V4 Pro · High effort, instead of Claude Sonnet 4.6_",
-    );
+    const credit = "DeepSeek V4 Pro · High effort, instead of Claude Sonnet 4.6";
+    const menuItem = async (name: string) => {
+      await page.getByRole("button", { name: "Chat menu" }).click();
+      await page.getByRole("menuitem", { name }).click();
+    };
+    for (const name of ["Download Markdown", "Download Word (.docx)"]) {
+      const download = page.waitForEvent("download");
+      await menuItem(name);
+      const file = await (await download).createReadStream();
+      const chunks: Buffer[] = [];
+      for await (const chunk of file) chunks.push(chunk as Buffer);
+      expect(Buffer.concat(chunks).toString()).toContain(credit);
+    }
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await menuItem("Copy conversation");
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toContain(`_${credit}_`);
+    // The print frame is removed soon after it loads.
+    const printed = page.waitForFunction((text) => {
+      const frame = document.querySelector<HTMLIFrameElement>(
+        'iframe[aria-hidden="true"]',
+      );
+      return frame?.contentDocument?.body?.textContent?.includes(text);
+    }, credit);
+    await menuItem("Save as PDF");
+    await printed;
   });
 
-  test("a shared page names the model and effort, and the switch", async ({
+  test("a shared page names the model and effort, and puts the switch in the answer", async ({
     page,
   }) => {
     await createAccount(page);
@@ -858,10 +885,73 @@ test.describe("model picker: what an answer and a failure say", () => {
     await gotoWithGlass(page, sharePath);
     const line = page.getByTestId("public-attribution");
     await expect(line).toContainText("Answered with DeepSeek V4.1 Flash High");
-    await expect(
-      page.getByTestId("public-attribution-substitution"),
-    ).toHaveText(
+    await expect(line).not.toContainText("instead of");
+    await expect(line).not.toHaveAttribute("aria-label", /instead|Rerouted/);
+    const answer = page.getByTestId("public-assistant-message");
+    const note = answer.getByTestId("attribution-substitution");
+    await expect(note).toHaveText(
       "DeepSeek V4.1 Flash answered instead of DeepSeek V4 Pro, which wasn't available.",
+    );
+    // After the text and before its sources.
+    expect(
+      await note.evaluate((node) => {
+        const message = node.closest(
+          '[data-testid="public-assistant-message"]',
+        )!;
+        const follows = (a: Element, b: Element) =>
+          !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const sources = [...message.querySelectorAll("*")].find(
+          (item) =>
+            item.children.length === 0 &&
+            item.textContent?.trim() === "3 sources" &&
+            follows(node, item),
+        );
+        return [
+          follows(
+            message.querySelector('[data-testid="public-assistant-answer"]')!,
+            node,
+          ),
+          !!sources,
+        ];
+      }),
+    ).toEqual([true, true]);
+
+    // The reader chose a model on their own key and the platform paid.
+    await page.route("**/api/share/*", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const last = body.messages[body.messages.length - 1];
+      Object.assign(last.attribution, {
+        requestedModelId: "claude-sonnet-4-6",
+        requestedModelLabel: "Claude Sonnet 4.6",
+      });
+      await route.fulfill({ response, json: body });
+    });
+    await page.reload();
+    await expect(note).toContainText("instead of Claude Sonnet 4.6");
+    await expect(note).not.toContainText("monthly limit");
+  });
+
+  test("a shared research answer says it was researched", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId("deep-research-toggle").click();
+    await page.keyboard.press("Escape");
+    await send(page, "compare two sync strategies");
+    await page.getByTestId("tool-approve").click();
+    await answered(page);
+    const id = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    const share = await page.request.post(
+      `${BE_URL}/api/conversations/${id}/share`,
+    );
+    const { sharePath } = (await share.json()) as { sharePath: string };
+    await gotoWithGlass(page, sharePath);
+    await expect(page.getByTestId("public-attribution")).toContainText(
+      "Answered by Deep Research on DeepSeek V4.1 Flash",
     );
   });
 
@@ -894,7 +984,7 @@ test.describe("model picker: what an answer and a failure say", () => {
     }
     for (const name of ["V4.1 Flash", "gpt-4o"]) {
       const row = page.getByRole("menuitem", {
-        name: new RegExp(`^${name}\\s*Can't read the image in this question`),
+        name: new RegExp(`^${name}\\s*Can't read the image`),
       });
       await expect(row).toHaveAttribute("aria-disabled", "true");
     }

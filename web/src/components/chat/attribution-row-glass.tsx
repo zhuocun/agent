@@ -8,14 +8,18 @@ import { EffortTagGlass, EFFORTS } from "@/components/chat/effort-tag-glass";
 import { switchedNote } from "@/components/chat/model-copy-glass";
 import { ModelChoiceContext } from "@/lib/model-choice";
 import { MODEL_TIERS_BY_ID } from "@/lib/model-tiers";
+import type { PublicAttribution } from "@/lib/types";
 
 import "./answer-glass.css";
 
 // Under the answer's text and above its sources, when another model wrote it.
 export function SwitchNoteGlass({
   attribution,
+  shared = false,
 }: {
-  attribution: ComponentProps<typeof AttributionRow>["attribution"];
+  attribution: PublicAttribution;
+  // A shared page says nothing about whose money paid.
+  shared?: boolean;
 }) {
   const choice = useContext(ModelChoiceContext);
   const { requestedModelId, isByok, substitution } = attribution;
@@ -23,7 +27,10 @@ export function SwitchNoteGlass({
   const { text, detail } = switchedNote(attribution);
   // The chosen model was on the reader's key and the platform paid.
   const platformPaid =
-    !isByok && requestedModelId && !requestedModelId.startsWith("deepseek")
+    !shared &&
+    !isByok &&
+    requestedModelId &&
+    !requestedModelId.startsWith("deepseek")
       ? `It counts toward your monthly limit, not your ${
           choice?.models.find((model) => model.id === requestedModelId)
             ?.providerLabel ?? "own"
@@ -82,7 +89,6 @@ export function AttributionRowGlass({
       : null;
 
   const triggerLabel = [
-    substitution ? `Rerouted from ${asked}` : null,
     research ?? `served by ${servedModelLabel}`,
     effort && !research ? EFFORTS[effort].spoken : null,
     providerLabel ? `provider ${providerLabel}` : null,

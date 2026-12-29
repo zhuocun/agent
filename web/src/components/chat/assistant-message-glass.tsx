@@ -30,7 +30,6 @@ import {
   AttributionRowGlass,
   SwitchNoteGlass,
 } from "@/components/chat/attribution-row-glass";
-import { openModelPicker } from "@/components/chat/model-copy-glass";
 import { FollowUpChipsGlass } from "@/components/chat/follow-up-chips-glass";
 import { MarkdownRendererGlass } from "@/components/chat/markdown-renderer-glass";
 import { MessageActionsGlass } from "@/components/chat/message-actions-glass";
@@ -50,7 +49,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { canUseModel, ModelChoiceContext } from "@/lib/model-choice";
+import {
+  canUseModel,
+  ModelChoiceContext,
+  openModelPicker,
+} from "@/lib/model-choice";
 import { postModerationAppeal, type ApiError, type ErrorActionPayload } from "@/lib/apiClient";
 import type { RunCostState } from "@/lib/stream-client";
 import {

@@ -56,7 +56,7 @@ export function regenerateModelItems(
         !canRead(model, item.mediaType as "image" | "pdf" | "text"),
     );
     if (!part) return null;
-    return `Can't read the ${part.mediaType === "image" ? "image" : "file"} in this question`;
+    return `Can't read the ${part.mediaType === "image" ? "image" : "file"}`;
   };
   const without = written.researched ? ", without research" : "";
   const unusable = (model: ModelOption, reason: string) => (
@@ -108,11 +108,15 @@ export function regenerateModelItems(
           <Fragment key={model.id}>
             {index > 0 ? <MenuGlassSeparator /> : null}
             <MenuGlassGroup>
-              <MenuGlassLabel>
-                {written.researched
-                  ? `${model.shortName}, without research`
-                  : model.shortName}
-              </MenuGlassLabel>
+              {/* A row that stands for the whole model names it itself. */}
+              {(choice.guest && model.requiresAccount) ||
+              !model.available ||
+              unread(model) ? null : (
+                <MenuGlassLabel>
+                  {model.shortName}
+                  {without}
+                </MenuGlassLabel>
+              )}
               {choice.guest && model.requiresAccount ? (
                 <MenuGlassItem
                   subtitle={`Sign in to use ${model.shortName}.`}

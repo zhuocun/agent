@@ -35,17 +35,6 @@ export function switchedNote(attribution: PublicAttribution): {
   };
 }
 
-// The composer's own button, so the picker opens where it always does.
-export function openModelPicker(): void {
-  [
-    ...document.querySelectorAll<HTMLElement>(
-      '[data-testid="model-mode-trigger"]',
-    ),
-  ]
-    .find((node) => node.getClientRects().length > 0)
-    ?.click();
-}
-
 // The newest kind of attachment in the chat that `model` can't read.
 export function unreadableInChat(
   model: ModelOption,

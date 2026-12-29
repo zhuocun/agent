@@ -157,6 +157,7 @@ import {
   legacyEffort,
   modelAsTier,
   ModelChoiceContext,
+  openModelPicker,
   withChosenEffort,
   type ModelChoice,
 } from "@/lib/model-choice";
@@ -2763,17 +2764,6 @@ export function ChatThread() {
     };
   };
 
-  const openModelPicker = () => {
-    // The page can hold a trigger that is not on screen.
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-testid="model-mode-trigger"]',
-      ),
-    ]
-      .find((node) => node.getClientRects().length > 0)
-      ?.click();
-  };
-
   const handleRegenerate = () => {
     if (isStreaming) return;
     const question = [...messages].reverse().find((m) => m.role === "user");
@@ -4740,14 +4730,6 @@ export function ChatThread() {
     );
   };
 
-  // Whole-conversation copy-as-markdown. Local copy is
-  // exempt from the public-share cost/token redaction rule —
-  // attribution metadata stays on the in-app message rows; the markdown
-  // payload itself is just turns and content so it round-trips cleanly into
-  // notes/docs/issues. Reasoning parts are intentionally omitted: they're a
-  // streaming-time disclosure and dump noisily when copied. Pending and
-  // errored assistant turns are skipped — the markdown should represent the
-  // settled thread, not a half-streamed snapshot.
   // The new UI says who wrote each answer.
   const creditFor = (message: ChatMessage): string => {
     if (!glass || message.role !== "assistant" || !message.attribution) return "";
@@ -4758,6 +4740,14 @@ export function ChatThread() {
     );
   };
 
+  // Whole-conversation copy-as-markdown. Local copy is
+  // exempt from the public-share cost/token redaction rule —
+  // attribution metadata stays on the in-app message rows; the markdown
+  // payload itself is just turns and content so it round-trips cleanly into
+  // notes/docs/issues. Reasoning parts are intentionally omitted: they're a
+  // streaming-time disclosure and dump noisily when copied. Pending and
+  // errored assistant turns are skipped — the markdown should represent the
+  // settled thread, not a half-streamed snapshot.
   const renderConversationMarkdown = (
     source: ReadonlyArray<ChatMessage>,
   ): string => {

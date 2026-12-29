@@ -168,3 +168,15 @@ export function withChosenEffort<
     },
   };
 }
+
+// The composer's own button, so the picker opens where it always does.
+export function openModelPicker(): void {
+  // The page can hold a trigger that is not on screen.
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-testid="model-mode-trigger"]',
+    ),
+  ]
+    .find((node) => node.getClientRects().length > 0)
+    ?.click();
+}

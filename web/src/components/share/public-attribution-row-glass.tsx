@@ -1,10 +1,9 @@
 "use client";
 
 import type { JSX } from "react";
-import { Key, Route } from "lucide-react";
+import { Key } from "lucide-react";
 
 import { EffortTagGlass } from "@/components/chat/effort-tag-glass";
-import { switchedNote } from "@/components/chat/model-copy-glass";
 import type { PublicAttributionRowProps } from "@/components/share/public-attribution-row";
 import { SPOKEN_EFFORT } from "@/lib/answer-credit";
 import { MODEL_TIERS_BY_ID } from "@/lib/model-tiers";
@@ -28,7 +27,7 @@ export function PublicAttributionRowGlass({
   // The answer ran as Deep Research.
   researched?: boolean;
 }): JSX.Element {
-  const { isByok, servedModelLabel, substitution, effort } = attribution;
+  const { isByok, servedModelLabel, effort } = attribution;
   const servedTierId = assertServedTier(attribution.servedTierId);
   const tierLabel = MODEL_TIERS_BY_ID[servedTierId].label;
   const providerLabel = attribution.providerLabel?.trim() || undefined;
@@ -40,10 +39,7 @@ export function PublicAttributionRowGlass({
   const answerLine = research
     ? `Answered by Deep Research on ${answerLabel}`
     : `Answered with ${answerLabel}`;
-  const note = substitution ? switchedNote(attribution) : null;
-  const noteText = note ? [note.text, note.detail].filter(Boolean).join(" ") : "";
   const ariaLabel = [
-    noteText || null,
     answerLine,
     effort && !research ? SPOKEN_EFFORT[effort] : null,
     providerLabel ? `provider ${providerLabel}` : null,
@@ -59,15 +55,6 @@ export function PublicAttributionRowGlass({
       data-glass-mount="public-attribution-row-glass"
       aria-label={ariaLabel}
     >
-      {noteText ? (
-        <span
-          className="fp-chip"
-          data-testid="public-attribution-substitution"
-        >
-          <Route aria-hidden className="fp-icon-xs-lead" />
-          <span>{noteText}</span>
-        </span>
-      ) : null}
       <span>
         {answerLine}
         {effort && !research ? (

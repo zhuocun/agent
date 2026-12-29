@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import {
   ClipboardCopy,
   Columns2,
@@ -51,18 +56,27 @@ export function AppHeaderGlass({
   sidebarOpen,
   title,
   compareSlot,
+  emptyChat,
   menuOpenRef,
+  menuFocusRef,
 }: AppHeaderImplProps & { title?: string }) {
   const shell = useGlassShell();
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
-  // Reopen through the trigger, so the menu takes its normal open path.
+  const temporaryRef = useRef<HTMLButtonElement>(null);
+  // Reopen through the trigger, so the menu takes its normal open path. A wide
+  // new chat has no menu, so focus goes to the button for its first row.
   useEffect(() => {
-    if (!menuOpenRef?.current) return;
-    menuOpenRef.current = false;
+    const wasOpen = menuOpenRef?.current;
+    if (!wasOpen && !menuFocusRef?.current) return;
+    if (menuOpenRef) menuOpenRef.current = false;
+    if (menuFocusRef) menuFocusRef.current = false;
     // Focus that has moved on, say to the composer, stays where it is.
     if (document.activeElement !== document.body) return;
-    menuTriggerRef.current?.click();
-  }, [menuOpenRef]);
+    const trigger = menuTriggerRef.current;
+    if (!trigger) temporaryRef.current?.focus();
+    else if (wasOpen) trigger.click();
+    else trigger.focus();
+  }, [menuFocusRef, menuOpenRef]);
   const layout = useLayout({
     listOpen: sidebarOpen ?? true,
     listFloated: shell?.listFloated ?? false,
@@ -72,12 +86,32 @@ export function AppHeaderGlass({
   const phone = layout.mode === "phone";
   const listHidden = phone || layout.list === "hidden";
   const compareOpen = shell?.compareOpen ?? false;
+  // Opening or closing Compare removes the button that did it. On the phone the
+  // shell puts focus back.
+  const compareWasOpenRef = useRef(compareOpen);
+  useLayoutEffect(() => {
+    if (compareWasOpenRef.current === compareOpen) return;
+    compareWasOpenRef.current = compareOpen;
+    if (phone) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      document
+        .querySelector<HTMLElement>(
+          compareOpen
+            ? '.g-toolbar [aria-label="Close Compare"]'
+            : '.g-toolbar [aria-label="Compare models"], .g-toolbar [aria-label="Chat menu"]',
+        )
+        ?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [compareOpen, phone]);
   const observedTitle = useSyncExternalStore(
     subscribeToolbarTitle,
     readToolbarTitle,
     () => "",
   );
   const phoneCompare = phone && compareOpen;
+  const notSaved = isTemporary && !emptyChat && !compareOpen;
   const liveTitle = compareOpen ? "Compare" : (title ?? observedTitle);
 
   // Wide and docked: the list already holds search and new chat, so the
@@ -87,11 +121,21 @@ export function AppHeaderGlass({
     : !phone && !listHidden
       ? 0
       : (listHidden ? 1 : 0) + (onOpenCommandPalette ? 1 : 0) + (phone ? 0 : 1);
+  // A new chat on a wide screen has nothing to put in a menu, so its two
+  // actions stand in the bar.
+  const newChatPair =
+    !phone &&
+    !compareOpen &&
+    emptyChat &&
+    onToggleTemporary &&
+    onToggleCompare;
   const rightCount = phoneCompare
     ? 0
     : compareOpen && !phone
       ? 1
-      : 1 +
+      : newChatPair
+        ? 2
+        : 1 +
         (phone ? 1 : 0) +
         (onShareConversation && canShareConversation && !phone ? 1 : 0);
   const plateGap = phone ? 4 : 6;
@@ -177,18 +221,18 @@ export function AppHeaderGlass({
       {compareOpen && !phone ? (
         // The model buttons name the page on screen.
         <h1 className="g-page-title">{liveTitle}</h1>
-      ) : liveTitle ? (
-        <h1
-          className="g-toolbar-title"
-          style={{ left: titleLeft, right: titleRight }}
-        >
-          <span className="g-toolbar-title-tx">{liveTitle}</span>
-        </h1>
       ) : (
         <div
           className="g-toolbar-title"
           style={{ left: titleLeft, right: titleRight }}
-        />
+        >
+          {liveTitle ? (
+            <h1 className="g-toolbar-title-tx">{liveTitle}</h1>
+          ) : null}
+          {notSaved ? (
+            <span className="g-toolbar-title-sub">Not saved</span>
+          ) : null}
+        </div>
       )}
       {rightCount > 0 ? (
       <Glass
@@ -215,7 +259,22 @@ export function AppHeaderGlass({
             <Share aria-hidden className="size-5" />
           </IconButtonGlass>
         ) : null}
-        {compareOpen && !phone ? null : (
+        {newChatPair ? (
+          <>
+            <IconButtonGlass
+              ref={temporaryRef}
+              label="Temporary chat"
+              aria-pressed={Boolean(isTemporary)}
+              onClick={onToggleTemporary}
+            >
+              <Ghost aria-hidden className="size-5" />
+            </IconButtonGlass>
+            <IconButtonGlass label="Compare models" onClick={onToggleCompare}>
+              <Columns2 aria-hidden className="size-5" />
+            </IconButtonGlass>
+          </>
+        ) : null}
+        {newChatPair || (compareOpen && !phone) ? null : (
           <MenuGlass>
             <MenuGlassTrigger
               ref={menuTriggerRef}
@@ -225,9 +284,8 @@ export function AppHeaderGlass({
               <MoreHorizontal aria-hidden className="size-5" />
             </MenuGlassTrigger>
             <MenuGlassContent>
-              {/* Toggling starts a fresh chat and mounts the temporary-chat
-                  banner under the header, so the menu closes: left open it
-                  covers the banner's "Turn off" button (axe target-size). */}
+              {/* In a temporary chat with messages this is the only direct
+                  way to turn it off. */}
               <MenuGlassCheckboxItem
                 checked={Boolean(isTemporary)}
                 icon={<Ghost aria-hidden className="size-4" />}
@@ -235,7 +293,7 @@ export function AppHeaderGlass({
               >
                 Temporary chat
               </MenuGlassCheckboxItem>
-              {phone && onToggleCompare ? (
+              {onToggleCompare ? (
                 <MenuGlassItem
                   icon={<Columns2 aria-hidden className="size-4" />}
                   onClick={onToggleCompare}

@@ -24,7 +24,11 @@ const noopSubscribe = (): (() => void) => () => {};
 // surface rather than floating over the chat, so it can never cover the
 // composer, suggestion chips, or jump-to-latest. Renders only when the browser
 // can actually install (Chromium deferred prompt, or iOS Safari tab).
-export function InstallAppRow(): React.JSX.Element | null {
+export function InstallAppRow({
+  label = "Install app",
+}: {
+  label?: string;
+}): React.JSX.Element | null {
   const mode = usePwaInstallMode();
   const storedDismissed = useSyncExternalStore(
     noopSubscribe,
@@ -69,7 +73,7 @@ export function InstallAppRow(): React.JSX.Element | null {
         className="min-w-0 flex-1 text-muted-foreground hover:text-foreground"
       >
         <Icon className="size-4" aria-hidden />
-        <span className="truncate">Install app</span>
+        <span className="truncate">{label}</span>
       </Button>
       <Button
         type="button"

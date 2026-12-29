@@ -1704,7 +1704,7 @@ export function SidebarGlass({
             </div>
           ) : (
             <>
-              <InstallAppRow />
+              <InstallAppRow label="Install App" />
               <MenuGlass>
                 <MenuGlassTrigger
                   className="g-acct"

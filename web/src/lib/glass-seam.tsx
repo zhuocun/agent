@@ -14,7 +14,6 @@ export type GlassSurface =
   | "shell"
   | "header"
   | "offline"
-  | "temporary"
   | "degraded"
   | "usage"
   | "toast";

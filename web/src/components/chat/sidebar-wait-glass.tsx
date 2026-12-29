@@ -6,7 +6,7 @@ import {
   type JSX,
   type ReactNode,
 } from "react";
-import { CloudOff, MessageSquare, Search, SquarePen, X } from "lucide-react";
+import { CloudOff, MessageSquare } from "lucide-react";
 
 import type { ChatListSidebarProps } from "@/components/chat/chat-list-area";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@/components/chat/chat-list-rows-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
+import { PhoneDockGlass } from "@/components/chat/phone-dock-glass";
 
 import type { ConversationSummary } from "@/lib/types";
 
@@ -235,42 +236,11 @@ export function SidebarWaitGlass({
           )}
         </div>
       </div>
-      <div className="g-phone-dock">
-        <label className="g-lsearch g-phone-search">
-          <Search aria-hidden className="size-5" />
-          <span className="sr-only">Search chats</span>
-          <input
-            type="search"
-            value={search}
-            aria-label="Search conversations"
-            placeholder="Search"
-            autoComplete="off"
-            onChange={(event) => onSearchChange(event.target.value)}
-            onCompositionStart={(event) => {
-              event.currentTarget.dataset.composing = "";
-            }}
-            onCompositionEnd={(event) => {
-              delete event.currentTarget.dataset.composing;
-            }}
-          />
-          {search.length > 0 ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => onSearchChange("")}
-            >
-              <X aria-hidden className="size-4" />
-            </button>
-          ) : null}
-        </label>
-        <IconButtonGlass
-          label="New chat"
-          data-testid="sidebar-new-chat"
-          onClick={onNewChat}
-        >
-          <SquarePen aria-hidden className="size-5" />
-        </IconButtonGlass>
-      </div>
+      <PhoneDockGlass
+        search={search}
+        onSearchChange={onSearchChange}
+        onNewChat={onNewChat}
+      />
     </nav>
   );
 }

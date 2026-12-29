@@ -1963,3 +1963,139 @@ async def test_a_dropped_saved_key_call_does_not_discount_platform_calls(
             pass
 
     assert money.platform_share_usd(run_total) == pytest.approx(platform_pays)
+
+
+# --- The research planner's fallback -----------------------------------------
+
+
+_QUESTION = "Compare solar and wind | hydro and nuclear"
+# Claude Haiku, for the same tokens: 0.1 + 0.05 (USD).
+HAIKU_COST = 0.15
+
+
+def _planner_is_down(
+    models: _Models, monkeypatch: pytest.MonkeyPatch, *also: str
+) -> list[str]:
+    """Fail the planner on V4.1 Flash, and on `also`. Returns who was asked."""
+    asked: list[str] = []
+    real_stream = models.stream
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        planner = "You are the planner" in kwargs["user_text"]
+        models.down = {FLASH, *also} if planner else set()
+        if planner:
+            asked.append(kwargs["model_id"])
+        async for event in real_stream(adapter, **kwargs):
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+    return asked
+
+
+async def _research_spend(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> tuple[float, float]:
+    """(what the answer cost, what the person's monthly usage records)."""
+    async with session_factory() as session:
+        row = (
+            await session.execute(select(Message).where(Message.role == "assistant"))
+        ).scalar_one()
+        rollups = (await session.execute(select(UsageRollup))).scalars().all()
+        return row.cost_usd, sum(r.cost_usd for r in rollups)
+
+
+@pytest.mark.parametrize("planner_fails_too", [False, True])
+async def test_a_tier_runs_planner_falls_back_to_the_saved_key(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    planner_fails_too: bool,
+) -> None:
+    set_pricing_clock(datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedTierId="smart")
+    down = [SONNET] if planner_fails_too else []
+    asked = _planner_is_down(models, monkeypatch, *down)
+
+    frames = _frames(
+        (
+            await _post(
+                client,
+                chat["id"],
+                tierId="smart",
+                agenticMode="deep_research",
+                text=_QUESTION,
+            )
+        ).text
+    )
+
+    assert asked == [FLASH, SONNET]
+    assert dict(frames)["terminal"]["status"] == "done"
+    workers = [
+        d for n, d in frames if n == "subagent_done" and d["role"] == "worker"
+    ]
+    assert workers
+    # The workers and the synthesizer run on the platform key.
+    platform = (len(workers) + 1) * FLASH_COST
+    total, metered = await _research_spend(session_factory)
+    planner = [
+        d for n, d in frames if n == "subagent_done" and d["role"] == "orchestrator"
+    ]
+    if planner_fails_too:
+        assert planner == []
+        assert total == pytest.approx(platform)
+    else:
+        attribution = planner[0]["attribution"]
+        assert attribution["servedModelLabel"] == "Claude Sonnet 4.6"
+        assert attribution["isByok"] is True
+        # The run's total, which its budget limits, holds the planner's call.
+        assert total == pytest.approx(platform + SONNET_COST)
+    assert metered == pytest.approx(platform)
+
+
+@pytest.mark.parametrize("platform_key", [False, True])
+async def test_a_named_models_planner_falls_back_only_to_platform_keys(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    platform_key: bool,
+) -> None:
+    """The platform pays for this research, so no saved key is used."""
+    set_pricing_clock(datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    if platform_key:
+        env(ANTHROPIC_API_KEY="platform-anthropic")
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=PRO)
+    asked = _planner_is_down(models, monkeypatch)
+
+    frames = _frames(
+        (
+            await _post(
+                client,
+                chat["id"],
+                modelId=PRO,
+                agenticMode="deep_research",
+                text=_QUESTION,
+            )
+        ).text
+    )
+
+    assert asked == ([FLASH, HAIKU] if platform_key else [FLASH])
+    assert {call["key"] for call in models.calls} == {None}
+    assert dict(frames)["terminal"]["status"] == "done"
+    workers = [
+        d for n, d in frames if n == "subagent_done" and d["role"] == "worker"
+    ]
+    assert workers
+    due = (len(workers) + 1) * FLASH_COST + (HAIKU_COST if platform_key else 0)
+    total, metered = await _research_spend(session_factory)
+    assert total == pytest.approx(due)
+    assert metered == pytest.approx(due)

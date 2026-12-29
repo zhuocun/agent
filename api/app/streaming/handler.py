@@ -1761,11 +1761,13 @@ async def stream_and_persist(
         return _make
 
     _cached_fb_provider: list[Provider | None] = [None]
+    turn_web_search = web_search
 
     def _agentic_fallback_make_stream(
         worker_user_text: str,
         *,
         allowed_tools: Collection[str] | None = None,
+        web_search: bool | None = None,
     ) -> MakeStream:
         """Per-subagent stream factory over the fallback route (agentic only)."""
         assert fallback_binding is not None
@@ -1832,7 +1834,8 @@ async def stream_and_persist(
                         else fb_binding.reasoning_effort
                     )
                 ),
-                web_search=web_search and fb_binding.supports_tools,
+                web_search=fb_binding.supports_tools
+                and (turn_web_search if web_search is None else web_search),
                 response_format=response_format,
                 supports_vision=fb_binding.supports_vision,
                 system_prefix=fb_system_prefix,

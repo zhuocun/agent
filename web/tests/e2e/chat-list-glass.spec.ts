@@ -434,6 +434,84 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
     await expect(glass).toBeAttached();
   });
 
+  test("a press that lands as the sidebar swaps still opens its chat", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // React renders in a later task, which a busy page delays. From the sidebar's
+    // idle check on, hold those tasks, so that the press lands between the check
+    // and the render. Looking for the bulk bar is the check's last step.
+    await page.addInitScript(() => {
+      const state = window as Window & { swapArmed?: boolean; heldTasks?: (() => void)[] };
+      // Held on delivery: a task already posted must not slip through.
+      const onmessage = Object.getOwnPropertyDescriptor(MessagePort.prototype, "onmessage")!;
+      Object.defineProperty(MessagePort.prototype, "onmessage", {
+        ...onmessage,
+        set(this: MessagePort, handler: MessagePort["onmessage"]) {
+          onmessage.set!.call(this, handler && ((event: MessageEvent) => {
+            const run = () => handler.call(this, event);
+            if (state.heldTasks) state.heldTasks.push(run);
+            else run();
+          }));
+        },
+      });
+      const find = Element.prototype.querySelector;
+      Element.prototype.querySelector = function (this: Element, selector: string) {
+        if (state.swapArmed && selector === '[data-testid="sidebar-bulk-bar"]') {
+          state.swapArmed = false;
+          state.heldTasks = [];
+        }
+        return find.call(this, selector);
+      } as typeof find;
+    });
+    let arrive: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    await page.route(
+      (url) => url.href.includes("sidebar-glass") && !url.href.includes(".css"),
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+    );
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    const made = await page.request.post(`${BE_URL}/api/conversations`, {
+      data: { selectedTierId: "fast" },
+    });
+    const { id } = (await made.json()) as { id: string };
+    await page.request.post(`${BE_URL}/api/conversations/${id}/messages`, {
+      data: { clientMessageId: crypto.randomUUID(), tierId: "fast", text: "Open me" },
+    });
+    await page.reload();
+    await waitForBootstrap(page);
+    const link = page.getByTestId("sidebar-conversation-link");
+    await expect(link).toBeVisible();
+
+    await page.evaluate(() => {
+      (window as Window & { swapArmed?: boolean }).swapArmed = true;
+    });
+    arrive();
+    // Either the render is waiting in a held task, or it is already done.
+    await page.waitForFunction(
+      () =>
+        (window as Window & { heldTasks?: (() => void)[] }).heldTasks?.length ||
+        document.querySelector('[data-glass-mount="sidebar-glass"]'),
+    );
+    await link.hover();
+    await page.mouse.down();
+    await page.evaluate(() => {
+      const state = window as Window & { heldTasks?: (() => void)[] };
+      const tasks = state.heldTasks ?? [];
+      state.heldTasks = undefined;
+      for (const run of tasks) run();
+    });
+    await page.waitForTimeout(500);
+    await page.mouse.up();
+    await expect(page.getByTestId("user-message-text")).toHaveText("Open me");
+  });
+
   test("a held Space still presses its button before the sidebar swaps", async ({
     page,
   }) => {

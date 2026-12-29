@@ -1,4 +1,5 @@
 import { publishGlassArea } from "@/lib/glass-published-areas";
+import { whenNoPress } from "@/lib/when-no-press";
 
 function publishLoadedArea(
   key: string,
@@ -6,7 +7,10 @@ function publishLoadedArea(
   pick: (mod: unknown) => unknown,
 ): Promise<void> {
   return load()
-    .then((mod) => {
+    .then(async (mod) => {
+      // An area can restyle the page around a pressed control and move it from
+      // under the pointer, which drops the click.
+      await new Promise<void>((resolve) => whenNoPress(resolve));
       publishGlassArea(key, pick(mod));
     })
     .catch(() => {

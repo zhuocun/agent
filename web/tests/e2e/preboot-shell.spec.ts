@@ -1719,6 +1719,99 @@ test.describe("preboot welcome shell", () => {
     await expect(field).toHaveValue("typed before the frame");
   });
 
+  test("flag on keeps the focused composer through hydration", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    const hold = await holdFlaggedSwitch(page);
+    await page.goto("/?glass=1", { waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    // Empty on purpose: typed text would be carried over to a new field.
+    await field.click();
+    const fieldNode = await field.elementHandle();
+
+    hold.releaseScripts();
+    await expect(page.locator("[data-shell-main]")).toHaveCount(1);
+    expect(await fieldNode!.evaluate((node) => node.isConnected)).toBe(true);
+    await expect(field).toBeFocused();
+    hold.releaseGlass();
+    hold.releaseBootstrap();
+  });
+
+  test("a press held while the glass header arrives still opens the list", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/app-header-glass/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    const open = page.getByRole("button", { name: "Open sidebar" });
+    await open.hover();
+    await page.mouse.down();
+    const arrived = page.waitForResponse(/app-header-glass/);
+    release();
+    await arrived;
+    // Long enough for an early swap to replace the button under the press.
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible();
+  });
+
+  test("a press begun before the app loads still opens the list", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    const hold = await holdFlaggedSwitch(page);
+    hold.releaseBootstrap();
+    await page.goto("/?glass=1", { waitUntil: "commit" });
+    await page.getByRole("button", { name: "Open sidebar" }).hover();
+    await page.mouse.down();
+    const arrived = page.waitForResponse(/app-header-glass/);
+    hold.releaseScripts();
+    await arrived;
+    // Long enough for an early swap to replace the button under the press.
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    hold.releaseGlass();
+    await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible();
+  });
+
+  test("a press whose lift never arrives does not hold back the glass header", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/app-header-glass/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/?glass=1");
+    await waitForBootstrap(page);
+    await page.evaluate(() =>
+      document.body.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, pointerId: 99 }),
+      ),
+    );
+    release();
+    await expect(
+      page.locator('button.g-ibtn[aria-label="Open sidebar"]'),
+    ).toBeVisible({ timeout: 20_000 });
+  });
+
   test("a signed-in draft keeps the composer still through takeover", async ({
     page,
   }) => {

@@ -2188,6 +2188,11 @@ export function ChatThread() {
             ? (composerRef.current?.restoreDraft(args.text, failedAttachments) ??
               false)
             : false;
+          // Sending the same thing again cannot get past a missing plan.
+          const billing =
+            glass && cause instanceof ApiError && cause.code === "PRO_REQUIRED"
+              ? cause.actions?.find((action) => action.kind === "open_settings")
+              : undefined;
           showToast({
             severity: "error",
             title:
@@ -2198,7 +2203,16 @@ export function ChatThread() {
                 : cause instanceof Error
                   ? cause.message
                   : undefined,
-            ...(plainSend
+            ...(billing
+              ? {
+                  actions: [
+                    {
+                      label: billing.label,
+                      onClick: () => openSettingsRef.current("general"),
+                    },
+                  ],
+                }
+              : plainSend
               ? {
                   actions: [
                     {
@@ -4900,6 +4914,23 @@ export function ChatThread() {
     ? conversations.find((c) => c.id === activeConversationId)?.title ?? null
     : null;
 
+  // The glass toolbar draws this heading and hides the placeholder "New chat".
+  // Until the server names a chat, call it what the reader asked, so the page
+  // keeps a visible title through the first send.
+  let pageTitle = activeConversationTitle ?? "New chat";
+  if (glass && messages.length > 0 && pageTitle === "New chat") {
+    const asked = messages.find((message) => message.role === "user")?.parts;
+    const text = asked?.find((part) => part.type === "text");
+    const file = asked?.find((part) => part.type === "attachment");
+    pageTitle = isTemporary
+      ? "Temporary Chat"
+      : ((text?.type === "text" && text.text.trim()) ||
+          (file?.type === "attachment" && file.name) ||
+          "New Chat")
+          .replace(/\s+/g, " ")
+          .slice(0, 44);
+  }
+
   // Project/Space context for a NEW chat: when the user is viewing a
   // conversation filed under a known project, a fresh chat started from that
   // context inherits the project (so the BE pre-seeds its default tier and
@@ -5585,7 +5616,7 @@ export function ChatThread() {
               unchanged, but the document/landmark gets an <h1> for screen
               readers. Carries the active conversation title with a sensible
               default before one exists / while untitled. (A11Y-5) */}
-          <h1 className="sr-only">{activeConversationTitle ?? "New chat"}</h1>
+          <h1 className="sr-only">{pageTitle}</h1>
           {/* First-run hero atmosphere: the --hero-gradient backdrop (brand
               wash falling from the top edge + counter-bloom rising behind the
               composer) with the radial --welcome-ambient greeting halo layered
@@ -5648,6 +5679,11 @@ export function ChatThread() {
                 isTemporary={isTemporary || (!appReady && prebootTemporary)}
                 onToggleTemporary={handleToggleTemporary}
                 onToggleCompare={handleToggleCompare}
+                emptyChat={
+                  messages.length === 0 &&
+                  !conversationLoading &&
+                  !conversationLoadFailed
+                }
                 onCopyConversation={handleCopyConversation}
                 canCopyConversation={messages.length > 0}
                 onDownloadConversation={handleDownloadConversation}
@@ -5690,12 +5726,14 @@ export function ChatThread() {
               />
               {/* Offline hides degraded. Temporary stays visible with either. */}
               {online ? null : <OfflineBanner />}
-              {!appReady ? (
+              {/* The new UI says this in the empty chat's text and under the
+                  title, so it has no banner. */}
+              {!appReady && !glass ? (
                 <div data-preboot-temporary-banner="" suppressHydrationWarning>
                   <TemporaryChatBanner onTurnOff={() => {}} />
                 </div>
               ) : null}
-              {appReady && isTemporary && !(glass && showWelcome) ? (
+              {appReady && isTemporary && !glass ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner

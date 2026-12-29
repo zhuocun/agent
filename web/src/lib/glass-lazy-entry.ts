@@ -26,11 +26,6 @@ export async function loadGlassSurface(
       return asGlassComponent(
         (await import("@/components/chat/offline-banner-glass")).OfflineBannerGlass,
       );
-    case "temporary":
-      return asGlassComponent(
-        (await import("@/components/chat/temporary-chat-banner-glass"))
-          .TemporaryChatBannerGlass,
-      );
     case "degraded":
       return asGlassComponent(
         (await import("@/components/chat/degraded-status-banner-glass"))

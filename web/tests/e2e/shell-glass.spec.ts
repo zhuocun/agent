@@ -256,7 +256,12 @@ test.describe("glass shell and notices", () => {
     ).toHaveCount(1);
     await expect(page.getByRole("complementary", { name: "Chats" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Skip to message" })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Chat menu" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Temporary chat" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Compare models" }),
+    ).toBeVisible();
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
   });
 
@@ -264,7 +269,6 @@ test.describe("glass shell and notices", () => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
     await page.getByRole("button", { name: "Show toast" }).click();
     await expect(
       page.getByTestId("toast-glass").getByText("Saved on this device"),
@@ -1240,6 +1244,11 @@ test.describe("glass shell and notices", () => {
         }),
       )
       .toBe(true);
+    // A late glass welcome screen is shorter, and the browser would move the
+    // scroll back to the top to keep the spacer in place.
+    await expect(
+      page.locator('[data-glass-mount="welcome-screen-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
     await page.evaluate(() => {
       const main = document.getElementById("glass-main");
       const scroller = [...(main?.querySelectorAll<HTMLElement>("*") ?? [])].find(

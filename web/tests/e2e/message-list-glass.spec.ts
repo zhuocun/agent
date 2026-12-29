@@ -919,9 +919,17 @@ test.describe("glass message list", () => {
     const glassButtons = page.locator(".g-d-btns[data-tool-call-id]");
     await expect(glassButtons).toHaveCount(0);
     // Not a wheel or touch: those alone would already hold the list still.
-    await page
-      .getByRole("region", { name: "Messages" })
-      .evaluate((node) => (node.scrollTop -= 150));
+    // The list learns of the move from the scroll event. Let it run before the
+    // card makes the list taller.
+    await page.getByRole("region", { name: "Messages" }).evaluate(
+      (node) =>
+        new Promise((resolve) => {
+          node.addEventListener("scroll", () => requestAnimationFrame(resolve), {
+            once: true,
+          });
+          node.scrollTop -= 150;
+        }),
+    );
     const before = await listTop(page);
     expect(before).toBeGreaterThan(100);
     releaseCard?.();
@@ -944,7 +952,8 @@ test.describe("glass message list", () => {
       }
       await route.continue();
     });
-    await askForApproval(page, { width: 390, height: 844 });
+    // Short enough that the button row ends within 12 px of the composer.
+    await askForApproval(page, { width: 390, height: 840 });
     const scroller = page.getByRole("region", { name: "Messages" });
     await expect(page.getByTestId("user-message-text")).toBeVisible();
     await page.waitForTimeout(500);

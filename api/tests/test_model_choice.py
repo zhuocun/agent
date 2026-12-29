@@ -2640,24 +2640,29 @@ async def _paused_on_a_platform_key(
     env: Any,
     monkeypatch: pytest.MonkeyPatch,
     kind: str,
+    *,
+    own_key: str = "deepseek",
+    **first_send: Any,
 ) -> tuple[str, dict[str, Any]]:
     """A run paused by a release that let own-key research use platform keys.
 
     Returns the chat and the approval that resumes it.
     """
-    chat = await _own_key_chat(client, env, "deepseek")
+    # Sonnet research is estimated well above the default $2.
+    chat = await _own_key_chat(client, env, own_key, AGENTIC_RUN_BUDGET_USD="50")
+    primary = FLASH if own_key == "deepseek" else SONNET
     real_stream = models.stream
     asked = False
 
     async def stream(adapter: Any, **kwargs: Any) -> Any:
         nonlocal asked
         worker = "research sub-agent" in kwargs["user_text"]
-        models.down = {FLASH} if worker and not asked else set()
+        models.down = {primary} if worker and not asked else set()
         async for event in real_stream(adapter, **kwargs):
             if (
                 worker
                 and not asked
-                and kwargs["model_id"] != FLASH
+                and kwargs.get("api_key") is None
                 and isinstance(event, Complete)
             ):
                 asked = True
@@ -2682,7 +2687,7 @@ async def _paused_on_a_platform_key(
         chat,
         agenticMode="deep_research",
         text=_PROMPT,
-        **_OWN_DEEPSEEK[kind],
+        **{**_OWN_DEEPSEEK[kind], **first_send},
     )
     assert None in [call["key"] for call in models.calls]
     monkeypatch.setattr(conversations_route, "_select_fallback_route", select_route)
@@ -2771,3 +2776,28 @@ async def test_an_ordinary_send_works_right_after_a_rejected_resume(
     frames = await _send(client, chat, tierId="smart")
 
     assert frames["terminal"]["status"] == "done"
+
+
+async def test_a_resume_on_the_runs_own_key_does_not_hand_a_stored_file_on(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    turn = _ON_CLAUDE["tier"]
+    chat, approval = await _paused_on_a_platform_key(
+        client,
+        models,
+        env,
+        monkeypatch,
+        "tier",
+        own_key="anthropic",
+        attachments=[_TEXT],
+        **turn,
+    )
+    await _add_key(client, "openai")
+    models.down = {SONNET}
+
+    await _send(client, chat, text="", toolApproval=approval, **turn)
+
+    assert set(models.called) == {SONNET}

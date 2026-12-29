@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  useCallback,
+  useEffect,
   useRef,
   useState,
   type ComponentType,
@@ -44,8 +46,8 @@ type GlassSidebar = ComponentType<
 >;
 
 // What the current sidebar would lose if it were replaced now.
-function sidebarInUse(host: HTMLElement): boolean {
-  if (hostInUse(host)) return true;
+function sidebarInUse(host: HTMLElement, used = true): boolean {
+  if (hostInUse(host, used)) return true;
   if (host.querySelector('[data-testid="sidebar-bulk-bar"]')) return true;
   // The wide glass sidebar has no search field, so search text would go on
   // filtering its list with no way to see or clear it.
@@ -92,11 +94,30 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
   const [underShell, setUnderShell] = useState<boolean | null>(null);
   if (underShell === null && phoneList !== undefined) setUnderShell(phoneList);
   else if (underShell && !phoneList) setUnderShell(false);
-  const idle = useSwapWhenIdle(
-    underShell ? Wait : null,
-    markerRef,
-    sidebarInUse,
+  // What has been pressed or typed in. Only a list that was used can have a
+  // dialog on the way, so an unused one need not wait for the dialog's code.
+  const usedRef = useRef(new Set<EventTarget>());
+  useEffect(() => {
+    if (!document.documentElement.hasAttribute("data-glass")) return;
+    const note = (event: Event) => {
+      if (event.target) usedRef.current.add(event.target);
+    };
+    document.addEventListener("pointerdown", note, true);
+    document.addEventListener("keydown", note, true);
+    return () => {
+      document.removeEventListener("pointerdown", note, true);
+      document.removeEventListener("keydown", note, true);
+    };
+  }, []);
+  const listInUse = useCallback(
+    (host: HTMLElement) =>
+      sidebarInUse(
+        host,
+        [...usedRef.current].some((node) => host.contains(node as Node)),
+      ),
+    [],
   );
+  const idle = useSwapWhenIdle(underShell ? Wait : null, markerRef, listInUse);
   const waiting =
     phoneList && Wait !== null && !failed && !gaveUp && (!underShell || idle);
   const ready = useSwapWhenIdle(

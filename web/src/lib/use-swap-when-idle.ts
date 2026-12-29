@@ -16,7 +16,11 @@ import { pressed } from "@/lib/when-no-press";
 const IDLE_CHECK_MS = 100;
 
 // A press, menu or dialog that replacing the panel in `host` would drop.
-export function hostInUse(host: HTMLElement): boolean {
+// Pass false for `mayAwaitDialog` when nothing in the panel has been used.
+export function hostInUse(
+  host: HTMLElement,
+  mayAwaitDialog = true,
+): boolean {
   // A press that has not become a click yet. A finger is down before anything
   // is :active, and a held Space marks only the button.
   if (pressed()) return true;
@@ -27,7 +31,9 @@ export function hostInUse(host: HTMLElement): boolean {
     return true;
   }
   // A dialog that a menu item asked for, before its code has arrived.
-  return overlaysAreRequested() && !peekModule(loadDialogImpl);
+  return (
+    mayAwaitDialog && overlaysAreRequested() && !peekModule(loadDialogImpl)
+  );
 }
 
 // Names the focused control so that the same one can be found after the swap.

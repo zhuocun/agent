@@ -601,7 +601,10 @@ test.describe("phone list before the glass sidebar arrives", () => {
     page.locator('[data-glass-mount="sidebar-glass"]');
 
   // The list is open on the current sidebar while the shell is still on its way.
-  async function openListBeforeShell(page: Page) {
+  async function openListBeforeShell(
+    page: Page,
+    beforeReload: () => Promise<void> = async () => {},
+  ) {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await page.getByTestId("composer-textarea").fill("Chat under the shell");
@@ -613,6 +616,7 @@ test.describe("phone list before the glass sidebar arrives", () => {
     );
     await holdScript(page, "sidebar-glass");
     const releaseShell = await holdScript(page, "app-shell-glass");
+    await beforeReload();
     await page.reload();
     await waitForBootstrap(page);
     await page.getByRole("button", { name: "Open sidebar" }).click();
@@ -700,6 +704,24 @@ test.describe("phone list before the glass sidebar arrives", () => {
     });
   }
 
+  test("a delete confirmation still loading survives the shell arriving", async ({
+    page,
+  }) => {
+    let releaseDialog: () => Promise<void> = async () => {};
+    const releaseShell = await openListBeforeShell(page, async () => {
+      releaseDialog = await holdScript(page, "dialog-impl");
+    });
+    await page.getByRole("button", { name: "Conversation actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await releaseShell();
+    await shellReady(page);
+    await releaseDialog();
+    await expect(
+      page.getByRole("dialog", { name: "Delete conversation?" }),
+    ).toBeVisible();
+    await expect(placeholder(page)).toHaveCount(0);
+  });
+
   test("the caret and a composed word survive the shell arriving", async ({
     page,
   }) => {
@@ -726,7 +748,10 @@ test.describe("phone list before the glass sidebar arrives", () => {
   test("an idle list is replaced as soon as the shell arrives", async ({
     page,
   }) => {
-    const releaseShell = await openListBeforeShell(page);
+    // The idle preload of the dialog code is not a reason to keep the list.
+    const releaseShell = await openListBeforeShell(page, async () => {
+      await holdScript(page, "dialog-impl");
+    });
     await releaseShell();
     await expect(placeholder(page)).toBeVisible({ timeout: 500 });
   });

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -17,14 +18,24 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
 from app.db.models import Conversation, Message, Preferences, Project, UsageRollup
+from app.db.repositories import usage as usage_repo
 from app.errors import AppError, ErrorEnvelope
 from app.providers.anthropic import AnthropicProvider
 from app.providers.deepseek_schedule import next_price_change
 from app.providers.fake import FakeProvider
 from app.providers.openai import OpenAIProvider
 from app.providers.pricing import set_pricing_clock
-from app.providers.protocol import AnswerDelta, Complete, CompleteResult, UsageUpdate
+from app.providers.protocol import (
+    AnswerDelta,
+    Complete,
+    CompleteResult,
+    ToolCall,
+    UsageUpdate,
+)
+from app.providers.tiers import TIER_BINDINGS
 from app.routes import conversations as conversations_route
+from app.streaming.turn_money import TurnMoney
+from app.streaming.turn_reducer import TurnState
 from tests.conftest import sign_in
 
 FLASH = "deepseek-flash"
@@ -1815,3 +1826,140 @@ async def test_a_research_worker_names_the_key_that_ran_it_live_and_saved(
     ]
     assert live and saved
     assert all(w["isByok"] is True for w in live + saved)
+
+
+# Claude Sonnet, for the same tokens: 0.3 + 0.15 (USD).
+SONNET_COST = 0.45
+
+
+@pytest.mark.parametrize("ending", ["done", "stopped", "failed", "plan_approved", "tool_approved"])
+async def test_research_workers_on_a_saved_key_cost_the_platform_nothing(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+) -> None:
+    """The platform pays for a tier run, and its workers switch to a saved key."""
+    set_pricing_clock(datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    _research(env, AGENTIC_PLAN_APPROVAL=str(ending == "plan_approved").lower())
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedTierId="smart")
+
+    real_stream = models.stream
+    synthesizing = asyncio.Event()
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        # Workers find Flash down; the synthesizer, on the platform key, runs.
+        worker = "research sub-agent" in kwargs["user_text"]
+        models.down = {FLASH} if worker else set()
+        synthesizer = "synthesizer" in kwargs["user_text"]
+        # One worker asks for approval, on the saved key, after spending.
+        asks = (
+            ending == "tool_approved"
+            and kwargs["model_id"] == SONNET
+            and "causes of inflation" in kwargs["user_text"]
+            and models.called.count(SONNET) < 2
+        )
+        async for event in real_stream(adapter, **kwargs):
+            if asks and isinstance(event, Complete):
+                yield ToolCall(
+                    id="call_1",
+                    name="calendar_create_event",
+                    input={"title": "Standup", "startsAt": "2026-12-30T09:00:00Z"},
+                )
+            yield event
+            if synthesizer and isinstance(event, UsageUpdate):
+                if ending == "failed":
+                    raise RuntimeError("broken")
+                if ending == "stopped":
+                    synthesizing.set()
+                    await asyncio.sleep(30)
+
+    monkeypatch.setattr(models, "stream", stream)
+
+    send = asyncio.create_task(
+        _post(
+            client,
+            chat["id"],
+            tierId="smart",
+            agenticMode="deep_research",
+            text=_PROMPT,
+        )
+    )
+    if ending == "stopped":
+        await asyncio.wait_for(synthesizing.wait(), 10)
+        stop = await client.post(f"/api/conversations/{chat['id']}/stop")
+        assert stop.status_code < 300, stop.text
+    response = await send
+    assert response.status_code == 200, response.text
+    if ending in ("plan_approved", "tool_approved"):
+        call = dict(_frames(response.text))["tool_call"]
+        assert call["status"] == "awaiting_approval"
+        resumed = await client.post(
+            f"/api/conversations/{chat['id']}/messages",
+            json={
+                "clientMessageId": str(uuid4()),
+                "tierId": "smart",
+                "text": "",
+                "toolApproval": {"toolCallId": call["id"], "decision": "approve"},
+            },
+        )
+        assert resumed.status_code == 200, resumed.text
+
+    own_calls = 3 if ending == "tool_approved" else 2
+    assert models.called.count(SONNET) == own_calls
+    due = FLASH_COST
+    async with session_factory() as session:
+        rollups = (await session.execute(select(UsageRollup))).scalars().all()
+        assert sum(r.cost_usd for r in rollups) == pytest.approx(due)
+        rows = (
+            (
+                await session.execute(
+                    select(Message).where(Message.role == "assistant")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # The rows keep the whole run's cost; the chat cap counts our share.
+        assert sum(r.cost_usd or 0 for r in rows) == pytest.approx(
+            due + own_calls * SONNET_COST
+        )
+        assert await usage_repo.get_conversation_cost(
+            session, UUID(chat["id"])
+        ) == pytest.approx(due)
+
+
+@pytest.mark.parametrize(
+    ("run_total", "platform_pays"),
+    [
+        # The total holds both calls.
+        (0.471, FLASH_COST),
+        # A stop or a failed planner dropped the saved-key call from the total.
+        (FLASH_COST, FLASH_COST),
+    ],
+)
+async def test_a_dropped_saved_key_call_does_not_discount_platform_calls(
+    run_total: float, platform_pays: float
+) -> None:
+    money = TurnMoney(
+        settings=get_settings(),
+        binding=TIER_BINDINGS[0],
+        fallback_binding=None,
+        image_attachment_count=0,
+        state=TurnState(),
+        agentic_active=True,
+        resume_seed=None,
+    )
+
+    async def call(cost: float) -> Any:
+        yield UsageUpdate(priced_cost_usd=cost)
+
+    for cost, own_key in ((FLASH_COST, False), (SONNET_COST, True)):
+        async for _ in money.track_spend(call(cost), own_key=own_key):
+            pass
+
+    assert money.platform_share_usd(run_total) == pytest.approx(platform_pays)

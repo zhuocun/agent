@@ -229,6 +229,15 @@
   max-height: min(620px, max(240px, var(--available-height)));
 }
 
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp {
+    margin-bottom: 14px;
+  }
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp:last-child {
+    margin-bottom: 0;
+  }
+}
+
 /* The name gives way before the effort does. composer-glass sets data-fit. */
 :root[data-glass] .g-model-pill .g-model-pill-tiny {
   display: none;

@@ -889,7 +889,7 @@ export function ChatThread() {
   // per-message "View spend" control uses it to land on the spend breakdown
   // rather than at the top of a long General tab.
   const [settingsInitialFocus, setSettingsInitialFocus] = useState<
-    "spend" | undefined
+    "spend" | "keys" | undefined
   >(undefined);
   // Advanced history search is now folded into the command palette's filter
   // mode (no separate dialog). When the host summons the palette for search —
@@ -2141,6 +2141,7 @@ export function ChatThread() {
       };
       abortBeforeStartRef.current = false;
       let conversationId = activeConversationId;
+      let createdWith: string | undefined;
       if (!conversationId) {
         try {
           // File a fresh (non-temporary) chat under the active project context
@@ -2170,6 +2171,7 @@ export function ChatThread() {
             return;
           }
           conversationId = created.id;
+          createdWith = request?.create.selectedModelId;
           setCarryDraftToKey(true);
           setActiveConversationId(conversationId);
           if (glass) {
@@ -2334,7 +2336,11 @@ export function ChatThread() {
       });
       // The server moves a guest's chat, and a V4 Pro default, to the model
       // that was sent. Mirror it without a save.
-      if (request && !request.override && acceptSent(conversationId)) {
+      if (
+        request &&
+        !request.override &&
+        acceptSent(conversationId, createdWith)
+      ) {
         setBootstrap((prev) =>
           prev && !isTemporary && prev.preferences.defaultTierId === "smart"
             ? {
@@ -2753,8 +2759,13 @@ export function ChatThread() {
   };
 
   const openModelPicker = () => {
-    document
-      .querySelector<HTMLElement>('[data-testid="model-mode-trigger"]')
+    // The page can hold a trigger that is not on screen.
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="model-mode-trigger"]',
+      ),
+    ]
+      .find((node) => node.getClientRects().length > 0)
       ?.click();
   };
 
@@ -3461,6 +3472,7 @@ export function ChatThread() {
     requestLeaveTemporary(() => {
     void preloadMarkdownRenderer();
     markAiDisclosureShownIfDisplayed();
+    modelPick.leaveChat();
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;
     // Cancel any in-flight welcome→thread seam. Without this, an exit timer
@@ -4420,7 +4432,7 @@ export function ChatThread() {
   // pass the target tab here instead of opening a sibling dialog.
   const openSettings = (
     tab: SettingsTab = "general",
-    focus?: "spend",
+    focus?: "spend" | "keys",
   ) => {
     setSettingsInitialTab(tab);
     setSettingsInitialFocus(focus);
@@ -4627,7 +4639,7 @@ export function ChatThread() {
           setSignInForPro(true);
           setAuthOpen(true);
         },
-        openKeys: () => openSettings("general"),
+        openKeys: () => openSettings("general", "keys"),
       }
     : null;
 

@@ -1,10 +1,11 @@
 "use client";
 
-import type { ComponentProps, ComponentType } from "react";
+import { useContext, type ComponentProps, type ComponentType } from "react";
 import { Route } from "lucide-react";
 
 import type { AttributionRow } from "@/components/chat/attribution-row";
 import { EffortTagGlass, EFFORTS } from "@/components/chat/effort-tag-glass";
+import { ModelChoiceContext } from "@/lib/model-choice";
 import { MODEL_TIERS_BY_ID } from "@/lib/model-tiers";
 
 import "./answer-glass.css";
@@ -12,8 +13,11 @@ import "./answer-glass.css";
 export function AttributionRowGlass({
   current: _Current,
   attribution,
+  researched = false,
 }: ComponentProps<typeof AttributionRow> & {
   current: ComponentType<ComponentProps<typeof AttributionRow>>;
+  // The answer ran as Deep Research.
+  researched?: boolean;
 }) {
   void _Current;
   const { substitution, isByok, servedModelLabel, outputFormat, effort } =
@@ -27,18 +31,27 @@ export function AttributionRowGlass({
   const asked =
     attribution.requestedModelLabel ??
     MODEL_TIERS_BY_ID[attribution.requestedTierId].label;
-  // Deep Research runs on V4.1 Flash whatever was chosen. Nothing switched.
-  const researched =
-    !substitution &&
-    attribution.requestedModelLabel !== undefined &&
-    attribution.requestedModelLabel !== servedModelLabel;
+  // Deep Research runs on V4.1 Flash. It names the model the chat uses only
+  // when that is another one. Answers from before model requests keep their
+  // recorded name alone.
+  const choice = useContext(ModelChoiceContext);
+  const passedOver =
+    attribution.requestedModelId &&
+    attribution.requestedModelId !== attribution.modelId &&
+    !substitution
+      ? (choice?.models.find(
+          (model) => model.id === attribution.requestedModelId,
+        )?.shortName ?? asked)
+      : null;
+  const research =
+    researched && attribution.modelId
+      ? `Deep Research on ${servedModelLabel}${passedOver ? `, not ${passedOver}` : ""}`
+      : null;
 
   const triggerLabel = [
     substitution ? `Rerouted from ${asked}` : null,
-    researched
-      ? `Deep Research on ${servedModelLabel}, not ${asked}`
-      : `served by ${servedModelLabel}`,
-    effort ? EFFORTS[effort].spoken : null,
+    research ?? `served by ${servedModelLabel}`,
+    effort && !research ? EFFORTS[effort].spoken : null,
     providerLabel ? `provider ${providerLabel}` : null,
     isByok ? `billed to ${byokLabel.toLowerCase()}` : null,
     outputFormat !== undefined
@@ -68,10 +81,8 @@ export function AttributionRowGlass({
         <div className="g-attr g-foot-model">
           {substitution && !effort ? null : (
             <span>
-              {researched
-                ? `Deep Research on ${servedModelLabel}, not ${asked}`
-                : servedModelLabel}
-              {effort ? (
+              {research ?? servedModelLabel}
+              {effort && !research ? (
                 <>
                   {" "}
                   <EffortTagGlass effort={effort} />

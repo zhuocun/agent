@@ -129,7 +129,7 @@ export interface ModelChoice {
     parts: ReadonlyArray<{ type: string; mediaType?: string }>;
     error?: { code?: string };
   }>;
-  selectModel: (id: string) => void;
+  selectModel: (id: string) => void | Promise<boolean>;
   selectEffort: (effort: EffortId) => void;
   // One answer from another model; the chat keeps its own.
   regenerateWith: (modelId: string, effort: EffortId) => void;

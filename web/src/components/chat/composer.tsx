@@ -504,7 +504,7 @@ export interface ComposerHandle {
   // composer — never over something typed since. True when it restored.
   restoreDraft: (text: string, attachments: AttachmentPart[]) => boolean;
   clearAttachments: (reason?: "unsupported" | "manual") => void;
-  // Puts back files that a model change removed.
+  // Puts back files that a model change removed, beside any added since.
   restoreAttachments: (files: AttachmentPart[]) => void;
   clearComposer: () => void;
   focus: () => void;
@@ -1736,8 +1736,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       },
       clearAttachments,
       restoreAttachments: (files: AttachmentPart[]) => {
-        attachmentsRef.current = files;
-        setAttachments(files);
+        setAttachments((current) => {
+          // Files added since stay; the restored ones take the room left.
+          const missing = files.filter(
+            (file) => !current.some((item) => item.id === file.id),
+          );
+          return [
+            ...missing.slice(0, MAX_ATTACHMENTS - current.length),
+            ...current,
+          ];
+        });
         setAttachmentNotice(null);
       },
       clearComposer: () => {

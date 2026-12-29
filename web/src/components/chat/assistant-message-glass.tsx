@@ -586,6 +586,7 @@ export function AssistantMessageGlass({
               <AttributionView
                 current={currents.attributionRow}
                 attribution={message.attribution}
+                researched={subagentSections.length > 0}
               />
             ) : null}
             {message.attribution?.memoryApplied ? (

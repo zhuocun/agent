@@ -439,9 +439,12 @@ export function PopoverGlassContent({
                   <ChevronLeft aria-hidden="true" size={20} />
                 </button>
               ) : null}
+              {/* On a second page Close is for screen readers only, so it is
+                  not a Tab stop nobody can see. Escape goes back, then closes. */}
               <PopoverPrimitive.Close
                 ref={closeRef}
                 className={cn("g-hb", onBack && "sr-only")}
+                tabIndex={onBack ? -1 : undefined}
                 aria-label="Close"
               >
                 <X aria-hidden="true" size={20} />

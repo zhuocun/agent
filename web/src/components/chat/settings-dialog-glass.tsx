@@ -750,6 +750,7 @@ function startSection(
   phone: boolean,
 ): SectionId {
   if (props.initialFocus === "spend") return "usage";
+  if (props.initialFocus === "keys") return "keys";
   switch (props.initialTab) {
     case "memory":
       return "memory";

@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import type { ComposerHandle } from "@/components/chat/composer";
-import { showToast } from "@/components/ui/toast";
+import { showToast, type ToastHandle } from "@/components/ui/toast";
 import { patchConversation, type BootstrapResponse } from "@/lib/apiClient";
 import {
   canRead,
@@ -21,6 +21,7 @@ import {
   type StoredChoice,
 } from "@/lib/model-choice";
 import type {
+  AttachmentPart,
   EffortId,
   MessagePart,
   ModelOption,
@@ -65,7 +66,21 @@ export function useModelChoice({
   onTier: (tier: ModelTierId) => void;
 }) {
   // What the open chat holds; null for a new chat, which follows the default.
-  const [chat, setChat] = useState<StoredChoice | null>(null);
+  const [chat, setOpenChat] = useState<StoredChoice | null>(null);
+  // One queue of saves for each chat, so the last choice is stored last.
+  // `confirmed` is what the server holds while the queue runs.
+  const saves = useRef(
+    new Map<
+      string,
+      { tail: Promise<unknown>; confirmed: StoredChoice; latest: number }
+    >(),
+  );
+  // Undo offers belong to the chat on screen. Leaving it withdraws them.
+  const visit = useRef(0);
+  const undoOffers = useRef<ToastHandle[]>([]);
+  const restoreRef = useRef<{ modelId: string; files: AttachmentPart[] } | null>(
+    null,
+  );
   // `chat|model` pairs whose line above the text was accepted by sending.
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const overrideRef = useRef<RequestOverride | null>(null);
@@ -129,69 +144,148 @@ export function useModelChoice({
     };
   }, []);
 
-  // A send accepts the line above the text, and moves a guest's chat off a
-  // model they cannot use. Returns true when it moved.
-  const sent = useCallback((chatId: string): boolean => {
-    const { view: current, stored: from } = latest.current;
-    if (!current || !from) return false;
-    setAccepted((keys) => new Set(keys).add(`${chatId}|${from.modelId}`));
-    // The chat keeps the model it was sent with when Settings changes.
-    setChat(
-      current.refused
-        ? { modelId: current.model.id, heldEffort: null }
-        : from,
-    );
-    return current.refused !== null;
-  }, []);
-
   const applyChat = useCallback(
     (next: StoredChoice) => {
-      setChat(next);
+      setOpenChat(next);
       onTier(tierForModel(next.modelId));
     },
     [onTier],
   );
 
-  const selectModel = (id: string): void => {
+  // Resolves true once the server holds `next`. A failure puts the stored model
+  // back only if that chat is still open and still shows this choice.
+  const save = useCallback(
+    (chatId: string, next: StoredChoice, previous: StoredChoice) => {
+      const queue = saves.current.get(chatId) ?? {
+        tail: Promise.resolve(),
+        confirmed: previous,
+        latest: 0,
+      };
+      saves.current.set(chatId, queue);
+      const turn = ++queue.latest;
+      const done = queue.tail.then(() =>
+        patchConversation(chatId, { selectedModelId: next.modelId }).then(
+          () => {
+            queue.confirmed = next;
+            return true;
+          },
+          () => {
+            // A later choice is on its way and decides the chat's model.
+            if (turn !== queue.latest) return false;
+            const open = latest.current;
+            if (
+              open.conversationId === chatId &&
+              open.stored?.modelId === next.modelId
+            ) {
+              applyChat(queue.confirmed);
+            }
+            showToast({ severity: "error", title: "Couldn't change the model" });
+            return false;
+          },
+        ),
+      );
+      queue.tail = done.then(() => {
+        if (turn === queue.latest) saves.current.delete(chatId);
+      });
+      return done;
+    },
+    [applyChat],
+  );
+
+  // A send accepts the line above the text, and moves a guest's chat off a
+  // model they cannot use. Returns true when it moved. `createdWith` is the
+  // model a chat this send created was given.
+  const sent = useCallback(
+    (chatId: string, createdWith?: string): boolean => {
+      const { view: current, stored: from, isTemporary: temporary } =
+        latest.current;
+      if (!current || !from) return false;
+      setAccepted((keys) => new Set(keys).add(`${chatId}|${from.modelId}`));
+      // The chat keeps the model it was sent with when Settings changes.
+      setOpenChat(
+        current.refused
+          ? { modelId: current.model.id, heldEffort: null }
+          : from,
+      );
+      // The model was changed while the chat was being created.
+      if (createdWith && current.model.id !== createdWith && !temporary) {
+        void save(
+          chatId,
+          { modelId: current.model.id, heldEffort: null },
+          { modelId: createdWith, heldEffort: null },
+        );
+      }
+      return current.refused !== null;
+    },
+    [save],
+  );
+
+  // Called when the chat on screen is left.
+  const leaveChat = useCallback(() => {
+    visit.current += 1;
+    restoreRef.current = null;
+    for (const offer of undoOffers.current) offer.dismiss();
+    undoOffers.current = [];
+  }, []);
+
+  // The chat now on screen; null for a new one.
+  const setChat = useCallback(
+    (next: StoredChoice | null) => {
+      leaveChat();
+      setOpenChat(next);
+    },
+    [leaveChat],
+  );
+
+  // Resolves true when the chat holds `id` and the server agrees.
+  const selectModel = (id: string): Promise<boolean> => {
     const current = latest.current;
     const next = find(id);
-    if (!next || !current.stored || current.stored.modelId === id) return;
+    if (!next || !current.stored) return Promise.resolve(false);
+    if (current.stored.modelId === id) return Promise.resolve(true);
     const previous = current.stored;
     const files = composerRef.current?.getAttachments() ?? [];
-    const lost = files.some((file) => !canRead(next, file.mediaType));
-    applyChat({ modelId: id, heldEffort: null });
-    const save = (modelId: string, onFail: () => void) => {
+    const lost = files.filter((file) => !canRead(next, file.mediaType));
+    const choose = (to: StoredChoice, from: StoredChoice) => {
+      applyChat(to);
       const open = latest.current;
-      if (!open.conversationId || open.isTemporary) return;
-      void patchConversation(open.conversationId, {
-        selectedModelId: modelId,
-      }).catch(() => {
-        onFail();
-        showToast({ severity: "error", title: "Couldn't change the model" });
-      });
+      return open.conversationId && !open.isTemporary
+        ? save(open.conversationId, to, from)
+        : Promise.resolve(true);
     };
-    save(id, () => setChat(previous));
-    if (!lost) return;
-    showToast({
-      severity: "info",
-      title: `${next.shortName} can’t read ${next.supportsAttachments ? "images" : "files"}, so they were removed`,
-      actions: [
-        {
-          label: "Undo",
-          onClick: () => {
-            applyChat(previous);
-            save(previous.modelId, () => {});
-            // The composer drops files its model cannot read, so they go back
-            // once the old model is in place.
-            window.setTimeout(
-              () => composerRef.current?.restoreAttachments(files),
-              50,
-            );
+    restoreRef.current = null;
+    const chosen = { modelId: id, heldEffort: null };
+    const saved = choose(chosen, previous);
+    if (lost.length === 0) return saved;
+    const from = visit.current;
+    undoOffers.current.push(
+      showToast({
+        severity: "info",
+        title: `${next.shortName} can't read ${next.supportsAttachments ? "images" : "files"}, so they were removed`,
+        actions: [
+          {
+            label: "Undo",
+            onClick: () => {
+              if (visit.current !== from) return;
+              // The composer drops files its model can't read, so they go back
+              // once the old model has rendered.
+              restoreRef.current = { modelId: previous.modelId, files: lost };
+              void choose(previous, chosen);
+            },
           },
-        },
-      ],
-    });
+        ],
+      }),
+    );
+    return saved;
   };
+
+  // Children run their effects first, so the composer already takes the files.
+  useEffect(() => {
+    const restore = restoreRef.current;
+    if (!restore || latest.current.stored?.modelId !== restore.modelId) return;
+    restoreRef.current = null;
+    composerRef.current?.restoreAttachments(restore.files);
+  });
 
   // Regenerate and Try Again cannot reach a file the model can't read: its
   // content is not stored, so the answer on screen is kept.
@@ -229,9 +323,25 @@ export function useModelChoice({
     }
   }, []);
   const signedIn = view !== null && !view.guest;
-  const pickPro = useRef(selectModel);
+  // Says the chat uses V4 Pro only once it does. A failed save says so itself.
+  const choosePro = async () => {
+    if (!find(V4_PRO_MODEL_ID)?.available) {
+      showToast({
+        severity: "info",
+        title: "Signed in. V4 Pro isn't available right now.",
+      });
+      return;
+    }
+    if (await selectModel(V4_PRO_MODEL_ID)) {
+      showToast({
+        severity: "success",
+        title: "Signed in. This chat uses V4 Pro.",
+      });
+    }
+  };
+  const pickPro = useRef(choosePro);
   useLayoutEffect(() => {
-    pickPro.current = selectModel;
+    pickPro.current = choosePro;
   });
   useEffect(() => {
     if (!signedIn) return;
@@ -243,11 +353,7 @@ export function useModelChoice({
       } catch {
         return;
       }
-      pickPro.current(V4_PRO_MODEL_ID);
-      showToast({
-        severity: "success",
-        title: "Signed in. This chat uses V4 Pro.",
-      });
+      void pickPro.current();
     }, 0);
     return () => window.clearTimeout(timer);
   }, [signedIn]);
@@ -256,7 +362,7 @@ export function useModelChoice({
     view,
     wantPro,
     setChat,
-    applyChat,
+    leaveChat,
     selectModel,
     takeRequest,
     sent,

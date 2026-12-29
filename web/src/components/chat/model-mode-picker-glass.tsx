@@ -3,6 +3,7 @@
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import {
   useContext,
+  useEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -62,6 +63,24 @@ export function ModelModePickerGlass({
   const [page, setPage] = useState<"model" | "other">("model");
   const [side, setSide] = useState<"top" | "bottom">("top");
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const lastPage = useRef(page);
+  // Changing page unmounts the pressed row, so focus moves with it: into the
+  // new page, and back to Other Models on return.
+  useEffect(() => {
+    const from = lastPage.current;
+    lastPage.current = page;
+    if (!open || from === page) return;
+    const target =
+      page === "other"
+        ? paneRef.current?.querySelector<HTMLElement>(
+            'button:not([disabled]):not([tabindex="-1"])',
+          )
+        : paneRef.current?.querySelector<HTMLElement>(
+            '[data-testid="picker-other-models"]',
+          );
+    target?.focus();
+  }, [open, page]);
   const model = choice?.model;
   const effort = choice && model ? appliedEffort(model, choice.effort) : null;
   const label = model
@@ -84,6 +103,7 @@ export function ModelModePickerGlass({
             return;
           }
           if (next) {
+            lastPage.current = "model";
             setPage("model");
             // The side with more room.
             const box = triggerRef.current?.getBoundingClientRect();
@@ -126,14 +146,14 @@ export function ModelModePickerGlass({
         />
         <PopoverGlassContent
           title={page === "other" ? "Other Models" : "Model"}
-          width={356}
+          width={360}
           side={side}
           align="end"
           className="g-model-popup"
           onBack={page === "other" ? () => setPage("model") : undefined}
         >
           {choice ? (
-            <div className="g-model-pane">
+            <div className="g-model-pane" ref={paneRef}>
               {page === "other" ? (
                 <OtherModels
                   choice={choice}
@@ -193,7 +213,7 @@ function priceFoot(models: ModelOption[], current: ModelOption): string {
 }
 
 function filesLine(model: ModelOption): string {
-  if (!model.supportsAttachments) return "Can’t read files or images.";
+  if (!model.supportsAttachments) return "Can't read files or images.";
   return model.supportsVision
     ? "Reads files and images."
     : "Reads files, not images.";
@@ -246,6 +266,17 @@ function ModelRadios({
     choice.selectModel(model.id);
   };
   const move = (event: KeyboardEvent<HTMLElement>, from: number): void => {
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const order = models.map((_, index) => index);
+      if (event.key === "End") order.reverse();
+      const end = order.find((index) => models[index]?.available);
+      const target = end === undefined ? undefined : models[end];
+      if (end === undefined || !target) return;
+      pick(target);
+      refs.current[end]?.focus();
+      return;
+    }
     const step =
       event.key === "ArrowDown" || event.key === "ArrowRight"
         ? 1
@@ -274,9 +305,9 @@ function ModelRadios({
           const notes = [
             line(model),
             model.available ? "" : "Not available right now",
-            unread ? `Can’t read the ${unread} in this chat` : "",
+            unread ? `Can't read the ${unread} in this chat` : "",
             !choice.guest && canSearch && !model.supportsWebSearch
-              ? "Can’t search"
+              ? "Can't search"
               : "",
           ].filter(Boolean);
           return (

@@ -389,7 +389,8 @@ function rowOverflows(card: HTMLElement): boolean {
 // step at a time, as far as needed: 1 the long placeholder, 2 a chip's word and
 // the button's arrow, 3 the model's long name, 4 a long id, 5 the name itself.
 function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean) {
-  card.dataset.tools = toolsAreOn(liveState) ? "true" : "false";
+  // Only the phone's row gives up the button's arrow for a tool.
+  card.dataset.tools = phoneLayout && toolsAreOn(liveState) ? "true" : "false";
   card.dataset.fit = "0";
   let placeholder = FIELD_NAME;
   setPillWidth(card);
@@ -698,13 +699,13 @@ function modelNote(choice: ModelChoice): ModelNote | null {
     const flash = choice.models.find((item) => item.id === FLASH_MODEL_ID);
     const unread = flash ? unreadableInChat(flash, messages) : null;
     return {
-      text: `Deep Research runs on V4.1 Flash, not ${name}.${unread ? ` It can’t read the ${unread} in this chat.` : ""}`,
+      text: `Deep Research runs on V4.1 Flash, not ${name}.${unread ? ` It can't read the ${unread} in this chat.` : ""}`,
     };
   }
   if (!model.available && !model.requiresOwnKey) {
     const last = messages[messages.length - 1];
     if (last?.error?.code !== "MODEL_UNAVAILABLE") {
-      return { text: `${name} isn’t available right now.`, action: change() };
+      return { text: `${name} isn't available right now.`, action: change() };
     }
     return null;
   }
@@ -725,7 +726,7 @@ function modelNote(choice: ModelChoice): ModelNote | null {
   const unread = unreadableInChat(model, messages);
   if (!unread) return null;
   return {
-    text: `${name} can’t read the ${unread} in this chat. It answers from the text only.`,
+    text: `${name} can't read the ${unread} in this chat. It answers from the text only.`,
     action: change((other) =>
       unread === "image" ? other.supportsVision : other.supportsAttachments,
     ),
@@ -1020,7 +1021,7 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
             icon={<Telescope size={20} />}
             subtitle={
               attached
-                ? "Can’t read files. Remove them first"
+                ? "Can't read files. Remove them first"
                 : choice && choice.model.id !== FLASH_MODEL_ID
                   ? `Next message only. Runs on V4.1 Flash, not ${choice.model.shortName}. You approve a plan first`
                   : "Next message only. You approve a plan first"

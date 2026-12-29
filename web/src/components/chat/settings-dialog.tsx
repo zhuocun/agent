@@ -167,7 +167,7 @@ export interface SettingsDialogProps {
   // General tab and scrolls the spend breakdown into view; it also skips the
   // mobile grouped list, which a plain `initialTab="general"` would show. The
   // per-message "View spend" control (UI-TRUST-3) is the caller.
-  initialFocus?: "spend";
+  initialFocus?: "spend" | "keys";
   // Memory tab: the opt-in state + a persister wired through the parent's
   // existing preferences flow (so the toggle round-trips to the BE).
   memoryEnabled: boolean;

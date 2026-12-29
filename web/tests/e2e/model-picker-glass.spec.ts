@@ -495,7 +495,7 @@ test.describe("model picker: what a model can't do", () => {
     await choose(page, [`model-option-${V4_PRO}`]);
     await expect(chip).toHaveCount(0);
     await expect(
-      page.getByText("V4 Pro can’t read files, so they were removed"),
+      page.getByText("V4 Pro can't read files, so they were removed"),
     ).toBeVisible();
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(chip).toBeVisible();
@@ -521,7 +521,7 @@ test.describe("model picker: what a model can't do", () => {
     await openFromSidebar(page, id);
     const note = page.getByTestId("model-note");
     await expect(note).toContainText(
-      "V4.1 Flash can’t read the image in this chat. It answers from the text only.",
+      "V4.1 Flash can't read the image in this chat. It answers from the text only.",
     );
     let asked = 0;
     page.on("request", (request) => {
@@ -597,5 +597,355 @@ test.describe("model picker: what a model can't do", () => {
     await page.getByRole("button", { name: "Create Account", exact: true }).last().click();
     await expect(page.getByText("Signed in. This chat uses V4 Pro.")).toBeVisible();
     await expectChoice(page, "DeepSeek V4 Pro", "High");
+  });
+});
+
+// Hold every PATCH that names a model, and answer each when the test says so.
+async function holdModelSaves(page: Page) {
+  const held: Array<(status: number) => Promise<void>> = [];
+  await page.route("**/api/conversations/*", async (route) => {
+    const request = route.request();
+    if (
+      request.method() !== "PATCH" ||
+      !("selectedModelId" in (request.postDataJSON() ?? {}))
+    ) {
+      return route.continue();
+    }
+    let release!: (status: number) => void;
+    const answer = new Promise<number>((resolve) => {
+      release = resolve;
+    });
+    let finished!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finished = resolve;
+    });
+    held.push(async (status) => {
+      release(status);
+      await done;
+    });
+    const status = await answer;
+    if (status === 200) await route.continue();
+    else await route.fulfill({ status, json: { code: "BOOM", title: "no" } });
+    finished();
+  });
+  return held;
+}
+
+async function storedModel(page: Page, id: string): Promise<unknown> {
+  const chat = await page.request.get(`${BE_URL}/api/conversations/${id}`);
+  return (await chat.json()).selectedModelId;
+}
+
+test.describe("model picker: saving a chat's model", () => {
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("a save that fails after the chat is left changes nothing else", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    const first = await tierChat(page, "auto");
+    const second = await tierChat(page, "smart");
+    await start(page);
+    const held = await holdModelSaves(page);
+    await openFromSidebar(page, first);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await openFromSidebar(page, second);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+    await expect.poll(() => held.length).toBe(1);
+    await held[0]!(500);
+    await expect(page.getByText("Couldn't change the model")).toBeVisible();
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+  });
+
+  test("an earlier save that fails late leaves the last choice in place", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === "claude-sonnet-4-6") model.available = true;
+    });
+    const id = await tierChat(page, "auto");
+    await start(page);
+    const held = await holdModelSaves(page);
+    await openFromSidebar(page, id);
+    await trigger(page).click();
+    await page.getByTestId(`model-option-${V4_PRO}`).click();
+    await page.getByTestId("picker-other-models").click();
+    await page.getByTestId("model-option-claude-sonnet-4-6").click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    // Saves go one at a time, so the last choice is the last one stored.
+    await expect.poll(() => held.length).toBe(1);
+    await held[0]!(500);
+    await expect.poll(() => held.length).toBe(2);
+    await held[1]!(200);
+    await expect.poll(() => storedModel(page, id)).toBe("claude-sonnet-4-6");
+    await expect(trigger(page)).toHaveAttribute(
+      "aria-label",
+      "Claude Sonnet 4.6. Model. Change.",
+    );
+  });
+
+  test("a failed save puts the stored model back", async ({ page }) => {
+    await createAccount(page);
+    const id = await tierChat(page, "auto");
+    await start(page);
+    const held = await holdModelSaves(page);
+    await openFromSidebar(page, id);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expect.poll(() => held.length).toBe(1);
+    await held[0]!(500);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+  });
+
+  test("a model chosen while the chat is being created is kept", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/conversations", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    const sent = send(page, "hello");
+    await expect(page.getByTestId("user-message-text")).toBeVisible();
+    await choose(page, [`model-option-${V4_PRO}`]);
+    release();
+    // The message keeps the model it was sent with.
+    expect(await sent).toMatchObject({ modelId: FLASH });
+    await answered(page);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+    const boot = await (
+      await page.request.get(`${BE_URL}/api/bootstrap`)
+    ).json();
+    await expect
+      .poll(() => storedModel(page, boot.conversations[0].id))
+      .toBe(V4_PRO);
+  });
+});
+
+test.describe("model picker: Undo, focus and keys", () => {
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  const attach = (page: Page, name: string, mimeType = "text/plain") =>
+    page.locator('input[type="file"]').first().setInputFiles({
+      name,
+      mimeType,
+      buffer: Buffer.from(name),
+    });
+  const chip = (page: Page, name: string) =>
+    page.getByRole("button", { name: `Remove ${name}` });
+
+  test("Undo belongs to the chat whose files were removed", async ({ page }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.supportsAttachments = false;
+    });
+    const other = await tierChat(page, "auto");
+    await start(page);
+    await attach(page, "notes.txt");
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await openFromSidebar(page, other);
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  });
+
+  test("Undo keeps files added since, up to four", async ({ page }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === FLASH) model.supportsVision = true;
+      if (model.id === V4_PRO) model.supportsVision = false;
+    });
+    await start(page);
+    await attach(page, "photo.png", "image/png");
+    await expect(chip(page, "photo.png")).toBeVisible();
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expect(chip(page, "photo.png")).toHaveCount(0);
+    for (const name of ["a.txt", "b.txt", "c.txt"]) {
+      await attach(page, name);
+      await expect(chip(page, name)).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Undo" }).click();
+    for (const name of ["photo.png", "a.txt", "b.txt", "c.txt"]) {
+      await expect(chip(page, name)).toBeVisible();
+    }
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+  });
+
+  test("Change Model from a blocked Regenerate opens the visible picker", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.supportsVision = true;
+    });
+    const id = await stubChat(page, (chat) => {
+      chat.messages[0]!.parts.push({
+        type: "attachment",
+        id: "a1",
+        name: "screen.png",
+        mediaType: "image",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        storagePolicy: "transient",
+      });
+    });
+    await start(page);
+    await openFromSidebar(page, id);
+    // A trigger that is in the page and not on screen comes first.
+    await page.evaluate(() => {
+      const hidden = document.createElement("button");
+      hidden.dataset.testid = "model-mode-trigger";
+      hidden.hidden = true;
+      document.body.prepend(hidden);
+    });
+    const answer = page.getByTestId("assistant-message").last();
+    await answer.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Regenerate", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Change Model", exact: true })
+      .click();
+    await expect(page.getByTestId(`model-option-${V4_PRO}`)).toBeVisible();
+  });
+
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test(`focus follows Other Models and back at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await createAccount(page);
+      await start(page);
+      await trigger(page).click();
+      const row = page.getByTestId("picker-other-models");
+      await row.focus();
+      await page.keyboard.press("Enter");
+      const inPage = () =>
+        page.evaluate(
+          () => !!document.activeElement?.closest(".g-model-pane"),
+        );
+      await expect.poll(inPage).toBe(true);
+      // Every Tab stop can be seen.
+      for (let step = 0; step < 6; step += 1) {
+        await page.keyboard.press("Tab");
+        const hidden = await page.evaluate(
+          () => !!document.activeElement?.closest(".sr-only"),
+        );
+        expect(hidden).toBe(false);
+      }
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(row).toBeFocused();
+      // Close stays reachable for a screen reader on the second page.
+      await row.click();
+      if (width === 390) {
+        await expect(page.getByRole("button", { name: "Close" })).toHaveCount(1);
+      }
+    });
+  }
+
+  test("Home and End choose the first and last model", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    await trigger(page).click();
+    const flash = page.getByTestId(`model-option-${FLASH}`);
+    const pro = page.getByTestId(`model-option-${V4_PRO}`);
+    await flash.focus();
+    await page.keyboard.press("End");
+    await expect(pro).toBeFocused();
+    await expect(pro).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Home");
+    await expect(flash).toBeFocused();
+    await expect(flash).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("an unavailable V4 Pro is not said to be chosen after signing in", async ({
+    page,
+  }) => {
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.available = false;
+    });
+    await start(page);
+    await trigger(page).click();
+    await page.getByTestId("model-sign-in").click();
+    await page.getByText("Create Account", { exact: true }).first().click();
+    await page.getByLabel("Email").fill(`picker-${Date.now()}@example.com`);
+    await page.getByLabel("Password", { exact: true }).fill("supersecret");
+    await page
+      .getByRole("button", { name: "Create Account", exact: true })
+      .last()
+      .click();
+    await expect(
+      page.getByText("Signed in. V4 Pro isn't available right now."),
+    ).toBeVisible();
+    await expect(page.getByText("This chat uses V4 Pro")).toHaveCount(0);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+  });
+
+  for (const [model, line] of [
+    [FLASH, "Deep Research on DeepSeek V4.1 Flash"],
+    [V4_PRO, "Deep Research on DeepSeek V4.1 Flash, not V4 Pro"],
+  ] as const) {
+    test(`a researched answer on a chat using ${model} names the research model`, async ({
+      page,
+    }) => {
+      await createAccount(page);
+      await start(page);
+      if (model === V4_PRO) await choose(page, [`model-option-${V4_PRO}`]);
+      await page.getByTestId("composer-more-actions").click();
+      await page.getByTestId("deep-research-toggle").click();
+      await page.keyboard.press("Escape");
+      await send(page, "compare two sync strategies");
+      await page.getByTestId("tool-approve").click();
+      const answer = await answered(page);
+      await expect(answer.getByTestId("message-attribution")).toContainText(
+        line,
+      );
+      if (model === FLASH) {
+        await expect(answer.getByTestId("message-attribution")).not.toContainText(
+          "not V4",
+        );
+      }
+    });
+  }
+});
+
+test.describe("model picker: the way to keys and tools", () => {
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test(`Add a Key opens the keys page at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await createAccount(page);
+      await start(page);
+      await trigger(page).click();
+      await page.getByTestId("picker-other-models").click();
+      await page.getByRole("button", { name: /Add an Anthropic Key/ }).click();
+      await expect(
+        page.getByRole("dialog").getByText("Your API Keys").first(),
+      ).toBeVisible();
+      await expect(page.getByTestId("byok-provider-anthropic")).toBeVisible();
+    });
+  }
+
+  test("a tool hides the button's arrow on the phone only", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    const arrow = trigger(page).locator(".g-model-chev");
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId("json-mode-toggle").click();
+    await page.keyboard.press("Escape");
+    await expect(arrow).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(arrow).toBeHidden();
   });
 });

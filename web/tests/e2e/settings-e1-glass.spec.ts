@@ -8,7 +8,7 @@ import {
 } from "./glass-helpers";
 import {
   BE_URL,
-  signInAsNewAccount,
+  createAccount,
   waitForBootstrap,
 } from "./helpers";
 
@@ -17,6 +17,9 @@ async function openSettings(page: Page): Promise<void> {
   if ((await openSidebar.count()) > 0) {
     await openSidebar.click();
   }
+  // The glass sidebar replaces the first one after the app is ready, and a
+  // click that lands during the swap opens no menu.
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(
@@ -82,9 +85,7 @@ async function mockSpend(page: Page): Promise<void> {
 async function openMemberSettings(page: Page): Promise<void> {
   await enableGlass(page);
   await mockSpend(page);
-  await gotoWithGlass(page);
-  await waitForBootstrap(page);
-  await signInAsNewAccount(page);
+  await createAccount(page);
   await gotoWithGlass(page);
   await waitForBootstrap(page);
   await openSettings(page);
@@ -143,13 +144,9 @@ async function openPhoneSettings(page: Page, signedIn = false): Promise<void> {
   await hideNextDevOverlay(page);
   await enableGlass(page);
   await mockSpend(page);
+  if (signedIn) await createAccount(page);
   await gotoWithGlass(page);
   await waitForBootstrap(page);
-  if (signedIn) {
-    await signInAsNewAccount(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-  }
   await openSettings(page);
 }
 
@@ -313,9 +310,7 @@ test.describe("glass settings, usage and keys", () => {
     page,
   }) => {
     await enableGlass(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await signInAsNewAccount(page);
+    await createAccount(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     expect(await glassToolToggleIsOn(page, "web-search-toggle")).toBe(true);
@@ -352,9 +347,7 @@ test.describe("glass settings, usage and keys", () => {
     page,
   }) => {
     await enableGlass(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await signInAsNewAccount(page);
+    await createAccount(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await openSettings(page);
@@ -1081,19 +1074,19 @@ test.describe("glass settings, usage and keys", () => {
     await expect(page.getByTestId("sidebar-project")).toHaveCount(0);
   });
 
-  test("a rename shows in the page's header and on the way back", async ({
-    page,
-  }) => {
-    await openMemberSettings(page);
-    await openSection(page, "Projects and Tags");
-    const pane = page.locator('.g-pane[data-current="true"]');
-    const heading = (name: string) =>
-      page.getByRole("heading", { name, exact: true });
-    const save = page.getByRole("button", { name: "Save", exact: true });
-    for (const { kind, rename } of [
-      { kind: "Project", rename: "Rename Project" },
-      { kind: "Tag", rename: "Rename" },
-    ]) {
+  for (const { kind, rename } of [
+    { kind: "Project", rename: "Rename Project" },
+    { kind: "Tag", rename: "Rename" },
+  ]) {
+    test(`a ${kind.toLowerCase()} rename shows in the page's header and on the way back`, async ({
+      page,
+    }) => {
+      await openMemberSettings(page);
+      await openSection(page, "Projects and Tags");
+      const pane = page.locator('.g-pane[data-current="true"]');
+      const heading = (name: string) =>
+        page.getByRole("heading", { name, exact: true });
+      const save = page.getByRole("button", { name: "Save", exact: true });
       const name = page.getByRole("textbox", { name: `${kind} name` });
       await page.getByRole("button", { name: `New ${kind}` }).click();
       await typeInto(name, `Old ${kind}`);
@@ -1112,8 +1105,8 @@ test.describe("glass settings, usage and keys", () => {
       ).toBeVisible();
       await page.getByTestId("settings-back-button").first().click();
       await page.getByTestId("settings-back-button").first().click();
-    }
-  });
+    });
+  }
 
   test("a late key save leaves the page opened after it alone", async ({
     page,

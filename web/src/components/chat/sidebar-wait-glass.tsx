@@ -7,8 +7,6 @@ import type { SidebarWaitProps } from "@/components/chat/chat-list-area";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 
-import "./chat-list-glass.css";
-
 const BAR_WIDTHS = [78, 62, 86, 54, 72, 66, 80, 48];
 const BARS_AFTER_MS = 200;
 const GIVE_UP_AFTER_MS = 4_000;

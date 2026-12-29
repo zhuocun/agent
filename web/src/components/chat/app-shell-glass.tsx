@@ -41,7 +41,13 @@ import { publishGlassArea, readGlassArea } from "@/lib/glass-published-areas";
 import { SidebarWaitGlass } from "@/components/chat/sidebar-wait-glass";
 import { prefersReducedMotion } from "@/lib/motion";
 
-publishGlassArea("sidebar-wait", SidebarWaitGlass);
+// The placeholder's styles load on their own. A stylesheet imported by this file
+// would be one more thing a stalled shell download holds the app on.
+void import("@/components/chat/chat-list-glass.css").then(
+  () => publishGlassArea("sidebar-wait", SidebarWaitGlass),
+  // Without them the current sidebar stays until the glass one arrives.
+  () => {},
+);
 
 const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;

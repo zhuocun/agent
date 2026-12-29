@@ -26,6 +26,76 @@ async function userRowTop(page: Page): Promise<number> {
   });
 }
 
+// Leaves a finished chat scrolled down, then lets the glass list arrive while it
+// is still short, as before its rows have their height. `grow` gives it back.
+async function arriveShort(
+  page: Page,
+  width: number,
+  { streaming = false, earlier = false } = {},
+) {
+  await page.setViewportSize({ width, height: 330 });
+  let releaseList: (() => void) | undefined;
+  const listHeld = new Promise<void>((resolve) => {
+    releaseList = resolve;
+  });
+  await page.route(
+    (url) =>
+      url.href.includes("message-list-glass") && !url.href.includes(".css"),
+    async (route) => {
+      await listHeld;
+      await route.continue();
+    },
+  );
+  await enableGlass(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  if (earlier) {
+    await sendAndSettle(page, "SLOW: write a long answer");
+    await page
+      .getByRole("button", { name: "New chat" })
+      .filter({ visible: true })
+      .click();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+  }
+  if (streaming) {
+    await page.getByTestId("composer-textarea").fill("SLOW: write a long answer");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message")).toContainText("part 12 ", {
+      timeout: 15_000,
+    });
+  } else {
+    await sendAndSettle(page, "SLOW: write a long answer");
+  }
+  const scroller = page.getByRole("region", { name: "Messages" });
+  // A place that the glass list can reach only at its full height.
+  const place = await scroller.evaluate((node) => {
+    node.scrollTop = 150;
+    return node.scrollTop;
+  });
+  expect(place).toBe(150);
+  const short = await page.addStyleTag({
+    content:
+      ".g-msg-col { max-height: 400px; min-height: 0 !important; overflow: hidden; }",
+  });
+  releaseList?.();
+  await expect(
+    page.locator('[data-glass-mount="message-list-glass"]'),
+  ).toBeAttached({ timeout: 15_000 });
+  // `by` scrolls up in the same task as the growth, with no input event.
+  const grow = (by = 0) =>
+    short.evaluate(async (style, up) => {
+      if (up) {
+        document.querySelector('[role="region"][aria-label="Messages"]')!
+          .scrollTop -= up;
+      }
+      (style as Element).remove();
+      for (let frame = 0; frame < 5; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    }, by);
+  return { scroller, place, grow };
+}
+
 test.describe("glass message list", () => {
   test("a new question pins to the top and the spacer keeps the space below", async ({
     page,
@@ -303,6 +373,113 @@ test.describe("glass message list", () => {
       Math.abs((await after.evaluate((node) => node.scrollTop)) - before.top),
     ).toBeLessThan(8);
   });
+
+  for (const width of [390, 1280]) {
+    test(`a late list restores the place once it is tall enough at ${width}`, async ({
+      page,
+    }) => {
+      const { scroller, place, grow } = await arriveShort(page, width);
+      // Longer than a frame, which is all the list used to wait.
+      await page.waitForTimeout(200);
+      const cut = await scroller.evaluate((node) => node.scrollTop);
+      expect(cut).toBeLessThan(place - 20);
+      await grow();
+      await expect
+        .poll(() => scroller.evaluate((node) => node.scrollTop))
+        .toBe(place);
+    });
+  }
+
+  test("a late list keeps the place while the answer gets its saved ids", async ({
+    page,
+  }) => {
+    const { scroller, place, grow } = await arriveShort(page, 390, {
+      streaming: true,
+    });
+    await expect(page.getByTestId("assistant-message")).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+    await grow();
+    await expect
+      .poll(() => scroller.evaluate((node) => node.scrollTop))
+      .toBe(place);
+  });
+
+  for (const how of ["the button", "Enter"]) {
+    test(`sending with ${how} while a late list grows drops the held place`, async ({
+      page,
+    }) => {
+      const { scroller, place, grow } = await arriveShort(page, 390);
+      const field = page.getByTestId("composer-textarea");
+      await field.fill("SLOW: another question");
+      if (how === "Enter") await field.press("Enter");
+      else await page.getByTestId("composer-send").click();
+      await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+      await grow();
+      expect(await scroller.evaluate((node) => node.scrollTop)).not.toBe(place);
+    });
+  }
+
+  test("another chat does not get the place held for the one before", async ({
+    page,
+  }) => {
+    const { scroller, place, grow } = await arriveShort(page, 1280, {
+      earlier: true,
+    });
+    // The window is short, so the chat list is behind its button.
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const links = page.getByTestId("sidebar-conversation-link");
+    await expect(links).toHaveCount(2);
+    await links.and(page.locator(":not([aria-current])")).click();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await grow();
+    expect(await scroller.evaluate((node) => node.scrollTop)).not.toBe(place);
+  });
+
+  test("a press that does not scroll still gets the held place back", async ({
+    page,
+  }) => {
+    const { scroller, place, grow } = await arriveShort(page, 390);
+    await page.getByTestId("composer-textarea").click();
+    await page.keyboard.type("a draft");
+    const row = page.getByTestId("assistant-message");
+    for (const type of ["pointerdown", "touchstart", "pointerup", "click"]) {
+      await row.dispatchEvent(type);
+    }
+    await grow();
+    await expect
+      .poll(() => scroller.evaluate((node) => node.scrollTop))
+      .toBe(place);
+  });
+
+  for (const how of ["the wheel", "no input event", "a key", "a touch drag"]) {
+    test(`a reader who scrolls with ${how} while a late list grows stays there`, async ({
+      page,
+    }) => {
+      const { scroller, grow } = await arriveShort(page, 390);
+      const cut = await scroller.evaluate((node) => node.scrollTop);
+      expect(cut).toBeGreaterThan(30);
+      if (how === "the wheel") {
+        await scroller.hover();
+        await page.mouse.wheel(0, -30);
+        await expect
+          .poll(() => scroller.evaluate((node) => node.scrollTop))
+          .toBe(cut - 30);
+        await grow();
+      } else if (how === "no input event") {
+        await grow(30);
+      } else {
+        if (how === "a key") await scroller.press("PageUp");
+        else await scroller.dispatchEvent("touchmove");
+        await grow();
+        expect(await scroller.evaluate((node) => node.scrollTop)).not.toBe(150);
+        return;
+      }
+      expect(await scroller.evaluate((node) => node.scrollTop)).toBe(cut - 30);
+    });
+  }
 
   test("jump to latest moves to the newest content and keeps its name", async ({
     page,

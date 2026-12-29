@@ -2,21 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 
 import {
   MenuGlass,
   MenuGlassContent,
-  MenuGlassItem,
+  MenuGlassRadioGroup,
+  MenuGlassRadioItem,
   MenuGlassTrigger,
 } from "@/components/ui/menu-glass";
 
 import "@/components/chat/settings-glass.css";
 
 const OPTIONS = [
-  { value: "light", label: "Light", Icon: Sun },
-  { value: "dark", label: "Dark", Icon: Moon },
-  { value: "system", label: "System", Icon: Monitor },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
 ] as const;
 
 function appearanceLabel(theme: string | undefined): string {
@@ -35,8 +36,10 @@ function appearanceLabel(theme: string | undefined): string {
 
 export function ThemeToggleGlass({
   asRow = false,
+  lead = true,
 }: {
   asRow?: boolean;
+  lead?: boolean;
 }) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -58,9 +61,15 @@ export function ThemeToggleGlass({
                 aria-label="Change theme"
                 data-testid="theme-toggle"
               >
-                <span className="g-lead" aria-hidden="true">
-                  {mounted ? <Active size={20} /> : <span className="g-lead-slot" />}
-                </span>
+                {lead ? (
+                  <span className="g-lead" aria-hidden="true">
+                    {mounted ? (
+                      <Active size={20} />
+                    ) : (
+                      <span className="g-lead-slot" />
+                    )}
+                  </span>
+                ) : null}
                 <span className="g-m">Appearance</span>
                 <span className="g-v">{current}</span>
                 <span className="g-pick" aria-hidden="true">
@@ -91,18 +100,16 @@ export function ThemeToggleGlass({
           }
         />
         <MenuGlassContent width={200} aria-label="Appearance">
-          {OPTIONS.map(({ value, label, Icon }) => (
-            <MenuGlassItem
-              key={value}
-              icon={<Icon size={18} aria-hidden />}
-              onClick={() => setTheme(value)}
-            >
-              {label}
-              {mounted && theme === value ? (
-                <Check className="g-theme-check" size={16} aria-hidden />
-              ) : null}
-            </MenuGlassItem>
-          ))}
+          <MenuGlassRadioGroup
+            value={mounted ? theme : undefined}
+            onValueChange={(next) => setTheme(String(next))}
+          >
+            {OPTIONS.map(({ value, label }) => (
+              <MenuGlassRadioItem key={value} value={value}>
+                {label}
+              </MenuGlassRadioItem>
+            ))}
+          </MenuGlassRadioGroup>
         </MenuGlassContent>
       </MenuGlass>
     </span>

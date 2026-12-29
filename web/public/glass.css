@@ -190,6 +190,11 @@ html[data-glass] [aria-disabled="true"] {
   pointer-events: none;
   cursor: default;
 }
+/* Send stays pressable while a saved draft waits to join: a press that ends
+   after the app is ready sends the typed text. */
+html[data-glass] [data-testid="composer-send"][aria-disabled="true"]:not(:disabled) {
+  pointer-events: auto;
+}
 html[data-glass] :disabled svg,
 html[data-glass] [aria-disabled="true"] svg {
   color: var(--label3);

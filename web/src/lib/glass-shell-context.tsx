@@ -20,7 +20,7 @@ export function GlassShellProvider({
   value,
   children,
 }: {
-  value: GlassShellApi;
+  value: GlassShellApi | null;
   children: ReactNode;
 }) {
   return (

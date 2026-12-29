@@ -3,18 +3,17 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { createPortal } from "react-dom";
 
 import type {
   AppShellProps,
   GlassFrameLayout,
   GlassShellChromeProps,
 } from "@/components/chat/app-shell";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import type { GlassShellApi } from "@/lib/glass-shell-context";
 import { GlassShellProvider } from "@/lib/glass-shell-context";
 import { useEdgeSwipe } from "@/lib/use-edge-swipe";
@@ -34,20 +33,6 @@ const FALLBACK_SHELL_API: GlassShellApi = {
   setDetailsTitle: () => {},
 };
 
-function useStableHost(className: string, marker: string): HTMLDivElement | null {
-  const [host] = useState(() => {
-    if (typeof document === "undefined") return null;
-    const node = document.createElement("div");
-    node.className = className;
-    node.setAttribute(marker, "");
-    return node;
-  });
-  useLayoutEffect(() => () => {
-    host?.remove();
-  }, [host]);
-  return host;
-}
-
 function subscribePhone(onStoreChange: () => void): () => void {
   window.addEventListener("resize", onStoreChange);
   return () => window.removeEventListener("resize", onStoreChange);
@@ -55,15 +40,6 @@ function subscribePhone(onStoreChange: () => void): () => void {
 
 function getPhoneSnapshot(): boolean {
   return innerWidth < 768 || innerHeight < 480;
-}
-
-function attachHost(
-  slotRef: { current: HTMLDivElement | null },
-  host: HTMLDivElement | null,
-  slot: HTMLDivElement | null,
-): void {
-  slotRef.current = slot;
-  if (slot && host && host.parentNode !== slot) slot.appendChild(host);
 }
 
 export function AppShellFrame({
@@ -77,7 +53,11 @@ export function AppShellFrame({
   onDetailsOpenChange,
   onCompareOpenChange,
   children,
-}: AppShellProps): React.JSX.Element {
+  framed,
+}: AppShellProps & {
+  // The flagged frame; false draws the current shell from the same elements.
+  framed: boolean;
+}): React.JSX.Element {
   const phone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, () => false);
   const [Chrome, setChrome] = useState<
     ((props: GlassShellChromeProps) => React.JSX.Element) | null
@@ -91,13 +71,10 @@ export function AppShellFrame({
   const [edgeHost, setEdgeHost] = useState<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
-  const sideSlotRef = useRef<HTMLDivElement | null>(null);
-  const mainSlotRef = useRef<HTMLDivElement | null>(null);
-  const sideHost = useStableHost("flex h-full min-h-0 flex-col", "data-shell-side");
-  const mainHost = useStableHost("flex min-h-0 min-w-0 flex-1 flex-col", "data-shell-main");
   const { height, offsetTop, keyboardInset } = useVisualViewport();
 
   useEffect(() => {
+    if (!framed) return;
     let cancelled = false;
     void import("@/components/chat/app-shell-glass").then((mod) => {
       if (!cancelled) setChrome(() => mod.GlassShellChrome);
@@ -105,17 +82,11 @@ export function AppShellFrame({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [framed]);
 
-  const attachSideSlot = useCallback(
-    (slot: HTMLDivElement | null) => attachHost(sideSlotRef, sideHost, slot),
-    [sideHost],
-  );
-  const attachMainSlot = useCallback(
-    (slot: HTMLDivElement | null) => attachHost(mainSlotRef, mainHost, slot),
-    [mainHost],
-  );
-
+  // Single haptic owner for the phone list: every open (edge-swipe, header tap
+  // routed here, programmatic) buzzes `selection` and every close (overlay,
+  // close button, Escape, Android back) buzzes the softer `light`.
   const handleMobileNavOpenChange = useCallback(
     (open: boolean) => {
       haptic(open ? "selection" : "light");
@@ -124,7 +95,22 @@ export function AppShellFrame({
     [onMobileNavOpenChange],
   );
 
-  const glassReady = Chrome != null && layout != null;
+  // Crossing the desktop breakpoint must drop the current shell's drawer. The
+  // rail replaces it at 768 px, and a leftover dialog/scrim would cover the
+  // desktop layout (UI-LAYOUT-6). Close without the haptic path: a resize is
+  // not a tap.
+  useEffect(() => {
+    if (framed || typeof window === "undefined" || !window.matchMedia) return;
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const closeIfDesktop = () => {
+      if (desktop.matches && mobileNavOpen) onMobileNavOpenChange(false);
+    };
+    closeIfDesktop();
+    desktop.addEventListener("change", closeIfDesktop);
+    return () => desktop.removeEventListener("change", closeIfDesktop);
+  }, [framed, mobileNavOpen, onMobileNavOpenChange]);
+
+  const glassReady = framed && Chrome != null && layout != null;
   const phoneMode = glassReady ? layout.phone : phone;
   const phoneListOpen = phoneMode && mobileNavOpen;
   const listHidden = phoneMode
@@ -137,7 +123,7 @@ export function AppShellFrame({
     useCallback(() => {
       handleMobileNavOpenChange(true);
     }, [handleMobileNavOpenChange]),
-    mobileNavOpen || !phoneMode,
+    mobileNavOpen || (framed && !phoneMode),
     glassReady,
   );
 
@@ -146,18 +132,30 @@ export function AppShellFrame({
       ? "g-shell under-t"
       : "g-shell"
     : "flex h-dvh w-full overflow-hidden bg-background";
-  const listClass = glassReady
-    ? "g-shell-list"
-    : cn(
-        "flex shrink-0 flex-col overflow-hidden bg-sidebar",
-        phoneMode
-          ? phoneListOpen
-            ? "fixed inset-y-0 left-0 z-50 w-72 pt-[env(safe-area-inset-top)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]"
-            : "hidden"
-          : sidebarOpen
-            ? "w-72 pl-[env(safe-area-inset-left)]"
-            : "pointer-events-none w-0",
-      );
+  const listClass = !framed
+    ? cn(
+        // Left safe-area inset so the desktop rail clears a landscape notch;
+        // the main column owns its own insets via the header/composer.
+        "hidden shrink-0 overflow-hidden pl-[env(safe-area-inset-left)] transition-[width] duration-200 ease-ios-smooth md:flex md:flex-col",
+        sidebarOpen ? "md:w-72" : "pointer-events-none md:w-0",
+      )
+    : glassReady
+      ? "g-shell-list"
+      : cn(
+          "flex shrink-0 flex-col overflow-hidden bg-sidebar",
+          phoneMode
+            ? phoneListOpen
+              ? "fixed inset-y-0 left-0 z-50 w-72 pt-[env(safe-area-inset-top)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]"
+              : "hidden"
+            : sidebarOpen
+              ? "w-72 pl-[env(safe-area-inset-left)]"
+              : "pointer-events-none w-0",
+        );
+  // iOS keyboard handling: on iOS the soft keyboard does NOT shrink `dvh`, so a
+  // bottom-anchored composer slides under the keyboard. When the keyboard is up
+  // (`keyboardInset > 0`) we pin the shell to the visual viewport's height and
+  // top offset so the composer stays visible. No-op on desktop / where there is
+  // no `visualViewport` (keyboardInset stays 0), so `h-dvh` governs as before.
   const frameStyle = glassReady
     ? {
         ...layout.shellStyle,
@@ -166,15 +164,21 @@ export function AppShellFrame({
     : keyboardInset > 0
       ? { height: `${height}px`, transform: `translateY(${offsetTop}px)` }
       : undefined;
+  // The current shell hides the rail by width; the flagged one, before its
+  // chrome arrives, by `hidden`.
+  const listAway = framed && !glassReady ? listHidden : undefined;
+
+  // The conditional siblings keep their slots, so the sidebar and the chat
+  // column never change parent.
   return (
-    <GlassShellProvider value={shellApi}>
+    <GlassShellProvider value={framed ? shellApi : null}>
       <div
-        data-shell-frame=""
+        data-shell-frame={framed ? "" : undefined}
         className={frameClass}
         data-testid={glassReady ? "app-shell-glass" : undefined}
         style={frameStyle}
       >
-        {Chrome ? (
+        {framed && Chrome ? (
           <Chrome
             sidebarOpen={sidebarOpen}
             mobileNavOpen={mobileNavOpen}
@@ -197,23 +201,54 @@ export function AppShellFrame({
           ref={(node) => {
             listRef.current = node;
           }}
-          aria-label={glassReady ? undefined : "Chats"}
-          aria-hidden={glassReady ? undefined : listHidden}
-          inert={glassReady ? undefined : listHidden || undefined}
-          hidden={glassReady ? undefined : listHidden || undefined}
+          aria-label={framed && !glassReady ? "Chats" : undefined}
+          aria-hidden={framed ? listAway : !sidebarOpen}
+          inert={(framed ? listAway : !sidebarOpen) || undefined}
+          hidden={listAway || undefined}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && phoneListOpen && !glassReady) {
+            if (
+              framed &&
+              !glassReady &&
+              event.key === "Escape" &&
+              phoneListOpen
+            ) {
               handleMobileNavOpenChange(false);
             }
           }}
           className={listClass}
-          style={
-            glassReady ? { width: layout.listWidth } : undefined
-          }
+          style={glassReady ? { width: layout.listWidth } : undefined}
         >
-          <div ref={setListPaneHost} data-shell-list-pane="" />
-          <div ref={attachSideSlot} className="contents" />
+          {framed ? (
+            <div ref={setListPaneHost} data-shell-list-pane="" />
+          ) : null}
+          <div
+            className={framed ? "flex h-full min-h-0 flex-col" : "contents"}
+            data-shell-side={framed ? "" : undefined}
+          >
+            {sidebar}
+          </div>
         </aside>
+
+        {framed ? null : (
+          <Drawer open={mobileNavOpen} onOpenChange={handleMobileNavOpenChange}>
+            {/* The sidebar paints an opaque `bg-sidebar` (its rows need it to
+                mask the swipe tray), so the drawer's own safe-area padding
+                would show the translucent drawer glass as a mismatched strip.
+                The insets move onto an inner sidebar-colored wrapper instead,
+                so the whole drawer reads as one surface in every theme and
+                transparency mode. */}
+            <DrawerContent
+              side="left"
+              showClose={true}
+              className="w-72 pt-0 pb-0"
+            >
+              <div className="flex h-full min-h-0 flex-col rounded-[inherit] bg-sidebar pt-[env(safe-area-inset-top)] pb-[var(--bottom-inset)] pl-[env(safe-area-inset-left)]">
+                {sidebar}
+              </div>
+            </DrawerContent>
+          </Drawer>
+        )}
+
         <main
           ref={(node) => {
             mainRef.current = node;
@@ -227,15 +262,20 @@ export function AppShellFrame({
           inert={(phoneListOpen && glassReady) || undefined}
           {...edgeSwipe}
         >
-          <div ref={setEdgeHost} data-shell-edge="" />
-          <div ref={attachMainSlot} className="contents" />
+          {framed ? <div ref={setEdgeHost} data-shell-edge="" /> : null}
+          <div
+            className={
+              framed ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"
+            }
+            data-shell-main={framed ? "" : undefined}
+          >
+            {children}
+          </div>
         </main>
-        {glassReady ? (
+        {framed && glassReady ? (
           <div ref={setDetailsPaneHost} data-shell-details-pane="" />
         ) : null}
       </div>
-      {sideHost && createPortal(sidebar, sideHost)}
-      {mainHost && createPortal(children, mainHost)}
     </GlassShellProvider>
   );
 }

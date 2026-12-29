@@ -14,9 +14,9 @@ function question(turn: number): string {
   return `Question ${turn}: ${"how does this behave ".repeat(1 + (turn % 5))}`.trim();
 }
 
-function answer(turn: number, paragraphs = 1): string {
+function answer(turn: number, paragraphs: number, codeLines?: number): string {
   const code = Array.from(
-    { length: 2 + (turn % 4) * 8 },
+    { length: codeLines ?? 2 + (turn % 4) * 8 },
     (_, line) => `const value${line} = ${turn};`,
   ).join("\n");
   const text = `Answer ${turn}. ${"More detail follows here. ".repeat(2 + (turn % 3))}`;
@@ -26,7 +26,23 @@ function answer(turn: number, paragraphs = 1): string {
 }
 
 // One real exchange, repeated in the response to the next read of the chat.
-async function openLongChat(page: Page, firstAnswerParagraphs = 1): Promise<void> {
+// The page starts wide; `width` and `height` apply before the chat is opened.
+async function openLongChat(
+  page: Page,
+  {
+    turns = TURNS,
+    firstAnswerParagraphs = 1,
+    codeLines,
+    width = 1280,
+    height = 800,
+  }: {
+    turns?: number;
+    firstAnswerParagraphs?: number;
+    codeLines?: number;
+    width?: number;
+    height?: number;
+  } = {},
+): Promise<void> {
   await gotoWithGlass(page);
   await waitForBootstrap(page);
   const made = await page.request.post(`${BE_URL}/api/conversations`, {
@@ -45,7 +61,7 @@ async function openLongChat(page: Page, firstAnswerParagraphs = 1): Promise<void
       messages: Array<{ id: string; role: string; parts: Array<{ type: string }> }>;
     };
     const saved = body.messages;
-    body.messages = Array.from({ length: TURNS }, (_, turn) =>
+    body.messages = Array.from({ length: turns }, (_, turn) =>
       saved.map((message) => ({
         ...message,
         id: `${message.id}-${turn}`,
@@ -55,18 +71,31 @@ async function openLongChat(page: Page, firstAnswerParagraphs = 1): Promise<void
             text:
               message.role === "user"
                 ? question(turn)
-                : answer(turn, turn === 0 ? firstAnswerParagraphs : 1),
+                : answer(turn, turn === 0 ? firstAnswerParagraphs : 1, codeLines),
           },
         ],
       })),
     ).flat();
     await route.fulfill({ response, json: body });
   });
-  await reloadIntoConversation(page, id);
-  await expect(page.getByTestId("message-list-row").last()).toHaveAttribute(
-    "aria-posinset",
-    String(TURNS * 2),
+  if (width < 768) {
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await page
+      .locator(`[data-conversation-id="${id}"]`)
+      .getByTestId("sidebar-conversation-link")
+      .locator("visible=true")
+      .click();
+  } else {
+    await reloadIntoConversation(page, id);
+  }
+  await expect(page.getByTestId("message-list-row").first()).toHaveAttribute(
+    "aria-setsize",
+    String(turns * 2),
   );
+  await expect(page.locator("[data-markdown-pending]")).toHaveCount(0);
 }
 
 for (const [name, width, height] of [
@@ -114,6 +143,78 @@ for (const [name, width, height] of [
   });
 }
 
+// Distance from the end of the thread, and from the top of it.
+async function place(page: Page): Promise<{ below: number; top: number }> {
+  return page.getByRole("region", { name: "Messages" }).evaluate((el) => ({
+    below: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight),
+    top: Math.round(el.scrollTop),
+  }));
+}
+
+for (const [name, width, height] of [
+  ["wide", 1280, 800],
+  ["phone", 390, 844],
+] as const) {
+  test(`a long glass chat opens at its end on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openLongChat(page, { turns: 60, codeLines: 30, width, height });
+    await expect.poll(async () => (await place(page)).below).toBeLessThan(2);
+    await expect(page.getByTestId("message-list-row").last()).toHaveAttribute(
+      "aria-posinset",
+      "120",
+    );
+  });
+}
+
+for (const [name, leave] of [
+  [
+    "a wheel",
+    async (page: Page) => {
+      await page.getByRole("region", { name: "Messages" }).hover();
+      await page.mouse.wheel(0, -900);
+    },
+  ],
+  // A screen reader scrolls without any input event on the page.
+  [
+    "a scroll with no input event",
+    async (page: Page) => {
+      await page.getByRole("region", { name: "Messages" }).evaluate((el) => {
+        el.scrollTop -= 900;
+      });
+    },
+  ],
+  // A drag while late rows still move the end: the input is the only sign.
+  [
+    "a drag during late growth",
+    async (page: Page) => {
+      await page.getByRole("region", { name: "Messages" }).evaluate((el) => {
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        const row = [...el.querySelectorAll<HTMLElement>('[data-testid="message-list-row"]')].at(-1)!;
+        row.style.paddingBottom = "300px";
+        el.scrollTop -= 900;
+      });
+    },
+  ],
+] as const) {
+  test(`an opened long glass chat stays where ${name} left it`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openLongChat(page, { turns: 60, codeLines: 30 });
+    await expect.poll(async () => (await place(page)).below).toBeLessThan(2);
+    await leave(page);
+    await expect.poll(async () => (await place(page)).below).toBeGreaterThan(600);
+    await page.waitForTimeout(500);
+    // Content that grows at the end would pull a held list down.
+    await page
+      .getByTestId("message-list-row")
+      .last()
+      .evaluate((row) => {
+        (row as HTMLElement).style.paddingBottom = "300px";
+      });
+    await page.waitForTimeout(500);
+    expect((await place(page)).below).toBeGreaterThan(900);
+  });
+}
+
 test("only the newest question keeps its options button in a long glass chat", async ({
   page,
 }) => {
@@ -153,7 +254,7 @@ test("editing an old question warns while later questions are unmounted", async 
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   // An answer taller than the screen and its overscan together.
-  await openLongChat(page, 60);
+  await openLongChat(page, { firstAnswerParagraphs: 60 });
   const list = page.getByRole("region", { name: "Messages" });
   const first = page.getByRole("article", { name: "You" }).filter({ hasText: "Question 0:" });
   await expect(async () => {

@@ -1,11 +1,8 @@
 "use client";
 
 import {
-  useEffect,
   useRef,
-  useState,
   type ComponentType,
-  type RefObject,
 } from "react";
 
 import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
@@ -25,12 +22,8 @@ import { Input } from "@/components/ui/input";
 import {
   useGlassArea,
 } from "@/lib/glass-published-areas";
-import {
-  loadDialogImpl,
-  overlaysAreRequested,
-  peekModule,
-} from "@/lib/lazy-overlay";
 import type { ConversationSummary, Project, Tag } from "@/lib/types";
+import { hostInUse, useSwapWhenIdle } from "@/lib/use-swap-when-idle";
 
 export type ChatListSidebarProps = SidebarProps & {
   listLoading?: boolean;
@@ -42,19 +35,9 @@ type GlassSidebar = ComponentType<
   ChatListSidebarProps & { current: typeof Sidebar }
 >;
 
-const SIDEBAR_IDLE_MS = 100;
-
 // What the current sidebar would lose if it were replaced now.
 function sidebarInUse(host: HTMLElement): boolean {
-  // A press that has not become a click yet.
-  if (host.matches(":active")) return true;
-  // An open menu, including one whose code is still loading.
-  if (host.querySelector('[aria-haspopup][aria-expanded="true"]')) return true;
-  if (document.querySelector('[role="menu"], [data-slot="dialog-content"]')) {
-    return true;
-  }
-  // A dialog that a menu item asked for, before its code has arrived.
-  if (overlaysAreRequested() && !peekModule(loadDialogImpl)) return true;
+  if (hostInUse(host)) return true;
   if (host.querySelector('[data-testid="sidebar-bulk-bar"]')) return true;
   // The wide glass sidebar has no search field, so search text would go on
   // filtering its list with no way to see or clear it.
@@ -65,43 +48,10 @@ function sidebarInUse(host: HTMLElement): boolean {
   return active instanceof HTMLInputElement && host.contains(active);
 }
 
-// The glass sidebar can finish loading while the current one is in use. An idle
-// sidebar is replaced at once. A busy one is replaced after two idle checks in a
-// row, so that a menu item that opens a dialog or a rename field has time to do
-// it after the menu closes.
-function useSidebarWhenIdle(
-  loaded: GlassSidebar | null,
-  markerRef: RefObject<HTMLSpanElement | null>,
-): boolean {
-  const [shown, setShown] = useState<GlassSidebar | null>(() => loaded);
-
-  useEffect(() => {
-    const host = markerRef.current?.parentElement;
-    if (!loaded || shown === loaded || !host) return;
-    let neededChecks = 1;
-    let idleChecks = 0;
-    let timer = 0;
-    const check = () => {
-      if (sidebarInUse(host)) {
-        neededChecks = 2;
-        idleChecks = 0;
-      } else {
-        idleChecks += 1;
-      }
-      if (idleChecks === neededChecks) setShown(() => loaded);
-      else timer = window.setTimeout(check, SIDEBAR_IDLE_MS);
-    };
-    timer = window.setTimeout(check, 0);
-    return () => window.clearTimeout(timer);
-  }, [loaded, shown, markerRef]);
-
-  return shown === loaded;
-}
-
 export function ChatListSidebar(props: ChatListSidebarProps) {
   const Glass = useGlassArea("sidebar") as GlassSidebar | null;
   const markerRef = useRef<HTMLSpanElement>(null);
-  const ready = useSidebarWhenIdle(Glass, markerRef);
+  const ready = useSwapWhenIdle(Glass, markerRef, sidebarInUse);
 
   if (Glass && ready) {
     const View = Glass;

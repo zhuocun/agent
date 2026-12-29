@@ -224,7 +224,7 @@ export function ConfirmGlassContent({
   );
 
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal className="g-menu-portal">
       <MenuPrimitive.Positioner
         className={cn("isolate", phone && "g-menu-phone-host")}
         style={{ zIndex: "var(--z-menu)" }}

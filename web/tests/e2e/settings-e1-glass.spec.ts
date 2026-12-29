@@ -596,6 +596,56 @@ test.describe("glass settings, usage and keys", () => {
     );
   });
 
+  test("phone: a press outside Discard Changes? only closes it", async ({
+    page,
+  }) => {
+    await openPhoneSettings(page);
+    let saves = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "PUT" &&
+        request.url().endsWith("/api/preferences")
+      ) {
+        saves += 1;
+      }
+    });
+    await page.getByTestId("custom-instructions-toggle").click();
+    const field = page.getByTestId("custom-instructions-input");
+    await typeInto(field, "Be brief.");
+    const save = page.getByTestId("custom-instructions-save");
+    const box = (await save.boundingBox())!;
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const back = page.getByTestId("settings-back-button").first();
+    const ask = page.getByRole("alertdialog", { name: "Discard Changes?" });
+    await back.click();
+    // Waits for the question to stop moving before the point is read.
+    await ask.getByRole("button", { name: "Keep Editing" }).click({
+      trial: true,
+    });
+    // Save is outside the question, and something covers it.
+    expect(
+      await page.evaluate(({ x, y }) => {
+        const node = document.elementFromPoint(x, y);
+        return Boolean(
+          node?.closest(
+            '[role="alertdialog"], [data-testid="custom-instructions-save"]',
+          ),
+        );
+      }, point),
+    ).toBe(false);
+    await page.mouse.click(point.x, point.y);
+    await expect(ask).toHaveCount(0);
+    await expect(field).toHaveValue("Be brief.");
+    expect(saves).toBe(0);
+    // The draft is still unsaved, and Save works once the question is gone.
+    await back.click();
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(ask).toHaveCount(0);
+    await save.click();
+    await expect.poll(() => saves).toBe(1);
+  });
+
   test("phone drag down asks before it closes Settings over input", async ({
     page,
   }) => {

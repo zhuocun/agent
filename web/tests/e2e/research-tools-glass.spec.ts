@@ -1,15 +1,23 @@
 // Area D glass: research, tools and sources. Flag on. Existing flag-off
 // specs stay unchanged.
 
-import { expect, test, type Page } from "./coverage-fixture";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Page,
+} from "./coverage-fixture";
 
 import { gotoWithGlass, setGlassToolToggle } from "./glass-helpers";
 import {
   BE_URL,
+  createAccount,
+  openFromSidebar,
   reloadIntoConversation,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
+import { FE_URL } from "./shared-config";
 
 // The pane is named after what it shows.
 const DETAILS = /Sources?$|^Research Details$/;
@@ -515,15 +523,21 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(citation).toBeFocused();
   });
 
-  test("glass partial notes use the design sentences", async ({ page }) => {
+  // A finished research answer with one failed worker. The account exists before
+  // the first load: every page load takes seconds in coverage shards.
+  async function partialResearch(page: Page): Promise<void> {
     await page.setViewportSize({ width: 1280, height: 800 });
+    await createAccount(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    await signInAsNewAccount(page);
     await setTool(page, "deep-research-toggle", true);
     await pauseOnPlan(page, "DEEP_RESEARCH: alpha topic | FAIL_WORKER beta topic");
     await page.getByTestId("tool-approve").click();
     await waitDone(page);
+  }
+
+  test("glass partial notes use the design sentences", async ({ page }) => {
+    await partialResearch(page);
 
     const finished = page.getByTestId("assistant-message").last();
     const note = finished.locator(
@@ -536,46 +550,72 @@ test.describe("area D glass research, tools and sources", () => {
         'p[data-testid="partial-synthesis-warning"]:not(.g-d-note)',
       ),
     ).toBeHidden();
+  });
 
-    const conversationId = await page
-      .locator("[data-conversation-id]")
-      .first()
-      .getAttribute("data-conversation-id");
-    expect(conversationId).toBeTruthy();
+  // One test per saved summary. They share one research answer, so that each
+  // test loads the app once: two loads and a research run nearly fill the
+  // timeout in coverage shards.
+  test.describe("reopened partial notes", () => {
+    let cookies: Awaited<ReturnType<BrowserContext["cookies"]>>;
+    let conversationId: string;
 
-    let summaryOverride: Record<string, unknown> = {};
-    await page.route(`**/api/conversations/${conversationId}`, async (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      const response = await route.fetch();
-      const body = (await response.json()) as {
-        messages: Array<{ parts: Array<Record<string, unknown>> }>;
-      };
-      const last = body.messages[body.messages.length - 1]!;
-      for (const part of last.parts) {
-        if (part.type === "agentic_run_summary") {
-          Object.assign(part, summaryOverride);
-        }
-      }
-      await route.fulfill({ response, json: body });
+    test.beforeAll(async ({ browser }) => {
+      const context = await browser.newContext({ baseURL: FE_URL });
+      const page = await context.newPage();
+      await partialResearch(page);
+      conversationId = await currentChatId(page);
+      expect(conversationId).toBeTruthy();
+      cookies = await context.cookies();
+      await context.close();
     });
 
-    summaryOverride = { budgetHalted: true, failedWorkers: 2 };
-    await reloadIntoConversation(page, conversationId!);
-    await expect(
-      page
-        .getByTestId("assistant-message")
-        .last()
-        .locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
-    ).toHaveText("Partial answer. Stopped early to stay within the run budget.");
+    for (const [name, summaryOverride, sentence] of [
+      [
+        "a budget halt",
+        { budgetHalted: true, failedWorkers: 2 },
+        "Partial answer. Stopped early to stay within the run budget.",
+      ],
+      [
+        "an unfinished run",
+        { budgetHalted: false, failedWorkers: 0, outcome: "partial" },
+        "Partial answer. Some research steps did not finish.",
+      ],
+    ] as const) {
+      test(`a reopened glass partial note names ${name}`, async ({
+        page,
+        context,
+      }) => {
+        await context.addCookies(cookies);
+        await page.route(
+          `**/api/conversations/${conversationId}`,
+          async (route) => {
+            if (route.request().method() !== "GET") return route.fallback();
+            const response = await route.fetch();
+            const body = (await response.json()) as {
+              messages: Array<{ parts: Array<Record<string, unknown>> }>;
+            };
+            const last = body.messages[body.messages.length - 1]!;
+            for (const part of last.parts) {
+              if (part.type === "agentic_run_summary") {
+                Object.assign(part, summaryOverride);
+              }
+            }
+            await route.fulfill({ response, json: body });
+          },
+        );
 
-    summaryOverride = { budgetHalted: false, failedWorkers: 0, outcome: "partial" };
-    await reloadIntoConversation(page, conversationId!);
-    await expect(
-      page
-        .getByTestId("assistant-message")
-        .last()
-        .locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
-    ).toHaveText("Partial answer. Some research steps did not finish.");
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await gotoWithGlass(page);
+        await waitForBootstrap(page);
+        await openFromSidebar(page, conversationId);
+        await expect(
+          page
+            .getByTestId("assistant-message")
+            .last()
+            .locator('p.g-d-note[data-testid="partial-synthesis-warning"]'),
+        ).toHaveText(sentence);
+      });
+    }
   });
 
   test("stopped research shows the stopped partial sentence", async ({

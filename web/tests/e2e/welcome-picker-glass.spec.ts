@@ -15,6 +15,14 @@ async function waitForWelcomeGlass(page: Page): Promise<void> {
   ).toBeAttached({ timeout: 15_000 });
 }
 
+// A panel opened before the glass picker arrives is the current one, and it
+// stays until it closes.
+async function waitForPickerGlass(page: Page): Promise<void> {
+  await expect(
+    page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+  ).toBeAttached({ timeout: 15_000 });
+}
+
 // A wide new chat has a toolbar button; the phone has it in the Chat menu.
 async function startTemporaryChat(page: Page): Promise<void> {
   if (page.viewportSize()!.width >= 768) {
@@ -90,6 +98,7 @@ test.describe("glass new chat and model picker", () => {
     await waitForBootstrap(page);
     await waitForWelcomeGlass(page);
 
+    await waitForPickerGlass(page);
     await page.locator('[data-testid="model-mode-trigger"]:visible').click();
     await expect(page.getByRole("heading", { name: "Model" })).toBeVisible();
     await expect(page.getByText("Model and reasoning")).toHaveCount(0);
@@ -264,6 +273,7 @@ test.describe("glass new chat and model picker", () => {
     await waitForBootstrap(page);
     await waitForWelcomeGlass(page);
 
+    await waitForPickerGlass(page);
     await page.locator('[data-testid="model-mode-trigger"]:visible').click();
     const group = page.getByRole("radiogroup", { name: "Model" });
     await expect(group).toBeVisible();
@@ -361,6 +371,7 @@ test.describe("glass new chat and model picker", () => {
     await waitForBootstrap(page);
     await waitForWelcomeGlass(page);
 
+    await waitForPickerGlass(page);
     await page.locator('[data-testid="model-mode-trigger"]:visible').click();
     await expect(page.getByRole("heading", { name: "Model" })).toBeVisible();
     const extended = page.getByRole("radio", { name: "Extended" });
@@ -527,6 +538,7 @@ test.describe("glass new chat finish", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await waitForWelcomeGlass(page);
+    await waitForPickerGlass(page);
     await page.locator('[data-testid="model-mode-trigger"]:visible').click();
 
     const panel = page.locator(".g-pop");

@@ -2262,6 +2262,8 @@ async def _resolved_fallback_route(
             user=user,
             db=session,
             resolved_api_key=None,
+            primary=flash_binding(get_binding(tier_id)),  # type: ignore[arg-type]
+            primary_route_id=primary_provider_id,
         )
     return None if route is None else (route[0], route[1])
 

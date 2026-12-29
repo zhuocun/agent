@@ -327,8 +327,14 @@ class PickedTurn:
     """What a turn that named a model records beside the model's name."""
 
     effort: EffortId | None
-    # The chosen model, only when another one answered (Deep Research).
+    # The effort asked for, which a fallback model applies as far as it can.
+    asked_effort: EffortId
+    # The chosen model, its name and the effort it would have run at. Set only
+    # when another model answered (Deep Research or a provider fallback). The
+    # name is kept because a model can leave the list.
     requested_model_id: str | None = None
+    requested_model_label: str | None = None
+    requested_effort: EffortId | None = None
 
 
 @dataclass(frozen=True)

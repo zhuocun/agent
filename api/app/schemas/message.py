@@ -255,6 +255,8 @@ class ModelAttribution(CamelModel):
     model_id: str | None = None
     effort: EffortId | None = None
     requested_model_id: str | None = None
+    requested_model_label: str | None = None
+    requested_effort: EffortId | None = None
     # Present after Continue when the message total covers more than one
     # provider call. Each entry is that call's own receipt. Omitted on a
     # single-call turn so the wire shape stays unchanged.

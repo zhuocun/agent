@@ -39,6 +39,14 @@ export async function reloadIntoConversation(
 ): Promise<void> {
   await page.reload();
   await waitForBootstrap(page);
+  await openFromSidebar(page, conversationId);
+}
+
+/** Open a saved conversation from the sidebar of an app that has just loaded. */
+export async function openFromSidebar(
+  page: Page,
+  conversationId: string,
+): Promise<void> {
   const row = page.locator(`[data-conversation-id="${conversationId}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.getByTestId("sidebar-conversation-link").click();

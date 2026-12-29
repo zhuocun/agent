@@ -556,7 +556,7 @@ export function GlassShellChrome({
   useEffect(() => {
     const root = document.documentElement;
     const measure = () => {
-      const slots = document.querySelectorAll(".g-notice-slot");
+      const slots = document.querySelectorAll(".g-notice-slot, [data-notice-slot]");
       let nextHeight = 0;
       slots.forEach((slot) => {
         nextHeight += slot.getBoundingClientRect().height;
@@ -1140,7 +1140,7 @@ export function AppShellGlass({
   useEffect(() => {
     const root = document.documentElement;
     const measure = () => {
-      const slots = document.querySelectorAll(".g-notice-slot");
+      const slots = document.querySelectorAll(".g-notice-slot, [data-notice-slot]");
       let height = 0;
       slots.forEach((slot) => {
         height += slot.getBoundingClientRect().height;

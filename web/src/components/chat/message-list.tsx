@@ -257,6 +257,8 @@ export function MessageList({
       top: el.scrollHeight,
       behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
     });
+    // Where this scroll ends, which a smooth one has not reached yet.
+    el.dataset.listTop = String(el.scrollHeight - el.clientHeight);
     refreshVirtualViewport();
   }, [refreshVirtualViewport]);
 
@@ -272,6 +274,7 @@ export function MessageList({
       return;
     }
     el.scrollTop = 0;
+    delete el.dataset.listTop;
     atBottomRef.current = true;
     setAtBottom(true);
     refreshVirtualViewport();
@@ -361,6 +364,7 @@ export function MessageList({
       const overflows = el.scrollHeight > el.clientHeight + 1;
       if (!overflows) {
         el.scrollTop = 0;
+        delete el.dataset.listTop;
         atBottomRef.current = true;
         setAtBottom(true);
         refreshVirtualViewport();

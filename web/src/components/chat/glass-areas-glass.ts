@@ -47,7 +47,14 @@ export function publishGlassAreas(): Promise<void> {
     publishLoadedArea(
       "message-list",
       () => import("@/components/chat/message-list-glass"),
-      (mod) => (mod as { MessageListGlass: unknown }).MessageListGlass,
+      (mod) => {
+        const loaded = mod as {
+          MessageListGlass: unknown;
+          captureHeldScroll: () => void;
+        };
+        loaded.captureHeldScroll();
+        return loaded.MessageListGlass;
+      },
     ),
     publishLoadedArea(
       "welcome-screen",

@@ -1,4 +1,10 @@
-import { expect, test, type Locator, type Page } from "./coverage-fixture";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Request,
+} from "./coverage-fixture";
 
 import {
   disableGlass,
@@ -482,6 +488,107 @@ test.describe("glass new chat at the largest text size", () => {
       })
       .toBeGreaterThanOrEqual(0);
   });
+
+  // `shift` is how far the greeting may move when the glass notice, 52 px tall
+  // on a phone and 48 px wide, replaces the 48 px plain one.
+  for (const { width, shift, glassSpace } of [
+    { width: 390, shift: 4, glassSpace: "52px" },
+    { width: 1280, shift: 0, glassSpace: "48px" },
+  ]) {
+    test(`the plain offline notice does not cover the greeting at ${width}`, async ({
+      page,
+      context,
+    }) => {
+      // The glass notice's script has not arrived when the network drops.
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/offline-banner-glass.*\.js/, async (route) => {
+        await held;
+        // Fetched outside the page, which is offline by now.
+        await route.fulfill({ response: await route.fetch() });
+      });
+      const loading = new Set<Request>();
+      page.on("request", (request) => {
+        const url = request.url();
+        if (
+          request.resourceType() === "script" &&
+          !url.includes("offline-banner-glass")
+        ) {
+          loading.add(request);
+        }
+      });
+      page.on("requestfinished", (request) => loading.delete(request));
+      page.on("requestfailed", (request) => loading.delete(request));
+      await open(page, width, 480);
+      // A script that fails once the network drops also strands the ones still
+      // loading, the held notice among them. Let the idle preload of the
+      // overlays finish first.
+      await page.waitForFunction(() =>
+        performance
+          .getEntriesByType("resource")
+          .some((entry) => entry.name.includes("checkbox-impl")),
+      );
+      await expect.poll(() => loading.size).toBe(0);
+      await context.setOffline(true);
+      const notice = page.getByTestId("offline-banner");
+      const bell = page.locator(".g-welcome-bell");
+      const card = page.locator(".g-composer-card");
+      const gap = async () => {
+        const banner = await box(notice);
+        return (await box(bell)).y - (banner.y + banner.height);
+      };
+      await expect(notice).toBeVisible();
+      await expect(page.locator(".g-notice-slot")).toHaveCount(0);
+      await expect.poll(gap).toBeGreaterThanOrEqual(0);
+
+      const greetingBefore = (await box(bell)).y;
+      const cardBefore = await box(card);
+      release();
+      await expect(page.locator(".g-notice-slot")).toBeAttached();
+      await expect(page.locator("html")).toHaveCSS("--nt", glassSpace);
+      await expect.poll(gap).toBeGreaterThanOrEqual(0);
+      expect(
+        Math.abs((await box(bell)).y - greetingBefore),
+      ).toBeLessThanOrEqual(shift);
+      expect(await box(card)).toEqual(cardBefore);
+
+      await context.setOffline(false);
+      await expect(notice).toHaveCount(0);
+      await expect(page.locator("html")).toHaveCSS("--nt", "0px");
+    });
+  }
+
+  for (const width of [390, 1280]) {
+    test(`a toast stays under the plain offline notice at ${width}`, async ({
+      page,
+      context,
+    }) => {
+      await page.route(/offline-banner-glass.*\.js/, () => {});
+      // A send that fails leaves a toast up until it is dismissed.
+      await page.route(/\/api\/conversations$/, async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        await route.fulfill({ status: 500, json: { title: "Injected failure" } });
+      });
+      await open(page, width, 844);
+      await page.getByTestId("composer-textarea").fill("This send will fail");
+      await page.getByTestId("composer-send").click();
+      const toast = page.getByTestId("toast-glass");
+      await expect(toast).toBeVisible();
+
+      await context.setOffline(true);
+      const notice = page.getByTestId("offline-banner");
+      await expect(notice).toBeVisible();
+      await expect(page.locator(".g-notice-slot")).toHaveCount(0);
+      await expect
+        .poll(async () => {
+          const banner = await box(notice);
+          return (await box(toast)).y - (banner.y + banner.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+    });
+  }
 
   test("a long draft with files keeps the composer below the toolbar", async ({
     page,

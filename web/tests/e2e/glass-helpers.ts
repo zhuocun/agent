@@ -86,10 +86,13 @@ async function revealComposerToggle(
   await plus.click();
   const toggle = page.getByTestId(testId);
   // A toggle in this menu renders with the menu, so once the menu is up there
-  // is nothing more to wait for.
+  // is nothing more to wait for. Wait long enough for a late menu: an Escape
+  // sent before it opens leaves it open over the model button.
   await isVisibleSoon(
-    page.locator('[data-slot="popover-content"], [data-slot="drawer-content"]'),
-    800,
+    page.locator(
+      '[data-slot="menu-content"], [data-slot="popover-content"], [data-slot="drawer-content"]',
+    ),
+    5_000,
   );
   if (await toggle.isVisible()) return toggle;
   await closeOpenMenus(page);

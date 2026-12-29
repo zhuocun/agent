@@ -422,3 +422,33 @@ test.describe("on-demand script recovery", () => {
     await expect(pending).toHaveCount(0);
   });
 });
+
+for (const fail of ["abort", "500"] as const) {
+  test(`a script still loading survives another script's ${fail}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem("olune.glass", "1"));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The glass sidebar is imported once: nothing asks for it again.
+    await page.route(/sidebar-glass.*\.js/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.route(/checkbox-impl.*\.js/, async (route) => {
+      if (fail === "abort") await route.abort();
+      else await route.fulfill({ status: 500, body: "" });
+    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    // The banner shows once the failed load has been reset and retried.
+    await expect(page.getByTestId("chunk-recovery-banner")).toBeVisible();
+
+    release();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).not.toHaveCount(0, { timeout: 15_000 });
+  });
+}

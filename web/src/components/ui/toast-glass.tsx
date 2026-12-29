@@ -60,7 +60,9 @@ export function ToasterGlass() {
     const place = () => {
       const dialog = document.querySelector("[data-slot='dialog-content']");
       const toolbar = document.querySelector(".g-toolbar");
-      const notices = document.querySelectorAll(".g-notice-slot");
+      const notices = document.querySelectorAll(
+        ".g-notice-slot, [data-notice-slot]",
+      );
       const lastNotice = notices.item(notices.length - 1);
       const main = document.getElementById("glass-main");
       const safeTop = Number.parseFloat(

@@ -533,6 +533,36 @@ test.describe("glass new chat at the largest text size", () => {
     });
   }
 
+  for (const width of [390, 1280]) {
+    test(`a toast stays under the plain offline notice at ${width}`, async ({
+      page,
+      context,
+    }) => {
+      await page.route(/offline-banner-glass.*\.js/, () => {});
+      // A send that fails leaves a toast up until it is dismissed.
+      await page.route(/\/api\/conversations$/, async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        await route.fulfill({ status: 500, json: { title: "Injected failure" } });
+      });
+      await open(page, width, 844);
+      await page.getByTestId("composer-textarea").fill("This send will fail");
+      await page.getByTestId("composer-send").click();
+      const toast = page.getByTestId("toast-glass");
+      await expect(toast).toBeVisible();
+
+      await context.setOffline(true);
+      const notice = page.getByTestId("offline-banner");
+      await expect(notice).toBeVisible();
+      await expect(page.locator(".g-notice-slot")).toHaveCount(0);
+      await expect
+        .poll(async () => {
+          const banner = await box(notice);
+          return (await box(toast)).y - (banner.y + banner.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+    });
+  }
+
   test("a long draft with files keeps the composer below the toolbar", async ({
     page,
   }) => {

@@ -381,6 +381,24 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
     });
   }
 
+  test("a finger on a button holds the sidebar swap until it lifts", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const release = await holdScript(page, "sidebar-glass");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    const glass = page.locator('[data-glass-mount="sidebar-glass"]');
+    const button = page.getByTestId("sidebar-select-toggle");
+    // A touch is down before the button is :active, so only the events show it.
+    const touch = { pointerType: "touch", pointerId: 99, bubbles: true };
+    await button.dispatchEvent("pointerdown", touch);
+    await release();
+    await expect(glass).toHaveCount(0);
+    await button.dispatchEvent("pointerup", touch);
+    await expect(glass).toBeAttached();
+  });
+
   test("a held Space still presses its button before the sidebar swaps", async ({
     page,
   }) => {

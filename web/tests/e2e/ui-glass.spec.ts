@@ -1210,6 +1210,11 @@ test.describe("glass shared UI", () => {
     expect((await read()).height).toBeGreaterThanOrEqual(34);
 
     await page.setViewportSize({ width: 390, height: 844 });
+    // The height at this size counts wrapped lines, so it depends on the font.
+    // A machine with Noto Sans CJK fits the label in three lines instead of four.
+    await page.addStyleTag({
+      content: 'html[data-glass] { --font: "DejaVu Sans" !important; }',
+    });
     await page.getByLabel("Text size").selectOption("AX5");
     await expect
       .poll(async () => (await read()).font)

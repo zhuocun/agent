@@ -1240,6 +1240,11 @@ test.describe("glass shell and notices", () => {
         }),
       )
       .toBe(true);
+    // A late glass welcome screen is shorter, and the browser would move the
+    // scroll back to the top to keep the spacer in place.
+    await expect(
+      page.locator('[data-glass-mount="welcome-screen-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
     await page.evaluate(() => {
       const main = document.getElementById("glass-main");
       const scroller = [...(main?.querySelectorAll<HTMLElement>("*") ?? [])].find(

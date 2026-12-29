@@ -919,9 +919,17 @@ test.describe("glass message list", () => {
     const glassButtons = page.locator(".g-d-btns[data-tool-call-id]");
     await expect(glassButtons).toHaveCount(0);
     // Not a wheel or touch: those alone would already hold the list still.
-    await page
-      .getByRole("region", { name: "Messages" })
-      .evaluate((node) => (node.scrollTop -= 150));
+    // The list learns of the move from the scroll event. Let it run before the
+    // card makes the list taller.
+    await page.getByRole("region", { name: "Messages" }).evaluate(
+      (node) =>
+        new Promise((resolve) => {
+          node.addEventListener("scroll", () => requestAnimationFrame(resolve), {
+            once: true,
+          });
+          node.scrollTop -= 150;
+        }),
+    );
     const before = await listTop(page);
     expect(before).toBeGreaterThan(100);
     releaseCard?.();

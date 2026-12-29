@@ -584,6 +584,11 @@ test.describe("glass picker arriving while the current one is in use", () => {
       await gotoWithGlass(page);
       await waitForBootstrap(page);
       const trigger = page.locator('[data-testid="model-mode-trigger"]:visible');
+      // The panel's code can take longer to load than the panel is waited for,
+      // so press Enter only once the button that opens it is in place.
+      await expect(trigger).toHaveAttribute("id", /^base-ui-/, {
+        timeout: 15_000,
+      });
       await trigger.focus();
       await page.keyboard.press("Enter");
       const panel = page.getByTestId("picker-advanced");

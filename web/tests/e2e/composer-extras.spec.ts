@@ -36,6 +36,12 @@ test.describe("composer slash commands", () => {
     const composer = page.getByTestId("composer-textarea");
     const options = page.getByRole("option");
 
+    // The idle preload of overlay code delays the list by seconds on a slow dev
+    // server. The model button gets its Base UI id once that code is in.
+    await expect(modelModeTrigger(page)).toHaveAttribute("id", /^base-ui-/, {
+      timeout: 15_000,
+    });
+
     // A lone "/" opens the popover with the full command list.
     await composer.fill("/");
     await expect(options.first()).toBeVisible();

@@ -124,7 +124,6 @@ export function ActivityBodyGlass({
   return (
     <div data-testid="activity-dialog" className="e2-body">
       <span hidden data-glass-mount="activity-dialog-glass" />
-      <h2 className="e2-title">Activity</h2>
       {loading ? (
         <section className="g-card e2-group" aria-busy="true">
           <div className="g-row">

@@ -224,16 +224,6 @@
   color: var(--label3);
   flex: none;
 }
-/* Settings paints at z-index 50. The shared popover paints at --z-sheet (31),
-   so the Default model list sits under the dialog. Raise only this picker. */
-:root[data-glass] .g-sheet-host:has([data-tier-picker-pane]),
-:root[data-glass] :has(> [data-slot="popover-content"] [data-tier-picker-pane]) {
-  z-index: calc(var(--z-full) + 2) !important;
-}
-:root[data-glass] .g-scrim:has(~ .g-sheet-host [data-tier-picker-pane]) {
-  z-index: calc(var(--z-full) + 1) !important;
-}
-
 @media (forced-colors: active) {
   :root[data-glass] .g-model-pill,
   :root[data-glass] .g-welcome-temp .g-btn {

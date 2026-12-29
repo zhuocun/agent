@@ -764,10 +764,15 @@ test.describe("E2 glass dialogs", () => {
     const event = page.getByTestId("activity-event");
     const time = event.locator("time");
     await expect(time).toHaveText(/^15 Dec, \d{2}:\d{2}$/);
-    const name = await box(event.getByText("Data Exported"));
-    const at = await box(time);
-    expect(at.x).toBeCloseTo(name.x, 0);
-    expect(at.y).toBeGreaterThan(name.y + 10);
+    await expect(event.getByText("Data Exported")).toBeVisible();
+    // Both boxes in one reading: the page may still be sliding in.
+    const offset = await time.evaluate((node) => {
+      const at = node.getBoundingClientRect();
+      const name = node.parentElement!.getBoundingClientRect();
+      return { x: at.x - name.x, y: at.y - name.y };
+    });
+    expect(offset.x).toBeCloseTo(0, 0);
+    expect(offset.y).toBeGreaterThan(10);
   });
 
   for (const scheme of ["light", "dark"] as const) {

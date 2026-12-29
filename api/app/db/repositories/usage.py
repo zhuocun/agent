@@ -45,6 +45,7 @@ from app.db.models import (
     UsageRollup,
     User,
 )
+from app.messages.continue_in_place import own_key_cost_usd
 from app.schemas.account import (
     SpendAnalytics,
     SpendConversationBucket,
@@ -716,7 +717,8 @@ async def get_conversation_cost(db: AsyncSession, conversation_id: UUID) -> floa
     """Return the accumulated surviving platform assistant cost for one conversation.
 
     Sums `message.cost_usd` over this conversation's assistant messages that
-    still carry a cost and are not BYOK. Drives the per-conversation budget
+    still carry a cost and are not BYOK, less any share of a row that the
+    person's own key paid. Drives the per-conversation budget
     gate in `send_message`. Counts only surviving messages, mirroring the
     "surviving-messages" cost basis (a regenerated turn whose old assistant row
     was deleted no longer counts here). Message rows themselves are unchanged;
@@ -732,7 +734,7 @@ async def get_conversation_cost(db: AsyncSession, conversation_id: UUID) -> floa
     for cost_usd, attribution in rows:
         if cost_usd is None or not _counts_toward_platform_conversation_cost(attribution):
             continue
-        total += float(cost_usd)
+        total += max(0.0, float(cost_usd) - own_key_cost_usd(attribution))
     return _round_usd(total)
 
 

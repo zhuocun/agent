@@ -523,6 +523,11 @@ html[data-glass] [data-slot="popover-content"][data-closed],
 html[data-glass] [data-slot="popover-content"][data-closed] * {
   pointer-events: none !important;
 }
+/* A modal menu or confirm has its own backdrop with no z-index, so anything
+   stacked on the page or in a sheet stayed pressable beside it. */
+html[data-glass] .g-menu-portal > [role="presentation"][data-base-ui-inert] {
+  z-index: calc(var(--z-menu) - 1);
+}
 html[data-glass] .g-menu-phone-host {
   position: fixed !important;
   inset: 0 !important;

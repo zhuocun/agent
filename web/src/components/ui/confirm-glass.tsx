@@ -84,6 +84,7 @@ export function ConfirmGlassContent({
   title,
   body,
   action,
+  actionTestId,
   cancel = "Cancel",
   safe = false,
   onConfirm,
@@ -94,6 +95,7 @@ export function ConfirmGlassContent({
   title: string;
   body?: string;
   action: string;
+  actionTestId?: string;
   cancel?: string;
   safe?: boolean;
   onConfirm?: () => void;
@@ -201,6 +203,7 @@ export function ConfirmGlassContent({
       ref={actionRef}
       type="button"
       className={cn("g-btn g-conf-btn", safe ? "pri" : "des")}
+      data-testid={actionTestId}
       onClick={() => {
         close();
         onConfirm?.();
@@ -221,7 +224,7 @@ export function ConfirmGlassContent({
   );
 
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal className="g-menu-portal">
       <MenuPrimitive.Positioner
         className={cn("isolate", phone && "g-menu-phone-host")}
         style={{ zIndex: "var(--z-menu)" }}

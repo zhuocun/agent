@@ -1395,3 +1395,23 @@ test("the install row leaves the account its own line", async ({ page }) => {
   ).toBe(true);
   expect((await name.boundingBox())!.width).toBeGreaterThan(30);
 });
+
+test("phone Search sits on glass that hides the rows under it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+  });
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached();
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  // Under Reduce Transparency the surface is opaque: an rgb() with no alpha.
+  const fill = page
+    .locator("[data-glass-surface]")
+    .filter({ has: page.getByRole("searchbox") })
+    .locator(".fx .a");
+  await expect(fill).toHaveCSS("background-color", /^rgb\(/);
+});

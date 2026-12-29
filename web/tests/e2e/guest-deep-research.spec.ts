@@ -1,6 +1,7 @@
 // Guest Deep Research is unavailable, with a sign-in path. Signing in is
-// enough: a free account can use the toggle. Both the current UI and the
-// glass UI show the same unavailable row.
+// enough: a free account can use the toggle. The current UI shows it in the
+// model picker. The glass UI shares one sign-in row with Web Search in the
+// composer's plus menu.
 
 import { expect, test, type Page } from "./coverage-fixture";
 
@@ -80,13 +81,28 @@ test.describe("guest Deep Research", () => {
     await expect(page.getByTestId("deep-research-guest")).toHaveCount(0);
   });
 
-  test("the glass UI shows the same guest Deep Research row", async ({
+  test("the glass plus menu tells a guest to sign in for Deep Research", async ({
     page,
   }) => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    await expectGuestResearchRow(page);
+
+    await page.getByTestId("composer-more-actions").click();
+    await expect(page.getByTestId("deep-research-toggle")).toHaveCount(0);
+    const guestRow = page.getByTestId("tools-sign-in");
+    await expect(guestRow).toBeVisible({ timeout: 5_000 });
+    await expect(guestRow).toContainText("Web Search and Deep Research");
+    await expect(guestRow).toContainText("Sign in to use them.");
+    await expect(guestRow).not.toContainText("Pro");
+    await expect(guestRow).not.toContainText("API key");
+
+    await guestRow.click();
+    const dialog = page.getByRole("dialog", { name: "Account" });
+    await expect(dialog).toContainText(
+      "Sign in to use Web Search and Deep Research.",
+    );
+    await expect(dialog.getByRole("radio", { name: "Sign In" })).toBeChecked();
   });
 
   test("signing in from the account menu also restores the Deep Research toggle", async ({

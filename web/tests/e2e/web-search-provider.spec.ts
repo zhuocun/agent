@@ -2,7 +2,11 @@
 
 import { expect, test } from "./coverage-fixture";
 
-import { enableGlass, gotoWithGlass } from "./glass-helpers";
+import {
+  enableGlass,
+  gotoWithGlass,
+  revealGlassToolToggle,
+} from "./glass-helpers";
 import { BE_URL, modelModeTrigger, waitForBootstrap } from "./helpers";
 
 const DATA_POLICY = {
@@ -104,25 +108,31 @@ test("glass keeps the chat search choice when the provider cannot search", async
   await gotoWithGlass(page);
   await waitForBootstrap(page);
 
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  await expect(page.getByTestId("web-search-toggle")).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await page.getByRole("menuitem", { name: /OpenAI/ }).click();
-  await expect(page.getByTestId("web-search-toggle")).toHaveCount(0);
+  // Search lives in the composer's plus menu, the provider in the Model picker.
+  const chooseProvider = async (name: RegExp) => {
+    await modelModeTrigger(page).click();
+    await page.getByRole("button", { name: "Provider", exact: true }).click();
+    await page.getByRole("menuitemradio", { name }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
+  };
+  const searchToggle = () => revealGlassToolToggle(page, "web-search-toggle");
+
+  await expect(await searchToggle()).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
 
-  await modelModeTrigger(page).click();
-  const deepseek = page.getByText("DeepSeek", { exact: true });
-  if (!(await deepseek.isVisible())) {
-    await page.getByTestId("picker-advanced").click();
-  }
-  await expect(deepseek).toBeVisible();
-  await deepseek.click();
-  await expect(page.getByTestId("web-search-toggle")).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await chooseProvider(/OpenAI/);
+  const blocked = await searchToggle();
+  await expect(blocked).toBeDisabled();
+  await expect(blocked).toHaveAttribute("aria-checked", "false");
+  await expect(blocked).toContainText("OpenAI can't search right now");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("web-search-toggle")).toHaveCount(0);
+
+  await chooseProvider(/DeepSeek/);
+  const restored = await searchToggle();
+  await expect(restored).toBeEnabled();
+  await expect(restored).toHaveAttribute("aria-checked", "true");
 });

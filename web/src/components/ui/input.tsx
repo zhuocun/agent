@@ -1,13 +1,14 @@
 import * as React from "react"
-import { Input as InputPrimitive } from "@base-ui/react/input"
 
 import { cn } from "@/lib/utils"
 
 // Product field recipe (settings / command palette), not the registry demo:
 // rounded-xl surface, compact desktop height, 44px on coarse pointers.
+// A native input on purpose: `@base-ui/react/input` pulls the whole Field
+// family into the first load, and no Field form here needs it.
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
-    <InputPrimitive
+    <input
       type={type}
       data-slot="input"
       className={cn(

@@ -2,8 +2,10 @@
 
 import {
   useRef,
+  useState,
   type ComponentType,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import type { CommandAction } from "@/components/chat/command-palette";
@@ -22,8 +24,14 @@ import { Input } from "@/components/ui/input";
 import {
   useGlassArea,
 } from "@/lib/glass-published-areas";
+import { useGlassShell } from "@/lib/glass-shell-context";
 import type { ConversationSummary, Project, Tag } from "@/lib/types";
-import { hostInUse, useSwapWhenIdle } from "@/lib/use-swap-when-idle";
+import {
+  holdFocus,
+  hostInUse,
+  useSwapWhenIdle,
+} from "@/lib/use-swap-when-idle";
+import { pressed } from "@/lib/when-no-press";
 
 export type ChatListSidebarProps = SidebarProps & {
   listLoading?: boolean;
@@ -48,10 +56,43 @@ function sidebarInUse(host: HTMLElement): boolean {
   return active instanceof HTMLInputElement && host.contains(active);
 }
 
+export type SidebarWaitProps = {
+  search: string;
+  onSearchChange: (next: string) => void;
+  onNewChat: () => void;
+  // Unknown while the chats are still loading.
+  count: number | null;
+  failed: boolean;
+  onRetry: () => void;
+  onGiveUp: (host: HTMLElement) => void;
+};
+
+// The placeholder holds nothing a swap would lose, apart from a press or a
+// word still being composed.
+function placeholderInUse(host: HTMLElement): boolean {
+  return pressed() || host.querySelector("[data-composing]") !== null;
+}
+
+// A list that gave up waiting is not replaced while it is on screen.
+function shownListInUse(host: HTMLElement): boolean {
+  return host.closest(".g-shell-list-screen") !== null || sidebarInUse(host);
+}
+
 export function ChatListSidebar(props: ChatListSidebarProps) {
   const Glass = useGlassArea("sidebar") as GlassSidebar | null;
+  const Wait = useGlassArea(
+    "sidebar-wait",
+  ) as ComponentType<SidebarWaitProps> | null;
+  const failed = useGlassArea("sidebar-failed") !== null;
+  const phoneList = useGlassShell()?.phoneList;
+  const [gaveUp, setGaveUp] = useState(false);
   const markerRef = useRef<HTMLSpanElement>(null);
-  const ready = useSwapWhenIdle(Glass, markerRef, sidebarInUse);
+  const waiting = phoneList && Wait !== null && !failed && !gaveUp;
+  const ready = useSwapWhenIdle(
+    Glass,
+    markerRef,
+    waiting ? placeholderInUse : gaveUp ? shownListInUse : sidebarInUse,
+  );
 
   if (Glass && ready) {
     const View = Glass;
@@ -63,12 +104,25 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
     onRetryList,
     ...sidebarProps
   } = props;
-  void _listLoading;
   const current = <Sidebar {...sidebarProps} hideEmptyChats={!!listFailed} />;
   // The fragment stays when the marker appears, so the sidebar is not remounted.
   return (
     <>
-      {listFailed ? (
+      {waiting ? (
+        <Wait
+          search={props.search}
+          onSearchChange={props.onSearchChange}
+          onNewChat={props.onNewChat}
+          count={_listLoading ? null : props.conversations.length}
+          failed={!!listFailed}
+          onRetry={() => onRetryList?.()}
+          onGiveUp={(host) => {
+            const restoreFocus = holdFocus(host);
+            flushSync(() => setGaveUp(true));
+            restoreFocus();
+          }}
+        />
+      ) : listFailed ? (
         <div data-chat-list-failed="">
           <ChatListLoadFailure onRetryList={onRetryList} />
           {current}

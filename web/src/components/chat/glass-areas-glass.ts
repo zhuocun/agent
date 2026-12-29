@@ -4,6 +4,7 @@ function publishLoadedArea(
   key: string,
   load: () => Promise<unknown>,
   pick: (mod: unknown) => unknown,
+  onFail?: () => void,
 ): Promise<void> {
   return load()
     .then((mod) => {
@@ -11,6 +12,7 @@ function publishLoadedArea(
     })
     .catch(() => {
       // Keep the current component when this glass file fails to load.
+      onFail?.();
     });
 }
 
@@ -20,6 +22,8 @@ export function publishGlassAreas(): Promise<void> {
       "sidebar",
       () => import("@/components/chat/sidebar-glass"),
       (mod) => (mod as { SidebarGlass: unknown }).SidebarGlass,
+      // The phone's chat list stops waiting for it.
+      () => publishGlassArea("sidebar-failed", true),
     ),
     publishLoadedArea(
       "command-palette",

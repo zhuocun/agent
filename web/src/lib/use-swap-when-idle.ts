@@ -46,6 +46,26 @@ function focusedControl(host: HTMLElement): string | null {
   return chat ? `[data-conversation-id="${CSS.escape(chat)}"] ${own}` : own;
 }
 
+// Returns a function that puts focus and the caret back on the matching control
+// once the panel in `host` has been replaced.
+export function holdFocus(host: HTMLElement): () => void {
+  const control = focusedControl(host);
+  if (!control) return () => {};
+  const { selectionStart, selectionEnd } =
+    document.activeElement as HTMLInputElement;
+  return () => {
+    // The swap replaces every control, which drops focus to the page.
+    if (document.activeElement !== document.body) return;
+    const target =
+      host.querySelector<HTMLElement>(control) ??
+      host.querySelector<HTMLElement>("button");
+    target?.focus({ preventScroll: true });
+    if (target instanceof HTMLInputElement) {
+      target.setSelectionRange(selectionStart, selectionEnd);
+    }
+  };
+}
+
 // A replacement component can finish loading while the current one is in use.
 // An idle host is swapped at once. A busy one is swapped after two idle checks
 // in a row, so that a menu item that opens a dialog or a rename field has time
@@ -57,7 +77,7 @@ export function useSwapWhenIdle(
   inUse: (host: HTMLElement) => boolean = hostInUse,
 ): boolean {
   const [shown, setShown] = useState(() => loaded);
-  const focusRef = useRef<{ host: HTMLElement; control: string } | null>(null);
+  const focusRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const host = markerRef.current?.parentElement;
@@ -73,8 +93,7 @@ export function useSwapWhenIdle(
         idleChecks += 1;
       }
       if (idleChecks === neededChecks) {
-        const control = focusedControl(host);
-        focusRef.current = control ? { host, control } : null;
+        focusRef.current = holdFocus(host);
         setShown(() => loaded);
       } else {
         timer = window.setTimeout(check, IDLE_CHECK_MS);
@@ -84,15 +103,9 @@ export function useSwapWhenIdle(
     return () => window.clearTimeout(timer);
   }, [loaded, shown, markerRef, inUse]);
 
-  // The swap replaces every control, which drops focus to the page.
   useLayoutEffect(() => {
-    const lost = focusRef.current;
+    focusRef.current?.();
     focusRef.current = null;
-    if (!lost || document.activeElement !== document.body) return;
-    const target =
-      lost.host.querySelector<HTMLElement>(lost.control) ??
-      lost.host.querySelector<HTMLElement>("button");
-    target?.focus({ preventScroll: true });
   }, [shown]);
 
   return shown === loaded;

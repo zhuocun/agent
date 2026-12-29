@@ -37,7 +37,11 @@ import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { SPRING, Spring } from "@/lib/use-spring";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
+import { publishGlassArea, readGlassArea } from "@/lib/glass-published-areas";
+import { SidebarWaitGlass } from "@/components/chat/sidebar-wait-glass";
 import { prefersReducedMotion } from "@/lib/motion";
+
+publishGlassArea("sidebar-wait", SidebarWaitGlass);
 
 const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;
@@ -233,6 +237,7 @@ export function GlassShellChrome({
         closeCompare();
       },
       setDetailsTitle,
+      phoneList: listPlace === "screen",
     }),
     [
       closeCompare,
@@ -243,13 +248,15 @@ export function GlassShellChrome({
       detailsTitle,
       floatList,
       listFloated,
+      listPlace,
       onCompareOpenChange,
       onDetailsOpenChange,
       setDetailsTitle,
     ],
   );
 
-  useEffect(() => {
+  // Before paint, so an opening list never shows the previous sidebar first.
+  useLayoutEffect(() => {
     onApi(shellApi);
   }, [onApi, shellApi]);
 
@@ -490,11 +497,14 @@ export function GlassShellChrome({
     const focusSelector =
       'button:not(:disabled), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
-      const first = screen
-        ? [...screen.querySelectorAll<HTMLElement>(focusSelector)].find(
-            (node) => node.offsetParent !== null,
-          )
-        : undefined;
+      // Before the glass sidebar arrives the list itself takes focus: its first
+      // control may be the search field, which would raise the keyboard.
+      const first =
+        screen && readGlassArea("sidebar") !== null
+          ? [...screen.querySelectorAll<HTMLElement>(focusSelector)].find(
+              (node) => node.offsetParent !== null,
+            )
+          : undefined;
       (first ?? screen)?.focus();
     };
     focusFirst();

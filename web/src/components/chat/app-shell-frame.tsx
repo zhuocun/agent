@@ -119,6 +119,26 @@ export function AppShellFrame({
       ? layout.list === "hidden"
       : !sidebarOpen;
 
+  // Without its chrome, the flagged phone list is a plain panel. Escape or a
+  // press beside it closes it.
+  const plainPhoneList = framed && !glassReady && phoneListOpen;
+  const closePlainList = useCallback(() => {
+    handleMobileNavOpenChange(false);
+    document
+      .querySelector<HTMLElement>('button[aria-label="Open sidebar"]')
+      ?.focus();
+  }, [handleMobileNavOpenChange]);
+  useEffect(() => {
+    if (!plainPhoneList) return;
+    const onKey = (event: KeyboardEvent) => {
+      // A menu or dialog over the list takes its own Escape.
+      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
+      if (event.key === "Escape") closePlainList();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closePlainList, plainPhoneList]);
+
   const edgeSwipe = useEdgeSwipe(
     useCallback(() => {
       handleMobileNavOpenChange(true);
@@ -205,16 +225,6 @@ export function AppShellFrame({
           aria-hidden={framed ? listAway : !sidebarOpen}
           inert={(framed ? listAway : !sidebarOpen) || undefined}
           hidden={listAway || undefined}
-          onKeyDown={(event) => {
-            if (
-              framed &&
-              !glassReady &&
-              event.key === "Escape" &&
-              phoneListOpen
-            ) {
-              handleMobileNavOpenChange(false);
-            }
-          }}
           className={listClass}
           style={glassReady ? { width: layout.listWidth } : undefined}
         >
@@ -228,6 +238,15 @@ export function AppShellFrame({
             {sidebar}
           </div>
         </aside>
+
+        {plainPhoneList ? (
+          <div
+            aria-hidden="true"
+            data-shell-list-scrim=""
+            className="fixed inset-0 z-40"
+            onClick={closePlainList}
+          />
+        ) : null}
 
         {framed ? null : (
           <Drawer open={mobileNavOpen} onOpenChange={handleMobileNavOpenChange}>

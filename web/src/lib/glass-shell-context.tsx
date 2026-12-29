@@ -12,6 +12,8 @@ export interface GlassShellApi {
   setDetailsOpen: (open: boolean) => void;
   setCompareOpen: (open: boolean) => void;
   setDetailsTitle: (title: string) => void;
+  // The phone's chat list is on screen, or closing.
+  phoneList?: boolean;
 }
 
 const GlassShellContext = createContext<GlassShellApi | null>(null);

@@ -24,7 +24,7 @@ function waitingKey(scroller: HTMLElement): string {
 }
 const OVERLAYS =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .g-shell-list-screen, .g-shell-list-float, .g-shell-details-float, .g-shell-compare-screen';
-const SCROLL_KEYS = new Set([
+export const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
   "PageUp",
@@ -124,6 +124,7 @@ export function useApprovalRevealGlass({
   lastIndex,
   lastStatus,
   onChange,
+  onReveal,
 }: {
   scroller: HTMLElement | null;
   idsKey: string;
@@ -131,6 +132,8 @@ export function useApprovalRevealGlass({
   lastIndex: number;
   lastStatus: string | null;
   onChange: () => void;
+  // Called just before the list is scrolled to the buttons.
+  onReveal: () => void;
 }): { noteJump: () => void } {
   // Set only for a pause seen happening, never for one found on opening a chat.
   const armedRef = useRef(false);
@@ -149,6 +152,10 @@ export function useApprovalRevealGlass({
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+  const onRevealRef = useRef(onReveal);
+  useEffect(() => {
+    onRevealRef.current = onReveal;
+  }, [onReveal]);
 
   // A send, edit or regenerate brings a new local id.
   useEffect(() => {
@@ -192,6 +199,7 @@ export function useApprovalRevealGlass({
         if (distance <= 0.5) return;
         const smooth = !prefersReducedMotion();
         movingRef.current = smooth;
+        onRevealRef.current();
         scroller.scrollTo({
           top: scroller.scrollTop + distance,
           behavior: smooth ? "smooth" : "auto",

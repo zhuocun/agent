@@ -231,14 +231,17 @@ async def _enforce_retention(db: AsyncSession, user_id: UUID) -> None:
 
 
 def _eventsource_response(*args: Any, **kwargs: Any) -> EventSourceResponse:
-    """Construct an EventSourceResponse with `no-store` (not `no-cache`).
+    """Construct an EventSourceResponse with `no-store, no-transform`.
 
     sse-starlette ships a default `Cache-Control: no-cache` header and some
     versions do not let the constructor `headers=` arg override it cleanly.
     Post-mutating `response.headers` after construction is reliable.
+
+    `no-transform` tells a proxy not to compress the stream. The Next.js server
+    otherwise gzips it and holds every event until the answer ends.
     """
     r = EventSourceResponse(*args, **kwargs)
-    r.headers["Cache-Control"] = "no-store"
+    r.headers["Cache-Control"] = "no-store, no-transform"
     r.headers["X-Accel-Buffering"] = "no"
     return r
 

@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { useGlassAttr } from "@/lib/use-glass-attr";
+import { whenNoPress } from "@/lib/when-no-press";
 
 export type GlassSurface =
   | "shell"
@@ -33,12 +34,14 @@ export function GlassSeam<P extends object>({
   useEffect(() => {
     if (!glass) return;
     let cancelled = false;
+    let cancelSwap = () => {};
     void import("@/lib/glass-lazy-entry").then(async (mod) => {
       const comp = (await mod.loadGlassSurface(surface)) as ComponentType<P>;
-      if (!cancelled) setImpl(() => comp);
+      if (!cancelled) cancelSwap = whenNoPress(() => setImpl(() => comp));
     });
     return () => {
       cancelled = true;
+      cancelSwap();
     };
   }, [glass, surface]);
 

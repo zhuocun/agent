@@ -78,6 +78,7 @@ import {
 import {
   isAnonymousAccount,
   type AccountInfo,
+  type ConversationSummary,
   type ModelTierId,
   type Project,
   type Tag,
@@ -123,6 +124,19 @@ export interface SettingsDialogProps {
   onRequestSignIn: () => void;
   onExportData: () => void;
   onDeleteAccount: () => void;
+  // Glass Settings only. It asks for the confirmation on its own page, so it
+  // takes these instead of calling onDeleteAccount.
+  deleteAccountPage: {
+    expected: string;
+    text: string;
+    matches: boolean;
+    onTextChange: (value: string) => void;
+    onConfirm: () => void;
+  };
+  // Glass Settings only: opens a chat from Top Chats, and counts the chats in
+  // each project and tag.
+  conversations: ConversationSummary[];
+  onOpenConversation: (id: string) => void;
   // Projects/Spaces. The caller's projects + an updater that PATCHes a
   // project's settings (default tier, retention, budget sub-cap, shared
   // instructions). Optional so embeddings that predate projects still type-check.

@@ -53,6 +53,14 @@ const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;
 const EDGE_AXIS_SLOP_PX = 8;
 
+// The composer leaves the middle of a new chat on a `top` transition, which
+// neither observer below sees. Read where it is going, not where it is.
+function composerRestTop(composer: HTMLElement): number {
+  return composer.dataset.home === "leaving"
+    ? Number.parseFloat(composer.style.top)
+    : composer.getBoundingClientRect().top;
+}
+
 // Loads through the same import() that shows each notice. A second import() of
 // the same file can be built into a second chunk, which is not loaded offline.
 function preloadNotices() {
@@ -578,7 +586,7 @@ export function GlassShellChrome({
       const box = composer.getBoundingClientRect();
       const view = window.visualViewport;
       const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
-      const dockb = Math.max(0, viewBottom - box.top);
+      const dockb = Math.max(0, viewBottom - composerRestTop(composer));
       shell.style.setProperty("--dockb", `${Math.round(dockb)}px`);
       shell.style.setProperty("--ch", `${Math.round(box.height)}px`);
     };
@@ -841,7 +849,7 @@ export function AppShellGlass({
       const box = composer.getBoundingClientRect();
       const view = window.visualViewport;
       const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
-      const dockb = Math.max(0, viewBottom - box.top);
+      const dockb = Math.max(0, viewBottom - composerRestTop(composer));
       shell.style.setProperty("--dockb", `${Math.round(dockb)}px`);
       shell.style.setProperty("--ch", `${Math.round(box.height)}px`);
     };

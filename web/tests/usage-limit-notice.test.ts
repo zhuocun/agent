@@ -81,6 +81,52 @@ describe("getUsageLimitNotice", () => {
     assert.match(notice?.body ?? "", /80%/);
   });
 
+  it("tells a guest near the limit about messages", () => {
+    const notice = getUsageLimitNotice(
+      budget({ used: 850, limit: 1000 }),
+      true,
+    );
+    assert.equal(notice?.level, "warning");
+    assert.equal(notice?.title, "Approaching your message limit");
+    assert.equal(
+      notice?.body,
+      "You've used 850 of 1,000 guest messages this month.",
+    );
+  });
+
+  it("tells a guest at the limit why send is blocked", () => {
+    const notice = getUsageLimitNotice(
+      budget({ used: 1000, limit: 1000 }),
+      true,
+    );
+    assert.equal(notice?.sendBlocked, true);
+    assert.equal(notice?.title, "Message limit reached");
+    assert.equal(
+      notice?.body,
+      "You've used 1,000 of 1,000 guest messages this month.",
+    );
+  });
+
+  it("keeps the budget wording for a guest with few messages used", () => {
+    const notice = getUsageLimitNotice(
+      budget({
+        used: 300,
+        limit: 1000,
+        monthlySpendUsd: 8.5,
+        warning: {
+          code: "PLATFORM_BUDGET_WARNING",
+          severity: "warning",
+          title: "Approaching your budget",
+          body: "You've used about 85% of your usage budget for this period.",
+          meta: { percent: 85 },
+        },
+      }),
+      true,
+    );
+    assert.equal(notice?.title, "Approaching your budget");
+    assert.match(notice?.body ?? "", /usage budget/);
+  });
+
   it("does not warn BYOK users", () => {
     assert.equal(
       getUsageLimitNotice(budget({ used: 100, isByok: true })),

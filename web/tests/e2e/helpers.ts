@@ -106,6 +106,12 @@ export async function snapshotAgenticTurn(
   scope: Locator,
   options: { reasoningDuration?: boolean } = {},
 ): Promise<AgenticTurnSnapshot> {
+  // A settled turn can still show the empty slot that stands in for the
+  // markdown chunk, which would read as an empty answer.
+  await expect(scope.locator("[data-markdown-pending]")).toHaveCount(0, {
+    timeout: 15_000,
+  });
+
   const meterLocator = scope.getByTestId("run-cost-meter").first();
   const meter =
     (await scope.getByTestId("run-cost-meter").count()) > 0

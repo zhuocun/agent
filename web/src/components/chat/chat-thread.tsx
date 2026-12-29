@@ -1175,7 +1175,12 @@ export function ChatThread() {
     if (accountDraftHoldPending()) return;
     markAppReady();
   }, [bootstrap, account, preferences]);
-  const usageLimitNotice = usage ? getUsageLimitNotice(usage) : null;
+  const usageLimitNotice = usage
+    ? getUsageLimitNotice(
+        usage,
+        account !== null && isAnonymousAccount(account),
+      )
+    : null;
   const usageLimitActive = usageLimitNotice !== null;
   const sendBlockedReason = usageLimitNotice?.sendBlocked
     ? usageLimitNotice.body
@@ -5525,6 +5530,12 @@ export function ChatThread() {
   const deleteConfirmExpected = shellAccount.email || "DELETE";
   const deleteConfirmMatches =
     deleteConfirmText.trim() === deleteConfirmExpected;
+  const confirmDeleteAccount = () => {
+    const value = deleteConfirmText.trim();
+    setPendingDeleteAccount(false);
+    setDeleteConfirmText("");
+    handleDeleteAccount(value);
+  };
 
   return (
     <>
@@ -6040,6 +6051,18 @@ export function ChatThread() {
           setSettingsOpen(false);
           setPendingDeleteAccount(true);
         }}
+        deleteAccountPage={{
+          expected: deleteConfirmExpected,
+          text: deleteConfirmText,
+          matches: deleteConfirmMatches,
+          onTextChange: setDeleteConfirmText,
+          onConfirm: () => {
+            setSettingsOpen(false);
+            confirmDeleteAccount();
+          },
+        }}
+        conversations={conversations}
+        onOpenConversation={handleSelectConversation}
         projects={projects}
         onCreateProject={handleCreateProject}
         onUpdateProject={handleUpdateProject}
@@ -6214,12 +6237,7 @@ export function ChatThread() {
         }}
         onCancel={() => setPendingDeleteAccount(false)}
         onConfirmTextChange={setDeleteConfirmText}
-        onConfirm={() => {
-          const value = deleteConfirmText.trim();
-          setPendingDeleteAccount(false);
-          setDeleteConfirmText("");
-          handleDeleteAccount(value);
-        }}
+        onConfirm={confirmDeleteAccount}
       />
 
       {glass ? (

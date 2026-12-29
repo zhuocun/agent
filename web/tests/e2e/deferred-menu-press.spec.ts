@@ -327,6 +327,43 @@ test.describe("deferred overlay press", () => {
     await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
   });
 
+  test("pressing a menu button that has not loaded keeps the drawer around it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 600, height: 900 });
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/dropdown-menu-impl/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const drawer = page.locator('[data-slot="drawer-content"]');
+    await expect(drawer).toBeVisible();
+    const node = (await drawer.elementHandle())!;
+
+    await page.getByRole("button", { name: "Account menu" }).hover();
+    await page.mouse.down();
+    // Two frames, so a render caused by the press has committed.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    expect(await node.evaluate((element) => element.isConnected)).toBe(true);
+    await page.mouse.up();
+
+    release();
+    await expect(
+      page.getByRole("menuitem", { name: "Settings" }),
+    ).toBeVisible();
+  });
+
 });
 
 // Mounting the real overlay replaces the placeholder button with a new DOM

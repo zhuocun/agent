@@ -867,6 +867,33 @@ test.describe("glass message list", () => {
     });
   }
 
+  test("buttons that arrive while the composer is still moving down rest clear of it", async ({
+    page,
+  }) => {
+    // Stretch the move from the middle of a new chat, and put off the tidy-up
+    // that ends it, so the buttons arrive in the middle of the move.
+    await page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = ((handler: TimerHandler, ms?: number) =>
+        real(handler, ms === 480 ? 4_000 : ms)) as typeof window.setTimeout;
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent =
+          '[data-home="leaving"] { transition-duration: 3s !important; }';
+        document.head.append(style);
+      });
+    });
+    await askForApproval(page, { width: 1280, height: 800 });
+    await expect(page.getByTestId("tool-approve")).toBeVisible();
+    await expect(page.locator('[data-home="leaving"]')).toHaveCount(1);
+    await expect(page.locator('[data-home="false"]')).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await expect
+      .poll(async () => Math.abs((await aboveComposer(page)) - 68))
+      .toBeLessThan(2);
+  });
+
   test("a card too tall for the room stops with its title under the toolbar", async ({
     page,
   }) => {

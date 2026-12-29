@@ -112,6 +112,25 @@ async function revealPickerToggle(
   return null;
 }
 
+// The Compare composer has no plus: a globe button is its Web Search switch,
+// and its accessible name says whether it is on.
+const GLOBE_ON = /^(Search On for|Web Search on\.)/;
+const GLOBE_OFF = /^(Search Off for|Web Search off\.)/;
+
+async function compareGlobe(
+  page: Page,
+  testId: string,
+): Promise<{ globe: Locator; on: boolean } | null> {
+  if (testId !== "web-search-toggle") return null;
+  if ((await page.locator('[data-compare="true"]').count()) === 0) return null;
+  const globe = page.getByTestId("composer-search-toggle");
+  await expect(globe).toHaveAccessibleName(
+    new RegExp(`${GLOBE_ON.source}|${GLOBE_OFF.source}`),
+  );
+  const name = (await globe.getAttribute("aria-label")) ?? "";
+  return { globe, on: GLOBE_ON.test(name) };
+}
+
 export async function revealGlassToolToggle(
   page: Page,
   testId: "web-search-toggle" | "json-mode-toggle" | "deep-research-toggle",
@@ -134,6 +153,12 @@ export async function setGlassToolToggle(
   testId: "web-search-toggle" | "json-mode-toggle" | "deep-research-toggle",
   on: boolean,
 ): Promise<void> {
+  const compare = await compareGlobe(page, testId);
+  if (compare) {
+    if (compare.on !== on) await compare.globe.click();
+    await expect(compare.globe).toHaveAccessibleName(on ? GLOBE_ON : GLOBE_OFF);
+    return;
+  }
   const toggle = await revealGlassToolToggle(page, testId);
   await expect(toggle).toBeVisible();
   const checked = (await toggle.getAttribute("aria-checked")) === "true";
@@ -160,6 +185,8 @@ export async function glassToolToggleIsOn(
   page: Page,
   testId: "web-search-toggle" | "json-mode-toggle" | "deep-research-toggle",
 ): Promise<boolean> {
+  const compare = await compareGlobe(page, testId);
+  if (compare) return compare.on;
   const toggle = await revealGlassToolToggle(page, testId);
   const on = (await toggle.getAttribute("aria-checked")) === "true";
   await closeOpenMenus(page);

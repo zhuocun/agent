@@ -25,7 +25,12 @@ function OfflineBannerCurrent({
   className?: string;
 }): JSX.Element {
   return (
-    <div className={cn("flex justify-center px-3 pt-1", className)}>
+    // The glass shell keeps content clear of this one too, since the glass
+    // notice's script cannot load once the network is gone.
+    <div
+      data-notice-slot=""
+      className={cn("flex justify-center px-3 pt-1", className)}
+    >
       <div
         role="status"
         data-testid="offline-banner"

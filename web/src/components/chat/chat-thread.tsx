@@ -1175,7 +1175,12 @@ export function ChatThread() {
     if (accountDraftHoldPending()) return;
     markAppReady();
   }, [bootstrap, account, preferences]);
-  const usageLimitNotice = usage ? getUsageLimitNotice(usage) : null;
+  const usageLimitNotice = usage
+    ? getUsageLimitNotice(
+        usage,
+        account !== null && isAnonymousAccount(account),
+      )
+    : null;
   const usageLimitActive = usageLimitNotice !== null;
   const sendBlockedReason = usageLimitNotice?.sendBlocked
     ? usageLimitNotice.body

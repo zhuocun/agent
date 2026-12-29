@@ -1335,18 +1335,8 @@ function LimitNotice({
   usage: SettingsDialogProps["usage"];
   guest?: boolean;
 }) {
-  const notice = getUsageLimitNotice(usage);
+  const notice = getUsageLimitNotice(usage, guest);
   if (!notice) return null;
-  // The shared notice speaks of a budget. A guest has a message allowance.
-  const { title, body } = !guest
-    ? notice
-    : {
-        title:
-          notice.level === "exhausted"
-            ? "Message limit reached"
-            : "Approaching your message limit",
-        body: `You've used ${usage.used.toLocaleString("en-US")} of ${usage.limit.toLocaleString("en-US")} guest messages this month.`,
-      };
   return (
     <section className="g-grp" data-testid="settings-usage-limit">
       <CardGlass>
@@ -1356,10 +1346,10 @@ function LimitNotice({
           </span>
           <span className="g-m">
             <span className="t-bd" style={{ display: "block" }}>
-              {title}
+              {notice.title}
             </span>
             <span className="t-fn g-sec" style={{ display: "block" }}>
-              {body}
+              {notice.body}
             </span>
           </span>
         </CardRowGlass>

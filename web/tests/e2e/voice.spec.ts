@@ -160,6 +160,48 @@ test.describe("voice v1 — feature detection", () => {
     ).toBeVisible();
   });
 
+  test("a second press before the session ends starts no new one", async ({
+    page,
+  }) => {
+    // Browsers fire `end` a while after stop(), so hold it until asked.
+    await page.addInitScript(() => {
+      const voice = { started: 0, end: () => {} };
+      class SlowToEnd {
+        onstart: (() => void) | null = null;
+        onend: (() => void) | null = null;
+        start() {
+          voice.started += 1;
+          voice.end = () => this.onend?.();
+          this.onstart?.();
+        }
+        stop() {}
+        abort() {}
+      }
+      Object.assign(window, {
+        voice,
+        SpeechRecognition: SlowToEnd,
+        webkitSpeechRecognition: SlowToEnd,
+      });
+    });
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await page.getByTestId("composer-more-actions").click();
+    const mic = page.getByTestId("composer-dictate");
+    await mic.click();
+    await expect(mic).toHaveAttribute("aria-label", "Stop dictation");
+    await mic.click();
+    await mic.click();
+    await page.evaluate(() =>
+      (window as unknown as { voice: { end: () => void } }).voice.end(),
+    );
+    await expect(mic).toHaveAttribute("aria-label", "Start dictation");
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { voice: { started: number } }).voice.started,
+      ),
+    ).toBe(1);
+  });
+
   test("mic + read-aloud are disabled with an explanatory label when unsupported", async ({
     page,
   }) => {

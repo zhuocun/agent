@@ -183,6 +183,95 @@ for (const [name, width, height] of [
   });
 }
 
+type Recorded = Window & { scrollLog?: string[]; scrollEnd?: () => string };
+
+// What the list did before a failure, to tell why a chat did not open at its
+// end. It is printed, because a run that passes on retry uploads nothing.
+async function recordScrolling(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    (window as Recorded).scrollLog = log;
+    const list = '[role="region"][aria-label="Messages"]';
+    const note = (text: string) => {
+      log.push(`${Math.round(performance.now())} ${text}`);
+      // Keep the first 200 and the last 200.
+      if (log.length > 400) log.splice(200, 1);
+    };
+    const state = (el: Element) => {
+      const rows = el.querySelectorAll('[data-testid="message-list-row"]');
+      return `top=${Math.round(el.scrollTop)} height=${el.scrollHeight} view=${el.clientHeight} rows=${rows[0]?.getAttribute("aria-posinset")}-${rows[rows.length - 1]?.getAttribute("aria-posinset")} mark=${(el as HTMLElement).dataset.listTop}`;
+    };
+    const isList = (node: unknown): node is Element =>
+      node instanceof Element && node.matches(list);
+    const glassList = () =>
+      document.querySelector('[data-glass-mount="message-list-glass"]') !== null;
+    (window as Recorded).scrollEnd = () => {
+      const el = document.querySelector(list);
+      return `${el ? state(el) : "no list"} glass=${glassList()}`;
+    };
+
+    // Input on the list ends its hold on the end.
+    for (const type of ["scroll", "wheel", "touchstart", "pointerdown", "keydown"]) {
+      document.addEventListener(
+        type,
+        (event) => {
+          const el = event.target instanceof Element ? event.target.closest(list) : null;
+          if (el) note(`${type} ${state(el)}`);
+        },
+        { capture: true, passive: true },
+      );
+    }
+    // The list's own scroll writes.
+    const top = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      ...top,
+      set(this: Element, value: number) {
+        if (isList(this)) note(`set scrollTop ${Math.round(value)}`);
+        top.set!.call(this, value);
+      },
+    });
+    const scrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = function (this: Element, ...args: unknown[]) {
+      if (isList(this)) note(`scrollTo ${JSON.stringify(args)}`);
+      Reflect.apply(scrollTo, this, args);
+    } as typeof scrollTo;
+
+    // Sizes of the content and the viewport, and the swap to the glass list.
+    const sizes = new ResizeObserver((entries) => {
+      const el = document.querySelector(list);
+      const what = entries.map((entry) => (entry.target === el ? "viewport" : "content"));
+      if (el) note(`resize ${what.join("+")} ${state(el)}`);
+    });
+    const seen = new WeakSet<Element>();
+    let glass = false;
+    new MutationObserver(() => {
+      const el = document.querySelector(list);
+      for (const node of [el, el?.querySelector('[role="list"]')]) {
+        if (!node || seen.has(node)) continue;
+        seen.add(node);
+        sizes.observe(node, { box: "border-box" });
+      }
+      if (!glass && glassList()) {
+        glass = true;
+        note("glass list mounted");
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+}
+
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const record = await page
+    .evaluate(() => {
+      const { scrollLog, scrollEnd } = window as Recorded;
+      return scrollLog && { log: scrollLog.join("\n"), end: scrollEnd?.() };
+    })
+    .catch(() => undefined);
+  if (!record) return;
+  console.log(`SCROLL LOG ${info.title} (retry ${info.retry})\n${record.log}`);
+  console.log(`SCROLL END ${record.end}`);
+});
+
 for (const [name, leave] of [
   [
     "a wheel",
@@ -214,6 +303,7 @@ for (const [name, leave] of [
   ],
 ] as const) {
   test(`an opened long glass chat stays where ${name} left it`, async ({ page }) => {
+    await recordScrolling(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await openLongChat(page, { turns: 60, codeLines: 30 });
     await expect.poll(async () => (await place(page)).below).toBeLessThan(2);

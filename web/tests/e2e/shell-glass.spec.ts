@@ -759,6 +759,17 @@ test.describe("glass shell and notices", () => {
       expect(await hits(toggle.getByRole("radio", { checked: true }))).toBe(true);
     };
 
+    // The frame follows the keyboard a commit or more behind, and the composer
+    // and --dockb agree with each other on the way. Wait for the frame to land.
+    const expectFrameHeight = (height: number) =>
+      expect
+        .poll(() =>
+          page
+            .getByTestId("app-shell-glass")
+            .evaluate((node) => Math.round(node.getBoundingClientRect().height)),
+        )
+        .toBe(height);
+
     await page.evaluate(async () => {
       const view = window.visualViewport;
       if (!view) throw new Error("visualViewport missing");
@@ -783,6 +794,7 @@ test.describe("glass shell and notices", () => {
         requestAnimationFrame(tick);
       });
     });
+    await expectFrameHeight(500);
     await expect
       .poll(async () =>
         page.evaluate(() => {
@@ -861,6 +873,7 @@ test.describe("glass shell and notices", () => {
         requestAnimationFrame(tick);
       });
     });
+    await expectFrameHeight(844);
     await page.waitForTimeout(120);
     const closed = await page.evaluate(() => {
       const shell = document.querySelector('[data-testid="app-shell-glass"]');

@@ -20,6 +20,7 @@ import { useEdgeSwipe } from "@/lib/use-edge-swipe";
 import { haptic } from "@/lib/use-haptic";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { cn } from "@/lib/utils";
+import { whenNoPress } from "@/lib/when-no-press";
 
 const FALLBACK_SHELL_API: GlassShellApi = {
   listFloated: false,
@@ -76,11 +77,15 @@ export function AppShellFrame({
   useEffect(() => {
     if (!framed) return;
     let cancelled = false;
+    let cancelWait = () => {};
     void import("@/components/chat/app-shell-glass").then((mod) => {
-      if (!cancelled) setChrome(() => mod.GlassShellChrome);
+      if (cancelled) return;
+      // The shell moves an open list, which would take a row from under a press.
+      cancelWait = whenNoPress(() => setChrome(() => mod.GlassShellChrome));
     });
     return () => {
       cancelled = true;
+      cancelWait();
     };
   }, [framed]);
 
@@ -118,6 +123,26 @@ export function AppShellFrame({
     : glassReady
       ? layout.list === "hidden"
       : !sidebarOpen;
+
+  // Without its chrome, the flagged phone list is a plain panel. Escape or a
+  // press beside it closes it.
+  const plainPhoneList = framed && !glassReady && phoneListOpen;
+  const closePlainList = useCallback(() => {
+    handleMobileNavOpenChange(false);
+    document
+      .querySelector<HTMLElement>('button[aria-label="Open sidebar"]')
+      ?.focus();
+  }, [handleMobileNavOpenChange]);
+  useEffect(() => {
+    if (!plainPhoneList) return;
+    const onKey = (event: KeyboardEvent) => {
+      // A menu or dialog over the list takes its own Escape.
+      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
+      if (event.key === "Escape") closePlainList();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closePlainList, plainPhoneList]);
 
   const edgeSwipe = useEdgeSwipe(
     useCallback(() => {
@@ -205,16 +230,6 @@ export function AppShellFrame({
           aria-hidden={framed ? listAway : !sidebarOpen}
           inert={(framed ? listAway : !sidebarOpen) || undefined}
           hidden={listAway || undefined}
-          onKeyDown={(event) => {
-            if (
-              framed &&
-              !glassReady &&
-              event.key === "Escape" &&
-              phoneListOpen
-            ) {
-              handleMobileNavOpenChange(false);
-            }
-          }}
           className={listClass}
           style={glassReady ? { width: layout.listWidth } : undefined}
         >
@@ -228,6 +243,15 @@ export function AppShellFrame({
             {sidebar}
           </div>
         </aside>
+
+        {plainPhoneList ? (
+          <div
+            aria-hidden="true"
+            data-shell-list-scrim=""
+            className="fixed inset-0 z-40"
+            onClick={closePlainList}
+          />
+        ) : null}
 
         {framed ? null : (
           <Drawer open={mobileNavOpen} onOpenChange={handleMobileNavOpenChange}>

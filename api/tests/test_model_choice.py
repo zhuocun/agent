@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -12,7 +13,7 @@ from uuid import uuid4
 import pytest
 from httpx import AsyncClient
 from openai.resources.chat.completions import AsyncCompletions
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
@@ -23,7 +24,13 @@ from app.providers.deepseek_schedule import next_price_change
 from app.providers.fake import FakeProvider
 from app.providers.openai import OpenAIProvider
 from app.providers.pricing import set_pricing_clock
-from app.providers.protocol import AnswerDelta, Complete, CompleteResult, UsageUpdate
+from app.providers.protocol import (
+    AnswerDelta,
+    Complete,
+    CompleteResult,
+    ToolCall,
+    UsageUpdate,
+)
 from app.routes import conversations as conversations_route
 from tests.conftest import sign_in
 
@@ -1815,3 +1822,297 @@ async def test_a_research_worker_names_the_key_that_ran_it_live_and_saved(
     ]
     assert live and saved
     assert all(w["isByok"] is True for w in live + saved)
+
+
+def _file(media_type: str, mime_type: str, data: bytes) -> dict[str, Any]:
+    return {
+        "type": "attachment",
+        "id": "att-1",
+        "name": "attached",
+        "mediaType": media_type,
+        "mimeType": mime_type,
+        "sizeBytes": len(data),
+        "contentBase64": base64.b64encode(data).decode(),
+    }
+
+
+_IMAGE = _file("image", "image/png", b"not really a png")
+_UNREADABLE_PDF = _file("pdf", "application/pdf", b"hello")
+_TEXT = _file("text", "text/plain", b"Alpha beta notes")
+_READABLE_PDF = _file(
+    "pdf", "application/pdf", b"%PDF-1.4\nstream\nBT (Alpha beta) Tj ET\nendstream\n"
+)
+
+# A turn on a saved Claude key, asked for by model and by tier. Either one would
+# move to DeepSeek V4 Pro, which reads only the text extracted from a file.
+_ON_CLAUDE: dict[str, dict[str, Any]] = {
+    "model": {"modelId": SONNET},
+    "tier": {"tierId": "smart", "providerId": "anthropic"},
+}
+
+
+async def _claude_chat(client: AsyncClient, models: _Models, kind: str) -> str:
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    body = (
+        {"selectedModelId": SONNET} if kind == "model" else {"selectedTierId": "smart"}
+    )
+    return (await _create(client, **body))["id"]
+
+
+def _assert_shown_as_failed(frames: dict[str, Any], kind: str) -> None:
+    """A named model reports itself; a tier keeps the provider's error."""
+    error = frames["error"]
+    if kind == "model":
+        assert error["code"] == "MODEL_UNAVAILABLE"
+        assert error["body"] == "Your message is saved."
+    else:
+        assert (error["code"], error["body"]) == ("PROVIDER_UPSTREAM", "Down.")
+
+
+@pytest.mark.parametrize("kind", ["model", "tier"])
+@pytest.mark.parametrize(
+    ("attachments", "replaced"),
+    [
+        ([_IMAGE], False),
+        ([_UNREADABLE_PDF], False),
+        ([_TEXT], True),
+        ([_READABLE_PDF], True),
+        ([_TEXT, _IMAGE], False),
+        ([_READABLE_PDF, _UNREADABLE_PDF], False),
+        ([_TEXT, _READABLE_PDF], True),
+    ],
+    ids=[
+        "image",
+        "pdf without text",
+        "text file",
+        "pdf with text",
+        "text and image",
+        "pdfs with and without text",
+        "two readable files",
+    ],
+)
+async def test_a_replacement_takes_over_only_if_it_can_read_every_attachment(
+    client: AsyncClient,
+    models: _Models,
+    kind: str,
+    attachments: list[dict[str, Any]],
+    replaced: bool,
+) -> None:
+    chat = await _claude_chat(client, models, kind)
+    models.down = {SONNET}
+
+    frames = await _send(
+        client,
+        chat,
+        attachments=[{**a, "id": f"att-{n}"} for n, a in enumerate(attachments)],
+        **_ON_CLAUDE[kind],
+    )
+
+    assert models.called == ([SONNET, PRO] if replaced else [SONNET])
+    if not replaced:
+        _assert_shown_as_failed(frames, kind)
+
+
+@pytest.mark.parametrize(
+    "request_body",
+    [{"modelId": "gpt-4o"}, {"tierId": "smart", "providerId": "openai"}],
+    ids=["model", "tier"],
+)
+async def test_the_next_provider_that_can_see_the_file_takes_over(
+    client: AsyncClient, models: _Models, env: Any, request_body: dict[str, Any]
+) -> None:
+    env(ANTHROPIC_API_KEY="[REDACTED:api-key]")
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedTierId="smart")
+    models.down = {"gpt-4o", "gpt-5.4"}
+
+    await _send(client, chat["id"], attachments=[_UNREADABLE_PDF], **request_body)
+
+    # DeepSeek comes first and is passed over.
+    assert models.called[1:] == [SONNET]
+
+
+@pytest.mark.parametrize("kind", ["model", "tier"])
+@pytest.mark.parametrize("reuse", ["regenerate", "continueTurn"])
+@pytest.mark.parametrize("attachment", [_IMAGE, _TEXT], ids=["image", "text file"])
+async def test_a_stored_attachment_keeps_a_replacement_out(
+    client: AsyncClient,
+    models: _Models,
+    session_factory: async_sessionmaker[AsyncSession],
+    kind: str,
+    reuse: str,
+    attachment: dict[str, Any],
+) -> None:
+    """Only the file's name is stored, so no replacement can read it."""
+    chat = await _claude_chat(client, models, kind)
+    await _send(client, chat, attachments=[attachment], **_ON_CLAUDE[kind])
+    async with session_factory() as session:
+        await session.execute(
+            update(Message)
+            .where(Message.role == "assistant")
+            .values(status="stopped")
+        )
+        await session.commit()
+    models.calls.clear()
+    models.down = {SONNET}
+
+    frames = await _send(client, chat, **{reuse: True}, **_ON_CLAUDE[kind])
+
+    assert models.called == [SONNET]
+    assert "error" in frames
+
+
+@pytest.mark.parametrize("kind", ["model", "tier"])
+@pytest.mark.parametrize("keeps_image", [True, False])
+async def test_an_edit_is_judged_by_its_own_attachments(
+    client: AsyncClient, models: _Models, kind: str, keeps_image: bool
+) -> None:
+    chat = await _claude_chat(client, models, kind)
+    await _send(client, chat, attachments=[_IMAGE], **_ON_CLAUDE[kind])
+    asked = (await client.get(f"/api/conversations/{chat}")).json()["messages"][0]
+    models.calls.clear()
+    models.down = {SONNET}
+
+    await _send(
+        client,
+        chat,
+        editMessageId=asked["id"],
+        attachments=[_IMAGE] if keeps_image else [],
+        **_ON_CLAUDE[kind],
+    )
+
+    assert models.called == ([SONNET] if keeps_image else [SONNET, PRO])
+
+
+async def test_research_workers_do_not_move_to_a_model_that_cannot_see_the_image(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Sonnet research is estimated well above the default $2.
+    _research(env, AGENTIC_RUN_BUDGET_USD="50")
+    chat = await _claude_chat(client, models, "tier")
+    real_stream = models.stream
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        models.down = (
+            {SONNET} if "research sub-agent" in kwargs["user_text"] else set()
+        )
+        async for event in real_stream(adapter, **kwargs):
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+
+    await _send(
+        client,
+        chat,
+        agenticMode="deep_research",
+        text=_PROMPT,
+        attachments=[_IMAGE],
+        **_ON_CLAUDE["tier"],
+    )
+
+    assert set(models.called) == {SONNET}
+
+
+async def test_a_worker_that_had_switched_stays_switched_on_resume(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It switched while it could read the file; the resume keeps that route."""
+    # Sonnet research is estimated well above the default $2.
+    _research(env, AGENTIC_RUN_BUDGET_USD="50")
+    chat = await _claude_chat(client, models, "tier")
+    real_stream = models.stream
+    asked = False
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        nonlocal asked
+        worker = "research sub-agent" in kwargs["user_text"]
+        models.down = {SONNET} if worker else set()
+        async for event in real_stream(adapter, **kwargs):
+            if (
+                worker
+                and not asked
+                and "causes of inflation" in kwargs["user_text"]
+                and isinstance(event, Complete)
+            ):
+                asked = True
+                yield ToolCall(
+                    id="call_1",
+                    name="calendar_create_event",
+                    input={"title": "Standup", "startsAt": "2026-12-30T09:00:00Z"},
+                )
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+    paused = await _send(
+        client,
+        chat,
+        agenticMode="deep_research",
+        text=_PROMPT,
+        attachments=[_TEXT],
+        **_ON_CLAUDE["tier"],
+    )
+    models.calls.clear()
+
+    frames = await _send(
+        client,
+        chat,
+        text="",
+        toolApproval={
+            "toolCallId": paused["tool_call"]["id"],
+            "decision": "approve",
+        },
+        **_ON_CLAUDE["tier"],
+    )
+
+    assert frames["terminal"]["status"] == "done"
+    assert models.called[0] == FLASH
+
+
+async def test_a_plan_approval_resume_keeps_a_replacement_from_the_stored_image(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _research(env, AGENTIC_RUN_BUDGET_USD="50", AGENTIC_PLAN_APPROVAL="true")
+    chat = await _claude_chat(client, models, "tier")
+    real_stream = models.stream
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        models.down = (
+            {SONNET} if "research sub-agent" in kwargs["user_text"] else set()
+        )
+        async for event in real_stream(adapter, **kwargs):
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+    paused = await _send(
+        client,
+        chat,
+        agenticMode="deep_research",
+        text=_PROMPT,
+        attachments=[_IMAGE],
+        **_ON_CLAUDE["tier"],
+    )
+    models.calls.clear()
+
+    await _send(
+        client,
+        chat,
+        text="",
+        toolApproval={
+            "toolCallId": paused["tool_call"]["id"],
+            "decision": "approve",
+        },
+        **_ON_CLAUDE["tier"],
+    )
+
+    assert set(models.called) == {SONNET}

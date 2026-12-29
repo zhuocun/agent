@@ -538,7 +538,7 @@ Sample data, billing, camera, file picking and sign-in are simulated in the prot
 | UI-CRAFT-12: no pure black | Dark page is `#000` |
 | UI-STREAM-5: follow the bottom until the reader scrolls | The question is pinned to the top and the page never follows |
 | UI-LAYOUT-4: no resting shadow in messages | Met; questions stay flat |
-| UI-TRUST-1, -8: the attribution line shows model and tier | The model and its effort, the effort in its tag. An old answer shows only the model recorded with it |
+| UI-TRUST-1, -8: the attribution line shows model and tier | The model and its effort, the effort in its own type and colour. An old answer shows only the model recorded with it |
 | UI-TRUST-2: a substitution names the requested tier | It names the model that answered, the model asked for and the reason. An old answer says another model answered, without the old tier name |
 | UI-TRUST-11: the composer shows the tier, and "Auto" | It shows the model and its effort at every width, also on a phone at rest. There is no Auto |
 | Usage notices at 95%: "a cheaper tier"; the thumb-zone rule: "tier picker" | A cheaper model; model picker |
@@ -807,11 +807,41 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 
 **Composer button.** It keeps `model-mode-trigger`.
 
-**Effort is a small outlined tag after the model's name,** so "V4 Pro" and "Max" never read as one product. zhuocun asked for this on 29 December 2026. In this section `[Max]` stands for the tag.
+**Effort follows the model's name in its own type and colour,** with no border and no fill, so "V4 Pro" and "Max" never read as one product. zhuocun asked for this on 29 December 2026, in place of the outlined tag. In this section `[Max]` stands for the effort drawn this way.
 
-- The tag is 12 px or 0.82 of the text beside it, whichever is larger, weight 600, line height 1.42, with 0.42em at each side, a 1 px border and a 0.46em radius. The border is the text colour at 58%, and at 100% with Increase Contrast and in forced colours. It has no fill and no colour of its own.
-- It is the same for all four efforts, the default High included. A model without an effort setting has no tag.
-- **It is used wherever a control or an answer shows a model with its effort:** this button, both buttons over Compare's columns, the phone's switch in Compare, the attribution line and shared pages. Sentences, titles, exports and accessible names have no tag and write "V4 Pro · Max".
+- **Type does the separating, colour adds to it.** The effort is the interface font in italic at the size of the name: weight 600, and 700 for Max. The name stays upright at 500. No font is added.
+- **The colour grows with the effort.** Instant is the grey of secondary text, Low a quiet tint, High the brand colour, Max the only one with three colours.
+- **The gradients are only for the model buttons:** the composer's, and the two over Compare's columns. The phone's switch in Compare, the attribution line and shared pages use the solid colours, because the text is 13 to 14 px.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `--ef-off` | `#3c3c43` | `#dcdce4` |
+| `--ef-low` | `#33496b` | `#e6dfca` |
+| `--ef-high` | `#1b4b8f` | `#f2dfa7` |
+| `--ef-max` | `#7b2d8e` | `#ffd2b0` |
+| `--ef-high-g` | `linear-gradient(90deg,#1b4b8f,#0a6078)` | `linear-gradient(90deg,#f2dfa7,#ffd08a)` |
+| `--ef-max-g` | `linear-gradient(90deg,#1b4b8f,#7b2d8e 52%,#a3245f)` | `linear-gradient(90deg,#f2dfa7,#ffbd8f 52%,#ff9db5)` |
+
+```css
+.eft{display:inline-block;flex:none;font-style:italic;font-weight:600;white-space:nowrap;padding-right:.12em;color:var(--ef-high)}
+.eft[data-e=off]{color:var(--ef-off)}
+.eft[data-e=low]{color:var(--ef-low)}
+.eft[data-e=max]{font-weight:700;color:var(--ef-max)}
+/* .pill is a model button */
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .pill .eft:is([data-e=high],[data-e=max]){background:var(--ef-high-g);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .pill .eft[data-e=max]{background-image:var(--ef-max-g)}
+}
+/* .ic is Increase Contrast: the setting, or prefers-contrast: more */
+.ic .eft.eft[data-e]{background:none;color:inherit}
+@media (forced-colors:active){.eft.eft[data-e]{background:none!important;color:inherit!important}}
+```
+
+- The space before the effort is 6 px in a button, 5 px in the phone's switch and 0.38em in a line of text. The padding on the right belongs to the effort: without it the gradient cuts off the slanted last letter.
+- **Increase Contrast and forced colours** have no gradient and no effort colour. The effort takes the colour of the text around it, `HighlightText` in a selected segment, and only the type sets it apart.
+- **Contrast is at least 4.5:1 at the weakest point of each gradient,** on the glass as drawn, with text or a picture behind it, and on hover. Measured lowest: 4.83 in light and 4.87 in dark, both Max on hover at 1280. On a phone 5.05 and 5.81. In the phone's switch, selected, 8.05 and 4.85.
+- All four efforts have it, the default High included. A model without an effort setting shows only its name.
+- **It is used wherever a control or an answer shows a model with its effort:** this button, both buttons over Compare's columns, the phone's switch in Compare, the attribution line and shared pages. Sentences, titles, exports and accessible names write "V4 Pro · Max" in plain text. The effort control in the picker keeps its look: nothing there stands beside a name.
 
 | Where | Shows | Name |
 | --- | --- | --- |
@@ -826,11 +856,23 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 2. A tool chip loses its word, Research or JSON, and shows its icon and the X. The button's arrow goes; it is also gone whenever a tool chip is on.
 3. The name takes its short form: Flash, Haiku, Sonnet, Opus. V4 Pro stays V4 Pro, because "Pro" is the plan. This list is fixed in the client.
 4. A long OpenAI id is cut with an ellipsis.
-5. The name goes and the tag stays. Then "Search Off" beside the globe loses its word, the plain globe goes, because the plus menu has Web Search, and with two tools on their chips lose the X. Pressing a chip still removes it.
+5. The name goes and the effort stays. Then "Search Off" beside the globe loses its word, the plain globe goes, because the plus menu has Web Search, and with two tools on their chips lose the X. Pressing a chip still removes it.
+6. Only at 320 with the largest text, when both sides of Compare are Instant: the placeholder goes. The field keeps its name.
 
-In Compare, both names go together. At 390 and at rest, Flash `[High]` + V4 Pro `[High]` fits, with 5 px of padding at each end of the button. A pair with Instant, such as `[Instant]` + `[Max]`, and any pair of two models on a narrower phone, shows the two tags alone. The switch at the top of Compare still names both models.
+Widths at the button's fixed 15 px, measured in Inter; measure again in SF Pro:
 
-Accessible names never change with the width. Scenes: the "Composer button" group.
+| Effort | The effort | V4 Pro with it | Gone at 320, at rest |
+| --- | --- | --- | --- |
+| Instant | 52 px | 123 px | The name. "Instant" alone is 68 px |
+| Low | 32 px | 102 px | Only the arrow |
+| High | 36 px | 106 px | Only the arrow |
+| Max | 34 px | 104 px | Only the arrow |
+
+The arrow adds 22 px. Reserve the width measured for that effort, weight 700 for Max included.
+
+In Compare, both names go together. At 390 and at rest, Flash and V4 Pro fit with any two of Low, High and Max (194 to 201 px of 213), with 5 px of padding at each end of the button. A pair with Instant, such as `[Instant]` + `[Max]`, and any pair of two models on a narrower phone, shows the two efforts alone. The switch at the top of Compare still names both models.
+
+Accessible names never change with the width. Scenes: the "Composer button" group. "The four efforts, light and dark" shows them side by side; that page is only for the prototype.
 
 **Picker**
 
@@ -949,7 +991,7 @@ The API sends these texts in `MODEL_UNAVAILABLE`, and "Try again, or let V4.1 Fl
 | Old, nothing recorded | Model not recorded |
 | Old, answered by another model | The note reads "DeepSeek V4 Flash answered instead of the model you chose.", then the stored reason |
 
-Never work out an old answer's model from its tier: old Smart answers came from either DeepSeek model. Shared pages say "Answered with DeepSeek V4 Pro" and the tag, or "Answered by Deep Research on DeepSeek V4.1 Flash". Copy, Markdown, Word and PDF use the attribution line's words.
+Never work out an old answer's model from its tier: old Smart answers came from either DeepSeek model. Shared pages say "Answered with DeepSeek V4 Pro" and the effort in its type and solid colour, or "Answered by Deep Research on DeepSeek V4.1 Flash". Copy, Markdown, Word and PDF use the attribution line's words.
 
 **Settings.** The first group of Chat Defaults is Default Model (`default-model`) and Effort (`default-effort`), two menus. Under it: "New chats start with this model. Effort applies to all your chats. You can also change both beside the message box." A project has Default Model (`project-default-model`), with Inherit and what it inherits, and says "Effort isn't set for a project. It is the same in all your chats." These menus list V4.1 Flash, V4 Pro and the models the reader has a key for. A guest who picks V4 Pro signs in.
 
@@ -1140,7 +1182,7 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | Model and effort | Each side has its own of both. See "Model and effort" |
 | Web search | Yes, each side on its own. See "Web Search", Compare, above |
 | What an answer keeps | Reasoning, tools, citations, sources, the model line and Copy. No ratings and no Regenerate, because the answers are not saved. Try Again reruns one side |
-| Phone switch | A radio group named `Model to show`; each option shows the model and its effort tag and is named as in `V4.1 Flash · High`. It keeps the model asked for after a switch. Each keeps `compare-tab` and its current element id |
+| Phone switch | A radio group named `Model to show`; each option shows the model and its effort, in its type and solid colour, and is named as in `V4.1 Flash · High`. It keeps the model asked for after a switch. Each keeps `compare-tab` and its current element id |
 | Unsent text | Kept in memory while the app is open, separate from the chat's draft. Not written to the device |
 | Testing one side failing | Intercept one of the two requests in the spec. The fake provider does not change |
 | Model buttons over the columns | F's component, in a slot the header provides. They keep `compare-slot-0` and `compare-slot-1`, inside `compare-tier-bar` |

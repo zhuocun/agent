@@ -16,6 +16,9 @@
   --label:#000; --label2:#5c5c62; --label3:#8a8a90;
   --sep:rgba(60,60,67,.2); --fill:rgba(118,118,128,.13); --fill2:rgba(118,118,128,.22);
   --tint:#1b4b8f; --on-tint:#fff; --tint-soft:rgba(27,75,143,.11);
+  /* Effort. The solid colours are for small text; the gradients only for the model buttons. */
+  --ef-off:#3c3c43; --ef-low:#33496b; --ef-high:#1b4b8f; --ef-max:#7b2d8e;
+  --ef-high-g:linear-gradient(90deg,#1b4b8f,#0a6078); --ef-max-g:linear-gradient(90deg,#1b4b8f,#7b2d8e 52%,#a3245f);
   --red:#b8001b; --green:#0a7031; --orange:#8f4700; --switch:#34c759;
   --bubble:#dde6f4; --code:#fff; --scrim:rgba(0,0,0,.22); --thumb:#fff;
   --k-kw:#9b2393; --k-str:#b3261e; --k-num:#1c00cf; --k-com:#57606a; --k-fn:#0f5c6e;
@@ -41,6 +44,8 @@
   --label:#fff; --label2:#aeaeb6; --label3:#7c7c84;
   --sep:rgba(120,120,132,.4); --fill:rgba(120,120,128,.26); --fill2:rgba(120,120,128,.38);
   --tint:#f2dfa7; --on-tint:#1c1707; --tint-soft:rgba(242,223,167,.14);
+  --ef-off:#dcdce4; --ef-low:#e6dfca; --ef-high:#f2dfa7; --ef-max:#ffd2b0;
+  --ef-high-g:linear-gradient(90deg,#f2dfa7,#ffd08a); --ef-max-g:linear-gradient(90deg,#f2dfa7,#ffbd8f 52%,#ff9db5);
   --red:#ff8c87; --green:#4ad968; --orange:#ffb35c; --switch:#30d158;
   --bubble:#25282f; --code:#141519; --scrim:rgba(0,0,0,.5); --thumb:#5d5f68;
   --k-kw:#ff8ad0; --k-str:#ff9d8a; --k-num:#d6c98a; --k-com:#98a2ad; --k-fn:#7fd4e4;
@@ -575,12 +580,14 @@ button.cl:active{background:var(--fill)}
 .stale{width:min(100% - 48px,1160px);margin:0 auto}
 .cc .tbl{margin-inline:0;padding:0}.cc .foot{margin-right:0}
 #ca .pill,#cb .pill{width:100%;justify-content:space-between;padding:0 12px 0 16px;height:100%}
-/* Effort is an outlined tag after the model's name, so "V4 Pro" and "Max" never read as one product. The outline is a border: it stays in greyscale, Increase Contrast and forced colours. */
-.eft{display:inline-block;flex:none;font-size:max(12px,.82em);line-height:1.42;font-weight:600;padding:0 .42em;border:1px solid color-mix(in srgb,currentColor 58%,transparent);border-radius:.46em;white-space:nowrap}
-.ic .eft{border-color:currentColor}
+/* The effort beside a model's name: set apart by type (semibold italic) and by colour. The padding keeps the slanted last letter inside the painted box. */
+.eft{display:inline-block;flex:none;font-style:italic;font-weight:600;white-space:nowrap;padding-right:.12em;color:var(--ef-high)}
+.eft[data-e=off]{color:var(--ef-off)}.eft[data-e=low]{color:var(--ef-low)}.eft[data-e=max]{font-weight:700;color:var(--ef-max)}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){.pill .eft:is([data-e=high],[data-e=max]){background:var(--ef-high-g);-webkit-background-clip:text;background-clip:text;color:transparent}.pill .eft[data-e=max]{background-image:var(--ef-max-g)}}
+.ic .eft.eft[data-e]{background:none;color:inherit}
 .pr{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}.pr>.nm{min-width:0}.pr>.pl{flex:none;opacity:.8}
-.seg .pr{vertical-align:top;gap:5px}.foot .eft,.crd .eft{margin-left:.45em}
-@media (forced-colors:active){.eft{border-color:currentColor}}
+.seg .pr{vertical-align:top;gap:5px}.foot .eft,.crd .eft{margin-left:.38em}
+@media (forced-colors:active){.eft.eft[data-e]{background:none!important;color:inherit!important}}
 
 /* More text passes under a wide composer, so it uses the thicker glass, with the light shadow of a control. */
 .wide #dock>.fx .s{box-shadow:var(--lg-shadow),0 0 0 .5px var(--lg-edge)}
@@ -754,6 +761,7 @@ html{background:#f3f4f8}html.dk{background:#000}
 .wide :is(#pl,#pr,#ca,#cb)>.fx :is(.a,.e,.l){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 /* One blur per plate here: the rim keeps its tint and light, without a second backdrop pass around the first. */
 .wide .fx .e{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.gal{padding:12px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:14px}.gal>div{align-self:stretch;width:100%}.gb{position:relative;display:block;border-radius:26px}.gl2{position:absolute;inset:0}
 .wide #dock{cursor:text}.wide #dock button{cursor:pointer}
 .wide:not(.ptr) .cl input{min-height:44px}
 
@@ -1136,8 +1144,8 @@ const fitEff=(m,e)=>{const l=PROVIDERS[MODELS[m].p].ef;return!l.length?null:l.in
 const pairName=o=>{const e=fitEff(o.m,o.e);return MODELS[o.m].s+(e?' · '+EFFORT[e].n:'')},samePair=(a,b)=>a.m===b.m&&fitEff(a.m,a.e)===fitEff(b.m,b.e);
 const usd2=v=>'$'+(v<.1?+v.toFixed(4):Number.isInteger(v)?v:v.toFixed(2)),price=(id,i)=>MODELS[id].$[i]*(S.peak&&MODELS[id].p==='deepseek'?2:1);
 const priceOf=id=>`${usd2(price(id,0))} in, ${usd2(price(id,1))} out`;
-/* The tag. `long` adds the word "effort" for a screen reader where nothing beside it says so. */
-const eft=(e,long)=>e?`<span class="sr"> · </span><span class="eft">${EFFORT[e].n}${long&&e!=='off'?'<span class="sr"> effort</span>':''}</span>`:'';
+/* The effort beside a name. `long` adds the word "effort" for a screen reader where nothing beside it says so. */
+const eft=(e,long)=>e?`<span class="sr"> · </span><span class="eft" data-e="${e}">${EFFORT[e].n}${long&&e!=='off'?'<span class="sr"> effort</span>':''}</span>`:'';
 const pairHTML=o=>`<span class="pr"><span class="nm clip1">${esc(MODELS[o.m].s)}</span>${eft(fitEff(o.m,o.e))}</span>`;
 /* What this chat holds that a model can't read. */
 const attKind=u=>!u?.att?.length?null:u.att.some(a=>a.img)?'image':'file',cantRead=(id,u)=>{const k=attKind(u),p=PROVIDERS[MODELS[id].p];return k&&!(k==='image'?p.vision:p.files)?k:null};
@@ -1715,10 +1723,16 @@ function renderChat(){
   if(S.boot){const t=S.boot==='timeout';v.innerHTML=`<div class="empty" style="min-height:${H-ST-60}px">${S.boot==='load'?spin(30)+'<h1 class="sr">Glassbell</h1><p class="t-sh sec" role="status" style="margin-top:8px">Starting your session…</p>':`<span class="sec">${ic(t?'clock':'cloud-off',24)}</span><h1 class="t-t3">${t?'Taking Longer Than Usual':"Can't Reach the Server"}</h1><p class="t-sh sec">${t?'This can happen on the first visit after a quiet spell. Try again.':'Check your connection, then try again. Your drafts are safe on this device.'}</p><button class="btn pri" data-act="reboot" style="margin-top:12px;min-width:180px">Try Again</button>`}</div>`;return}
   if(S.load==='chat'){v.innerHTML=skChat();return}if(S.load==='chat-failed'){v.innerHTML=loadErr("Couldn't Load This Chat",'reload');return}
   if(!c.m.length){
-    const nm=S.signedIn?', '+ME.f:'';if(G.wide){v.innerHTML=welcomeW(nm);return}
+    if(S.gallery)return galleryHTML(v);const nm=S.signedIn?', '+ME.f:'';if(G.wide){v.innerHTML=welcomeW(nm);return}
     v.innerHTML=`<div class="welcome"><div class="hd">${S.temp?`<span class="tnt">${ic('ghost',24)}</span><h1 class="t-t1">Temporary Chat</h1><p class="t-co sec">This chat won’t be saved, won’t use memory, and won’t appear in your list.</p><button class="btn sm" data-act="temp">Turn Off</button>`:`${bell()}<h1 class="t-t1">Got an idea${nm}?</h1>`}</div><p class="t-fn sec disc">${DISC}</p></div>`;return}
   v.innerHTML=c.m.map((m,i)=>msgHTML(m,i,i===c.m.length-1)).join('')+'<div class="sp"></div>';
 }
+/* Prototype only: the composer at each effort, on its real glass, with a switch between light and dark. Each copy is in a shadow root, so the app never finds it in place of the live composer. A press puts that effort in the live composer below. */
+function galleryHTML(v){
+  const d=phone().classList.contains('dark');v.innerHTML=`<div class="gal"><h1 class="sr">The four efforts</h1><div style="max-width:260px;margin:0 auto 6px">${seg('galv',[['light','Light'],['dark','Dark']],d?'dark':'light','Appearance')}</div>${Object.entries(EFFORT).map(([k,e])=>`<button class="gb" data-act="gale" data-e="${k}" aria-label="${MODELS[mdl()].s} · ${e.n}"><span class="gl2" inert></span></button>`).join('')}</div>`;
+  const w=G.wide?Math.min(G.dw,620):W-32,h=G.wide?cmpH.v:52;
+  for(const b of $$('.gb',v)){const c=P.dock.el.cloneNode(true),pl=$('.pill',c),o={m:mdl(),e:b.dataset.e};c.removeAttribute('id');$$('[id]',c).forEach(x=>x.removeAttribute('id'));c.classList.remove('lens','warm','pressed');
+    c.style.cssText=`position:absolute;left:0;top:0;width:${w}px;height:${h}px;--r:26px`;b.style.cssText=`width:${w}px;height:${h}px`;if(pl){const f=pillFit([o],G.wide?1e4:W-32-48-48-measure('Message','400 17px')-6,true);pl.innerHTML=f.html;pl.style.maxWidth=G.wide?'':f.w+'px'}const g=$('.gl2',b).attachShadow({mode:'open'}),x=document.createElement('div');x.className=phone().className;x.append(c);g.adoptedStyleSheets=[galleryHTML.css||=(()=>{const q=new CSSStyleSheet();q.replaceSync($$('style').map(e=>e.textContent).join('\n')+'.layer{align-items:stretch!important;justify-content:stretch!important}');return q})()];g.append(x)}}
 function paintLast(c,m){if(c!==cur())return;const i=m?c.m.indexOf(m):c.m.length-1,el=$(`#v1 [data-m="${i}"]`);if(!el)return renderChat();patch(el,msgHTML(c.m[i],i,i===c.m.length-1));spacer();jump()}
 /* While an answer grows, only its last block is touched. Everything above keeps its selection, its sideways scroll and its focus, and the finished answer keeps them too. */
 function patch(el,html){const t=document.createElement('template');t.innerHTML=html;const nu=t.content.firstElementChild,a=[...el.children],b=[...nu.children],o=a.findIndex(x=>x.classList.contains('md')),n=b.findIndex(x=>x.classList.contains('md'));
@@ -1829,12 +1843,12 @@ const TOOLS={deep:['Deep Research','telescope','Research'],json:['JSON Output','
 const draftKey=()=>S.nav===2?'cmp':cur()?.id;
 /* A draft is the text and its files. It is written on every change, never on the way out, so no exit can miss it. */
 function saveDraft(){const k=draftKey(),t=$('#msg').value,a=S.attach;if(!k)return;if(t.trim()||a.length){if(!S.drafts[k]&&cur().fresh&&S.nav!==2)cur().at=Date.now();S.drafts[k]={t,a:[...a],x:toolsOn()}}else delete S.drafts[k]}
-/* The model button: the model, then the effort in its tag. When a phone has no room, the arrow goes first, then the name gets its short form, and only a long id is cut with an ellipsis. A name that would still not fit is left out; the effort always stays, and a screen reader always hears both. */
-const tagW=e=>e?measure(EFFORT[e].n,'600 12.3px')+18:0;
+/* The model button: the model, then the effort in its own type and colour. When a phone has no room, the arrow goes first, then the name gets its short form, and only a long id is cut with an ellipsis. A name that would still not fit is left out; the effort always stays, and a screen reader always hears both. */
+const tagW=e=>e?Math.ceil(measure(EFFORT[e].n,`italic ${e==='max'?700:600} 15px`))+8:0;
 function pillFit(sides,room,arrow){const n=sides.length,one=n===2&&sides[0].m===sides[1].m&&sides[1].e,nm=(o,i,z)=>i&&one?'':z?MODELS[o.m].z||MODELS[o.m].s:MODELS[o.m].s,fix=17+(n===2?G.wide?21:15:0)+sides.reduce((a,o)=>a+tagW(o.e),0),names=z=>sides.reduce((a,o,i)=>a+Math.ceil(measure(nm(o,i,z),'500 15px')),0);
   const k=arrow&&fix+22+names()<=room?0:fix+names()<=room?1:fix+names(1)<=room?2:room-fix>=56*(one?1:n)&&sides.some((o,i)=>nm(o,i,1).length>12)?3:4;
   const html=sides.map((o,i)=>{const x=nm(o,i,k>1);return(x&&!(k===4&&o.e)?`<span class="nm clip1" ${x.length>12?'':'style="flex:none"'}>${esc(x)}</span>`:'')+eft(o.e)}).join('<span class="pl">+</span>');
-  return{k,w:k<1?fix+22+names():k<2?fix+names():k<3?fix+names(1):room,html:`<span class="pr">${html}</span>${k?'':`<span class="chev" style="opacity:.7">${ic('chevron-down',17)}</span>`}`}}
+  return{k,over:k>3&&fix>room,w:k<1?fix+22+names():k<2?fix+names():k<3?fix+names(1):room,html:`<span class="pr">${html}</span>${k?'':`<span class="chev" style="opacity:.7">${ic('chevron-down',17)}</span>`}`}}
 const cmpText=()=>{const{a,b}=S.cmp,e=fitEff(b.m,b.e);return a.m===b.m&&e?`${pairName(a)} + ${EFFORT[e].n}`:`${pairName(a)} + ${pairName(b)}`};
 /* One line above the text when the chosen model can't do what this chat asks of it. It never changes the choice; it says what will happen and offers the way out. */
 function modelNote(){
@@ -1865,7 +1879,7 @@ function syncDock(){
   /* On the phone the row is shared: at rest with the placeholder, while writing with the tools. What is only decoration gives way before the effort does. */
   let gw=gl,lbl=lb,xs=true,word=k=>G.wide?TOOLS[k][0]:'',fit,ph='Message Glassbell';
   if(G.wide)fit=pillFit(sides,1e4,!two);
-  else if(!exp){const row=W-32-(two?18:48)-(rest?two?34:38:0)-48;fit=pillFit(sides,row-mw(ph),!two);if(fit.k){ph='Message';fit=pillFit(sides,row-mw(ph),!two)}}
+  else if(!exp){const row=W-32-(two?18:48)-(rest?two?34:38:0)-48;fit=pillFit(sides,row-mw(ph),!two);if(fit.k){ph='Message';fit=pillFit(sides,row-mw(ph),!two)}if(fit.over){ph='';fit=pillFit(sides,row,false)}}
   else{const row=W-40-44-(two?0:44),room=()=>row-(gw?lbl?measure(gw.t,'500 15px')+50:44:0)-tl.length*(xs?62:44);fit=pillFit(sides,room(),!tl.length);
     if(fit.k>3&&lbl){lbl=false;fit=pillFit(sides,room())}if(fit.k>3&&gw&&!gw.odd){gw=null;fit=pillFit(sides,room())}if(fit.k>3&&tl.length>1){xs=false;fit=pillFit(sides,room())}
     if(tl.length===1){const k=tl[0],x=measure(TOOLS[k][2],'500 15px')+4;if(fit.w+x<=room())word=j=>TOOLS[j][2]}}
@@ -1962,7 +1976,7 @@ function renderTopW(){const c=cur(),two=S.nav===2,open=G.docked||G.sideFloat;
 
 /* ----- Frame-by-frame geometry ----- */
 function holeAt(){const h=$('#v1 .hole');if(h)G.hy=h.offsetTop-$('#v1 .scroll').scrollTop}
-function homeSync(){const on=S.nav===1&&!S.boot&&!cur()?.m.length;G.home=on;if(on)holeAt();if(hmS.t!==(on?1:0)){geo.now?hmS.set(on?1:0):hmS.to(on?1:0)}}
+function homeSync(){const on=S.nav===1&&!S.boot&&!cur()?.m.length&&!S.gallery;G.home=on;if(on)holeAt();if(hmS.t!==(on?1:0)){geo.now?hmS.set(on?1:0):hmS.to(on?1:0)}}
 function layoutW(){
   if(!hmS||P.L.n===undefined)return;const pw=G.pw,ct=CT,yT=ST,two=clamp((S.navp??1)-1),hide=S.boot?0:1,ln=P.L.n,rn=P.R.n;
   P.L.put(16,yT,Math.max(1,ln)*ct+(ln>1?6:0),ct,ct/2,ln?1:0);P.R.put(pw-16-Math.max(1,rn)*ct-(rn>1?6:0),yT,Math.max(1,rn)*ct+(rn>1?6:0),ct,ct/2,rn?1:0);
@@ -2484,7 +2498,7 @@ function openChat(id,back){S.load=null;const c=chat(id);if(!c)return;if(G.wide&&
 /* Forgets started chats with nothing typed in them. */
 const tidy=()=>S.fresh=S.fresh.filter(c=>c===S.cur||S.drafts[c.id]);
 /* Compose returns to the message you were writing, if you never sent it. */
-function newChat(temp){S.temp=temp??S.prefs.tempDefault;const p=S.filter.type==='proj'?S.filter.id:undefined,k=S.temp?null:S.fresh.find(c=>S.drafts[c.id]&&c.proj===p);S.cur=k||blank();if(!S.temp&&!k)S.fresh.unshift(S.cur);tidy();renderChat();$('#v1 .scroll').scrollTop=0;S.nav===1?0:goTo(1);loadDraft();renderTop();if(G.wide){chosen();renderList();G.ptr&&$('#msg').focus({preventScroll:true})}}
+function newChat(temp){S.gallery=false;S.temp=temp??S.prefs.tempDefault;const p=S.filter.type==='proj'?S.filter.id:undefined,k=S.temp?null:S.fresh.find(c=>S.drafts[c.id]&&c.proj===p);S.cur=k||blank();if(!S.temp&&!k)S.fresh.unshift(S.cur);tidy();renderChat();$('#v1 .scroll').scrollTop=0;S.nav===1?0:goTo(1);loadDraft();renderTop();if(G.wide){chosen();renderList();G.ptr&&$('#msg').focus({preventScroll:true})}}
 /* A temporary chat keeps nothing, so typed text would be lost for good. Ask before leaving it. */
 function leaveChat(go){if(!(S.nav===1&&S.temp&&S.drafts[draftKey()]))return go();const k=draftKey();confirmAt(null,{title:'Discard this message?',body:'Temporary chats don’t keep drafts.',action:'Discard',cancel:'Keep Editing',run(){delete S.drafts[k];$('#msg').value='';S.attach=[];go()}},P.L)}
 function setFilter(f){S.filter=f;$('#v0 .scroll').scrollTop=0;renderList();renderTop();say(`Showing ${filterName()}`)}
@@ -2502,7 +2516,7 @@ function endDictate(keep=true){S.dictating=false;clearInterval(dictate.t);const 
 
 /* ===== Every tap in the main screens ===== */
 const mi=b=>cur().m[+b.dataset.i];
-const ACT={
+const ACT={gale(b){S.effort=b.dataset.e;syncDock();say(`${MODELS[mdl()].s} · ${EFFORT[S.effort].n}`)},
   back(){S.nav===2?(stopAll(),goTo(1)):leaveChat(()=>goTo(0))},side(){S.searching?endSearch():newChat()},new(){leaveChat(()=>newChat())},settings(){Sheet.open(settingsPage())},
   filter(){Menu.open(null,[{t:'All Chats',on:S.filter.type==='all',run:()=>setFilter({type:'all'})},{t:'Archived',on:S.filter.type==='arch',run:()=>setFilter({type:'arch'})},'-',{head:'Projects'},...PROJECTS.map(p=>({t:p.n,on:S.filter.id===p.id,run:()=>setFilter({type:'proj',id:p.id})})),'-',{head:'Tags'},...TAGS.map(t=>({t,on:S.filter.id===t,run:()=>setFilter({type:'tag',id:t})}))],{plate:P.R,label:'Filter chats'})},
   clearfilter(){setFilter({type:'all'})},projset(){Sheet.open(projPage(S.filter.id))},
@@ -2579,11 +2593,11 @@ function openCompare(){if(!S.signedIn&&(MODELS[S.cmp.a.m].acct||MODELS[S.cmp.b.m
 function selecting(on){S.selecting=on;S.sel.clear();seS.to(on?1:0);renderList();renderTop();setInert();syncDock()}
 
 document.addEventListener('click',e=>{const s=e.target.closest('[data-act]');if(s&&!s.disabled&&phone().contains(s)&&!Sheet.cur?.el.contains(s)){S.btn=s;ACT[s.dataset.act]?.(s,e);return}
-  const g=e.target.closest('#v2 [data-seg] button');if(g){S.cmp.view=g.dataset.v;moveSeg(g,renderCompare)}});
+  const l=e.target.closest('[data-seg=galv] button');if(l){S.appearance=l.dataset.v;return moveSeg(l,applyLook)}const g=e.target.closest('#v2 [data-seg] button');if(g){S.cmp.view=g.dataset.v;moveSeg(g,renderCompare)}});
 
 /* ===== Boot ===== */
 function applyLook(){const dark=S.appearance==='dark'||S.appearance==='system'&&matchMedia('(prefers-color-scheme: dark)').matches,q=m=>matchMedia(m).matches,c=phone().classList;
-  c.toggle('dark',dark);c.toggle('rt',S.rt||q('(prefers-reduced-transparency: reduce)'));c.toggle('ic',S.ic||q('(prefers-contrast: more)'));c.toggle('rm',RM());c.toggle('ax',S.text.startsWith('AX'));applyType();Glass.refresh();const m=$('meta[name=theme-color]');m.content=dark?'#000000':'#f3f4f8';document.documentElement.classList.toggle('dk',dark);syncDock();renderPanel()}
+  c.toggle('dark',dark);c.toggle('rt',S.rt||q('(prefers-reduced-transparency: reduce)'));c.toggle('ic',S.ic||q('(prefers-contrast: more)'));c.toggle('rm',RM());c.toggle('ax',S.text.startsWith('AX'));applyType();Glass.refresh();const m=$('meta[name=theme-color]');m.content=dark?'#000000':'#f3f4f8';document.documentElement.classList.toggle('dk',dark);syncDock();if(S.gallery)renderChat();renderPanel()}
 function boot(){
   toastS=null;S.cur=blank();S.fresh=[S.cur];S.navp=1;S.nav=1;initChrome();$('#over').append(P.toast.el);KB.init();initWide();resize();applyLook();renderList();renderChat();renderTop();setInert();navS.set(1);syncDock();if(!G.wide)Hist.push('chat',Hist.list);
   const ta=$('#msg'),q=$('#q');
@@ -2638,7 +2652,7 @@ function boot(){
 
 /* ===== Prototype scenes: each jumps to a real state of the same app ===== */
 const SCENES=[
-  ['Composer button',[['composer','V4 Pro at Max'],['composer-write','Writing, V4 Pro at Max'],['composer-low','V4.1 Flash at Low'],['composer-instant','V4.1 Flash at Instant'],['composer-none','Model without effort'],['composer-long','Longest model name'],['composer-tools','Both tools on'],['composer-compare','Compare, two models']]],
+  ['Composer button',[['efforts','The four efforts, light and dark'],['composer','V4 Pro at Max'],['composer-write','Writing, V4 Pro at Max'],['composer-low','V4.1 Flash at Low'],['composer-instant','V4.1 Flash at Instant'],['composer-none','Model without effort'],['composer-long','Longest model name'],['composer-tools','Both tools on'],['composer-compare','Compare, two models']]],
   ['Model and effort',[['model','Choose a model and an effort'],['model-peak','At peak prices'],['model-keys','A model on your own key'],['model-other','Other providers’ models'],['model-guest','Signed out'],['defaults','Defaults in Settings'],['project-model','A project’s default model'],['regen-with','Regenerate With'],['deep-v4pro','Deep Research with V4 Pro chosen'],['compare-pick','Compare, choosing one side'],['compare-same','Compare, one model at two efforts'],['compare-equal','Compare, both sides the same'],['switched','V4.1 Flash answered for V4 Pro'],['switched-key','A model on your key answered'],['switched-limit','V4 Pro answered for a model on your key'],['compare-switched','Compare, one side switched'],['share-switched','Shared chat after a switch'],['model-down','V4 Pro and V4.1 Flash both failed'],['flash-down','V4.1 Flash failed, nobody to take over'],['compare-down','Compare, one side failed'],['guest-v4pro','V4 Pro refused for a guest'],['old-image','Old Smart chat with an image'],['old-guest','Old Smart chat, signed out'],['old-effort','Old Pro chat keeps its effort']]],
   ['Chat',[['new','New chat'],['long','Long answer, code, table'],['sources','Sources and a failed search'],['streaming','Answer streaming'],['keyboard','Keyboard and draft'],['slash','Commands'],['attach','Attachments'],['reroute','Old answer from another model'],['stopped','Stopped answer'],['temporary','Temporary chat'],['search-off','Web search off in one chat'],['search-none','Model that can’t search'],['search-guest','Search and research for a guest'],['compare','Compare models'],['compare-nolive','Compare, one search failed'],['compare-cant','Compare, one model can’t search'],['compare-stopped','Compare, stopped early'],['costly','Unusually costly message'],['picture','Dark picture behind the controls'],['cjk','Chinese content']]],
   ['Approvals and research',[['approval','Action needs approval'],['clarify','Questions before research'],['plan','Research plan'],['running','Research running'],['research','Research done, partial']]],
@@ -2653,7 +2667,7 @@ const quick=(fn,ms=0)=>setTimeout(fn,ms||(RM()?30:120));
 function scene(k){
   if(!SCENES.some(g=>g[1].some(x=>x[0]===k)))return;S.scene=k;Menu.close(true);if(Sheet.cur){const s=Sheet.cur;Sheet.cur=null;s.el.remove();$('#scrim').style.opacity=0;$('#views').inert=$('#chrome').inert=false}
   closePub();Pal.close(true);Insp.close(true);hideTip();stopAll();Hist.reset();if(S.searching)endSearch(true);if(S.selecting)selecting(false);endD();
-  hideToast();Object.assign(S,{temp:false,offline:false,degraded:false,boot:null,load:null,guestLimit:false,clarify:false,signedIn:true,effort:null,down:null,fail:null,none:false,peak:false,nosearch:null,cmpfail:null,deep:false,json:false,attach:[],filter:{type:'all'},drafts:{},fresh:[],cmp:{a:{m:'flash',e:'high'},b:{m:'v4pro',e:'high'},view:'a',turns:[]}});Object.assign(S.prefs,{model:'flash',old:null});KEYS.anthropic='sk-ant-••••7Q2A';delete KEYS.openai;delete MODELS.long;for(const p of PROJECTS)if(p.id==='p1'){p.model=null;p.old='smart'}
+  hideToast();Object.assign(S,{gallery:false,temp:false,offline:false,degraded:false,boot:null,load:null,guestLimit:false,clarify:false,signedIn:true,effort:null,down:null,fail:null,none:false,peak:false,nosearch:null,cmpfail:null,deep:false,json:false,attach:[],filter:{type:'all'},drafts:{},fresh:[],cmp:{a:{m:'flash',e:'high'},b:{m:'v4pro',e:'high'},view:'a',turns:[]}});Object.assign(S.prefs,{model:'flash',old:null});KEYS.anthropic='sk-ant-••••7Q2A';delete KEYS.openai;delete MODELS.long;for(const p of PROJECTS)if(p.id==='p1'){p.model=null;p.old='smart'}
   CHATS=JSON.parse(SEED);$('#msg').value='';blurField();const C=id=>openChat(id),N=()=>newChat(false),err=(q,e)=>{N();const c=cur();delete c.fresh;c.t=q.slice(0,40);c.m=[{r:'u',t:q},{r:'a',t:'',st:'error',mid:'flash',e:'high',err:e}];renderChat();renderTop()};
   const home=()=>G.wide?C('c2'):goTo(0);const bottom=()=>quick(()=>{const s=$('#v1 .scroll');s.scrollTop=s.scrollHeight;jump()},60);
   ({new:N,long:()=>C('c1'),sources:()=>C('c2'),streaming(){N();quick(()=>send(DEMO_Q))},keyboard(){N();quick(()=>setDraft('Turn last week’s interviews into three findings,\nwith one quote for each.'),500)},slash(){N();quick(()=>setDraft('/'),500)},
@@ -2668,7 +2682,7 @@ function scene(k){
     project(){home();setFilter({type:'proj',id:'p1'})},archive(){home();setFilter({type:'arch'})},empty(){CHATS=[];G.wide?N():goTo(0);renderList()},
     model(){N();quick(()=>Sheet.open(modelPage()))},'model-keys'(){N();cur().model='sonnet';syncDock();quick(()=>Sheet.open(modelPage()))},'model-other'(){this.model();quick(()=>Sheet.push(otherPage()),400)},'model-guest'(){S.signedIn=false;this.model()},'model-peak'(){S.peak=true;this.model()},'model-down'(){S.none=true;this.switched()},switched(){N();S.fail='v4pro';cur().model='v4pro';syncDock();quick(()=>send('Prove that the square root of 2 is irrational.'))},'switched-key'(){N();S.fail='flash';quick(()=>send('Prove that the square root of 2 is irrational.'))},'switched-limit'(){N();S.fail='sonnet';cur().model='sonnet';syncDock();quick(()=>send('Prove that the square root of 2 is irrational.'))},'flash-down'(){S.signedIn=false;this['switched-key']()},'compare-switched'(){S.fail='v4pro';this.compare()},'compare-down'(){S.none=true;this['compare-switched']()},
     'share-switched'(){C('c5');const m=cur().m[1];Object.assign(m,{old:false,ml:undefined,mid:'flash',e:'high',from:'v4pro',fe:'high'});renderChat();openPub('share')},
-    composer(){N();cur().model='v4pro';S.effort='max';syncDock()},'composer-write'(){this.composer();quick(()=>setDraft('Prove that the square root of 2 is irrational.'),400)},'composer-low'(){N();S.effort='low';syncDock()},'composer-instant'(){N();S.effort='off';syncDock()},'composer-none'(){N();cur().model='sonnet';syncDock()},'composer-long'(){N();KEYS.openai='sk-••••81Qd';MODELS.long={n:'gpt-5.4-mini-2026-03-17',s:'gpt-5.4-mini-2026-03-17',p:'openai',$:[.75,4.5,.075]};cur().model='long';syncDock()},'composer-tools'(){this.composer();S.deep=S.json=true;syncDock()},'composer-compare'(){C('c2');quick(openCompare,60)},
+    efforts(){N();cur().model='v4pro';S.effort='max';S.gallery=true;syncDock();renderChat()},composer(){N();cur().model='v4pro';S.effort='max';syncDock()},'composer-write'(){this.composer();quick(()=>setDraft('Prove that the square root of 2 is irrational.'),400)},'composer-low'(){N();S.effort='low';syncDock()},'composer-instant'(){N();S.effort='off';syncDock()},'composer-none'(){N();cur().model='sonnet';syncDock()},'composer-long'(){N();KEYS.openai='sk-••••81Qd';MODELS.long={n:'gpt-5.4-mini-2026-03-17',s:'gpt-5.4-mini-2026-03-17',p:'openai',$:[.75,4.5,.075]};cur().model='long';syncDock()},'composer-tools'(){this.composer();S.deep=S.json=true;syncDock()},'composer-compare'(){C('c2');quick(openCompare,60)},
     'guest-v4pro'(){S.signedIn=false;err('Prove that the square root of 2 is irrational.',{k:'gmodel',t:'Sign in to use V4 Pro',b:'Guests can use V4.1 Flash. Any account can use V4 Pro, and your message is saved here.'})},'old-guest'(){S.signedIn=false;C('c10')},'old-image':()=>C('c13'),'old-effort'(){C('c8');quick(()=>Sheet.open(modelPage()))},'deep-v4pro'(){N();cur().model='v4pro';S.deep=true;syncDock();quick(()=>setDraft('Should an offline notes app use CRDT or OT?'),500)},
     'regen-with'(){C('c2');bottom();quick(()=>{const b=$('#v1 [data-act=amenu]');ACT.amenu(S.btn=b);quick(()=>{const x=$$('.menu .mi').find(e=>/^Regenerate With/.test(e.textContent.trim()));x?.click()},500)},300)},defaults(){home();quick(()=>{Sheet.open(settingsPage());Sheet.push(PAGES.defaults())})},'project-model'(){home();quick(()=>{Sheet.open(settingsPage());Sheet.push(PAGES.collections());Sheet.push(projPage('p1'))})},share(){C('c5');cur().link='olune-agent.vercel.app/share/8Fq2xK';quick(()=>Sheet.open(sharePage()))},settings(){home();quick(()=>Sheet.open(settingsPage()))},usage(){home();quick(()=>{Sheet.open(settingsPage());Sheet.push(PAGES.usage())})},memory(){home();quick(()=>{Sheet.open(settingsPage());Sheet.push(PAGES.memory())})},models(){home();quick(()=>{Sheet.open(settingsPage());Sheet.push(PAGES.models())})},signin(){S.signedIn=false;N();quick(openAuth)},'delete-account'(){home();quick(()=>{Sheet.open(settingsPage());Sheet.push(PAGES.privacy());Sheet.push(delPage())})},
     error:()=>C('c6'),rate(){err('Translate this paragraph into French.',{k:'rate',t:'Rate limited',b:'The model provider is limiting requests right now.',left:12});const c=cur(),m=c.m[1],t=setInterval(()=>{m.err.left--;if(c!==cur()||m.err.left<0||!c.m.includes(m))return clearInterval(t);const b=$('#v1 [data-act=retry]');if(b){b.textContent=m.err.left>0?`Try Again in ${m.err.left} s`:'Try Again';b.disabled=m.err.left>0}},1000)},

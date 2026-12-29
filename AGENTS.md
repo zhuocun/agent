@@ -40,7 +40,7 @@ pending and blocks the merge.
 **Playwright runs in shards.** `web-coverage-shard` (5) runs every spec file
 on pull requests and on `main`, split by measured time with
 `web/scripts/shard-specs.mjs`; refresh `web/tests/shard-weights.json` when
-shard durations drift apart. On `main`, `web-e2e-shard` (3) also runs every
+shard durations drift apart. On `main`, `web-e2e-shard` (4) also runs every
 spec uninstrumented, and `deploy-api` waits for both. On a pull request,
 `web-e2e-shard` is one job: lint, build, bundle gate, and the specs whose
 result depends on the uninstrumented or production build. Add a spec to that

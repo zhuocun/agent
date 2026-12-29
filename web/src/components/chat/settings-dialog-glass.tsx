@@ -113,8 +113,8 @@ const CHAT_AMOUNTS = [1, 2, 5];
 const SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 const STATUS_TIME = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
+  dateStyle: "medium",
+  timeStyle: "short",
 });
 
 type SectionId =
@@ -651,11 +651,7 @@ function SettingsGlassBody(props: SettingsDialogProps) {
         onOpenChange={(next, details) => {
           if (!next) {
             const left = requestLeave(
-              () => {
-                // A half-typed delete confirmation goes with Settings.
-                props.deleteAccountPage.onTextChange("");
-                props.onOpenChange(false);
-              },
+              () => props.onOpenChange(false),
               glassLeaveAnchor(details.event),
             );
             // Refusing stops the window playing its close animation while the
@@ -1332,9 +1328,25 @@ function GeneralPage(args: SettingsLive) {
   );
 }
 
-function LimitNotice({ usage }: { usage: SettingsDialogProps["usage"] }) {
+function LimitNotice({
+  usage,
+  guest = false,
+}: {
+  usage: SettingsDialogProps["usage"];
+  guest?: boolean;
+}) {
   const notice = getUsageLimitNotice(usage);
   if (!notice) return null;
+  // The shared notice speaks of a budget. A guest has a message allowance.
+  const { title, body } = !guest
+    ? notice
+    : {
+        title:
+          notice.level === "exhausted"
+            ? "Message limit reached"
+            : "Approaching your message limit",
+        body: `You've used ${usage.used.toLocaleString("en-US")} of ${usage.limit.toLocaleString("en-US")} guest messages this month.`,
+      };
   return (
     <section className="g-grp" data-testid="settings-usage-limit">
       <CardGlass>
@@ -1344,10 +1356,10 @@ function LimitNotice({ usage }: { usage: SettingsDialogProps["usage"] }) {
           </span>
           <span className="g-m">
             <span className="t-bd" style={{ display: "block" }}>
-              {notice.title}
+              {title}
             </span>
             <span className="t-fn g-sec" style={{ display: "block" }}>
-              {notice.body}
+              {body}
             </span>
           </span>
         </CardRowGlass>
@@ -1366,7 +1378,7 @@ function GuestUsagePage({ props }: SettingsLive) {
   const limit = props.usage.limit.toLocaleString("en-US");
   return (
     <>
-      <LimitNotice usage={props.usage} />
+      <LimitNotice usage={props.usage} guest />
       <section className="g-grp">
         <CardGlass>
           <CardRowGlass>
@@ -2217,10 +2229,11 @@ function NamePage({ placeholder, initial, onSave }: NamePageProps) {
 }
 
 // Deleting asks for the same typed confirmation as the dialog it replaces. The
-// chat screen owns the text, so it survives Back.
+// chat screen owns the text, so the page clears it on the way out.
 function DeleteAccountPage() {
   const { expected, text, matches, onTextChange, onConfirm } =
     useSettingsLive().props.deleteAccountPage;
+  useEffect(() => () => onTextChange(""), [onTextChange]);
   return (
     <>
       <div className="g-set-intro">
@@ -2435,14 +2448,18 @@ function StatusPage() {
         </h2>
         <p className="t-sh g-sec">
           {degraded
-            ? "You may need to try a message again."
-            : "Messages are being answered normally."}
+            ? "We're seeing an elevated error rate on recent requests. You may hit failures or retries. We're on it."
+            : "Recent requests are completing normally. There are no known platform issues right now."}
         </p>
       </div>
       <section className="g-grp">
         <CardGlass>
           <CardRowGlass>
-            <span className="g-m">Requests, last {windowMinutes} min</span>
+            <span className="g-m">Time Window</span>
+            <span className="g-v">Last {windowMinutes} minutes</span>
+          </CardRowGlass>
+          <CardRowGlass>
+            <span className="g-m">Recent Requests</span>
             <span className="g-v g-num">
               {result.sampleSize.toLocaleString()}
             </span>
@@ -2453,15 +2470,15 @@ function StatusPage() {
               {result.errorCount.toLocaleString()}
             </span>
           </CardRowGlass>
-          <CardRowGlass>
-            <span className="g-m">Updated</span>
-            <span className="g-v g-num">
-              {Number.isNaN(updated.getTime())
-                ? result.updatedAt
-                : STATUS_TIME.format(updated)}
-            </span>
-          </CardRowGlass>
         </CardGlass>
+        <p className="g-ft">
+          Updated{" "}
+          {Number.isNaN(updated.getTime())
+            ? result.updatedAt
+            : STATUS_TIME.format(updated)}
+          . This page reflects platform-wide health derived from recent traffic,
+          not your individual account.
+        </p>
       </section>
     </div>
   );

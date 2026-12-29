@@ -449,13 +449,7 @@ export function SpendAnalyticsPanelGlass({
                         onOpenChat(convo.conversationId, event.currentTarget)
                       }
                     >
-                      <span className="g-m">
-                        {convo.title || "Untitled"}
-                        <span className="t-fn g-sec">
-                          {" "}
-                          {convo.messageCount} msg
-                        </span>
-                      </span>
+                      <span className="g-m">{convo.title || "Untitled"}</span>
                       <span className="g-v g-num">
                         {formatUsdCurrency(convo.costUsd)}
                       </span>

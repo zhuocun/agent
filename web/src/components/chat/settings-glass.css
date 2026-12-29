@@ -169,7 +169,7 @@
   width: 100%;
 }
 
-:root[data-glass] .g-limit-icon {
+:root[data-glass] .g-row .g-lead.g-limit-icon {
   color: var(--orange);
 }
 
@@ -543,6 +543,17 @@
 
   :root[data-glass].ic .g-set .g-card:has(.g-row .g-field:focus-visible) {
     outline: 3px solid var(--tint);
+  }
+
+  /* With more than one row, the card would not say which field has focus. */
+  :root[data-glass].ic .g-set .g-card:has(.g-row + .g-row):has(.g-row .g-field:focus-visible) {
+    outline: none;
+  }
+
+  :root[data-glass].ic .g-set .g-card:has(.g-row + .g-row) .g-row:has(.g-field:focus-visible) {
+    outline: 3px solid var(--tint);
+    outline-offset: -3px;
+    border-radius: inherit;
   }
 }
 

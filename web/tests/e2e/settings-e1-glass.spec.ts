@@ -1014,10 +1014,12 @@ test.describe("glass settings, usage and keys", () => {
     await typeInto(field, "DELET");
     await expect(confirm).toBeDisabled();
 
-    // Back keeps what was typed, as Cancel did.
+    // The page starts empty again after Back, even with DELETE typed.
+    await typeInto(field, "DELETE");
     await page.getByTestId("settings-back-button").click();
     await page.getByTestId("delete-account-button").click();
-    await expect(field).toHaveValue("DELET");
+    await expect(field).toHaveValue("");
+    await expect(confirm).toBeDisabled();
 
     await typeInto(field, "DELETE");
     const deleted = page.waitForRequest(
@@ -1057,10 +1059,22 @@ test.describe("glass settings, usage and keys", () => {
     await waitForBootstrap(page);
     await openSettings(page);
     await openSection(page, "Usage and Spend");
+    // A typed delete confirmation must not wait for the next visit.
+    await openSection(page, "Privacy and Data");
+    await page.getByTestId("delete-account-button").click();
+    const field = page.getByTestId("delete-account-confirm-input");
+    await typeInto(field, "DELETE");
+    await openSection(page, "Usage and Spend");
     const opened = page.waitForRequest(`${BE_URL}/api/conversations/${id}`);
     await page.getByRole("button", { name: /The costly one/ }).click();
     await opened;
     await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await openSettings(page);
+    await openSection(page, "Privacy and Data");
+    await page.getByTestId("delete-account-button").click();
+    await expect(field).toHaveValue("");
+    await expect(page.getByTestId("confirm-delete-account")).toBeDisabled();
   });
 
   test("Projects and Tags rows count their chats", async ({ page }) => {

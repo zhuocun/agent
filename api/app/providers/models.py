@@ -266,7 +266,7 @@ def model_binding(
     settings: Settings,
     *,
     effort: EffortId = DEFAULT_EFFORT,
-    requested_model_id: str | None = None,
+    requested: PickableModel | None = None,
 ) -> TierBinding:
     """The binding that runs `model` at `effort`.
 
@@ -288,7 +288,7 @@ def model_binding(
         replace(base, tier=next(b.tier for b in TIER_BINDINGS if b.tier.id == tier_id)),
         model,
         effort=effort,
-        requested_model_id=requested_model_id,
+        requested=requested or model,
     )
 
 
@@ -297,7 +297,7 @@ def _pick(
     model: PickableModel,
     *,
     effort: EffortId,
-    requested_model_id: str | None,
+    requested: PickableModel,
 ) -> TierBinding:
     applied = applied_effort(model, effort)
 
@@ -318,13 +318,24 @@ def _pick(
         model_label=model.name,
         thinking=thinking,
         reasoning_effort=reasoning_effort,
-        picked=PickedTurn(
-            effort=applied,
-            asked_effort=effort,
-            requested_model_id=(
-                requested_model_id if requested_model_id != model.id else None
-            ),
-        ),
+        picked=_picked_turn(model.id, applied, effort, requested),
+    )
+
+
+def _picked_turn(
+    model_id: str,
+    applied: EffortId | None,
+    asked: EffortId,
+    requested: PickableModel,
+) -> PickedTurn:
+    if requested.id == model_id:
+        return PickedTurn(effort=applied, asked_effort=asked)
+    return PickedTurn(
+        effort=applied,
+        asked_effort=asked,
+        requested_model_id=requested.id,
+        requested_model_label=requested.name,
+        requested_effort=applied_effort(requested, asked),
     )
 
 
@@ -338,11 +349,18 @@ def fallback_binding_for(
     its model takes one.
     """
     assert chosen.picked is not None
-    requested = chosen.picked.requested_model_id or chosen.model_id
+    requested = find_model(
+        chosen.picked.requested_model_id or chosen.model_id, settings
+    )
+    assert requested is not None
+    asked = chosen.picked.asked_effort
     if candidate.provider_id == "fake":
         # The dev and test route has no model of its own to look up.
         return replace(
-            candidate, picked=replace(chosen.picked, requested_model_id=requested)
+            candidate,
+            picked=_picked_turn(
+                candidate.model_id, chosen.picked.effort, asked, requested
+            ),
         )
     model = find_model(candidate.model_id, settings)
     if model is None:
@@ -350,8 +368,8 @@ def fallback_binding_for(
     return _pick(
         candidate,
         model,
-        effort=chosen.picked.asked_effort,
-        requested_model_id=requested,
+        effort=asked,
+        requested=requested,
     )
 
 
@@ -481,20 +499,32 @@ def unavailable_envelope(
     settings: Settings,
     *,
     saved: bool,
+    tried: TierBinding | None = None,
+    text_appeared: bool = False,
     retry_after_ms: int | None = None,
 ) -> ErrorEnvelope:
-    """`saved` says the person's message was stored before the model failed."""
-    advice = (
-        "Try again."
-        if model_id == FLASH_MODEL_ID
-        else "Try again, or let V4.1 Flash answer this one."
-    )
+    """`saved` says the person's message was stored before the model failed.
+
+    `tried` is the model that stood in and failed too. `meta` always names it;
+    the text does not say it couldn't answer once it had started to.
+    """
+    sentences: list[str] = []
+    meta = {"modelId": model_id}
+    if tried is not None:
+        found = find_model(tried.model_id, settings)
+        meta["triedModelId"] = tried.model_id
+        meta["triedModelLabel"] = tried.model_label
+        if not text_appeared:
+            name = found.short_name if found is not None else tried.model_label
+            sentences.append(f"{name} couldn't answer either.")
+    if saved:
+        sentences.append("Your message is saved.")
     return ErrorEnvelope(
         code="MODEL_UNAVAILABLE",
         severity="error",
         title=f"{_short_name(model_id, settings)} isn't available right now",
-        body=f"Your message is saved. {advice}" if saved else advice,
+        body=" ".join(sentences),
         actions=[ErrorAction(label="Try Again", kind="retry")],
         retry_after_ms=retry_after_ms,
-        meta=_meta(model_id),
+        meta=meta,
     )

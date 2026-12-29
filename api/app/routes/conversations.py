@@ -423,7 +423,7 @@ async def _bind_model(
         or prefs.default_effort
         or held_effort(stored)
         or DEFAULT_EFFORT,
-        requested_model_id=chosen.id,
+        requested=chosen,
     )
     return binding, route_provider_id(model, settings)
 

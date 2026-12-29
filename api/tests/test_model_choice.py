@@ -369,7 +369,13 @@ async def test_a_tier_request_records_no_model_or_effort(client: AsyncClient) ->
     frames = await _send(client, chat["id"], tierId="smart", effort="max")
 
     attribution = frames["terminal"]["attribution"]
-    assert {"modelId", "effort", "requestedModelId"}.isdisjoint(attribution)
+    assert {
+        "modelId",
+        "effort",
+        "requestedModelId",
+        "requestedModelLabel",
+        "requestedEffort",
+    }.isdisjoint(attribution)
 
 
 @pytest.mark.parametrize(
@@ -648,7 +654,8 @@ async def test_a_model_down_before_the_send_does_not_claim_the_message_was_saved
     assert response.status_code == 503
     error = response.json()["error"]
     assert error["code"] == "MODEL_UNAVAILABLE"
-    assert error["body"] == "Try again, or let V4.1 Flash answer this one."
+    assert error["body"] == ""
+    assert error["meta"] == {"modelId": PRO}
     kept = (await client.get(f"/api/conversations/{chat['id']}")).json()
     assert kept["messages"] == []
 
@@ -935,10 +942,11 @@ async def test_only_a_saved_chat_says_a_failed_message_was_saved(
         text="FORCE_FALLBACK_RETRY: x",
     )
 
-    advice = "Try again, or let V4.1 Flash answer this one."
+    tried = "V4.1 Flash couldn't answer either."
     assert frames["error"]["body"] == (
-        advice if temporary else f"Your message is saved. {advice}"
+        tried if temporary else f"{tried} Your message is saved."
     )
+    assert frames["error"]["actions"] == [{"label": "Try Again", "kind": "retry"}]
 
 
 @pytest.mark.parametrize("body", [{}, {"tierId": "fast", "modelId": FLASH}])
@@ -1004,6 +1012,7 @@ async def test_deep_research_runs_on_flash_and_holds_internal_calls_down(
     assert set(planner_and_workers) == {internal}
     assert summary == [answer]
     assert (attribution["modelId"], attribution["requestedModelId"]) == (FLASH, PRO)
+    assert attribution["requestedModelLabel"] == "DeepSeek V4 Pro"
     kept = (await client.get(f"/api/conversations/{chat['id']}")).json()
     assert kept["selectedModelId"] == PRO
 
@@ -1097,6 +1106,8 @@ class _Models:
         self.down: set[str] = set()
         # Models that fail with something other than a provider error.
         self.broken: set[str] = set()
+        # Models that fail after their first text.
+        self.cut: set[str] = set()
         self.calls: list[dict[str, Any]] = []
 
     @property
@@ -1127,6 +1138,16 @@ class _Models:
         if kwargs["model_id"] in self.broken:
             raise RuntimeError("broken")
         yield AnswerDelta(text="An answer.")
+        if kwargs["model_id"] in self.cut:
+            raise AppError(
+                ErrorEnvelope(
+                    code="PROVIDER_UPSTREAM",
+                    severity="error",
+                    title="Provider error",
+                    body="Cut.",
+                ),
+                status_code=503,
+            )
         usage = UsageUpdate(input_tokens=100_000, output_tokens=10_000)
         yield usage
         yield Complete(usage=usage)
@@ -1198,10 +1219,17 @@ async def test_flash_answers_for_v4_pro_at_the_effort_and_price_of_flash(
         assert attribution["servedModelLabel"] == "DeepSeek V4.1 Flash"
         assert (attribution["modelId"], attribution["effort"]) == (FLASH, "max")
         assert attribution["requestedModelId"] == PRO
+        assert attribution["requestedModelLabel"] == "DeepSeek V4 Pro"
+        assert attribution["requestedEffort"] == "max"
         assert attribution["substitution"]["reasonCode"] == "provider_fallback"
         assert attribution["providerId"] == "deepseek"
         assert attribution["isByok"] is False
         assert attribution["costUsd"] == pytest.approx(cost)
+    link = (await client.post(f"/api/conversations/{chat['id']}/share")).json()
+    shared = (await client.get(f"/api/share/{link['shareToken']}")).json()
+    public = shared["messages"][-1]["attribution"]
+    assert public["requestedModelLabel"] == "DeepSeek V4 Pro"
+    assert public["requestedEffort"] == "max"
     async with session_factory() as session:
         rollup = (await session.execute(select(UsageRollup))).scalar_one()
         assert rollup.cost_usd == pytest.approx(cost)
@@ -1265,9 +1293,13 @@ async def test_when_flash_is_down_too_v4_pro_is_reported_unavailable(
     assert error["code"] == "MODEL_UNAVAILABLE"
     assert error["title"] == "V4 Pro isn't available right now"
     assert error["body"] == (
-        "Your message is saved. Try again, or let V4.1 Flash answer this one."
+        "V4.1 Flash couldn't answer either. Your message is saved."
     )
-    assert error["meta"] == {"modelId": PRO, "fallbackModelId": FLASH}
+    assert error["meta"] == {
+        "modelId": PRO,
+        "triedModelId": FLASH,
+        "triedModelLabel": "DeepSeek V4.1 Flash",
+    }
     saved = await _last_message(client, chat["id"])
     assert (saved["role"], saved["status"]) == ("assistant", "error")
 
@@ -1340,8 +1372,18 @@ async def test_a_model_is_reported_unavailable_when_nothing_takes_over(
     assert models.called == ([FLASH, HAIKU] if replacement_exists else [FLASH])
     assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
     assert frames["error"]["title"] == "V4.1 Flash isn't available right now"
-    assert frames["error"]["body"] == "Your message is saved. Try again."
-    assert frames["error"]["meta"] == {"modelId": FLASH, "fallbackModelId": FLASH}
+    if replacement_exists:
+        assert frames["error"]["body"] == (
+            "Haiku 4.5 couldn't answer either. Your message is saved."
+        )
+        assert frames["error"]["meta"] == {
+            "modelId": FLASH,
+            "triedModelId": HAIKU,
+            "triedModelLabel": "Claude Haiku 4.5",
+        }
+    else:
+        assert frames["error"]["body"] == "Your message is saved."
+        assert frames["error"]["meta"] == {"modelId": FLASH}
 
 
 async def test_a_guest_keeps_guest_limits_after_a_switch(
@@ -1394,7 +1436,10 @@ async def test_an_own_key_turn_moves_to_the_platform_only_within_the_caps(
     if cap is None:
         assert models.called == [SONNET, PRO]
         assert (models.calls[1]["key"], models.calls[1]["effort"]) == (None, "max")
-        assert frames["terminal"]["attribution"]["isByok"] is False
+        attribution = frames["terminal"]["attribution"]
+        assert attribution["isByok"] is False
+        assert attribution["requestedModelLabel"] == "Claude Sonnet 4.6"
+        assert "requestedEffort" not in attribution
     else:
         assert models.called == [SONNET]
         assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
@@ -1622,7 +1667,7 @@ async def test_a_replacement_that_breaks_still_reports_the_chosen_model(
 
     assert models.called == [FLASH, HAIKU]
     assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
-    assert frames["error"]["meta"] == {"modelId": FLASH, "fallbackModelId": FLASH}
+    assert frames["error"]["meta"]["triedModelId"] == HAIKU
 
 
 async def test_research_on_the_persons_own_key_does_not_move_to_the_platform(
@@ -1645,3 +1690,20 @@ async def test_research_on_the_persons_own_key_does_not_move_to_the_platform(
 
     assert models.called
     assert set(models.called) == {FLASH}
+
+
+@pytest.mark.parametrize("switched", [False, True])
+async def test_a_model_that_had_started_is_not_said_to_be_unable_to_answer(
+    client: AsyncClient, models: _Models, env: Any, switched: bool
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=FLASH)
+    models.down = {FLASH} if switched else set()
+    models.cut = {HAIKU} if switched else {FLASH}
+
+    frames = await _send(client, chat["id"], modelId=FLASH)
+
+    assert "answer_delta" in frames
+    assert frames["error"]["body"] == "Your message is saved."
+    assert frames["error"]["meta"].get("triedModelId") == (HAIKU if switched else None)

@@ -1614,7 +1614,7 @@ async def stream_and_persist(
         scoped_tools = (
             _tool_definitions_for(allowed_tools)
             if allowed_tools is not None
-            else turn_tool_definitions
+            else None
         )
         judge_response_format = response_format
         judge_system_prefix = system_prefix
@@ -3991,6 +3991,8 @@ async def stream_and_persist(
                 handler_settings,
                 # A temporary chat stores nothing.
                 saved=not is_temporary,
+                tried=binding if fallback_attempted else None,
+                text_appeared=state.first_answer_ms is not None,
                 retry_after_ms=(
                     exc.envelope.retry_after_ms if isinstance(exc, AppError) else None
                 ),

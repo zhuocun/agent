@@ -2503,7 +2503,8 @@ export function ChatThread() {
           clientMessageIds: compareTierIds.map(() => crypto.randomUUID()),
           webSearch: searchForCompare || undefined,
         });
-        if (glass) resetAfterSend();
+        // Compare sends neither JSON Output nor Deep Research, so the chat's
+        // choice stays for the message that will.
       } catch (cause) {
         if (compareTokenRef.current !== token) return;
         setCompareUserMessage(null);

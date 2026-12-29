@@ -305,9 +305,18 @@ export function useDeferredOverlayMount(implReady: boolean): {
     }
   }, [implReady]);
 
+  // A press delays the first mount only. Unmounting an overlay that is on
+  // screen drops whatever is pressed inside it, such as a menu button in a
+  // drawer. The test hold does bring the placeholder back.
+  const ready =
+    implReady && released && !overlayPressHeld && !overlayMountHeld;
+  const [mounted, setMounted] = React.useState(false);
+  // Adjusted while rendering, so it commits together with the mount it records.
+  if (ready && !mounted) setMounted(true);
+  if (overlayMountHeld && mounted) setMounted(false);
+
   return {
-    mountImpl:
-      implReady && released && !overlayPressHeld && !overlayMountHeld,
+    mountImpl: ready || (mounted && !overlayMountHeld),
     holdForPointer,
     releasePointer,
     triggerId,

@@ -85,7 +85,7 @@ from app.messages.continue_in_place import (
 )
 from app.prompt_assembly import build_system_prefix, build_user_turn
 from app.providers.factory import build_provider
-from app.providers.models import unavailable_envelope
+from app.providers.models import internal_effort, unavailable_envelope
 from app.providers.pricing import build_attribution, compute_cost_breakdown
 from app.providers.protocol import (
     AnswerDelta,
@@ -967,6 +967,8 @@ async def stream_and_persist(
     either way this generator only registers work, reports durable commits, and
     closes it — it never selects a second outcome.
     """
+    # The route the request asked for. A provider fallback rebinds `binding`.
+    primary_binding = binding
     # AC-04: one context per turn, derived once, before any lifecycle work.
     turn_runtime = runtime if runtime is not None else RuntimeContext.from_session(db)
     # AC-11: one lifecycle per turn, shared with the sink when there is one.
@@ -1471,7 +1473,7 @@ async def stream_and_persist(
     def _tool_definitions_for(
         allowed_tools: Collection[str] | None = None,
     ) -> list[ToolDefinition] | None:
-        if not tools_active or not binding.supports_tools:
+        if not tools_active:
             return None
         specs = advertised_tool_specs(allowed_names=allowed_tools)
         if not specs:
@@ -1497,13 +1499,13 @@ async def stream_and_persist(
     ) -> AsyncIterator[ProviderEvent]:
         advertised = (
             None
-            if suppress_tools
+            if suppress_tools or not binding.supports_tools
             else (turn_tool_definitions if tool_definitions is None else tool_definitions)
         )
         round_history = history + tool_feedback_to_history(
             tool_feedback, max_chars=tool_result_max_chars
         )
-        effective_web_search = (
+        effective_web_search = binding.supports_tools and (
             web_search if web_search_override is None else web_search_override
         )
         # Empty-reply retry nudge (response-format aware): appended to the system
@@ -1612,7 +1614,7 @@ async def stream_and_persist(
         scoped_tools = (
             _tool_definitions_for(allowed_tools)
             if allowed_tools is not None
-            else None
+            else turn_tool_definitions
         )
         judge_response_format = response_format
         judge_system_prefix = system_prefix
@@ -1660,7 +1662,11 @@ async def stream_and_persist(
                 response_format=judge_response_format,
                 supports_vision=binding.supports_vision,
                 system_prefix=judge_system_prefix,
-                tools=None if suppress_tools else scoped_tools,
+                tools=(
+                    None
+                    if suppress_tools or not binding.supports_tools
+                    else scoped_tools
+                ),
                 search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
@@ -1771,6 +1777,12 @@ async def stream_and_persist(
         fb_provider = _cached_fb_provider[0]
         assert fb_provider is not None
         fb_api_key = fallback_api_key
+        # A model request's planner and worker effort depends on the route that
+        # runs them, so it is worked out again for this one.
+        phase_effort = internal_reasoning_effort_override
+        phase_thinking = internal_thinking_override
+        if fb_binding.picked is not None:
+            phase_effort, phase_thinking = internal_effort(fb_binding)
         scoped_tools = (
             _tool_definitions_for(allowed_tools)
             if allowed_tools is not None
@@ -1801,8 +1813,8 @@ async def stream_and_persist(
                 attachments=attachments,
                 api_key=fb_api_key,
                 thinking=(
-                    internal_thinking_override
-                    if internal_thinking_override is not None
+                    phase_thinking
+                    if phase_thinking is not None
                     else (
                         thinking_override
                         if thinking_override is not None
@@ -1810,19 +1822,23 @@ async def stream_and_persist(
                     )
                 ),
                 reasoning_effort=(
-                    internal_reasoning_effort_override
-                    if internal_reasoning_effort_override is not None
+                    phase_effort
+                    if phase_effort is not None
                     else (
                         reasoning_effort_override
                         if reasoning_effort_override is not None
                         else fb_binding.reasoning_effort
                     )
                 ),
-                web_search=web_search,
+                web_search=web_search and fb_binding.supports_tools,
                 response_format=response_format,
                 supports_vision=fb_binding.supports_vision,
                 system_prefix=fb_system_prefix,
-                tools=None if suppress_tools else scoped_tools,
+                tools=(
+                    None
+                    if suppress_tools or not fb_binding.supports_tools
+                    else scoped_tools
+                ),
                 search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
@@ -2521,7 +2537,11 @@ async def stream_and_persist(
                     binding=attr_binding,
                     breakdown=breakdown,
                     cost_confidence="exact",
-                    is_byok=is_byok_turn,
+                    is_byok=(
+                        fallback_api_key is not None
+                        if attr_binding is fallback_binding
+                        else is_byok_turn
+                    ),
                     substitution=acc.substitution,
                     substituted_provider=acc.substituted_provider,
                     substituted_model=acc.substituted_model,
@@ -3180,6 +3200,11 @@ async def stream_and_persist(
                     )
                     active_api_key = fallback_api_key
                     is_byok_turn = active_api_key is not None
+                    if binding.picked is not None:
+                        (
+                            internal_reasoning_effort_override,
+                            internal_thinking_override,
+                        ) = internal_effort(binding)
                     # Build the provider for the fallback route. The fallback may
                     # be a DIFFERENT backend (e.g. deepseek→anthropic), so we
                     # cannot reuse the primary provider object — that would send
@@ -3430,7 +3455,11 @@ async def stream_and_persist(
                         binding=attr_binding,
                         breakdown=breakdown,
                         cost_confidence="exact",
-                        is_byok=is_byok_turn,
+                        is_byok=(
+                        fallback_api_key is not None
+                        if attr_binding is fallback_binding
+                        else is_byok_turn
+                    ),
                         substitution=ev.substitution,
                         substituted_provider=ev.substituted_provider,
                         substituted_model=ev.substituted_model,
@@ -3951,13 +3980,20 @@ async def stream_and_persist(
         # already captured in `exc`; the pump forwards via the queue and never
         # re-raises on await, so no real exception is hidden here.
         await turn_lifecycle.cancel_registered()
-        if binding.picked is not None and isinstance(exc, AppError) and _is_retryable(exc):
+        # A model request is told about the model it asked for, also when it
+        # was the fallback that failed last.
+        if primary_binding.picked is not None and (
+            fallback_attempted
+            or (isinstance(exc, AppError) and _is_retryable(exc))
+        ):
             envelope = unavailable_envelope(
-                binding.model_id,
+                primary_binding.model_id,
                 handler_settings,
                 # A temporary chat stores nothing.
                 saved=not is_temporary,
-                retry_after_ms=exc.envelope.retry_after_ms,
+                retry_after_ms=(
+                    exc.envelope.retry_after_ms if isinstance(exc, AppError) else None
+                ),
             )
         elif isinstance(exc, AppError):
             # Provider raised a typed error (e.g. RATE_LIMITED with

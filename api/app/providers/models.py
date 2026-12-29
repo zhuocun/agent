@@ -284,6 +284,21 @@ def model_binding(
     )
     assert base is not None
     tier_id: ModelTierId = "fast" if model.id == FLASH_MODEL_ID else "smart"
+    return _pick(
+        replace(base, tier=next(b.tier for b in TIER_BINDINGS if b.tier.id == tier_id)),
+        model,
+        effort=effort,
+        requested_model_id=requested_model_id,
+    )
+
+
+def _pick(
+    base: TierBinding,
+    model: PickableModel,
+    *,
+    effort: EffortId,
+    requested_model_id: str | None,
+) -> TierBinding:
     applied = applied_effort(model, effort)
 
     thinking: bool | None = None
@@ -299,17 +314,44 @@ def model_binding(
         base,
         supports_tools=tools,
         supports_web_search=base.supports_web_search and tools,
-        tier=next(b.tier for b in TIER_BINDINGS if b.tier.id == tier_id),
         model_id=model.id,
         model_label=model.name,
         thinking=thinking,
         reasoning_effort=reasoning_effort,
         picked=PickedTurn(
             effort=applied,
+            asked_effort=effort,
             requested_model_id=(
                 requested_model_id if requested_model_id != model.id else None
             ),
         ),
+    )
+
+
+def fallback_binding_for(
+    candidate: TierBinding, chosen: TierBinding, settings: Settings
+) -> TierBinding | None:
+    """`candidate`, a tier's binding on another provider, standing in for `chosen`.
+
+    It keeps the candidate's tier, so guest limits count it as they count a tier
+    request's fallback, and runs at the effort the person asked for as far as
+    its model takes one.
+    """
+    assert chosen.picked is not None
+    requested = chosen.picked.requested_model_id or chosen.model_id
+    if candidate.provider_id == "fake":
+        # The dev and test route has no model of its own to look up.
+        return replace(
+            candidate, picked=replace(chosen.picked, requested_model_id=requested)
+        )
+    model = find_model(candidate.model_id, settings)
+    if model is None:
+        return None
+    return _pick(
+        candidate,
+        model,
+        effort=chosen.picked.asked_effort,
+        requested_model_id=requested,
     )
 
 
@@ -373,7 +415,8 @@ def model_options(
 
 
 # --- Errors ------------------------------------------------------------------
-# A request that names a model is answered by that model or not at all.
+# A request that names a model is refused if the person may not use it. When the
+# model itself fails, another provider may answer, as for a tier request.
 
 
 def _short_name(model_id: str, settings: Settings) -> str:

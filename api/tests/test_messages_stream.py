@@ -3902,7 +3902,7 @@ async def test_provider_fallback_retry_succeeds_and_bills_once(
         f"/api/conversations/{conv_id}/messages",
         {
             "clientMessageId": str(uuid4()),
-            "tierId": "smart",
+            "tierId": "auto",
             "text": "FORCE_FALLBACK_RETRY: please answer",
         },
     )

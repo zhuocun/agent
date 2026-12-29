@@ -103,6 +103,7 @@ from app.providers.models import (
     DEFAULT_EFFORT,
     FLASH_MODEL_ID,
     V4_PRO_MODEL_ID,
+    fallback_binding_for,
     find_model,
     held_effort,
     implied_effort,
@@ -572,10 +573,18 @@ async def _select_fallback_route(
     user: User,
     db: AsyncSession,
     resolved_api_key: str | None,
+    primary: TierBinding,
+    primary_route_id: str,
+    platform_paid: bool = True,
 ) -> tuple[TierBinding, str, str | None] | None:
-    """Pick a single alternate provider route to retry on a provider fallback.
+    """Pick a single alternate route to retry on a provider fallback.
 
     Policy (ALL routing decisions live here; the handler stays dumb):
+
+    - DeepSeek V4 Pro is stood in for by V4.1 Flash, on the same route and key,
+      ahead of every other provider. There is one retry, so nothing follows it.
+
+    Otherwise:
 
     - Candidates = real adapter backends (`available_provider_backend_ids`)
       MINUS the primary, that are usable either on the platform key
@@ -585,6 +594,8 @@ async def _select_fallback_route(
       first candidate with a non-None `get_binding(tier_id, provider_id=cand)`.
     - Resolve that candidate's BYOK key (mirrors the primary BYOK lookup).
 
+    `platform_paid=False` leaves only candidates the caller has a key for.
+
     Returns `(binding, provider_id, api_key)` or None when no alternate exists.
 
     The `fake` backend is included so the dev/test path can exercise the retry:
@@ -592,6 +603,8 @@ async def _select_fallback_route(
     switched to `"fake-fallback"` so the fake provider streams normally on the
     retry (it only raises pre-token on the primary `model_id`).
     """
+    if primary.provider_id == "deepseek" and primary.model_id == V4_PRO_MODEL_ID:
+        return flash_binding(primary), primary_route_id, resolved_api_key
     # Fixed safe order. `fake` last so real providers always win when present.
     preferred_order = ("deepseek", "anthropic", "openai", "fake")
     available = set(available_provider_backend_ids())
@@ -616,7 +629,9 @@ async def _select_fallback_route(
                 db, user_id=user.id, provider=candidate
             )
         # Usable iff the platform can call it OR the caller has a BYOK key.
-        if not (platform_provider_usable(candidate, settings) or candidate_key is not None):
+        if candidate_key is None and not (
+            platform_paid and platform_provider_usable(candidate, settings)
+        ):
             continue
         candidate_binding = get_binding(tier_id, settings=settings, provider_id=candidate)
         if candidate_binding is None:
@@ -2959,20 +2974,36 @@ async def send_message(
     # alternate is usable — the error then surfaces as today. All routing policy
     # lives in `_select_fallback_route`; the handler stays dumb.
     #
-    # A request that named a model is never moved to another model or provider:
-    # its failure is returned as MODEL_UNAVAILABLE. This product decision is not
-    # confirmed; dropping the `picked` condition restores the fallback.
-    fallback_route = (
-        None
-        if binding.picked is not None
-        else await _select_fallback_route(
-            binding.tier.id,
-            binding.provider_id,
-            settings,
-            user=user,
-            db=db,
-            resolved_api_key=resolved_api_key,
-        )
+    # A model request follows the same rules. Its candidates are those of the
+    # chosen model's own tier, not of the label recorded on the answer.
+    fallback_tier_id = binding.tier.id
+    platform_paid = True
+    if binding.picked is not None:
+        chosen_model = find_model(binding.model_id, settings)
+        assert chosen_model is not None
+        fallback_tier_id = chosen_model.source_tier
+        # A turn on the person's own key skipped the platform budget gates, so
+        # it may move to the platform key only while both caps have room. A
+        # research run holds no platform reservation then, so it stays on keys.
+        if resolved_api_key is not None:
+            platform_paid = not keep_flash
+            if platform_paid and effective_quota_usd > 0:
+                platform_paid = await usage_repo.has_platform_allowance(
+                    db, user_id=user.id, monthly_quota_usd=effective_quota_usd
+                )
+            if platform_paid and not is_temp and per_conversation_cap > 0:
+                spent = await usage_repo.get_conversation_cost(db, conversation_id)
+                platform_paid = spent < per_conversation_cap
+    fallback_route = await _select_fallback_route(
+        fallback_tier_id,
+        binding.provider_id,
+        settings,
+        user=user,
+        db=db,
+        resolved_api_key=resolved_api_key,
+        primary=binding,
+        primary_route_id=selected_provider_id,
+        platform_paid=platform_paid,
     )
     fallback_binding: TierBinding | None = None
     fallback_provider_id: str | None = None
@@ -2981,6 +3012,8 @@ async def send_message(
         fallback_binding, fallback_provider_id, fallback_api_key = fallback_route
         if keep_flash:
             fallback_binding = flash_binding(fallback_binding)
+        if binding.picked is not None:
+            fallback_binding = fallback_binding_for(fallback_binding, binding, settings)
 
     # A guest's chat that held V4 Pro moves to V4.1 Flash with their first send,
     # and so does a Smart default, so later chats do not start there.

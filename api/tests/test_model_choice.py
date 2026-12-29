@@ -16,12 +16,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.db.models import Conversation, Message, Preferences, Project
+from app.db.models import Conversation, Message, Preferences, Project, UsageRollup
+from app.errors import AppError, ErrorEnvelope
+from app.providers.anthropic import AnthropicProvider
 from app.providers.deepseek_schedule import next_price_change
 from app.providers.fake import FakeProvider
 from app.providers.openai import OpenAIProvider
 from app.providers.pricing import set_pricing_clock
 from app.providers.protocol import AnswerDelta, Complete, CompleteResult, UsageUpdate
+from app.routes import conversations as conversations_route
 from tests.conftest import sign_in
 
 FLASH = "deepseek-flash"
@@ -449,26 +452,6 @@ async def test_guest_allotments_on_model_requests(
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "PLATFORM_GUEST_LIMIT"
-
-
-async def test_a_failing_model_is_reported_and_not_swapped(
-    client: AsyncClient, calls: list[dict[str, Any]]
-) -> None:
-    await sign_in(client)
-    chat = await _create(client, selectedModelId=PRO)
-
-    frames = await _send(
-        client, chat["id"], modelId=PRO, text="FORCE_FALLBACK_RETRY: x"
-    )
-
-    assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
-    assert frames["error"]["title"] == "V4 Pro isn't available right now"
-    assert frames["error"]["body"].startswith("Your message is saved. Try again")
-    assert frames["error"]["meta"] == {"modelId": PRO, "fallbackModelId": FLASH}
-    assert [call["model"] for call in calls] == [PRO]
-    saved = (await client.get(f"/api/conversations/{chat['id']}")).json()["messages"]
-    assert [m["role"] for m in saved] == ["user", "assistant"]
-    assert saved[-1]["status"] == "error"
 
 
 async def test_other_providers_need_the_persons_own_key(
@@ -1098,3 +1081,525 @@ async def test_a_project_holding_another_providers_model_reads_as_auto(
     async with session_factory() as session:
         row = (await session.execute(select(Project))).scalar_one()
         assert row.default_tier_id is None
+
+
+# --- Provider fallback -------------------------------------------------------
+# The production backend with both adapters stubbed, so the real code selects
+# the route, the key and the price. 100,000 input and 10,000 output tokens cost,
+# off peak: V4.1 Flash 0.015 + 0.006, V4 Pro 0.066 + 0.0198 (USD).
+
+HAIKU = "claude-haiku-4-5-20251001"
+FLASH_COST = 0.021
+
+
+class _Models:
+    def __init__(self) -> None:
+        self.down: set[str] = set()
+        self.calls: list[dict[str, Any]] = []
+
+    @property
+    def called(self) -> list[str]:
+        return [call["model"] for call in self.calls]
+
+    async def stream(self, _adapter: Any, **kwargs: Any) -> Any:
+        self.calls.append(
+            {
+                "model": kwargs["model_id"],
+                "key": kwargs.get("api_key"),
+                "thinking": kwargs.get("thinking"),
+                "effort": kwargs.get("reasoning_effort"),
+                "tools": bool(kwargs.get("tools")),
+                "web_search": kwargs.get("web_search"),
+            }
+        )
+        if kwargs["model_id"] in self.down:
+            raise AppError(
+                ErrorEnvelope(
+                    code="PROVIDER_UPSTREAM",
+                    severity="error",
+                    title="Provider error",
+                    body="Down.",
+                ),
+                status_code=503,
+            )
+        yield AnswerDelta(text="An answer.")
+        usage = UsageUpdate(input_tokens=100_000, output_tokens=10_000)
+        yield usage
+        yield Complete(usage=usage)
+
+
+@pytest.fixture
+def models(monkeypatch: pytest.MonkeyPatch, env: Any) -> _Models:
+    stub = _Models()
+
+    async def _stream(adapter: Any, **kwargs: Any) -> Any:
+        async for event in stub.stream(adapter, **kwargs):
+            yield event
+
+    async def _complete(_adapter: Any, **_kwargs: Any) -> CompleteResult:
+        return CompleteResult(text="A title")
+
+    for adapter in (OpenAIProvider, AnthropicProvider):
+        monkeypatch.setattr(adapter, "stream", _stream)
+        monkeypatch.setattr(adapter, "complete", _complete)
+    env(PROVIDER_BACKEND="deepseek", DEEPSEEK_API_KEY="platform-key")
+    # Production has no dev/test route to fall back to.
+    usable = conversations_route.platform_provider_usable
+    monkeypatch.setattr(
+        conversations_route,
+        "platform_provider_usable",
+        lambda provider, settings: provider != "fake" and usable(provider, settings),
+    )
+    return stub
+
+
+async def _last_message(client: AsyncClient, chat_id: str) -> dict[str, Any]:
+    chat = (await client.get(f"/api/conversations/{chat_id}")).json()
+    return chat["messages"][-1]
+
+
+@pytest.mark.parametrize(
+    ("now", "cost"),
+    [
+        (datetime(2026, 12, 26, 12, 0, tzinfo=UTC), FLASH_COST),
+        # A working Thursday inside the peak window: double.
+        (datetime(2026, 12, 31, 2, 0, tzinfo=UTC), 2 * FLASH_COST),
+    ],
+)
+async def test_flash_answers_for_v4_pro_at_the_effort_and_price_of_flash(
+    client: AsyncClient,
+    models: _Models,
+    session_factory: async_sessionmaker[AsyncSession],
+    now: datetime,
+    cost: float,
+) -> None:
+    set_pricing_clock(now)
+    await sign_in(client)
+    await _save_preferences(client, defaultModelId=PRO)
+    # Saved keys for other providers do not come before Flash.
+    await _add_key(client, "anthropic")
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=PRO)
+    models.down = {PRO}
+
+    frames = await _send(client, chat["id"], modelId=PRO, effort="max")
+
+    assert models.called == [PRO, FLASH]
+    assert [(c["thinking"], c["effort"], c["key"]) for c in models.calls] == [
+        (True, "max", None)
+    ] * 2
+    live = frames["terminal"]["attribution"]
+    saved = (await _last_message(client, chat["id"]))["attribution"]
+    for attribution in (live, saved):
+        assert attribution["servedModelLabel"] == "DeepSeek V4.1 Flash"
+        assert (attribution["modelId"], attribution["effort"]) == (FLASH, "max")
+        assert attribution["requestedModelId"] == PRO
+        assert attribution["substitution"]["reasonCode"] == "provider_fallback"
+        assert attribution["providerId"] == "deepseek"
+        assert attribution["isByok"] is False
+        assert attribution["costUsd"] == pytest.approx(cost)
+    async with session_factory() as session:
+        rollup = (await session.execute(select(UsageRollup))).scalar_one()
+        assert rollup.cost_usd == pytest.approx(cost)
+    kept = (await client.get(f"/api/conversations/{chat['id']}")).json()
+    assert kept["selectedModelId"] == PRO
+    assert (await _preferences(client))["defaultModelId"] == PRO
+
+
+async def test_flash_answers_for_the_smart_tier_at_flash_prices(
+    client: AsyncClient, models: _Models
+) -> None:
+    await _save_preferences(client, defaultTierId="smart")
+    chat = await _create(client, selectedTierId="smart")
+    models.down = {PRO}
+
+    frames = await _send(client, chat["id"], tierId="smart")
+
+    attribution = frames["terminal"]["attribution"]
+    assert models.called == [PRO, FLASH]
+    assert attribution["servedModelLabel"] == "DeepSeek V4.1 Flash"
+    assert attribution["costUsd"] == pytest.approx(FLASH_COST)
+    assert attribution["substitution"]["reasonCode"] == "provider_fallback"
+    assert (attribution["requestedTierId"], attribution["servedTierId"]) == (
+        "smart",
+        "smart",
+    )
+    assert "modelId" not in attribution
+    assert (await _preferences(client))["defaultTierId"] == "smart"
+
+
+async def test_flash_stands_in_on_the_persons_own_deepseek_key(
+    client: AsyncClient, models: _Models
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "deepseek")
+    chat = await _create(client, selectedModelId=PRO)
+    models.down = {PRO}
+
+    attribution = await _attribution(client, chat["id"], modelId=PRO)
+
+    assert [(c["model"], c["key"]) for c in models.calls] == [
+        (PRO, "sk-deepseek-fake-12345678"),
+        (FLASH, "sk-deepseek-fake-12345678"),
+    ]
+    assert attribution["isByok"] is True
+
+
+async def test_when_flash_is_down_too_v4_pro_is_reported_unavailable(
+    client: AsyncClient, models: _Models, env: Any
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=PRO)
+    models.down = {PRO, FLASH}
+
+    frames = await _send(client, chat["id"], modelId=PRO)
+
+    assert models.called == [PRO, FLASH]  # one switch only
+    error = frames["error"]
+    assert error["code"] == "MODEL_UNAVAILABLE"
+    assert error["title"] == "V4 Pro isn't available right now"
+    assert error["body"] == (
+        "Your message is saved. Try again, or let V4.1 Flash answer this one."
+    )
+    assert error["meta"] == {"modelId": PRO, "fallbackModelId": FLASH}
+    saved = await _last_message(client, chat["id"])
+    assert (saved["role"], saved["status"]) == ("assistant", "error")
+
+
+@pytest.mark.parametrize("own_key", [False, True])
+async def test_flash_moves_to_another_provider_as_a_tier_does(
+    client: AsyncClient, models: _Models, env: Any, own_key: bool
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    await sign_in(client)
+    if own_key:
+        await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=FLASH)
+    models.down = {FLASH}
+
+    attribution = await _attribution(client, chat["id"], modelId=FLASH, effort="max")
+
+    assert models.called == [FLASH, HAIKU]
+    assert models.calls[1]["key"] == ("sk-anthropic-fake-12345678" if own_key else None)
+    assert attribution["servedModelLabel"] == "Claude Haiku 4.5"
+    assert (attribution["modelId"], attribution["requestedModelId"]) == (HAIKU, FLASH)
+    assert attribution.get("effort") is None  # Claude takes none
+    assert attribution["providerId"] == "anthropic"
+    assert attribution["isByok"] is own_key
+    assert attribution["servedTierId"] == "fast"
+
+
+@pytest.mark.parametrize(
+    ("asked", "sent", "ran"), [("off", "none", "off"), ("max", "high", "high")]
+)
+async def test_a_replacement_runs_at_the_chosen_effort_as_far_as_it_can(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    asked: str,
+    sent: str,
+    ran: str,
+) -> None:
+    env(OPENAI_MODEL_FAST="gpt-5.4", TOOLS_ENABLED="true")
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=FLASH)
+    models.down = {FLASH}
+
+    attribution = await _attribution(
+        client, chat["id"], modelId=FLASH, effort=asked, webSearch=True
+    )
+
+    assert models.called == [FLASH, "gpt-5.4"]
+    primary, replacement = models.calls
+    assert (replacement["effort"], replacement["thinking"]) == (sent, None)
+    assert attribution["effort"] == ran
+    # gpt-5.4 takes no tools beside reasoning, so the switch drops them.
+    assert (primary["tools"], primary["web_search"]) == (True, True)
+    assert (replacement["tools"], replacement["web_search"]) == (False, False)
+
+
+@pytest.mark.parametrize("replacement_exists", [False, True])
+async def test_a_model_is_reported_unavailable_when_nothing_takes_over(
+    client: AsyncClient, models: _Models, env: Any, replacement_exists: bool
+) -> None:
+    if replacement_exists:
+        env(ANTHROPIC_API_KEY="platform-anthropic")
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=FLASH)
+    models.down = {FLASH, HAIKU}
+
+    frames = await _send(client, chat["id"], modelId=FLASH)
+
+    assert models.called == ([FLASH, HAIKU] if replacement_exists else [FLASH])
+    assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
+    assert frames["error"]["title"] == "V4.1 Flash isn't available right now"
+    assert frames["error"]["body"] == "Your message is saved. Try again."
+    assert frames["error"]["meta"] == {"modelId": FLASH, "fallbackModelId": FLASH}
+
+
+async def test_a_guest_keeps_guest_limits_after_a_switch(
+    client: AsyncClient, models: _Models, env: Any
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic", GUEST_PREMIUM_MESSAGE_LIMIT="1")
+    chat = await _create(client, selectedModelId=FLASH)
+    models.down = {FLASH}
+
+    for _ in range(2):
+        attribution = await _attribution(client, chat["id"], modelId=FLASH)
+        assert attribution["servedTierId"] == "fast"
+        assert attribution["substitution"]["reasonCode"] == "provider_fallback"
+
+    refused = await _post(client, chat["id"], modelId=PRO)
+    assert refused.json()["error"]["code"] == "SIGN_IN_REQUIRED"
+
+
+async def test_a_model_without_its_key_is_refused_and_not_switched(
+    client: AsyncClient, models: _Models, env: Any
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=SONNET)
+
+    response = await _post(client, chat["id"], modelId=SONNET)
+
+    assert response.json()["error"]["code"] == "MODEL_KEY_REQUIRED"
+    assert models.calls == []
+
+
+@pytest.mark.parametrize("cap", [None, "monthly", "conversation"])
+async def test_an_own_key_turn_moves_to_the_platform_only_within_the_caps(
+    client: AsyncClient, models: _Models, env: Any, cap: str | None
+) -> None:
+    if cap == "monthly":
+        env(USAGE_BUDGET_USD="0.01")
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=PRO)
+    # One platform answer first: 0.0858 spent, over either cap below.
+    await _send(client, chat["id"], modelId=PRO)
+    if cap == "conversation":
+        await _save_preferences(client, perConversationBudgetUsd=0.01)
+    models.calls.clear()
+    models.down = {SONNET}
+
+    frames = await _send(client, chat["id"], modelId=SONNET, effort="max")
+
+    if cap is None:
+        assert models.called == [SONNET, PRO]
+        assert (models.calls[1]["key"], models.calls[1]["effort"]) == (None, "max")
+        assert frames["terminal"]["attribution"]["isByok"] is False
+    else:
+        assert models.called == [SONNET]
+        assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
+
+
+@pytest.mark.parametrize("way", ["regenerate", "edit", "continue", "temporary"])
+async def test_every_way_of_sending_gets_the_switch(
+    client: AsyncClient,
+    models: _Models,
+    session_factory: async_sessionmaker[AsyncSession],
+    way: str,
+) -> None:
+    await sign_in(client)
+    temporary = way == "temporary"
+    chat = await _create(client, selectedModelId=PRO, isTemporary=temporary)
+    extra: dict[str, Any] = {"isTemporary": True} if temporary else {}
+    if not temporary:
+        await _send(client, chat["id"], modelId=PRO)
+    if way == "regenerate":
+        extra = {"regenerate": True}
+    elif way == "edit":
+        messages = (await client.get(f"/api/conversations/{chat['id']}")).json()
+        extra = {"editMessageId": messages["messages"][0]["id"]}
+    elif way == "continue":
+        async with session_factory() as session:
+            row = (
+                await session.execute(
+                    select(Message).where(Message.role == "assistant")
+                )
+            ).scalar_one()
+            row.status = "stopped"
+            await session.commit()
+        extra = {"continueTurn": True, "continueInPlace": True}
+    models.calls.clear()
+    models.down = {PRO}
+
+    frames = await _send(client, chat["id"], modelId=PRO, **extra)
+
+    assert models.called == [PRO, FLASH]
+    assert frames["terminal"]["attribution"]["modelId"] == FLASH
+
+
+async def test_an_auto_tier_turn_never_runs_on_v4_pro(
+    client: AsyncClient, models: _Models, env: Any
+) -> None:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    chat = await _create(client, selectedTierId="auto")
+    models.down = {FLASH}
+
+    # A prompt the router scores as complex, which routes to Smart.
+    await _send(
+        client,
+        chat["id"],
+        tierId="auto",
+        text="Prove step by step why this is true, and analyze the trade-offs.",
+    )
+
+    assert PRO not in models.called
+    assert models.called[0] == FLASH
+
+
+@pytest.mark.parametrize(
+    ("marker", "outcome"),
+    [("FORCE_V4_PRO_DOWN", "terminal"), ("FORCE_FALLBACK_RETRY", "error")],
+)
+async def test_the_fake_provider_shows_the_v4_pro_switch(
+    client: AsyncClient, marker: str, outcome: str
+) -> None:
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+
+    frames = await _send(client, chat["id"], modelId=PRO, text=f"{marker}: x")
+
+    if outcome == "terminal":
+        attribution = frames["terminal"]["attribution"]
+        assert attribution["servedModelLabel"] == "DeepSeek V4.1 Flash"
+        assert (attribution["modelId"], attribution["requestedModelId"]) == (FLASH, PRO)
+    else:
+        assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
+
+
+async def test_a_research_worker_that_paused_after_a_switch_resumes(
+    client: AsyncClient, env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = FakeProvider.stream
+
+    async def _stream(self: FakeProvider, **kwargs: Any) -> Any:
+        # Flash fails the first worker before it emits anything.
+        if kwargs["model_id"] == FLASH and "TOOL_APPROVE" in kwargs["user_text"]:
+            raise AppError(
+                ErrorEnvelope(
+                    code="RATE_LIMITED",
+                    severity="error",
+                    title="Rate limited",
+                    body="Down.",
+                ),
+                status_code=429,
+            )
+        async for event in original(self, **kwargs):
+            yield event
+
+    monkeypatch.setattr(FakeProvider, "stream", _stream)
+    _research(env)
+    await sign_in(client)
+    chat = await _create(client, selectedModelId=PRO)
+    paused = await _send(
+        client,
+        chat["id"],
+        modelId=PRO,
+        agenticMode="deep_research",
+        text="DEEP_RESEARCH: TOOL_APPROVE kickoff | sibling effects",
+    )
+    assert paused["terminal"]["status"] == "awaiting_approval"
+    parts = (await _last_message(client, chat["id"]))["parts"]
+    pending = next(
+        p
+        for p in parts
+        if p["type"] == "tool_call" and p.get("approvalState") == "pending"
+    )
+
+    frames = await _send(
+        client,
+        chat["id"],
+        modelId=PRO,
+        toolApproval={"toolCallId": pending["id"], "decision": "approve"},
+    )
+
+    assert frames["terminal"]["status"] == "done"
+    parts = (await _last_message(client, chat["id"]))["parts"]
+    worker = next(
+        p["attribution"]
+        for p in parts
+        if p["type"] == "subagent" and p["subagentId"] == "worker-0"
+    )
+    assert worker["substitution"] is not None
+    assert worker["requestedModelId"] == PRO
+
+
+async def test_research_workers_that_switch_keep_their_effort_low_and_name_the_key(
+    client: AsyncClient,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[dict[str, Any]] = []
+
+    async def _stream(adapter: Any, **kwargs: Any) -> Any:
+        text = kwargs["user_text"]
+        model = kwargs["model_id"]
+        worker = "focused research sub-agent" in text
+        sent.append(
+            {
+                "model": model,
+                "worker": worker,
+                "thinking": kwargs.get("thinking"),
+                "effort": kwargs.get("reasoning_effort"),
+            }
+        )
+        if worker and model == FLASH:
+            raise AppError(
+                ErrorEnvelope(
+                    code="PROVIDER_UPSTREAM",
+                    severity="error",
+                    title="Provider error",
+                    body="Down.",
+                ),
+                status_code=503,
+            )
+        yield AnswerDelta(
+            text="alpha question\nbeta question"
+            if "planner for a deep-research run" in text
+            else "An answer."
+        )
+        usage = UsageUpdate(input_tokens=10, output_tokens=5)
+        yield usage
+        yield Complete(usage=usage)
+
+    async def _complete(_adapter: Any, **_kwargs: Any) -> CompleteResult:
+        return CompleteResult(text="A title")
+
+    monkeypatch.setattr(OpenAIProvider, "stream", _stream)
+    monkeypatch.setattr(OpenAIProvider, "complete", _complete)
+    env(
+        PROVIDER_BACKEND="deepseek",
+        DEEPSEEK_API_KEY="platform-key",
+        OPENAI_MODEL_FAST="gpt-5.4",
+    )
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "openai")
+    chat = await _create(client, selectedModelId=PRO)
+
+    await _send(
+        client,
+        chat["id"],
+        modelId=PRO,
+        effort="off",
+        agenticMode="deep_research",
+        text="Compare solar and wind energy tradeoffs",
+    )
+
+    switched = [c for c in sent if c["model"] == "gpt-5.4"]
+    # OpenAI is sent none of DeepSeek's thinking switch.
+    assert [(c["thinking"], c["effort"]) for c in switched] == [(None, "none")] * 2
+    parts = (await _last_message(client, chat["id"]))["parts"]
+    workers = [
+        p["attribution"]
+        for p in parts
+        if p["type"] == "subagent" and p["role"] == "worker"
+    ]
+    assert [(w["modelId"], w["isByok"], w["effort"]) for w in workers] == [
+        ("gpt-5.4", True, "off")
+    ] * 2

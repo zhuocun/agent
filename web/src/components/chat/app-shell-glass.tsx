@@ -46,8 +46,11 @@ import { prefersReducedMotion } from "@/lib/motion";
 // would be one more thing a stalled shell download holds the app on.
 void import("@/components/chat/chat-list-glass.css").then(
   // Publishing replaces the list's controls, so it waits out a press.
-  () =>
-    whenNoPress(() => publishGlassArea("sidebar-wait", SidebarWaitGlass)),
+  () => {
+    // The development gallery also evaluates this file on the server.
+    if (typeof window === "undefined") return;
+    whenNoPress(() => publishGlassArea("sidebar-wait", SidebarWaitGlass));
+  },
   // Without them the current sidebar stays until the glass one arrives.
   () => {},
 );

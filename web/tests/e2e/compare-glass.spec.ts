@@ -1014,13 +1014,15 @@ test.describe("glass compare follows the design", () => {
       await route.fulfill({ response, json: body });
     });
     await openCompare(page, 1280, { signedIn: true });
-    await expect(
-      page.getByRole("button", { name: /^Model .* on Alt,/ }),
-    ).toBeVisible();
+    // The model button names a model, not a provider. Only Alt's Smart can't
+    // search, so the line on Smart alone shows this chat uses Alt.
     await page.getByRole("button", { name: "First model" }).click();
     await expect(
       page.getByRole("menuitemradio", { name: /^Smart/ }),
     ).toContainText("Can't search");
+    await expect(
+      page.getByRole("menuitemradio", { name: /^Fast/ }),
+    ).not.toContainText("Can't search");
     await page.unrouteAll({ behavior: "wait" });
   });
 

@@ -1,0 +1,21 @@
+html[data-glass] .g-effort-tag {
+  display: inline-block;
+  flex: none;
+  font-size: max(12px, 0.82em);
+  font-weight: 600;
+  line-height: 1.42;
+  padding: 0 0.42em;
+  border: 1px solid color-mix(in srgb, currentColor 58%, transparent);
+  border-radius: 0.46em;
+  white-space: nowrap;
+}
+
+html[data-glass].ic .g-effort-tag {
+  border-color: currentColor;
+}
+
+@media (forced-colors: active) {
+  html[data-glass] .g-effort-tag {
+    border-color: currentColor;
+  }
+}

@@ -504,6 +504,8 @@ export interface ComposerHandle {
   // composer — never over something typed since. True when it restored.
   restoreDraft: (text: string, attachments: AttachmentPart[]) => boolean;
   clearAttachments: (reason?: "unsupported" | "manual") => void;
+  // Puts back files that a model change removed.
+  restoreAttachments: (files: AttachmentPart[]) => void;
   clearComposer: () => void;
   focus: () => void;
   // Toggle on-device dictation (STT). No-op when the browser lacks the Web
@@ -1733,6 +1735,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         return true;
       },
       clearAttachments,
+      restoreAttachments: (files: AttachmentPart[]) => {
+        attachmentsRef.current = files;
+        setAttachments(files);
+        setAttachmentNotice(null);
+      },
       clearComposer: () => {
         prevValueRef.current = "";
         valueRef.current = "";

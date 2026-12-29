@@ -4,6 +4,7 @@ import "./composer-glass.css";
 
 import {
   forwardRef,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -37,6 +38,7 @@ import {
   ComposerSkinDraft,
   ComposerSkinPlus,
 } from "@/components/chat/composer";
+import { hasOtherModel, unreadableInChat } from "@/components/chat/model-copy-glass";
 import { Glass } from "@/components/glass/glass";
 import {
   MenuGlass,
@@ -49,6 +51,11 @@ import {
 import type { ComposerSearchState } from "@/lib/composer-search-state";
 import { estimateTurnCost } from "@/lib/cost-estimate";
 import { formatAttachmentSize } from "@/lib/format-attachment-size";
+import {
+  FLASH_MODEL_ID,
+  ModelChoiceContext,
+  type ModelChoice,
+} from "@/lib/model-choice";
 import { useLayout } from "@/lib/use-layout";
 import type { ModelTier } from "@/lib/types";
 
@@ -350,6 +357,61 @@ function guestToolsCopy(live: ComposerGlassLive): {
   };
 }
 
+let measureContext: CanvasRenderingContext2D | null = null;
+
+function textWidth(field: HTMLElement, text: string): number {
+  measureContext ??= document.createElement("canvas").getContext("2d");
+  if (!measureContext) return 0;
+  const style = getComputedStyle(field);
+  measureContext.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return measureContext.measureText(text).width;
+}
+
+function setPillWidth(card: HTMLElement): void {
+  const picker = visiblePicker(card);
+  if (!picker) return;
+  card.style.setProperty(
+    "--g-composer-pill",
+    `${Math.ceil(picker.getBoundingClientRect().width)}px`,
+  );
+}
+
+function rowOverflows(card: HTMLElement): boolean {
+  const row = card.querySelector<HTMLElement>(".g-composer-row");
+  if (!row) return false;
+  if (row.scrollWidth > row.clientWidth + 0.5) return true;
+  return [...row.querySelectorAll<HTMLElement>(".g-composer-tool span")].some(
+    (word) => word.scrollWidth > word.clientWidth + 0.5,
+  );
+}
+
+// When the phone's row is too narrow the effort stays. The rest gives way one
+// step at a time, as far as needed: 1 the long placeholder, 2 a chip's word and
+// the button's arrow, 3 the model's long name, 4 a long id, 5 the name itself.
+function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean) {
+  card.dataset.tools = toolsAreOn(liveState) ? "true" : "false";
+  card.dataset.fit = "0";
+  let placeholder = FIELD_NAME;
+  setPillWidth(card);
+  if (phoneLayout && !expanded) {
+    const fits = (text: string) => textWidth(field, text) + 6 <= field.clientWidth;
+    if (window.innerWidth <= 390 || !fits(FIELD_NAME)) {
+      placeholder = "Message";
+      for (let level = 1; level <= 5; level += 1) {
+        card.dataset.fit = String(level);
+        setPillWidth(card);
+        if (fits(placeholder)) break;
+      }
+    }
+  } else if (phoneLayout) {
+    for (let level = 2; level <= 5 && rowOverflows(card); level += 1) {
+      card.dataset.fit = String(level);
+      setPillWidth(card);
+    }
+  }
+  if (field.placeholder !== placeholder) field.placeholder = placeholder;
+}
+
 function syncComposerChrome(): void {
   const field = liveField();
   const card = liveCard();
@@ -357,7 +419,6 @@ function syncComposerChrome(): void {
   if (!field || !card || !host) return;
 
   host.classList.add("g-composer-host");
-  if (field.placeholder !== FIELD_NAME) field.placeholder = FIELD_NAME;
   if (field.getAttribute("aria-label") !== FIELD_NAME) {
     field.setAttribute("aria-label", FIELD_NAME);
   }
@@ -369,6 +430,7 @@ function syncComposerChrome(): void {
     field.value.length > 0 ||
     document.activeElement === field ||
     composerHasAttachments() ||
+    card.querySelector('[data-testid="model-note"]') !== null ||
     card.dataset.slash === "true" ||
     toolsAreOn(liveState);
   const wasRest = card.dataset.expanded === "false";
@@ -383,14 +445,7 @@ function syncComposerChrome(): void {
   }
 
   placeWelcomeHome();
-
-  const picker = visiblePicker(card);
-  if (picker) {
-    card.style.setProperty(
-      "--g-composer-pill",
-      `${Math.ceil(picker.getBoundingClientRect().width)}px`,
-    );
-  }
+  fitRow(card, field, expanded);
 }
 
 // The globe says what is true now. It gets a word, and stays in sight on the
@@ -595,12 +650,11 @@ function costWarning(
 
 function ComposerGlassCost({ draft }: { draft: ComposerSkinDraft }) {
   const live = useComposerGlassLive();
-  const usd = costWarning(
-    draft,
-    live.priceTier,
-    live.usualCostUsd,
-    live.historyTokens,
-  );
+  // A research plan has its own estimate.
+  const research = useContext(ModelChoiceContext)?.deepResearch === true;
+  const usd = research
+    ? null
+    : costWarning(draft, live.priceTier, live.usualCostUsd, live.historyTokens);
   // Announced when the warning appears, not again as the amount grows.
   const [announcement, setAnnouncement] = useState("");
   if (usd !== null && !announcement) {
@@ -621,6 +675,99 @@ function ComposerGlassCost({ draft }: { draft: ComposerSkinDraft }) {
       ) : null}
       <span className="g-composer-live" aria-live="polite">
         {announcement}
+      </span>
+    </>
+  );
+}
+
+interface ModelNote {
+  text: string;
+  action?: "change" | "sign-in";
+  // Send is off while this shows.
+  blocks?: boolean;
+}
+
+// Says when the chosen model can't do what the chat asks. It never changes the
+// model. Only the first that applies shows.
+function modelNote(choice: ModelChoice): ModelNote | null {
+  const { model, refused, messages, noteAccepted } = choice;
+  const name = model.shortName;
+  const change = (suits?: Parameters<typeof hasOtherModel>[1]) =>
+    hasOtherModel(choice, suits) ? ("change" as const) : undefined;
+  if (choice.deepResearch && model.id !== FLASH_MODEL_ID) {
+    const flash = choice.models.find((item) => item.id === FLASH_MODEL_ID);
+    const unread = flash ? unreadableInChat(flash, messages) : null;
+    return {
+      text: `Deep Research runs on V4.1 Flash, not ${name}.${unread ? ` It can’t read the ${unread} in this chat.` : ""}`,
+    };
+  }
+  if (!model.available && !model.requiresOwnKey) {
+    const last = messages[messages.length - 1];
+    if (last?.error?.code !== "MODEL_UNAVAILABLE") {
+      return { text: `${name} isn’t available right now.`, action: change() };
+    }
+    return null;
+  }
+  if (!model.available) {
+    return {
+      text: `${name} needs your ${model.providerLabel} key.`,
+      action: change(),
+      blocks: true,
+    };
+  }
+  if (noteAccepted) return null;
+  if (refused) {
+    return {
+      text: `${refused.shortName} needs an account, so this chat uses V4.1 Flash.`,
+      action: "sign-in",
+    };
+  }
+  const unread = unreadableInChat(model, messages);
+  if (!unread) return null;
+  return {
+    text: `${name} can’t read the ${unread} in this chat. It answers from the text only.`,
+    action: change((other) =>
+      unread === "image" ? other.supportsVision : other.supportsAttachments,
+    ),
+  };
+}
+
+function ComposerGlassNote() {
+  const choice = useContext(ModelChoiceContext);
+  const live = useComposerGlassLive();
+  const note = choice && !live.compare ? modelNote(choice) : null;
+  // Announced once, when it appears or changes.
+  return (
+    <>
+      {note ? (
+        <p
+          className="g-composer-cost g-composer-note"
+          data-testid="model-note"
+          data-blocks={note.blocks || undefined}
+        >
+          <Info size={17} aria-hidden="true" />
+          <span>{note.text}</span>
+          {note.action === "change" ? (
+            <button
+              type="button"
+              aria-label="Change model"
+              onClick={() => {
+                const card = liveCard();
+                if (card) visiblePicker(card)?.click();
+              }}
+            >
+              Change
+            </button>
+          ) : null}
+          {note.action === "sign-in" ? (
+            <button type="button" onClick={() => choice?.signIn()}>
+              Sign In
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      <span className="g-composer-live" aria-live="polite">
+        {note?.text ?? ""}
       </span>
     </>
   );
@@ -786,6 +933,7 @@ function ComposerGlassInCard(draft: ComposerSkinDraft) {
     <>
       <ComposerGlassMaterial attached={draft.attachments.length > 0} />
       <ComposerGlassTray draft={draft} />
+      <ComposerGlassNote />
       <ComposerGlassCost draft={draft} />
       {draft.heard !== null ? (
         <ComposerGlassDictation
@@ -809,25 +957,23 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
     search.kind !== "none" &&
     (search.kind === "provider" || live.tier?.supportsWebSearch === false);
   const searchDisabled = search?.kind === "none" || providerCantSearch;
+  const choice = useContext(ModelChoiceContext);
+  // Research runs on V4.1 Flash, which can't read files.
+  const attached = plus.open && composerHasAttachments();
+  const researching = choice !== null && live.deepResearchEnabled;
   // Offered only when one choice in the Model panel adds what is missing:
   // another tier, or another provider for this one.
-  const canChangeModel =
-    !!live.tier &&
-    [
-      ...live.tiers.filter((tier) => tier.providerRouteStatus === "available"),
-      ...(live.tier.providerOptions ?? []).filter(
-        (option) => option.status === "available",
-      ),
-    ].some(
-      (choice) =>
-        (providerCantSearch && choice.supportsWebSearch) ||
-        (!plus.supportsAttachments && choice.supportsAttachments),
-    );
+  const adds = (other: { supportsWebSearch: boolean; supportsAttachments: boolean }) =>
+    (providerCantSearch && other.supportsWebSearch) ||
+    (!plus.supportsAttachments && other.supportsAttachments);
+  const canChangeModel = choice !== null && hasOtherModel(choice, adds);
   const attachHint = plus.attachmentsFull
     ? "4 files is the maximum"
-    : plus.supportsAttachments
-      ? "Up to 4 files, 5 MB each"
-      : `${provider} doesn't accept files`;
+    : researching
+      ? "Not with Deep Research on"
+      : plus.supportsAttachments
+        ? "Up to 4 files, 5 MB each"
+        : `${provider} doesn't accept files`;
 
   return (
     <MenuGlass open={plus.open} onOpenChange={plus.onOpenChange}>
@@ -872,7 +1018,14 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
           <MenuGlassCheckboxItem
             data-testid="deep-research-toggle"
             icon={<Telescope size={20} />}
-            subtitle="Next message only. You approve a plan first"
+            subtitle={
+              attached
+                ? "Can’t read files. Remove them first"
+                : choice && choice.model.id !== FLASH_MODEL_ID
+                  ? `Next message only. Runs on V4.1 Flash, not ${choice.model.shortName}. You approve a plan first`
+                  : "Next message only. You approve a plan first"
+            }
+            disabled={attached && !live.deepResearchEnabled}
             checked={live.deepResearchEnabled}
             closeOnClick={false}
             onCheckedChange={(next) => live.onToggleDeepResearch?.(next)}
@@ -894,7 +1047,9 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
         <MenuGlassItem
           icon={<Paperclip size={20} />}
           subtitle={attachHint}
-          disabled={!plus.supportsAttachments || plus.attachmentsFull}
+          disabled={
+            !plus.supportsAttachments || plus.attachmentsFull || researching
+          }
           onClick={plus.onAttach}
         >
           Attach File
@@ -905,7 +1060,9 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
           subtitle={
             plus.supportsVision ? undefined : `${provider} can't read images`
           }
-          disabled={!plus.supportsAttachments || !plus.supportsVision}
+          disabled={
+            !plus.supportsAttachments || !plus.supportsVision || researching
+          }
           onClick={plus.onCamera}
         >
           Take Photo
@@ -1069,7 +1226,11 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       field.addEventListener("blur", onChange);
       window.addEventListener("resize", onChange);
       const observer = new MutationObserver(onChange);
-      observer.observe(host, { childList: true, subtree: true });
+      observer.observe(host, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
       const pageObserver = new MutationObserver(() => placeWelcomeHome());
       pageObserver.observe(document.body, { childList: true, subtree: true });
       window.addEventListener("scroll", onChange, true);

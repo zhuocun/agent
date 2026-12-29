@@ -8,6 +8,9 @@
 // (dynamic lookups are not inlined).
 // See node_modules/next/dist/docs/01-app/02-guides/environment-variables.md.
 import type {
+  EffortId,
+  ModelDefaults,
+  ModelOption,
   AccountInfo,
   ActivityEvent,
   Conversation,
@@ -40,6 +43,8 @@ export interface BootstrapResponse {
   preferences: UserPreferences;
   usage: UsageBudget;
   modelTiers: ModelTier[];
+  models?: ModelOption[];
+  modelDefaults?: ModelDefaults;
   suggestions: PromptSuggestion[];
   conversations: ConversationSummary[];
   // Projects/Spaces. May be absent on a stale BE; the FE treats a missing
@@ -409,7 +414,9 @@ export function searchHistory(
 
 export function createConversation(
   body: {
-    selectedTierId: ModelTierId;
+    // One of the two.
+    selectedTierId?: ModelTierId;
+    selectedModelId?: string;
     isTemporary?: boolean;
     providerId?: string;
     // Project/Space to file the new conversation under. When the project
@@ -448,6 +455,7 @@ export function patchConversation(
     projectId?: string | null;
     archived?: boolean;
     tagIds?: string[];
+    selectedModelId?: string;
   },
   signal?: AbortSignal,
 ): Promise<Conversation> {
@@ -521,6 +529,8 @@ export interface PutPreferencesOptions {
   // saved default. An incidental save omits it, the same way an old client
   // does, so a stale "unset" cannot erase a remembered on or off.
   webSearchChoice?: "on" | "off";
+  // Likewise the effort: sent only when the reader just chose it.
+  defaultEffort?: EffortId;
 }
 
 export interface PutPreferencesResult {
@@ -540,10 +550,12 @@ export async function putPreferences(
   const fields: Record<string, unknown> = { ...prefs };
   delete fields.updatedAt;
   delete fields.webSearchChoice;
+  delete fields.chosenEffort;
   const body: Record<string, unknown> = { ...fields };
   if (options?.webSearchChoice) {
     body.webSearchChoice = options.webSearchChoice;
   }
+  if (options?.defaultEffort) body.defaultEffort = options.defaultEffort;
   if (options && options.baseUpdatedAt !== undefined) {
     body.baseUpdatedAt = options.baseUpdatedAt;
   }

@@ -62,18 +62,15 @@ async function pickStandupTemplate(page: Page) {
   await page.getByTestId("template-picker-option").click();
 }
 
-// Price only the Fast tier, at $100 per million input tokens, so one token is
-// $0.0001 and a warning on Auto proves it assumed the Fast price.
-async function priceOnlyFast(page: Page) {
+// Price only V4.1 Flash, at $100 per million input tokens, so one token is
+// $0.0001 and a warning proves it used the chosen model's price.
+async function priceOnlyFlash(page: Page) {
   await page.route("**/api/bootstrap", async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    for (const tier of body.modelTiers) {
-      const price = tier.id === "fast" ? 100 : 0;
-      for (const priced of [tier, ...(tier.providerOptions ?? [])]) {
-        priced.listPriceInPerM = price;
-        priced.listPriceOutPerM = 0;
-      }
+    for (const model of body.models) {
+      model.priceInPerM = model.id === "deepseek-flash" ? 100 : 0;
+      model.priceOutPerM = 0;
     }
     await route.fulfill({ response, json: body });
   });
@@ -141,6 +138,7 @@ async function stubBootstrap(
   change: (body: {
     preferences: Record<string, unknown>;
     modelTiers: Array<Record<string, unknown>>;
+    models: Array<Record<string, unknown>>;
   }) => void,
 ) {
   await page.route("**/api/bootstrap", async (route) => {
@@ -459,7 +457,7 @@ test.describe("glass composer", () => {
   });
 
   test("no cost line before any answer has finished", async ({ page }) => {
-    await priceOnlyFast(page);
+    await priceOnlyFlash(page);
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await page.getByTestId("composer-textarea").fill("a".repeat(20_000));
@@ -468,7 +466,7 @@ test.describe("glass composer", () => {
   });
 
   test("cost line needs ten times the usual answer cost", async ({ page }) => {
-    await priceOnlyFast(page);
+    await priceOnlyFlash(page);
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await sendAnswerCosting(page, 0.02);
@@ -497,7 +495,7 @@ test.describe("glass composer", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 768, height: 480 });
-    await priceOnlyFast(page);
+    await priceOnlyFlash(page);
     await gotoWithGlass(page, "/?text=AX5");
     await waitForBootstrap(page);
     await sendAnswerCosting(page, 0.02);
@@ -516,7 +514,7 @@ test.describe("glass composer", () => {
   test("cost line needs five cents and counts CJK by character", async ({
     page,
   }) => {
-    await priceOnlyFast(page);
+    await priceOnlyFlash(page);
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await sendAnswerCosting(page, 0.001);
@@ -702,7 +700,7 @@ test.describe("glass composer", () => {
   test("cost line counts the conversation that goes out with it", async ({
     page,
   }) => {
-    await priceOnlyFast(page);
+    await priceOnlyFlash(page);
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await sendAnswerCosting(page, 0.001);
@@ -863,39 +861,15 @@ test.describe("glass composer", () => {
     expect(second!.x).toBeGreaterThan(first!.x);
   });
 
-  test("plus menu offers Change Model when another provider can search", async ({
+  test("plus menu offers Change Model when another model can search", async ({
     page,
   }) => {
     await stubBootstrap(page, (body) => {
-      for (const tier of body.modelTiers) {
-        tier.supportsWebSearch = false;
-        tier.providerOptions = [];
+      for (const model of body.models) {
+        model.supportsWebSearch = model.id === "deepseek-v4-pro";
       }
-      const auto = body.modelTiers.find((tier) => tier.id === "auto")!;
-      const current = {
-        providerId: auto.providerId,
-        label: auto.providerLabel,
-        status: "available",
-        modelLabel: auto.modelLabel,
-        supportsWebSearch: false,
-        supportsAttachments: true,
-        defaultRouteEligible: true,
-        dataPolicy: null,
-        listPriceInPerM: 0,
-        listPriceOutPerM: 0,
-      };
-      auto.providerOptions = [
-        current,
-        {
-          ...current,
-          providerId: "other",
-          label: "Other",
-          supportsWebSearch: true,
-        },
-      ];
     });
     await openSignedIn(page, 390, 844);
-    // The current picker keeps Provider under Advanced, and an open one stays.
     await expect(
       page.locator('[data-glass-mount="model-mode-picker-glass"]'),
     ).toBeAttached({ timeout: 15_000 });
@@ -915,19 +889,18 @@ test.describe("glass composer", () => {
       "true",
     );
     await expect(
-      page.getByRole("button", { name: "Provider", exact: true }),
+      page.getByTestId("model-option-deepseek-v4-pro"),
     ).toBeVisible();
   });
 
-  // Only the tier in use lacks files; `others` says whether another tier has them.
+  // Only the model in use lacks files; `others` says whether another one has them.
   for (const others of [true, false]) {
     test(`plus menu ${others ? "offers" : "hides"} Change Model when ${
-      others ? "another tier can take files" : "nothing can take files"
+      others ? "another model can take files" : "nothing can take files"
     }`, async ({ page }) => {
       await stubBootstrap(page, (body) => {
-        for (const tier of body.modelTiers) {
-          tier.supportsAttachments = others && tier.id !== "auto";
-          tier.providerOptions = [];
+        for (const model of body.models) {
+          model.supportsAttachments = others && model.id !== "deepseek-flash";
         }
       });
       await openSignedIn(page, 390, 844);
@@ -1011,40 +984,20 @@ test.describe("glass composer", () => {
     page,
   }) => {
     await stubBootstrap(page, (body) => {
-      for (const tier of body.modelTiers) {
-        const base = {
-          providerId: tier.providerId,
-          label: tier.providerLabel,
-          status: "available",
-          modelLabel: tier.modelLabel,
-          supportsWebSearch: true,
-          supportsAttachments: true,
-          defaultRouteEligible: true,
-          dataPolicy: null,
-          listPriceInPerM: 0,
-          listPriceOutPerM: 0,
-        };
-        tier.providerOptions = [
-          base,
-          {
-            ...base,
-            providerId: "other",
-            label: "Other",
-            supportsAttachments: false,
-          },
-        ];
+      for (const model of body.models) {
+        model.supportsAttachments = model.id !== "deepseek-v4-pro";
       }
     });
     await openSignedIn(page, 1280, 800);
     await modelModeTrigger(page).click();
-    await page.getByRole("button", { name: "Provider", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: /Other/ }).click();
+    await page.getByTestId("model-option-deepseek-v4-pro").click();
     await page.keyboard.press("Escape");
     await page.getByTestId("composer-more-actions").click();
     await expect(
       page.getByRole("menuitem", { name: /^Attach File/ }),
     ).toContainText("doesn't accept files");
     await expect(page.getByText("Attachments were removed")).toHaveCount(0);
+    await expect(page.getByText("so they were removed")).toHaveCount(0);
   });
 
   test("globe follows the Search default from Settings", async ({ page }) => {
@@ -1367,29 +1320,10 @@ test.describe("glass composer", () => {
   test("search is not available when only an unusable provider offers it", async ({
     page,
   }) => {
+    // Only models the reader has no key for can search.
     await stubBootstrap(page, (body) => {
-      for (const tier of body.modelTiers) {
-        const current = {
-          providerId: tier.providerId,
-          label: tier.providerLabel,
-          modelLabel: tier.modelLabel,
-          supportsAttachments: true,
-          defaultRouteEligible: true,
-          dataPolicy: null,
-          listPriceInPerM: 0,
-          listPriceOutPerM: 0,
-        };
-        tier.supportsWebSearch = false;
-        tier.providerOptions = [
-          { ...current, status: "available", supportsWebSearch: false },
-          {
-            ...current,
-            providerId: "down",
-            label: "Down",
-            status: "unavailable",
-            supportsWebSearch: true,
-          },
-        ];
+      for (const model of body.models) {
+        model.supportsWebSearch = model.requiresOwnKey;
       }
     });
     await openSignedIn(page, 390, 844);

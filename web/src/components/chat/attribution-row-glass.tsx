@@ -4,29 +4,10 @@ import type { ComponentProps, ComponentType } from "react";
 import { Route } from "lucide-react";
 
 import type { AttributionRow } from "@/components/chat/attribution-row";
+import { EffortTagGlass, EFFORTS } from "@/components/chat/effort-tag-glass";
 import { MODEL_TIERS_BY_ID } from "@/lib/model-tiers";
-import type { ModelTierId } from "@/lib/types";
 
 import "./answer-glass.css";
-
-type ServedTierId = Exclude<ModelTierId, "auto">;
-
-function servedTierLabelFor(id: ServedTierId): string {
-  return MODEL_TIERS_BY_ID[id].label;
-}
-
-function requestedTierLabelFor(id: ModelTierId): string {
-  return MODEL_TIERS_BY_ID[id].label;
-}
-
-function assertServedTier(id: ModelTierId): ServedTierId {
-  if (id === "auto") {
-    throw new Error(
-      "attribution.servedTierId must be a concrete tier; 'auto' must be resolved upstream",
-    );
-  }
-  return id;
-}
 
 export function AttributionRowGlass({
   current: _Current,
@@ -35,22 +16,30 @@ export function AttributionRowGlass({
   current: ComponentType<ComponentProps<typeof AttributionRow>>;
 }) {
   void _Current;
-  const { substitution, isByok, servedModelLabel, outputFormat } = attribution;
+  const { substitution, isByok, servedModelLabel, outputFormat, effort } =
+    attribution;
   const jsonInvalid = attribution.outputValid === false;
-  const servedTierId = assertServedTier(attribution.servedTierId);
   const providerLabel = attribution.providerLabel?.trim() || undefined;
-  const tierLabel = servedTierLabelFor(servedTierId);
   const byokLabel = providerLabel
     ? `Your ${providerLabel} key`
     : "Your API key";
+  // An answer asked for by tier has no recorded model name to quote.
+  const asked =
+    attribution.requestedModelLabel ??
+    MODEL_TIERS_BY_ID[attribution.requestedTierId].label;
+  // Deep Research runs on V4.1 Flash whatever was chosen. Nothing switched.
+  const researched =
+    !substitution &&
+    attribution.requestedModelLabel !== undefined &&
+    attribution.requestedModelLabel !== servedModelLabel;
 
   const triggerLabel = [
-    substitution
-      ? `Rerouted from ${requestedTierLabelFor(attribution.requestedTierId)} tier`
-      : null,
-    `served by ${servedModelLabel}`,
+    substitution ? `Rerouted from ${asked}` : null,
+    researched
+      ? `Deep Research on ${servedModelLabel}, not ${asked}`
+      : `served by ${servedModelLabel}`,
+    effort ? EFFORTS[effort].spoken : null,
     providerLabel ? `provider ${providerLabel}` : null,
-    `${tierLabel} tier`,
     isByok ? `billed to ${byokLabel.toLowerCase()}` : null,
     outputFormat !== undefined
       ? jsonInvalid
@@ -71,14 +60,25 @@ export function AttributionRowGlass({
               <Route aria-hidden size={20} />
             </span>
             <span>
-              You chose {requestedTierLabelFor(attribution.requestedTierId)}.{" "}
-              {servedModelLabel} answered instead.{" "}
+              You chose {asked}. {servedModelLabel} answered instead.{" "}
               <span className="g-note-sec">{substitution.reasonText}</span>
             </span>
           </div>
         ) : null}
         <div className="g-attr g-foot-model">
-          {substitution ? null : <span>{servedModelLabel}</span>}
+          {substitution && !effort ? null : (
+            <span>
+              {researched
+                ? `Deep Research on ${servedModelLabel}, not ${asked}`
+                : servedModelLabel}
+              {effort ? (
+                <>
+                  {" "}
+                  <EffortTagGlass effort={effort} />
+                </>
+              ) : null}
+            </span>
+          )}
           {isByok ? <span>{byokLabel}</span> : null}
           {outputFormat !== undefined ? (
             <span>{jsonInvalid ? "JSON output (invalid)" : "JSON output"}</span>

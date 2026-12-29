@@ -192,13 +192,10 @@
   color: var(--label2);
   font-variant-numeric: tabular-nums;
 }
-:root[data-glass] .g-model-pane .g-row .g-model-price {
-  display: block;
-  margin-top: 3px;
-  font-size: var(--fn);
-  line-height: var(--fn-l);
-  color: var(--label2);
-  font-variant-numeric: tabular-nums;
+:root[data-glass] .g-model-pane .g-row .g-model-action {
+  flex: none;
+  align-self: center;
+  color: var(--tint);
 }
 :root[data-glass] .g-model-pane .g-row .g-model-check {
   width: 22px;
@@ -208,14 +205,16 @@
   place-items: center;
   min-height: 22px;
 }
-:root[data-glass] .g-model-pane .g-row .g-model-value {
+/* An unavailable model stays readable and checked, and cannot be chosen. */
+:root[data-glass] .g-model-pane .g-row[aria-disabled="true"] .g-model-name {
   color: var(--label2);
-  text-align: right;
-  max-width: 55%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+:root[data-glass] .g-model-pane > .g-ft {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: calc(var(--fn) * 1.42);
 }
 :root[data-glass] .g-model-pane .g-seg {
   margin: 0;
@@ -224,6 +223,33 @@
   color: var(--label3);
   flex: none;
 }
+/* The popover is never taller than the room on its side, down to 240px. The
+   shared popover already scrolls only its content. */
+:root[data-glass] .g-model-popup.g-pop-popup > .g-pop {
+  max-height: min(620px, max(240px, var(--available-height)));
+}
+
+/* The name gives way before the effort does. composer-glass sets data-fit. */
+:root[data-glass] .g-model-pill .g-model-pill-tiny {
+  display: none;
+}
+:root[data-glass] .g-composer-card[data-tools="true"] .g-model-chev,
+:root[data-glass] .g-composer-card:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-chev {
+  display: none;
+}
+:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-pill-full {
+  display: none;
+}
+:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-pill-tiny {
+  display: inline;
+}
+:root[data-glass] .g-composer-card[data-fit="4"] .g-model-pill-label {
+  max-width: 9ch;
+}
+:root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill:has(.g-effort-tag) .g-model-pill-label {
+  display: none;
+}
+
 @media (forced-colors: active) {
   :root[data-glass] .g-model-pill,
   :root[data-glass] .g-welcome-temp .g-btn {

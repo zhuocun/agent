@@ -24,6 +24,40 @@ export interface ProviderDataPolicy {
   policyLabel: string;
 }
 
+export type EffortId = "off" | "low" | "high" | "max";
+
+// One model a person can pick, as bootstrap lists it. Mirrors `ModelOption` in
+// api/app/schemas/tier.py.
+export interface ModelOption {
+  id: string;
+  providerId: string;
+  providerLabel: string;
+  name: string;
+  shortName: string;
+  requiresAccount: boolean;
+  requiresOwnKey: boolean;
+  available: boolean;
+  // Empty when the model has no effort setting.
+  efforts: EffortId[];
+  supportsWebSearch: boolean;
+  supportsAttachments: boolean;
+  supportsVision: boolean;
+  // Per million tokens, at the price in force now.
+  priceInPerM: number;
+  priceOutPerM: number;
+  cacheReadPerM?: number | null;
+  isPeakPrice?: boolean;
+  priceChangesAt?: string | null;
+  dataPolicy?: ProviderDataPolicy | null;
+}
+
+// The person's default model and effort, apart from `preferences`.
+export interface ModelDefaults {
+  defaultModelId: string;
+  defaultEffort?: EffortId | null;
+  heldEffort?: EffortId | null;
+}
+
 export interface ModelTier {
   id: ModelTierId;
   label: string; // user-facing: never a raw model ID
@@ -179,6 +213,13 @@ export interface ModelAttribution {
   // the "Memory used here" chip from this turn-level count. Mirrors the new
   // optional field on the BE `terminal` frame's attribution.
   memoryApplied?: number;
+  // Recorded only for a request that named a model: the model that answered and
+  // the effort it ran at, and, when another was asked for, that one.
+  modelId?: string;
+  effort?: EffortId;
+  requestedModelId?: string;
+  requestedModelLabel?: string;
+  requestedEffort?: EffortId;
   // Present after Continue when the message total covers more than one
   // provider call. Each entry is that call's own receipt.
   callBreakdowns?: CostBreakdown[];
@@ -458,6 +499,8 @@ export interface Conversation {
   title: string;
   messages: ChatMessage[];
   selectedTierId: ModelTierId;
+  selectedModelId?: string;
+  heldEffort?: EffortId | null;
   isTemporary: boolean;
   // Per-conversation retention override in days. `null`/absent = inherit
   // the user's global `UserPreferences.retentionDays`. Drives the kebab
@@ -531,6 +574,8 @@ export interface Project {
   name: string;
   customInstructions?: string | null;
   defaultTierId?: ModelTierId | null;
+  defaultModelId?: string | null;
+  heldEffort?: EffortId | null;
   retentionDays?: number | null;
   perConversationBudgetUsd?: number | null;
   createdAt: string;
@@ -544,6 +589,8 @@ export interface ProjectSummary {
   name: string;
   customInstructions?: string | null;
   defaultTierId?: ModelTierId | null;
+  defaultModelId?: string | null;
+  heldEffort?: EffortId | null;
   retentionDays?: number | null;
   perConversationBudgetUsd?: number | null;
 }
@@ -563,6 +610,9 @@ export interface Tag {
 // Privacy-first defaults: temporary off, training opt-in OFF.
 export interface UserPreferences {
   defaultTierId: ModelTierId;
+  // Client only: the effort the person chose, seeded from `modelDefaults`. The
+  // PUT sends it as `defaultEffort` when it was just chosen.
+  chosenEffort?: EffortId | null;
   temporaryByDefault: boolean;
   trainingOptIn: boolean; // default false — conversations are not used for training
   sendOnEnter: boolean;

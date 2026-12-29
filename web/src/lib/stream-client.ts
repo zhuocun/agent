@@ -52,6 +52,7 @@ import type {
   AttachmentPart,
   JsonValue,
   ModelAttribution,
+  EffortId,
   ModelTierId,
   MessagePart,
   ReasoningEffortId,
@@ -193,7 +194,11 @@ export interface TerminalResult {
 export interface StartArgs {
   conversationId: string;
   clientMessageId: string; // FE-minted UUID; powers idempotent replay.
-  tierId: ModelTierId;
+  // A send names a tier or a model, not both.
+  tierId?: ModelTierId;
+  modelId?: string;
+  // With `modelId`: the effort for this answer.
+  effort?: EffortId;
   // Optional provider route for per-turn model selection. Older backends ignore
   // the field; newer backends use it to resolve the tier binding.
   providerId?: string;
@@ -1462,7 +1467,9 @@ export function useApiStream(
       // don't pin Pydantic defaults to `null` on the wire.
       const body: Record<string, unknown> = {
         clientMessageId: args.clientMessageId,
-        tierId: args.tierId,
+        ...(args.modelId
+          ? { modelId: args.modelId, effort: args.effort }
+          : { tierId: args.tierId }),
         text: args.text,
       };
       if (args.providerId !== undefined) body.providerId = args.providerId;

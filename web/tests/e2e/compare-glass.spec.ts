@@ -697,7 +697,10 @@ test.describe("glass compare follows the design", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await modelModeTrigger(page).click();
-    await page.getByRole("radio", { name: /^Smart\b/ }).click();
+    // V4 Pro is what Compare's "Smart" side runs.
+    const v4Pro = page.getByTestId("model-option-deepseek-v4-pro");
+    await v4Pro.click();
+    await expect(v4Pro).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
     await enableCompare(page);

@@ -18,7 +18,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-top: calc(var(--g-top) + 44px + 20px + var(--nt));
-  scroll-padding-bottom: calc(var(--dockb, 68px) + 12px);
+  scroll-padding-bottom: calc(var(--dockb, 68px) + 68px);
 }
 
 :root[data-glass] .g-msg-col {
@@ -33,9 +33,20 @@
   padding-bottom: calc(var(--dockb, 68px) + 24px);
 }
 
+/* Room for a waiting button row to rest 68px above the composer. */
+:root[data-glass] .g-msg-col[data-approval-pending] {
+  padding-bottom: calc(var(--dockb, 68px) + 68px);
+}
+
 :root[data-glass] .g-msg-row {
   min-width: 0;
   list-style: none;
+}
+
+/* Streamdown gives a code block off screen a 200 px placeholder. The list
+   measures rows off screen, so the blocks must have their real height. */
+:root[data-glass] .g-msg-row [data-streamdown="code-block"] {
+  content-visibility: visible !important;
 }
 
 :root[data-glass] .g-pin-spacer {

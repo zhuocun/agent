@@ -92,6 +92,7 @@ interface ComposerGlassLive {
   usualCostUsd: number | null;
   priceTier: ModelTier | undefined;
   tier: ModelTier | undefined;
+  tiers: ModelTier[];
   webSearchDefault: boolean | undefined;
   historyTokens: number;
   expanded: boolean;
@@ -113,6 +114,7 @@ const DEFAULT_LIVE: ComposerGlassLive = {
   usualCostUsd: null,
   priceTier: undefined,
   tier: undefined,
+  tiers: [],
   webSearchDefault: undefined,
   historyTokens: 0,
   expanded: true,
@@ -171,7 +173,9 @@ function visiblePicker(card: HTMLElement): HTMLElement | null {
   return null;
 }
 
+// Compare sends neither tool, so it neither shows them nor makes room.
 function toolsAreOn(live: ComposerGlassLive): boolean {
+  if (live.compare) return false;
   return (
     (live.showDeepResearch && live.deepResearchEnabled) || live.jsonModeEnabled
   );
@@ -258,13 +262,19 @@ function placeWelcomeHome(): void {
     host.dataset.home = "true";
     host.style.position = "fixed";
     host.style.left = `${Math.round(box.left)}px`;
-    host.style.top = `${Math.round(box.top)}px`;
     host.style.width = `${Math.round(Math.min(box.width, 720))}px`;
     host.style.right = "auto";
     host.style.bottom = "auto";
     host.style.margin = "0";
     host.style.zIndex = "30";
     host.style.transition = "";
+    // Scrolling must not carry the composer up past the toolbar, and it never
+    // goes below the window, which wins when both cannot hold. Measured last,
+    // because the width decides the height.
+    const toolbar = document.querySelector(".g-toolbar");
+    const floor = toolbar?.getBoundingClientRect().bottom ?? 0;
+    const dock = window.innerHeight - 16 - host.getBoundingClientRect().height;
+    host.style.top = `${Math.round(Math.min(dock, Math.max(box.top, floor)))}px`;
     scheduleHomeTick();
     return;
   }
@@ -406,7 +416,7 @@ function searchView(
       return {
         on: false,
         word: roomForWord ? "Can't Search" : "",
-        name: `Can't Search with ${search.providerName}. Change provider.`,
+        name: `Can't Search with ${search.providerName}. Change model.`,
         kind: "provider",
       };
     case "on":
@@ -442,7 +452,7 @@ function ComposerGlassTools() {
     Icon: typeof Telescope;
     onRemove: (() => void) | undefined;
   }> = [];
-  if (live.showDeepResearch && live.deepResearchEnabled) {
+  if (!live.compare && live.showDeepResearch && live.deepResearchEnabled) {
     chips.push({
       key: "deep",
       label: "Deep Research",
@@ -452,7 +462,7 @@ function ComposerGlassTools() {
         : undefined,
     });
   }
-  if (live.jsonModeEnabled) {
+  if (!live.compare && live.jsonModeEnabled) {
     chips.push({
       key: "json",
       label: "JSON Output",
@@ -799,6 +809,20 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
     search.kind !== "none" &&
     (search.kind === "provider" || live.tier?.supportsWebSearch === false);
   const searchDisabled = search?.kind === "none" || providerCantSearch;
+  // Offered only when one choice in the Model panel adds what is missing:
+  // another tier, or another provider for this one.
+  const canChangeModel =
+    !!live.tier &&
+    [
+      ...live.tiers.filter((tier) => tier.providerRouteStatus === "available"),
+      ...(live.tier.providerOptions ?? []).filter(
+        (option) => option.status === "available",
+      ),
+    ].some(
+      (choice) =>
+        (providerCantSearch && choice.supportsWebSearch) ||
+        (!plus.supportsAttachments && choice.supportsAttachments),
+    );
   const attachHint = plus.attachmentsFull
     ? "4 files is the maximum"
     : plus.supportsAttachments
@@ -893,7 +917,7 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
         >
           Use a Template
         </MenuGlassItem>
-        {!plus.supportsAttachments || providerCantSearch ? (
+        {canChangeModel ? (
           <MenuGlassItem
             icon={<Route size={20} />}
             onClick={() => {
@@ -904,7 +928,7 @@ function ComposerGlassPlusMenu(plus: ComposerSkinPlus) {
               });
             }}
           >
-            Change Provider
+            Change Model
           </MenuGlassItem>
         ) : null}
       </MenuGlassContent>
@@ -999,6 +1023,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
         usualCostUsd,
         priceTier,
         tier: estimateTier,
+        tiers,
         webSearchDefault,
         historyTokens,
         expanded: liveState.expanded,
@@ -1021,6 +1046,7 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       usualCostUsd,
       priceTier,
       estimateTier,
+      tiers,
       webSearchDefault,
       historyTokens,
       searchUnavailableReason,

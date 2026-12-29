@@ -24,6 +24,12 @@ import {
   topChromePaddingStyle,
 } from "@/lib/chat-chrome-padding";
 import { haptic } from "@/lib/use-haptic";
+import {
+  distanceToRow,
+  isRowCovered,
+  pendingButtonRow,
+  useApprovalRevealGlass,
+} from "@/components/chat/use-approval-reveal-glass";
 import { useLayout } from "@/lib/use-layout";
 import { useSpring } from "@/lib/use-spring";
 import {
@@ -216,11 +222,16 @@ function ChatOpeningGlass() {
   );
 }
 
+// How much more bottom padding the CSS gives while approval buttons wait.
+const APPROVAL_ROOM_PX = 44;
+
 function columnPaddingBottomPx(scroller: HTMLElement): number {
   const col = scroller.querySelector<HTMLElement>(".g-msg-col");
   if (!col) return 0;
   const pad = Number.parseFloat(getComputedStyle(col).paddingBottom);
-  return Number.isFinite(pad) ? pad : 0;
+  if (!Number.isFinite(pad)) return 0;
+  // Room held for a waiting button row does not move the line of what is seen.
+  return col.hasAttribute("data-approval-pending") ? pad - APPROVAL_ROOM_PX : pad;
 }
 
 function endGapPx(scroller: HTMLElement): number {
@@ -330,12 +341,16 @@ export function MessageListGlass({
   const jumpSlotRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const atAbsoluteBottomRef = useRef(true);
+  // Set while an opened chat is held at its end: where we last put it. Rows are
+  // measured after that jump, so the end moves away from it.
+  const openEndRef = useRef<{ top: number; height: number } | null>(null);
   // Where the reader was at the last size the list saw, for a resize to keep.
   const sizeRef = useRef("");
   const heldPlaceRef = useRef<"question" | "end" | null>(null);
-  // The question already pinned: its place in the thread and the local ids then.
-  // A swap to server ids brings no new local id, so it does not pin again.
-  const pinnedRef = useRef<{ index: number; locals: Set<string> } | null>(null);
+  // The question already pinned: its place in the thread and the ids then. Only
+  // a new local id that replaces rows pins again. A swap to server ids brings no
+  // new local id, and a resumed approval only appends one.
+  const pinnedRef = useRef<{ index: number; ids: string[] } | null>(null);
   const restoreRef = useRef<HeldScroll | null>(heldScroll);
   const jumpTillRef = useRef(0);
   const jumpTimerRef = useRef<number>(0);
@@ -523,6 +538,7 @@ export function MessageListGlass({
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToLatest(false);
+      openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
       return;
     }
     el.scrollTop = 0;
@@ -553,8 +569,19 @@ export function MessageListGlass({
       const margin =
         (layout.conversationWidth - dockWidth) / 2 >= layout.controlSize + 24;
       const left = jumpTillRef.current - performance.now();
-      const on = far && (margin || hovered || focused || left > 0);
-      if (far && !margin && !hovered && !focused && left > 0) {
+      // Buttons the composer covers keep Jump up until they show.
+      const waiting = pendingButtonRow(el);
+      const covered = waiting !== null && isRowCovered(el, waiting);
+      // Over the column, Jump would sit on buttons that rest lower than usual.
+      const onButtons =
+        !margin &&
+        waiting !== null &&
+        !covered &&
+        distanceToRow(el, waiting) > 0.5;
+      const on =
+        covered ||
+        (!onButtons && far && (margin || hovered || focused || left > 0));
+      if (!covered && far && !margin && !hovered && !focused && left > 0) {
         jumpTimerRef.current = window.setTimeout(
           () => syncJumpRef.current(false),
           left + 20,
@@ -563,7 +590,16 @@ export function MessageListGlass({
       setJumpVisible(on);
       jumpSpring.to(on ? 1 : 0);
       atBottomRef.current = !far;
-      atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
+      // A move up with nothing resized is the reader's, such as a screen
+      // reader's scroll, which sends no touch or key event.
+      const held = openEndRef.current;
+      if (held && held.top - el.scrollTop > 1 && el.scrollHeight === held.height) {
+        openEndRef.current = null;
+      }
+      // Until then the scroll event from our own jump may find the end further
+      // down, which does not mean the reader left it.
+      atAbsoluteBottomRef.current =
+        openEndRef.current !== null || absoluteGapPx(el) < 8;
       // Mid-resize geometry says nothing about where the reader chose to be.
       if (scrollerSize(el) !== sizeRef.current) return;
       const row = pinnedQuestionId
@@ -635,6 +671,26 @@ export function MessageListGlass({
     return () => node.removeEventListener("scroll", onScroll);
   }, [recompute, scrollerNode]);
 
+  // Anything the reader does in the list ends the hold.
+  useEffect(() => {
+    const node = scrollerNode;
+    if (!node) return;
+    const release = () => {
+      if (!openEndRef.current) return;
+      openEndRef.current = null;
+      atAbsoluteBottomRef.current = absoluteGapPx(node) < 8;
+    };
+    const types = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const type of types) {
+      node.addEventListener(type, release, { capture: true, passive: true });
+    }
+    return () => {
+      for (const type of types) {
+        node.removeEventListener(type, release, { capture: true });
+      }
+    };
+  }, [scrollerNode]);
+
   useLayoutEffect(() => {
     if (!restoreRef.current || !scrollerNode) return;
     applyHeldScroll();
@@ -661,9 +717,11 @@ export function MessageListGlass({
     const grew = current.length > (prev?.length ?? 0);
 
     if (firstCommit || disjoint) {
+      openEndRef.current = null;
       setEntered((cur) => (cur.size === 0 ? cur : new Set()));
       window.requestAnimationFrame(pinScrollForContent);
     } else if (grew) {
+      openEndRef.current = null;
       const added = current.filter((id) => !prevSet.has(id));
       if (added.length > 0) {
         setEntered((cur) => {
@@ -705,6 +763,9 @@ export function MessageListGlass({
       }
       if (atAbsoluteBottomRef.current) {
         el.scrollTop = el.scrollHeight;
+        if (openEndRef.current) {
+          openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
+        }
         refreshVirtualViewport();
         syncJump(false);
         return;
@@ -751,15 +812,22 @@ export function MessageListGlass({
     const current = idsKey.split("\n");
     const index = current.indexOf(pinnedQuestionId);
     if (index < 0) return;
-    const locals = current.filter((id) => id.startsWith("local-"));
-    const placed = { index, locals: new Set(locals) };
+    const placed = { index, ids: current };
     // A restored list already shows the question where the reader left it.
     if (restoreRef.current || holdRestoreRef.current) {
       pinnedRef.current = placed;
       return;
     }
     const last = pinnedRef.current;
-    if (last?.index === index && locals.every((id) => last.locals.has(id))) {
+    if (
+      last?.index === index &&
+      (last.ids.every((id) => current.includes(id)) ||
+        current.every(
+          (id) => !id.startsWith("local-") || last.ids.includes(id),
+        ))
+    ) {
+      // Remember appended rows, so a later regenerate is seen replacing them.
+      pinnedRef.current = placed;
       return;
     }
     const frame = window.requestAnimationFrame(() => {
@@ -791,6 +859,16 @@ export function MessageListGlass({
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
   }, [jumpSpring]);
+
+  const last = items[items.length - 1];
+  const { noteJump } = useApprovalRevealGlass({
+    scroller: scrollerNode,
+    idsKey,
+    lastId: last?.id ?? null,
+    lastIndex: items.length - 1,
+    lastStatus: last?.role === "assistant" ? messageStatusOf(last.child) : null,
+    onChange: () => syncJump(false),
+  });
 
   const showOpening = items.length === 0;
 
@@ -876,6 +954,16 @@ export function MessageListGlass({
             style={{ pointerEvents: jumpVisible ? "auto" : "none" }}
             onClick={() => {
               haptic("light");
+              noteJump();
+              const el = scrollRef.current;
+              const row = el ? pendingButtonRow(el) : null;
+              if (el && row && isRowCovered(el, row)) {
+                el.scrollBy({
+                  top: distanceToRow(el, row),
+                  behavior: prefersReducedMotion() ? "auto" : "smooth",
+                });
+                return;
+              }
               scrollToLatest(true);
             }}
             onPointerEnter={() => syncJump(false)}

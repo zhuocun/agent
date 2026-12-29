@@ -111,6 +111,9 @@ export function ConversationArea({
   const holdForPin =
     scrollPolicy === "pin-question" && pinnedQuestionId != null;
 
+  // Taken from the messages: a long list does not keep every row mounted.
+  const newestQuestionId = messages.findLast((m) => m.role === "user")?.id;
+
   return (
     <div
       className={
@@ -157,6 +160,7 @@ export function ConversationArea({
             <UserMessageArea
               key={m.id}
               message={m}
+              newestQuestion={m.id === newestQuestionId}
               canEdit={
                 !isTemporary && !isStreaming && !m.id.startsWith("local-")
               }

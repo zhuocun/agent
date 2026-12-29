@@ -697,10 +697,9 @@ test.describe("glass compare follows the design", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await modelModeTrigger(page).click();
-    await page
-      .locator('[data-slot="dropdown-menu-item"]:visible', { hasText: "Smart" })
-      .first()
-      .click();
+    await page.getByRole("radio", { name: /^Smart\b/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
     await enableCompare(page);
     await expect(page.getByTestId("compare-slot-0")).toContainText("Smart");
     await expect(page.getByTestId("compare-slot-1")).toContainText("Pro");
@@ -1021,4 +1020,78 @@ test.describe("glass compare follows the design", () => {
     ).toContainText("Can't search");
     await page.unrouteAll({ behavior: "wait" });
   });
+
+  for (const width of [390, 1280]) {
+    test(`at ${width} px Compare hides the tools it doesn't send, and keeps them for the chat`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+      await enableGlass(page);
+      await hideNextDevOverlay(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await signInAsNewAccount(page);
+
+      const chips = page.getByRole("button", {
+        name: /on for this message\. Remove\.$/,
+      });
+      const card = page.locator(".g-composer-card");
+      const cardHeight = async () => Math.round((await box(card)).height);
+      const leave = () =>
+        page
+          .getByRole("button", {
+            name: width < 768 ? "Back to chat" : "Close Compare",
+          })
+          .click();
+
+      // The Compare composer with no tool on.
+      await enableCompare(page);
+      await expect(card).toHaveAttribute("data-compare", "true");
+      await expect.poll(cardHeight).toBeGreaterThan(0);
+      const plain = await cardHeight();
+      await leave();
+      await expect(page.getByTestId("compare-view")).toHaveCount(0);
+
+      await setGlassToolToggle(page, "json-mode-toggle", true);
+      await setGlassToolToggle(page, "deep-research-toggle", true);
+      await expect(chips).toHaveCount(2);
+
+      await enableCompare(page);
+      await expect(chips).toHaveCount(0);
+      await expect.poll(cardHeight).toBe(plain);
+
+      const bodies: Array<Record<string, unknown>> = [];
+      page.on("request", (request) => {
+        if (request.method() !== "POST") return;
+        if (!/\/api\/conversations\/[^/]+\/messages$/.test(request.url())) return;
+        bodies.push(request.postDataJSON() as Record<string, unknown>);
+      });
+      // A hidden chip does not take the room for the globe's word either.
+      await page.getByTestId("composer-textarea").focus();
+      await page.getByTestId("composer-search-toggle").click();
+      await expect(page.getByTestId("composer-search-toggle")).toHaveText(
+        "Search Off",
+      );
+      await sendCompare(page, "Neither tool goes along");
+      // Read the requests first: a research turn would pause and never finish.
+      await expect.poll(() => bodies.length).toBe(2);
+      for (const body of bodies) {
+        expect(body).not.toHaveProperty("responseFormat");
+        expect(body).not.toHaveProperty("agenticMode");
+      }
+      await expectDone(page, 2);
+
+      await leave();
+      await expect(
+        page.getByRole("button", {
+          name: "JSON Output on for this message. Remove.",
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: "Deep Research on for this message. Remove.",
+        }),
+      ).toBeVisible();
+    });
+  }
 });

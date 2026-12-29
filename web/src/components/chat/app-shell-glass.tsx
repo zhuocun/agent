@@ -43,6 +43,22 @@ const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;
 const EDGE_AXIS_SLOP_PX = 8;
 
+// Loads through the same import() that shows each notice. A second import() of
+// the same file can be built into a second chunk, which is not loaded offline.
+function preloadNotices() {
+  void import("@/lib/glass-lazy-entry").then((mod) => {
+    for (const surface of [
+      "offline",
+      "temporary",
+      "degraded",
+      "usage",
+      "toast",
+    ] as const) {
+      void mod.loadGlassSurface(surface);
+    }
+  });
+}
+
 export function GlassShellChrome({
   sidebarOpen,
   mobileNavOpen,
@@ -130,11 +146,7 @@ export function GlassShellChrome({
     void import("@/lib/load-glass-area-css").then((mod) => {
       void mod.loadGlassAreaCss();
     });
-    void import("@/components/chat/offline-banner-glass");
-    void import("@/components/chat/temporary-chat-banner-glass");
-    void import("@/components/chat/degraded-status-banner-glass");
-    void import("@/components/chat/usage-limit-banner-glass");
-    void import("@/components/ui/toast-glass");
+    preloadNotices();
   }, []);
 
   const phone = layout.mode === "phone";
@@ -794,11 +806,7 @@ export function AppShellGlass({
     // Notices mount only after a later state change, including offline. Load
     // those chunks while the shell is already on screen so the flagged notice
     // can still appear when the network drops.
-    void import("@/components/chat/offline-banner-glass");
-    void import("@/components/chat/temporary-chat-banner-glass");
-    void import("@/components/chat/degraded-status-banner-glass");
-    void import("@/components/chat/usage-limit-banner-glass");
-    void import("@/components/ui/toast-glass");
+    preloadNotices();
   }, []);
 
   useEffect(() => {

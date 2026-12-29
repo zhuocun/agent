@@ -1480,8 +1480,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             ? (fieldNow instanceof HTMLTextAreaElement ? fieldNow.value : "") ||
               preboot
             : "";
+        // Typed into an empty composer while the read was running. Text that
+        // was already there may belong to the chat just left, so it is not this.
+        const typedDuringRead =
+          persistence === "persist" &&
+          valueAtLoadStart === "" &&
+          attachmentsAtLoadStart === 0 &&
+          valueRef.current !== "";
+
         if (
           currentKey === NEW_CHAT_DRAFT_KEY &&
+          !typedDuringRead &&
           (hasPrebootSend() || prebootDraftConsumed())
         ) {
           // A send already took the early text. Put the saved draft back
@@ -1584,6 +1593,33 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
           if (persistenceRef.current === "persist") {
             persistSnapshot(null, carried);
           }
+        } else if (typedDuringRead) {
+          // Keep a stored draft and the new text, the saved one first.
+          const typed = valueRef.current;
+          const saved = opened.stored?.text ?? "";
+          const joined = saved !== "" && !typed.startsWith(saved);
+          const carried = {
+            text: joined ? `${saved}\n${typed}` : typed,
+            attachments: [
+              ...(opened.stored?.attachments ?? []),
+              ...attachmentsRef.current,
+            ],
+            tools: opened.stored?.tools ?? toolsRef.current,
+          };
+          if (opened.stored) {
+            const field = ref.current;
+            const offset = carried.text.length - typed.length;
+            pendingPrebootCaretRef.current = {
+              value: carried.text,
+              start: offset + (field?.selectionStart ?? typed.length),
+              end: offset + (field?.selectionEnd ?? typed.length),
+            };
+            applyIfCurrent(carried);
+          }
+          // The save effect skipped these keystrokes and will not run again
+          // until the next one.
+          userEditedRef.current = true;
+          persistSnapshot(draftKey ?? null, carried);
         } else if (opened.stored) {
           applyIfCurrent(opened.stored);
         } else if (
@@ -1703,6 +1739,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (pendingAttachmentReads > 0) return;
       if (attachments.length > 0 && !supportsAttachments) return;
       if (sendBlockedReason) return;
+      // Glass only: offline, a send could only fail, so the draft stays. Read
+      // the browser here: a key can arrive before the offline render.
+      if (glass && !navigator.onLine) return;
       haptic("selection");
       const outgoingText = text;
       const outgoingAttachments = attachments;

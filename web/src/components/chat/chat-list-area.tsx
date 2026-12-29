@@ -94,15 +94,11 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
   const [underShell, setUnderShell] = useState<boolean | null>(null);
   if (underShell === null && phoneList !== undefined) setUnderShell(phoneList);
   else if (underShell && !phoneList) setUnderShell(false);
-  // What has been pressed or typed in. Only a list that was used can have a
-  // dialog on the way, so an unused one need not wait for the dialog's code.
-  const usedRef = useRef(new Set<EventTarget>());
+  // Whether anything in the list has been pressed or typed in. Only a used list
+  // can have a dialog on the way, so an unused one need not wait for its code.
+  const usedRef = useRef(false);
   const listInUse = useCallback(
-    (host: HTMLElement) =>
-      sidebarInUse(
-        host,
-        [...usedRef.current].some((node) => host.contains(node as Node)),
-      ),
+    (host: HTMLElement) => sidebarInUse(host, usedRef.current),
     [],
   );
   const idle = useSwapWhenIdle(underShell ? Wait : null, markerRef, listInUse);
@@ -113,24 +109,24 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
     markerRef,
     waiting ? placeholderInUse : gaveUp ? shownListInUse : sidebarInUse,
   );
-  // Nothing is noted once the list under the shell has been dealt with: the set
-  // would keep every node pressed afterwards, long after it has left the page.
+  // Listen only until the list under the shell has been dealt with.
   const watching =
     underShell !== false &&
     !(underShell && Wait !== null && idle) &&
     !(Glass && ready);
   useEffect(() => {
     if (!watching || !document.documentElement.hasAttribute("data-glass")) return;
-    const used = usedRef.current;
-    const note = (event: Event) => {
-      if (event.target) used.add(event.target);
+    // Decided as the event happens: a menu trigger is replaced by another node
+    // once the menu's code arrives.
+    const note = ({ target }: Event) => {
+      if (target instanceof Element && target.closest("[data-shell-side]")) {
+        usedRef.current = true;
+      }
     };
-    document.addEventListener("pointerdown", note, true);
-    document.addEventListener("keydown", note, true);
+    const events = ["pointerdown", "keydown", "click"];
+    for (const name of events) document.addEventListener(name, note, true);
     return () => {
-      document.removeEventListener("pointerdown", note, true);
-      document.removeEventListener("keydown", note, true);
-      used.clear();
+      for (const name of events) document.removeEventListener(name, note, true);
     };
   }, [watching]);
 

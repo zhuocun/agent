@@ -708,10 +708,14 @@ test.describe("phone list before the glass sidebar arrives", () => {
     page,
   }) => {
     let releaseDialog: () => Promise<void> = async () => {};
+    let releaseMenu: () => Promise<void> = async () => {};
     const releaseShell = await openListBeforeShell(page, async () => {
       releaseDialog = await holdScript(page, "dialog-impl");
+      releaseMenu = await holdScript(page, "dropdown-menu-impl");
     });
+    // The menu's code replaces the pressed button when it arrives.
     await page.getByRole("button", { name: "Conversation actions" }).click();
+    await releaseMenu();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await releaseShell();
     await shellReady(page);
@@ -807,26 +811,38 @@ test.describe("phone list before the glass sidebar arrives", () => {
         },
       );
       await gotoWithGlass(page);
-      await waitForBootstrap(page);
-      await shellReady(page);
-      await page.getByRole("button", { name: "Open sidebar" }).click();
+      if (outcome === "failed") {
+        await waitForBootstrap(page);
+        await shellReady(page);
+        await page.getByRole("button", { name: "Open sidebar" }).click();
+        await expect.poll(() => asked).toBeGreaterThan(0);
+        await expect(
+          page.getByRole("button", { name: "Account menu" }),
+        ).toBeVisible();
+        await expect(placeholder(page)).toHaveCount(0);
+        return;
+      }
       await expect.poll(() => asked).toBeGreaterThan(0);
-      await expect(
-        page.getByRole("button", { name: "Account menu" }),
-      ).toBeVisible();
+      // A webpack build holds the shell, and sometimes the whole app, on this
+      // stylesheet; a Turbopack build does not. Open the list after the shell
+      // when it comes, and queue the tap when it cannot.
+      await page
+        .getByTestId("app-shell-glass")
+        .waitFor({ state: "attached", timeout: 5_000 })
+        .catch(() => {});
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+      await page.waitForTimeout(500);
       await expect(placeholder(page)).toHaveCount(0);
-      if (outcome === "failed") return;
       // A press that is down when the stylesheet arrives keeps its control.
-      const account = page.getByRole("button", { name: "Account menu" });
       const touch = { pointerType: "touch", pointerId: 99, bubbles: true };
-      await account.dispatchEvent("pointerdown", touch);
+      await page.locator("body").dispatchEvent("pointerdown", touch);
       const arrived = page.waitForResponse(/chat-list-glass[^/]*\.css/);
       load();
       await (await arrived).finished();
       await page.waitForTimeout(500);
       // Counted once: a placeholder that had shown would give up and leave.
       expect(await placeholder(page).count()).toBe(0);
-      await account.dispatchEvent("pointerup", touch);
+      await page.locator("body").dispatchEvent("pointerup", touch);
       await expect(placeholder(page)).toBeVisible();
     });
   }

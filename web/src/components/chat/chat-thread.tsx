@@ -5494,6 +5494,12 @@ export function ChatThread() {
   const deleteConfirmExpected = shellAccount.email || "DELETE";
   const deleteConfirmMatches =
     deleteConfirmText.trim() === deleteConfirmExpected;
+  const confirmDeleteAccount = () => {
+    const value = deleteConfirmText.trim();
+    setPendingDeleteAccount(false);
+    setDeleteConfirmText("");
+    handleDeleteAccount(value);
+  };
 
   return (
     <>
@@ -6002,6 +6008,18 @@ export function ChatThread() {
           setSettingsOpen(false);
           setPendingDeleteAccount(true);
         }}
+        deleteAccountPage={{
+          expected: deleteConfirmExpected,
+          text: deleteConfirmText,
+          matches: deleteConfirmMatches,
+          onTextChange: setDeleteConfirmText,
+          onConfirm: () => {
+            setSettingsOpen(false);
+            confirmDeleteAccount();
+          },
+        }}
+        conversations={conversations}
+        onOpenConversation={handleSelectConversation}
         projects={projects}
         onCreateProject={handleCreateProject}
         onUpdateProject={handleUpdateProject}
@@ -6176,12 +6194,7 @@ export function ChatThread() {
         }}
         onCancel={() => setPendingDeleteAccount(false)}
         onConfirmTextChange={setDeleteConfirmText}
-        onConfirm={() => {
-          const value = deleteConfirmText.trim();
-          setPendingDeleteAccount(false);
-          setDeleteConfirmText("");
-          handleDeleteAccount(value);
-        }}
+        onConfirm={confirmDeleteAccount}
       />
 
       {glass ? (

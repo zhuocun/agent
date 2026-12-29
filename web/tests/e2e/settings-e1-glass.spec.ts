@@ -320,10 +320,10 @@ test.describe("glass settings, usage and keys", () => {
       await wide.getByRole("button", { name: "General" }).click();
     }
     await page.getByTestId("theme-toggle").click();
-    await expect(page.getByRole("menuitem", { name: "Light" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Dark" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "System" })).toBeVisible();
-    await page.getByRole("menuitem", { name: "Dark" }).click();
+    await expect(page.getByRole("menuitemradio", { name: "Light" })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "System" })).toBeVisible();
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
   });
 
   test("guest Chat Defaults shows the shared tools sign-in row", async ({
@@ -994,6 +994,139 @@ test.describe("glass settings, usage and keys", () => {
     await expect(menu).toHaveCount(0);
     await expect(row.locator(".g-v")).toHaveText("Fast");
     await expect(page.locator(".g-set")).toBeVisible();
+  });
+
+  test("Delete Account is a page that stays locked until DELETE is typed", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Privacy and Data");
+    await page.getByTestId("delete-account-button").click();
+    await expect(
+      page.getByRole("heading", { name: "Delete account?" }),
+    ).toBeVisible();
+    const field = page.getByTestId("delete-account-confirm-input");
+    const confirm = page.getByTestId("confirm-delete-account");
+    await expect(confirm).toBeDisabled();
+    await typeInto(field, "DELET");
+    await expect(confirm).toBeDisabled();
+
+    // Back keeps what was typed, as Cancel did.
+    await page.getByTestId("settings-back-button").click();
+    await page.getByTestId("delete-account-button").click();
+    await expect(field).toHaveValue("DELET");
+
+    await typeInto(field, "DELETE");
+    const deleted = page.waitForRequest(
+      (request) =>
+        request.method() === "DELETE" && request.url().includes("/api/account"),
+    );
+    await confirm.click();
+    await deleted;
+  });
+
+  test("a Top Chats row opens that chat", async ({ page }) => {
+    await enableGlass(page);
+    await createAccount(page);
+    const created = await page.request.post(`${BE_URL}/api/conversations`, {
+      data: { selectedTierId: "smart", isTemporary: false },
+    });
+    expect(created.ok()).toBe(true);
+    const { id } = (await created.json()) as { id: string };
+    await page.route(`${BE_URL}/api/account/spend**`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...spendPayload(30),
+          byConversation: [
+            {
+              conversationId: id,
+              title: "The costly one",
+              costUsd: 0.4,
+              messageCount: 2,
+            },
+          ],
+        }),
+      }),
+    );
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Usage and Spend");
+    const opened = page.waitForRequest(`${BE_URL}/api/conversations/${id}`);
+    await page.getByRole("button", { name: /The costly one/ }).click();
+    await opened;
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("Projects and Tags rows count their chats", async ({ page }) => {
+    await enableGlass(page);
+    await createAccount(page);
+    const project = await page.request.post(`${BE_URL}/api/projects`, {
+      data: { name: "Stock" },
+    });
+    const { id: projectId } = (await project.json()) as { id: string };
+    const chat = await page.request.post(`${BE_URL}/api/conversations`, {
+      data: { selectedTierId: "smart", isTemporary: false },
+    });
+    const { id } = (await chat.json()) as { id: string };
+    const moved = await page.request.patch(
+      `${BE_URL}/api/conversations/${id}`,
+      { data: { projectId } },
+    );
+    expect(moved.ok()).toBe(true);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Projects and Tags");
+    await expect(page.getByRole("button", { name: /^Stock/ })).toHaveText(
+      "Stock1",
+    );
+  });
+
+  test("usage placeholders are announced while spend loads", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await createAccount(page);
+    await page.route(`${BE_URL}/api/account/spend**`, () => undefined);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await openSettings(page);
+    await openSection(page, "Usage and Spend");
+    // By role, so a status inside an aria-hidden block does not count.
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading usage" }),
+    ).toHaveCount(1);
+  });
+
+  test("a phone window that grows wide shows its section once", async ({
+    page,
+  }) => {
+    await openDefaultModel(page, PHONE);
+    const rows = page.getByRole("button", { name: /^Default Model/ });
+    await expect(rows).toHaveCount(1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(
+      page.getByRole("navigation", { name: "Settings" }),
+    ).toBeVisible();
+    await expect(page.locator(".g-set .g-pane")).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
+  });
+
+  test("Custom Amount Save waits for a change", async ({ page }) => {
+    await openMemberSettings(page);
+    await openSection(page, "Usage and Spend");
+    await page.getByRole("button", { name: /^Monthly Budget/ }).click();
+    await page.getByRole("menuitem", { name: "Custom Amount…" }).click();
+    const save = page.getByTestId("budget-cap-save");
+    await expect(save).toBeDisabled();
+    await typeInto(page.getByTestId("budget-cap-input"), "7.50");
+    await expect(save).toBeEnabled();
   });
 
   test.describe("with touch", () => {

@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 
 import { ActivityBodyGlass } from "@/components/chat/activity-dialog-glass";
+import { getUsageLimitNotice } from "@/components/chat/usage-presentation";
 import { ByokFormGlass } from "@/components/chat/byok-form-glass";
 import { MemoryBodyGlass } from "@/components/chat/memory-dialog-glass";
 import { ModelDirectoryBodyGlass } from "@/components/chat/model-directory-dialog-glass";
@@ -79,7 +80,9 @@ import {
   createBillingCheckout,
   createBillingPortal,
   fetchBootstrap,
+  fetchMemoryFacts,
   fetchPlatformStatus,
+  fetchPromptTemplates,
   type BillingCheckoutKind,
   type BootstrapResponse,
   type ProjectUpdateInput,
@@ -110,8 +113,8 @@ const CHAT_AMOUNTS = [1, 2, 5];
 const SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 const STATUS_TIME = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
+  hour: "2-digit",
+  minute: "2-digit",
 });
 
 type SectionId =
@@ -148,6 +151,7 @@ type SettingsLive = {
   askDiscard: (go: () => void, anchor: HTMLElement | null) => void;
   markUnsaved: (key: string, unsaved: boolean) => void;
   hasUnsaved: (key: string) => boolean;
+  hasAnyUnsaved: () => boolean;
   props: SettingsDialogProps;
   customDraft: string;
   setCustomDraft: (value: string) => void;
@@ -290,6 +294,7 @@ function GoRow({
   icon: Icon,
   onClick,
   destructive = false,
+  chevron = true,
 }: {
   label: string;
   value?: string;
@@ -298,6 +303,7 @@ function GoRow({
   icon?: typeof User;
   onClick: () => void;
   destructive?: boolean;
+  chevron?: boolean;
 }) {
   return (
     <CardRowGlass
@@ -322,7 +328,9 @@ function GoRow({
         ) : null}
       </span>
       {value ? <span className="g-v">{value}</span> : null}
-      <ChevronRight aria-hidden className="g-chev" size={18} />
+      {chevron ? (
+        <ChevronRight aria-hidden className="g-chev" size={18} />
+      ) : null}
     </CardRowGlass>
   );
 }
@@ -474,6 +482,7 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     else unsavedRef.current.delete(key);
   }, []);
   const hasUnsaved = useCallback((key: string) => unsavedRef.current.has(key), []);
+  const hasAnyUnsaved = useCallback(() => unsavedRef.current.size > 0, []);
   const onMemoryDirty = useCallback(
     (dirty: boolean) => markUnsaved("memory", dirty),
     [markUnsaved],
@@ -605,6 +614,7 @@ function SettingsGlassBody(props: SettingsDialogProps) {
     askDiscard,
     markUnsaved,
     hasUnsaved,
+    hasAnyUnsaved,
     props,
     customDraft,
     setCustomDraft,
@@ -641,7 +651,11 @@ function SettingsGlassBody(props: SettingsDialogProps) {
         onOpenChange={(next, details) => {
           if (!next) {
             const left = requestLeave(
-              () => props.onOpenChange(false),
+              () => {
+                // A half-typed delete confirmation goes with Settings.
+                props.deleteAccountPage.onTextChange("");
+                props.onOpenChange(false);
+              },
               glassLeaveAnchor(details.event),
             );
             // Refusing stops the window playing its close animation while the
@@ -849,7 +863,21 @@ function SettingsPages() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!phone) return <SectionBody section={section} />;
+  // Whether a phone pushed the section over this page.
+  const [stacked, setStacked] = useState(false);
+  const nowStacked = pages.depth > 1 && (phone || stacked);
+  if (nowStacked !== stacked) setStacked(nowStacked);
+  useEffect(() => {
+    // Wide, this page shows the section itself. Drop the pushed copy unless
+    // that would lose input.
+    if (!phone && stacked && pages.depth === 2 && !args.hasAnyUnsaved()) {
+      pages.pop();
+    }
+  });
+
+  if (!phone) {
+    return stacked && pages.depth > 1 ? null : <SectionBody section={section} />;
+  }
 
   return (
     <PhoneRoot
@@ -866,6 +894,51 @@ function SettingsPages() {
   );
 }
 
+// Counts the first page shows. Read again each time the reader comes back to
+// it; a row that could not be read shows none.
+function useRowCounts(memoryEnabled: boolean | undefined) {
+  const atRoot = useSheetGlassPages().depth === 1;
+  const [facts, setFacts] = useState<number | null>(null);
+  const [templates, setTemplates] = useState<number | null>(null);
+  const [degraded, setDegraded] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!atRoot) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const read = <T,>(load: Promise<T>, keep: (value: T) => void) => {
+      void load
+        .then((value) => {
+          if (!signal.aborted) keep(value);
+        })
+        .catch(() => undefined);
+    };
+    if (memoryEnabled) {
+      read(fetchMemoryFacts(signal), (rows) => setFacts(rows.length));
+    }
+    read(fetchPromptTemplates(signal), (rows) => setTemplates(rows.length));
+    read(fetchPlatformStatus(signal), (next) =>
+      setDegraded(next.status === "degraded"),
+    );
+    return () => controller.abort();
+  }, [atRoot, memoryEnabled]);
+  return { facts, templates, degraded };
+}
+
+// This month's platform spend, over the reader's own limit when there is one.
+function spentLabel(props: SettingsDialogProps): string | undefined {
+  const spent = props.usage.monthlySpendUsd;
+  if (spent == null || props.usage.isByok) return undefined;
+  const cap = props.preferences.monthlyBudgetUsd;
+  return cap == null
+    ? formatUsdCurrency(spent)
+    : `${formatUsdCurrency(spent)} of ${formatUsdCurrency(cap)}`;
+}
+
+function keyCount(account: SettingsDialogProps["account"]): string | undefined {
+  const count = account.byokKeys?.length ?? (account.byokEnabled ? 1 : 0);
+  return count > 0 ? String(count) : undefined;
+}
+
 function PhoneRoot({
   anonymous,
   props,
@@ -877,6 +950,7 @@ function PhoneRoot({
   installMode: ReturnType<typeof usePwaInstallMode>;
   openSection: (section: SectionId) => void;
 }) {
+  const counts = useRowCounts(props.memoryEnabled);
   return (
     <>
       <section className="g-grp">
@@ -905,7 +979,7 @@ function PhoneRoot({
           )}
           <GoRow
             label={anonymous ? "Usage" : "Usage and Spend"}
-            value={anonymous ? "Guest · Free" : undefined}
+            value={anonymous ? "Guest · Free" : spentLabel(props)}
             onClick={() => openSection("usage")}
           />
         </CardGlass>
@@ -930,13 +1004,20 @@ function PhoneRoot({
             label="Memory"
             icon={Brain}
             testId="open-memory-button"
-            value={props.memoryEnabled ? "On" : "Off"}
+            value={
+              !props.memoryEnabled
+                ? "Off"
+                : counts.facts === null
+                  ? "On"
+                  : `${counts.facts} ${counts.facts === 1 ? "fact" : "facts"}`
+            }
             onClick={() => openSection("memory")}
           />
           <GoRow
             label="Prompt Templates"
             icon={FileText}
             testId="open-templates-button"
+            value={counts.templates?.toString()}
             onClick={() => openSection("templates")}
           />
           <GoRow
@@ -966,7 +1047,7 @@ function PhoneRoot({
             label="Your API Keys"
             icon={KeyRound}
             testId="byok-section-toggle"
-            value={anonymous ? "Sign in first" : undefined}
+            value={anonymous ? "Sign in first" : keyCount(props.account)}
             onClick={() => openSection("keys")}
           />
           <GoRow
@@ -984,6 +1065,13 @@ function PhoneRoot({
           <GoRow
             label="Platform Status"
             icon={Server}
+            value={
+              counts.degraded === null
+                ? undefined
+                : counts.degraded
+                  ? "Degraded"
+                  : "Operational"
+            }
             onClick={() => openSection("status")}
           />
         </CardGlass>
@@ -1110,6 +1198,7 @@ function KeyPage({ providerId }: { providerId: string }) {
       onDirtyChange={onDirtyChange}
       onAskDiscard={askDiscard}
       onSaved={leave}
+      onRemoved={leave}
     />
   );
 }
@@ -1214,7 +1303,7 @@ function GeneralPage(args: SettingsLive) {
     <>
       <section className="g-grp">
         <CardGlass>
-          <ThemeToggleGlass asRow />
+          <ThemeToggleGlass asRow lead={false} />
         </CardGlass>
       </section>
       {args.anonymous ? (
@@ -1243,6 +1332,30 @@ function GeneralPage(args: SettingsLive) {
   );
 }
 
+function LimitNotice({ usage }: { usage: SettingsDialogProps["usage"] }) {
+  const notice = getUsageLimitNotice(usage);
+  if (!notice) return null;
+  return (
+    <section className="g-grp" data-testid="settings-usage-limit">
+      <CardGlass>
+        <CardRowGlass>
+          <span className="g-lead g-limit-icon" aria-hidden="true">
+            <TriangleAlert size={20} />
+          </span>
+          <span className="g-m">
+            <span className="t-bd" style={{ display: "block" }}>
+              {notice.title}
+            </span>
+            <span className="t-fn g-sec" style={{ display: "block" }}>
+              {notice.body}
+            </span>
+          </span>
+        </CardRowGlass>
+      </CardGlass>
+    </section>
+  );
+}
+
 function UsagePage(args: SettingsLive) {
   // A guest has a message allowance and nothing to budget.
   if (args.anonymous) return <GuestUsagePage {...args} />;
@@ -1252,17 +1365,20 @@ function UsagePage(args: SettingsLive) {
 function GuestUsagePage({ props }: SettingsLive) {
   const limit = props.usage.limit.toLocaleString("en-US");
   return (
-    <section className="g-grp">
-      <CardGlass>
-        <CardRowGlass>
-          <span className="g-m">Messages Used</span>
-          <span className="g-v g-num">
-            {props.usage.used.toLocaleString("en-US")} of {limit}
-          </span>
-        </CardRowGlass>
-      </CardGlass>
-      <p className="g-ft">Guests get {limit} messages a month.</p>
-    </section>
+    <>
+      <LimitNotice usage={props.usage} />
+      <section className="g-grp">
+        <CardGlass>
+          <CardRowGlass>
+            <span className="g-m">Messages Used</span>
+            <span className="g-v g-num">
+              {props.usage.used.toLocaleString("en-US")} of {limit}
+            </span>
+          </CardRowGlass>
+        </CardGlass>
+        <p className="g-ft">Guests get {limit} messages a month.</p>
+      </section>
+    </>
   );
 }
 
@@ -1317,7 +1433,21 @@ function MemberUsagePage(args: SettingsLive) {
       </p>
     </section>
   );
-  return <SpendAnalyticsPanelGlass active afterBreakdown={budget} />;
+  return (
+    <>
+      <LimitNotice usage={props.usage} />
+      <SpendAnalyticsPanelGlass
+        active
+        afterBreakdown={budget}
+        onOpenChat={(id, row) =>
+          args.requestLeave(() => {
+            props.onOpenChange(false);
+            props.onOpenConversation(id);
+          }, row)
+        }
+      />
+    </>
+  );
 }
 
 function BudgetMenu({
@@ -1447,7 +1577,7 @@ function AmountPage({
   useSheetGlassPageHeader({
     done: "Save",
     doneTestId: saveId,
-    doneDisabled: !valid || saving,
+    doneDisabled: !valid || saving || draft.trim() === saved.trim(),
     onDone: () => {
       if (!valid) return;
       const value = draft.trim() === "" ? null : parsed;
@@ -1540,6 +1670,7 @@ function DefaultsPage(args: SettingsLive) {
                 subtitle={gated.subtitle}
                 value="Sign In"
                 testId="defaults-tools-sign-in"
+                chevron={false}
                 onClick={props.onRequestSignIn}
               />
             ) : null}
@@ -1575,7 +1706,7 @@ function DefaultsPage(args: SettingsLive) {
               }
             />
           </CardGlass>
-          {anyProviderCanSearch ? (
+          {anyProviderCanSearch && selected?.supportsWebSearch !== false ? (
             <p className="g-ft">
               {searchOn
                 ? "On in every chat. To turn it off in one chat, press the globe in the message box."
@@ -1791,6 +1922,11 @@ function CollectionsPage(args: SettingsLive) {
             <GoRow
               key={project.id}
               label={project.name}
+              value={String(
+                args.props.conversations.filter(
+                  (chat) => chat.projectId === project.id,
+                ).length,
+              )}
               onClick={() =>
                 pages.push(
                   <SheetGlassPage title={project.name} backTestId={BACK_TEST_ID}>
@@ -1828,6 +1964,11 @@ function CollectionsPage(args: SettingsLive) {
             <GoRow
               key={tag.id}
               label={tag.name}
+              value={String(
+                args.props.conversations.filter((chat) =>
+                  chat.tagIds?.includes(tag.id),
+                ).length,
+              )}
               onClick={() =>
                 pages.push(
                   <SheetGlassPage title={tag.name} backTestId={BACK_TEST_ID}>
@@ -2075,8 +2216,56 @@ function NamePage({ placeholder, initial, onSave }: NamePageProps) {
   );
 }
 
+// Deleting asks for the same typed confirmation as the dialog it replaces. The
+// chat screen owns the text, so it survives Back.
+function DeleteAccountPage() {
+  const { expected, text, matches, onTextChange, onConfirm } =
+    useSettingsLive().props.deleteAccountPage;
+  return (
+    <>
+      <div className="g-set-intro">
+        <h2 className="t-t2">Delete account?</h2>
+        <p className="t-bd g-sec">
+          This permanently deletes your account and all your conversations. This
+          can&apos;t be undone.
+        </p>
+      </div>
+      <section className="g-grp">
+        <CardGlass>
+          <CardRowGlass>
+            <FieldGlass
+              value={text}
+              autoComplete="off"
+              autoCapitalize="off"
+              inputMode={expected.includes("@") ? "email" : undefined}
+              placeholder={`Type ${expected}`}
+              aria-label={`Type ${expected} to confirm account deletion`}
+              data-testid="delete-account-confirm-input"
+              onChange={(event) => onTextChange(event.currentTarget.value)}
+            />
+          </CardRowGlass>
+        </CardGlass>
+        <p className="g-ft">Type {expected} to confirm.</p>
+      </section>
+      <section className="g-grp">
+        <ButtonGlass
+          type="button"
+          variant="destructive"
+          className="g-set-wide-btn"
+          disabled={!matches}
+          data-testid="confirm-delete-account"
+          onClick={onConfirm}
+        >
+          Delete Account
+        </ButtonGlass>
+      </section>
+    </>
+  );
+}
+
 function PrivacyPage(args: SettingsLive) {
   const { props } = args;
+  const pages = useSheetGlassPages();
   return (
     <>
       <section className="g-grp">
@@ -2156,7 +2345,13 @@ function PrivacyPage(args: SettingsLive) {
             label="Delete Account"
             testId="delete-account-button"
             destructive
-            onClick={() => props.onDeleteAccount()}
+            onClick={() =>
+              pages.push(
+                <SheetGlassPage title="Delete Account" backTestId={BACK_TEST_ID}>
+                  <DeleteAccountPage />
+                </SheetGlassPage>,
+              )
+            }
           />
         </CardGlass>
         {args.anonymous ? (
@@ -2185,18 +2380,21 @@ function StatusPage() {
 
   if (result === null) {
     return (
-      <div role="status" aria-label="Loading platform status">
+      <div>
+        <span className="sr-only" role="status">
+          Loading platform status
+        </span>
         <div className="g-status-hero" aria-hidden="true">
-          <SkeletonGlass width="200px" height={20} label="Loading platform status" />
-          <SkeletonGlass width="260px" height={12} label="Loading platform status" />
+          <SkeletonGlass width="200px" height={20} announce={false} />
+          <SkeletonGlass width="260px" height={12} announce={false} />
         </div>
         <section className="g-grp">
           <CardGlass>
             <div className="g-spend-skel-row">
-              <SkeletonGlass width="70%" label="Loading platform status" />
+              <SkeletonGlass width="70%" announce={false} />
             </div>
             <div className="g-spend-skel-row">
-              <SkeletonGlass width="54%" label="Loading platform status" />
+              <SkeletonGlass width="54%" announce={false} />
             </div>
           </CardGlass>
         </section>
@@ -2233,22 +2431,18 @@ function StatusPage() {
       <div className="g-status-hero" data-status={result.status}>
         <Icon aria-hidden size={24} className="g-status-icon" />
         <h2 className="t-t3">
-          {degraded ? "Some requests are failing" : "All systems operational"}
+          {degraded ? "Some Requests Are Failing" : "All Systems Operational"}
         </h2>
         <p className="t-sh g-sec">
           {degraded
-            ? "We're seeing an elevated error rate on recent requests. You may hit failures or retries. We're on it."
-            : "Recent requests are completing normally. There are no known platform issues right now."}
+            ? "You may need to try a message again."
+            : "Messages are being answered normally."}
         </p>
       </div>
       <section className="g-grp">
         <CardGlass>
           <CardRowGlass>
-            <span className="g-m">Time window</span>
-            <span className="g-v">last {windowMinutes} min</span>
-          </CardRowGlass>
-          <CardRowGlass>
-            <span className="g-m">Recent requests</span>
+            <span className="g-m">Requests, last {windowMinutes} min</span>
             <span className="g-v g-num">
               {result.sampleSize.toLocaleString()}
             </span>
@@ -2259,15 +2453,15 @@ function StatusPage() {
               {result.errorCount.toLocaleString()}
             </span>
           </CardRowGlass>
+          <CardRowGlass>
+            <span className="g-m">Updated</span>
+            <span className="g-v g-num">
+              {Number.isNaN(updated.getTime())
+                ? result.updatedAt
+                : STATUS_TIME.format(updated)}
+            </span>
+          </CardRowGlass>
         </CardGlass>
-        <p className="g-ft">
-          Updated{" "}
-          {Number.isNaN(updated.getTime())
-            ? result.updatedAt
-            : STATUS_TIME.format(updated)}
-          . This page reflects platform-wide health derived from recent traffic,
-          not your individual account.
-        </p>
       </section>
     </div>
   );

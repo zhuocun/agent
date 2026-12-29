@@ -293,7 +293,10 @@ html[data-glass] .g-list .g-empty {
   align-items: center;
   gap: 8px;
 }
-html[data-glass] .g-list:not(.g-list-phone) .g-empty { padding: 56px 20px 0; }
+/* The failed state keeps its own centred padding. */
+html[data-glass] .g-list:not(.g-list-phone) .g-empty:not(.g-list-fail) { padding: 56px 20px 0; }
+/* No Matches sits under the Filters row while searching. */
+html[data-glass] .g-list-phone .g-toks ~ .g-list-scroll .g-empty:not(.g-list-fail) { padding-top: 64px; }
 html[data-glass] .g-empty p { max-width: 300px; color: var(--label2); }
 html[data-glass] .g-empty .g-empty-title {
   margin: 0;

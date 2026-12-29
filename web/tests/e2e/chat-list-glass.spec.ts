@@ -788,3 +788,26 @@ test.describe("phone list before the glass sidebar arrives", () => {
     await expect(opener).toBeFocused();
   });
 });
+
+test("phone No Matches keeps its own spacing", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached();
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  await page
+    .getByRole("searchbox", { name: "Search conversations" })
+    .fill("nothing matches this");
+  await expect(
+    page.locator(".g-empty", { hasText: "No Matches" }),
+  ).toHaveCSS("padding-top", "64px");
+});
+
+test("the wide failed state keeps its own spacing", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 800 });
+  await page.route("**/api/bootstrap", (route) => route.abort());
+  await gotoWithGlass(page);
+  const failed = page.locator(".g-empty.g-list-fail");
+  await expect(failed).toBeVisible();
+  await expect(failed).toHaveCSS("padding-top", "0px");
+});

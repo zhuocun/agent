@@ -43,6 +43,12 @@
   list-style: none;
 }
 
+/* Streamdown gives a code block off screen a 200 px placeholder. The list
+   measures rows off screen, so the blocks must have their real height. */
+:root[data-glass] .g-msg-row [data-streamdown="code-block"] {
+  content-visibility: visible !important;
+}
+
 :root[data-glass] .g-pin-spacer {
   flex: 1 0 0px;
   /* As a scroll anchor it would pull the list after the growing answer. */

@@ -61,30 +61,6 @@ function legacyCopy(value: string): boolean {
   }
 }
 
-function isNewestQuestion(node: HTMLElement | null): boolean {
-  if (!node) return true;
-  const row = node.closest("[data-message-role='user']");
-  if (!row) return true;
-  let next = row.nextElementSibling;
-  while (next) {
-    if (next.getAttribute("data-message-role") === "user") return false;
-    next = next.nextElementSibling;
-  }
-  return true;
-}
-
-function hasLaterQuestion(node: HTMLElement | null): boolean {
-  if (!node) return false;
-  const row = node.closest("[data-message-role='user']");
-  if (!row) return false;
-  let next = row.nextElementSibling;
-  while (next) {
-    if (next.getAttribute("data-message-role") === "user") return true;
-    next = next.nextElementSibling;
-  }
-  return false;
-}
-
 export function UserMessageGlass({
   current: _Current,
   message,
@@ -94,9 +70,11 @@ export function UserMessageGlass({
   canBranch,
   isBranching,
   readOnly = false,
+  newestQuestion = true,
 }: ComponentProps<typeof UserMessage> & {
   current: ComponentType<ComponentProps<typeof UserMessage>>;
   readOnly?: boolean;
+  newestQuestion?: boolean;
 }) {
   void _Current;
   const text = message.parts
@@ -115,8 +93,6 @@ export function UserMessageGlass({
   const [editSaveFailed, setEditSaveFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [newest, setNewest] = useState(true);
-  const [replaceLater, setReplaceLater] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -131,11 +107,6 @@ export function UserMessageGlass({
     ta.style.height = "auto";
     ta.style.height = `${Math.min(ta.scrollHeight, MAX_EDIT_HEIGHT)}px`;
   };
-
-  useEffect(() => {
-    setNewest(isNewestQuestion(rootRef.current));
-    setReplaceLater(hasLaterQuestion(rootRef.current));
-  }, [message.id, isEditing]);
 
   useEffect(() => {
     const node = rootRef.current;
@@ -251,7 +222,7 @@ export function UserMessageGlass({
         render={
           <button
             type="button"
-            className={newest ? "g-more" : "g-more quiet"}
+            className={newestQuestion ? "g-more" : "g-more quiet"}
             aria-label="More actions"
           >
             <MoreHorizontal size={20} aria-hidden="true" />
@@ -304,11 +275,11 @@ export function UserMessageGlass({
             onKeyDown={onKeyDown}
           />
         </label>
-        {replaceLater ? (
+        {newestQuestion ? null : (
           <p className="g-edit-note">
             Sending again replaces everything after this message.
           </p>
-        ) : null}
+        )}
         <div className="g-btns">
           <ConfirmGlass
             open={discardOpen}

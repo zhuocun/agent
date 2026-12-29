@@ -414,6 +414,7 @@ function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean
     return;
   }
   card.dataset.fitKey = key;
+  delete card.dataset.tight;
   card.dataset.fit = "0";
   let placeholder = FIELD_NAME;
   setPillWidth(card);
@@ -430,6 +431,11 @@ function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean
   } else if (phoneLayout) {
     for (let level = 2; level <= 5 && rowOverflows(card); level += 1) {
       card.dataset.fit = String(level);
+      setPillWidth(card);
+    }
+    // A wide font can leave even the effort alone too wide, so it shrinks.
+    if (rowOverflows(card)) {
+      card.dataset.tight = "true";
       setPillWidth(card);
     }
   }

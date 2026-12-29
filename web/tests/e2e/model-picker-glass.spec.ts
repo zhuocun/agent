@@ -1095,6 +1095,38 @@ test("a reopened answer says JSON output only if it used it", async ({ page }) =
   await expect(structured).toContainText("JSON output");
 });
 
+test("the effort shrinks only while the crowded row has no room for it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await hideNextDevOverlay(page);
+  await createAccount(page);
+  await start(page);
+  // Stands in for a wider font than this machine's.
+  await page.addStyleTag({ content: ".g-effort-tag { letter-spacing: 2px; }" });
+  await choose(page, ["effort-option-off"]);
+  for (const tool of [
+    "web-search-toggle",
+    "deep-research-toggle",
+    "json-mode-toggle",
+  ]) {
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId(tool).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId(tool)).toHaveCount(0);
+  }
+  await page.getByTestId("composer-textarea").fill("Compare the two");
+  const card = page.locator(".g-composer-card");
+  const tag = trigger(page).getByTestId("effort-tag");
+  await expect(card).toHaveAttribute("data-tight", "true");
+  await expect(tag).toHaveCSS("font-size", "12px");
+
+  await choose(page, ["effort-option-low"]);
+  await expect(tag).toHaveText("Low");
+  await expect(card).not.toHaveAttribute("data-tight");
+  await expect(tag).toHaveCSS("font-size", "15px");
+});
+
 test.describe("model picker: the effort alone on a touch phone", () => {
   test.use({ hasTouch: true, isMobile: true });
 

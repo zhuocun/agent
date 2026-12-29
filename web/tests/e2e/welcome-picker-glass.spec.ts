@@ -686,9 +686,13 @@ test.describe("glass new chat toolbar and spacing", () => {
   for (const width of [390, 820, 1280]) {
     test(`a temporary chat with messages says Not saved at ${width}`, async ({
       page,
+      context,
     }) => {
       await open(page, width, 844);
       await startTemporaryChat(page);
+      // The empty chat's own text says it, with no banner over it.
+      const banner = page.getByTestId("temporary-chat-banner");
+      await expect(banner).toContainText("won’t be saved");
       const bar = page.locator(".g-toolbar");
       const note = bar.getByText("Not saved", { exact: true });
       await expect(note).toHaveCount(0);
@@ -709,6 +713,22 @@ test.describe("glass new chat toolbar and spacing", () => {
         - heading "Temporary Chat" [level=1]
         - text: Not saved
       `);
+      await expect(banner).toHaveCount(0);
+
+      // Notices still show in a temporary chat.
+      await context.setOffline(true);
+      await expect(
+        page.getByRole("status").filter({ hasText: /offline/i }),
+      ).toBeVisible();
+      await context.setOffline(false);
+
+      // The menu turns it off, and the messages stay.
+      await bar.getByRole("button", { name: "Chat menu" }).click();
+      await page
+        .getByRole("menuitemcheckbox", { name: "Temporary chat" })
+        .click();
+      await expect(note).toHaveCount(0);
+      await expect(page.getByTestId("user-message-text")).toBeVisible();
     });
   }
 

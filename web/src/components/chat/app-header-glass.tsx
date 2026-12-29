@@ -284,9 +284,8 @@ export function AppHeaderGlass({
               <MoreHorizontal aria-hidden className="size-5" />
             </MenuGlassTrigger>
             <MenuGlassContent>
-              {/* Toggling starts a fresh chat and mounts the temporary-chat
-                  banner under the header, so the menu closes: left open it
-                  covers the banner's "Turn off" button (axe target-size). */}
+              {/* In a temporary chat with messages this is the only direct
+                  way to turn it off. */}
               <MenuGlassCheckboxItem
                 checked={Boolean(isTemporary)}
                 icon={<Ghost aria-hidden className="size-4" />}

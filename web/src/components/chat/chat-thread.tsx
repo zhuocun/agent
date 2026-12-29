@@ -5726,12 +5726,14 @@ export function ChatThread() {
               />
               {/* Offline hides degraded. Temporary stays visible with either. */}
               {online ? null : <OfflineBanner />}
-              {!appReady ? (
+              {/* The new UI says this in the empty chat's text and under the
+                  title, so it has no banner. */}
+              {!appReady && !glass ? (
                 <div data-preboot-temporary-banner="" suppressHydrationWarning>
                   <TemporaryChatBanner onTurnOff={() => {}} />
                 </div>
               ) : null}
-              {appReady && isTemporary && !(glass && showWelcome) ? (
+              {appReady && isTemporary && !glass ? (
                 <TemporaryChatBanner onTurnOff={handleToggleTemporary} />
               ) : null}
               <DegradedStatusBanner

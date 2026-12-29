@@ -269,7 +269,6 @@ test.describe("glass shell and notices", () => {
     await enableGlass(page);
     await page.goto("/glass-gallery");
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await expect(page.getByTestId("temporary-chat-banner")).toBeVisible();
     await page.getByRole("button", { name: "Show toast" }).click();
     await expect(
       page.getByTestId("toast-glass").getByText("Saved on this device"),

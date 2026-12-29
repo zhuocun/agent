@@ -837,6 +837,7 @@ html[data-glass] .g-page-title {
 html[data-glass] .g-shell-main [data-print-hide]:has(.g-toolbar) {
   padding-top: 0 !important; padding-bottom: 0 !important;
 }
+html[data-glass] [data-preboot-temporary-banner] { display: none; }
 html[data-glass] .g-notice-slot {
   display: flex; justify-content: center; padding: 6px 16px 0;
 }

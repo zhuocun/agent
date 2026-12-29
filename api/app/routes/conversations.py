@@ -612,7 +612,8 @@ async def _select_fallback_route(
       first candidate with a non-None `get_binding(tier_id, provider_id=cand)`.
     - Resolve that candidate's BYOK key (mirrors the primary BYOK lookup).
 
-    `platform_paid=False` leaves only candidates the caller has a key for, and
+    `platform_paid=False` leaves only candidates the caller has a key for, as
+    for every research run on the person's own key, and
     `saved_keys=False` only those the platform can call. A candidate that
     cannot read all of `attachments` is passed over, so it never answers from
     the message's text alone.
@@ -2955,7 +2956,7 @@ async def send_message(
 
     # Auto and orchestrated (Deep Research) turns, fresh or resumed, stay on
     # V4.1 Flash when the DeepSeek tier is Smart.
-    keep_flash = body.tier_id == "auto" or (
+    research_run = (
         settings.agentic_enabled
         and settings.tools_enabled
         and deep_research_allowed_for_caller(is_anonymous=user.is_anonymous)
@@ -2972,6 +2973,7 @@ async def send_message(
             )
         )
     )
+    keep_flash = body.tier_id == "auto" or research_run
     if keep_flash:
         binding = flash_binding(binding)
 
@@ -3005,16 +3007,16 @@ async def send_message(
     # A model request follows the same rules. Its candidates are those of the
     # chosen model's own tier, not of the label recorded on the answer.
     fallback_tier_id = binding.tier.id
-    platform_paid = True
+    # A research run on the person's own key never moves to a platform key, for
+    # a tier or a named model: every call in it stays on keys they saved.
+    platform_paid = not (research_run and resolved_api_key is not None)
     if binding.picked is not None:
         chosen_model = find_model(binding.model_id, settings)
         assert chosen_model is not None
         fallback_tier_id = chosen_model.source_tier
         # A turn on the person's own key skipped the platform budget gates, so
-        # it may move to the platform key only while both caps have room. A
-        # research run holds no platform reservation then, so it stays on keys.
+        # it may move to the platform key only while both caps have room.
         if resolved_api_key is not None:
-            platform_paid = not keep_flash
             if platform_paid and effective_quota_usd > 0:
                 platform_paid = await usage_repo.has_platform_allowance(
                     db, user_id=user.id, monthly_quota_usd=effective_quota_usd

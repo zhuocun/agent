@@ -193,6 +193,7 @@ The cut is anchored to the leading prefix, not to the newest message. The cut in
 | Plan deny | Labeled synthesis. No fan-out |
 | One worker fails, or writes no prose | Mark the worker `failed` (`agentic.worker_no_prose` for the silent case). Omit it. Synthesize survivors. `done` |
 | Retryable worker error | Optional fallback route plus substitution attribution |
+| Retryable planner or worker error, run on the person's own key | Fallback only to another key they saved, never a platform key. With none, omit the worker (`partial`) or split the question without a model |
 | Budget breach mid-flight | Cancel unfinished work. A superseded or budget-cancelled worker pause still gets its terminal `subagent_done`. Labeled partial synthesis. `done` |
 | Aggregator fails | Deterministic synthesis of survivors, labeled as a synthesis failure and never as a budget halt. Already-relayed model prose is not re-sent. `partial` |
 | Stop | Cancel remaining workers. Flush completed partials |

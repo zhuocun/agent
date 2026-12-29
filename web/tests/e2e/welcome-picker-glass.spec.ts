@@ -13,7 +13,7 @@ import {
   gotoWithGlass,
   holdScript,
 } from "./glass-helpers";
-import { waitForBootstrap } from "./helpers";
+import { createAccount, waitForBootstrap } from "./helpers";
 
 async function waitForWelcomeGlass(page: Page): Promise<void> {
   await expect(
@@ -274,6 +274,8 @@ test.describe("glass new chat and model picker", () => {
   test("model radios move with arrows and name the visible text", async ({
     page,
   }) => {
+    // A guest has one model to choose, so this needs an account.
+    await createAccount(page);
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
@@ -286,7 +288,7 @@ test.describe("glass new chat and model picker", () => {
     await expectRadioGroupKeyboard(group);
   });
 
-  test("the wide picker shows the full word Extended", async ({ page }) => {
+  test("the wide picker shows every effort's full word", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enableGlass(page);
     await gotoWithGlass(page);
@@ -296,13 +298,17 @@ test.describe("glass new chat and model picker", () => {
     await waitForPickerGlass(page);
     await page.locator('[data-testid="model-mode-trigger"]:visible').click();
     await expect(page.getByRole("heading", { name: "Model" })).toBeVisible();
-    const extended = page.getByRole("radio", { name: "Extended" });
-    await expect(extended).toBeVisible();
-    await expect(extended).toHaveText("Extended");
-    const clipped = await extended.evaluate(
-      (node) => node.scrollWidth > node.clientWidth + 1,
-    );
-    expect(clipped).toBe(false);
+    const efforts = page
+      .getByRole("radiogroup", { name: "Effort" })
+      .getByRole("radio");
+    await expect(efforts).toHaveText(["Instant", "Low", "High", "Max"]);
+    for (const effort of await efforts.all()) {
+      await expect(effort).toBeVisible();
+      const clipped = await effort.evaluate(
+        (node) => node.scrollWidth > node.clientWidth + 1,
+      );
+      expect(clipped).toBe(false);
+    }
   });
 });
 
@@ -310,27 +316,27 @@ async function expectRadioGroupKeyboard(
   group: ReturnType<Page["getByRole"]>,
 ): Promise<void> {
   const radios = group.getByRole("radio");
-  await expect(radios).toHaveCount(4);
+  await expect(radios).toHaveCount(2);
   const tabStops = await radios.evaluateAll((nodes) =>
     nodes.map((node) => (node as HTMLElement).tabIndex),
   );
   expect(tabStops.filter((value) => value === 0)).toHaveLength(1);
 
-  const auto = radios.nth(0);
-  const fast = radios.nth(1);
-  await auto.focus();
-  await expect(auto).toBeFocused();
-  await auto.press("ArrowDown");
-  await expect(fast).toBeFocused();
-  await expect(fast).toHaveAttribute("aria-checked", "true");
-  await expect(auto).toHaveAttribute("aria-checked", "false");
+  const flash = radios.nth(0);
+  const pro = radios.nth(1);
+  await flash.focus();
+  await expect(flash).toBeFocused();
+  await flash.press("ArrowDown");
+  await expect(pro).toBeFocused();
+  await expect(pro).toHaveAttribute("aria-checked", "true");
+  await expect(flash).toHaveAttribute("aria-checked", "false");
 
-  const fastName = ((await fast.getAttribute("aria-label")) ?? "").trim();
-  const fastText = ((await fast.innerText()) ?? "").replace(/\s+/g, " ").trim();
-  expect(fastName === "Fast").toBe(false);
-  expect(fastText.startsWith("Fast")).toBe(true);
-  expect(fastText.length).toBeGreaterThan("Fast".length);
-  await expect(fast).toHaveAccessibleName(fastText);
+  const proName = ((await pro.getAttribute("aria-label")) ?? "").trim();
+  const proText = ((await pro.innerText()) ?? "").replace(/\s+/g, " ").trim();
+  expect(proName === "DeepSeek V4 Pro").toBe(false);
+  expect(proText.startsWith("DeepSeek V4 Pro")).toBe(true);
+  expect(proText.length).toBeGreaterThan("DeepSeek V4 Pro".length);
+  await expect(pro).toHaveAccessibleName(proText);
 }
 
 // Text against the most common colour behind it, read from the painted pixels,

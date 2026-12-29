@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useContext,
   useState,
   type ComponentProps,
   type ComponentType,
@@ -44,6 +45,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { ModelChoiceContext } from "@/lib/model-choice";
 import { postModerationAppeal, type ApiError, type ErrorActionPayload } from "@/lib/apiClient";
 import type { RunCostState } from "@/lib/stream-client";
 import {
@@ -542,6 +544,7 @@ export function AssistantMessageGlass({
           onOpenSettings={onOpenSettings}
           onDismissError={onDismissError}
           retryTestId={compare?.retryTestId}
+          messageId={message.id}
         />
       ) : null}
 
@@ -583,6 +586,7 @@ export function AssistantMessageGlass({
               <AttributionView
                 current={currents.attributionRow}
                 attribution={message.attribution}
+                researched={subagentSections.length > 0}
               />
             ) : null}
             {message.attribution?.memoryApplied ? (
@@ -612,6 +616,11 @@ export function AssistantMessageGlass({
                 onRegenerate={onRegenerate}
                 onRegenerateWith={onRegenerateWith}
                 regenerateOptions={regenerateOptions}
+                written={{
+                  modelId: message.attribution?.modelId,
+                  effort: message.attribution?.effort,
+                  researched: subagentSections.length > 0,
+                }}
                 onContinue={onContinue}
                 onFeedback={onFeedback}
                 onViewSpend={onViewSpend}
@@ -836,7 +845,9 @@ function ErrorFooter({
   onOpenSettings,
   onDismissError,
   retryTestId = "assistant-error-retry",
+  messageId,
 }: {
+  messageId: string;
   error?: ApiError;
   onRetry?: () => void;
   onOpenSettings?: () => void;
@@ -931,7 +942,18 @@ function ErrorFooter({
     }
   };
 
-  const showRetry = Boolean(onRetry) && !isSafetyBlocked;
+  // A model the server refused a guest: signing in, or one answer on the model
+  // every guest has. Trying again would be refused again.
+  const choice = useContext(ModelChoiceContext);
+  const refused =
+    choice !== null &&
+    error?.code === "SIGN_IN_REQUIRED" &&
+    typeof error.meta?.fallbackModelId === "string";
+  const fallback = refused
+    ? choice.models.find((model) => model.id === error.meta?.fallbackModelId)
+    : undefined;
+
+  const showRetry = Boolean(onRetry) && !isSafetyBlocked && !refused;
 
   return (
     <div
@@ -994,7 +1016,29 @@ function ErrorFooter({
               {retryAnnouncement}
             </span>
           ) : null}
-          {extraActions.map((action, index) => {
+          {refused ? (
+            <>
+              <button
+                type="button"
+                className="g-note-btn"
+                data-testid="assistant-error-sign-in"
+                onClick={() => choice.signIn()}
+              >
+                Sign Up or Sign In
+              </button>
+              {fallback ? (
+                <button
+                  type="button"
+                  className="g-note-btn"
+                  data-testid="assistant-error-answer-with"
+                  onClick={() => choice.answerWith(messageId, fallback.id)}
+                >
+                  Answer with {fallback.shortName}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          {(refused ? [] : extraActions).map((action, index) => {
             if (action.kind === "retry" && onRetry) return null;
             return (
               <button

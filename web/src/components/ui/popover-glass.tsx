@@ -1,7 +1,7 @@
 "use client";
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -144,8 +144,19 @@ export function PopoverGlassContent({
   children,
   title,
   width,
+  side,
+  align: alignProp,
+  onBack,
   ...props
-}: PopoverPrimitive.Popup.Props & { title?: ReactNode; width?: number }) {
+}: PopoverPrimitive.Popup.Props & {
+  title?: ReactNode;
+  width?: number;
+  // Anchored popovers only; the sheet ignores them.
+  side?: "top" | "bottom";
+  align?: "start" | "end";
+  // A page inside the popover or sheet: this replaces Close with Back.
+  onBack?: () => void;
+}) {
   const layout = useLayout();
   const options = useContext(PopoverGlassContext);
   const asSheet = options.sheet && layout.mode === "phone";
@@ -159,7 +170,7 @@ export function PopoverGlassContent({
   const grabRef = useRef<HTMLButtonElement | null>(null);
   const [popupNode, setPopupNode] = useState<HTMLDivElement | null>(null);
   const phone = layout.mode === "phone";
-  const align = anchorAlign(phone);
+  const align = alignProp ?? anchorAlign(phone);
   const dragRef = useRef<{
     y0: number;
     pointer: number;
@@ -418,9 +429,22 @@ export function PopoverGlassContent({
               }}
             />
             <div className="g-shh">
+              {onBack ? (
+                <button
+                  type="button"
+                  className="g-hb"
+                  aria-label="Back"
+                  onClick={onBack}
+                >
+                  <ChevronLeft aria-hidden="true" size={20} />
+                </button>
+              ) : null}
+              {/* On a second page Close is for screen readers only, so it is
+                  not a Tab stop nobody can see. Escape goes back, then closes. */}
               <PopoverPrimitive.Close
                 ref={closeRef}
-                className="g-hb"
+                className={cn("g-hb", onBack && "sr-only")}
+                tabIndex={onBack ? -1 : undefined}
                 aria-label="Close"
               >
                 <X aria-hidden="true" size={20} />
@@ -450,6 +474,9 @@ export function PopoverGlassContent({
       <PopoverPrimitive.Positioner
         className="isolate"
         style={{ zIndex: "var(--z-sheet)" }}
+        side={side}
+        // A caller that picks above or below is never moved to the side.
+        collisionAvoidance={side ? { fallbackAxisSide: "none" } : undefined}
         sideOffset={8}
         collisionPadding={12}
         align={align}
@@ -472,6 +499,16 @@ export function PopoverGlassContent({
           >
             {title ? (
               <div className="g-shh">
+                {onBack ? (
+                  <button
+                    type="button"
+                    className="g-hb"
+                    aria-label="Back"
+                    onClick={onBack}
+                  >
+                    <ChevronLeft aria-hidden="true" size={20} />
+                  </button>
+                ) : null}
                 <PopoverPrimitive.Title className="g-ti">
                   {title}
                 </PopoverPrimitive.Title>

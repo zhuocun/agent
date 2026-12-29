@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type ComponentType } from "react";
+import {
+  useContext,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 import {
   Copy,
   GitBranch,
@@ -14,21 +20,24 @@ import {
 } from "lucide-react";
 
 import type { MessageActions } from "@/components/chat/message-actions";
+import {
+  regenerateModelItems,
+  type WrittenBy,
+} from "@/components/chat/regenerate-menu-glass";
 import { EDIT_QUESTION_EVENT } from "@/components/chat/user-message-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import {
   MenuGlass,
   MenuGlassCheckboxItem,
   MenuGlassContent,
-  MenuGlassGroup,
   MenuGlassItem,
-  MenuGlassLabel,
   MenuGlassSeparator,
   MenuGlassSub,
   MenuGlassSubContent,
   MenuGlassSubTrigger,
   MenuGlassTrigger,
 } from "@/components/ui/menu-glass";
+import { ModelChoiceContext } from "@/lib/model-choice";
 import { useSpeechSynthesis } from "@/lib/use-speech-synthesis";
 import { haptic } from "@/lib/use-haptic";
 import { useLayout } from "@/lib/use-layout";
@@ -79,14 +88,14 @@ export function MessageActionsGlass({
   canContinue,
   onBranch,
   onRegenerate,
-  onRegenerateWith,
-  regenerateOptions,
   onContinue,
   onFeedback,
   copyOnly = false,
+  written,
 }: ComponentProps<typeof MessageActions> & {
   current: ComponentType<ComponentProps<typeof MessageActions>>;
   copyOnly?: boolean;
+  written?: WrittenBy;
 }) {
   void _Current;
   const layout = useLayout();
@@ -120,14 +129,7 @@ export function MessageActionsGlass({
     }
   };
 
-  const hasModelChoice = Boolean(
-    canRegenerate && onRegenerateWith && regenerateOptions,
-  );
-  const availableProviders =
-    regenerateOptions?.providerOptions.filter(
-      (provider) => provider.status === "available",
-    ) ?? [];
-  const showProviders = availableProviders.length > 1;
+  const choice = useContext(ModelChoiceContext);
   const readAloudLabel = !speech.supported
     ? "Read aloud not supported in this browser"
     : speech.speaking
@@ -233,46 +235,15 @@ export function MessageActionsGlass({
                 Regenerate
               </MenuGlassItem>
             ) : null}
-            {hasModelChoice && regenerateOptions && onRegenerateWith ? (
+            {canRegenerate && choice ? (
               <MenuGlassSub>
                 <MenuGlassSubTrigger>Regenerate With</MenuGlassSubTrigger>
                 <MenuGlassSubContent>
-                  <MenuGlassGroup>
-                    {regenerateOptions.tiers.map((tier) => (
-                      <MenuGlassItem
-                        key={tier.id}
-                        data-testid={`regenerate-with-tier-${tier.id}`}
-                        onClick={() => {
-                          haptic("selection");
-                          onRegenerateWith(tier.id);
-                        }}
-                      >
-                        {tier.label}
-                      </MenuGlassItem>
-                    ))}
-                  </MenuGlassGroup>
-                  {showProviders ? (
-                    <>
-                      <MenuGlassSeparator />
-                      <MenuGlassGroup>
-                        <MenuGlassLabel>Provider</MenuGlassLabel>
-                        {availableProviders.map((provider) => (
-                          <MenuGlassItem
-                            key={provider.providerId}
-                            onClick={() => {
-                              haptic("selection");
-                              onRegenerateWith(
-                                regenerateOptions.selectedTierId,
-                                provider.providerId,
-                              );
-                            }}
-                          >
-                            {provider.label}
-                          </MenuGlassItem>
-                        ))}
-                      </MenuGlassGroup>
-                    </>
-                  ) : null}
+                  {regenerateModelItems(
+                    choice,
+                    written ?? { researched: false },
+                    onRegenerate,
+                  )}
                 </MenuGlassSubContent>
               </MenuGlassSub>
             ) : null}

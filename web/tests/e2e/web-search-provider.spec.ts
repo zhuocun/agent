@@ -1,4 +1,4 @@
-// When the selected provider cannot search, the glass chat keeps its choice.
+// When the chosen model's provider cannot search, the glass chat keeps its choice.
 
 import { expect, test } from "./coverage-fixture";
 
@@ -65,6 +65,33 @@ function tier() {
   };
 }
 
+// The glass picker chooses a model, and the model brings its provider.
+function model(
+  id: string,
+  providerId: string,
+  providerLabel: string,
+  name: string,
+  supportsWebSearch: boolean,
+) {
+  return {
+    id,
+    providerId,
+    providerLabel,
+    name,
+    shortName: name,
+    requiresAccount: false,
+    requiresOwnKey: providerId !== "deepseek",
+    available: true,
+    efforts: [],
+    supportsWebSearch,
+    supportsAttachments: true,
+    supportsVision: false,
+    priceInPerM: 0.14,
+    priceOutPerM: 0.28,
+    dataPolicy: DATA_POLICY,
+  };
+}
+
 test("glass keeps the chat search choice when the provider cannot search", async ({
   page,
 }) => {
@@ -98,6 +125,11 @@ test("glass keeps the chat search choice when the provider cannot search", async
         },
         usage: { used: 0, limit: 1000, periodLabel: "this month", isByok: false },
         modelTiers: [tier()],
+        models: [
+          model("deepseek-flash", "deepseek", "DeepSeek", "V4.1 Flash", true),
+          model("gpt-test", "openai", "OpenAI", "GPT test", false),
+        ],
+        modelDefaults: { defaultModelId: "deepseek-flash" },
         suggestions: [],
         conversations: [],
       }),
@@ -108,14 +140,23 @@ test("glass keeps the chat search choice when the provider cannot search", async
   await gotoWithGlass(page);
   await waitForBootstrap(page);
 
-  // Search lives in the composer's plus menu, the provider in the Model picker.
-  const chooseProvider = async (name: RegExp) => {
+  // Search lives in the composer's plus menu, the model in the Model picker.
+  const chooseModel = async (id: string) => {
     await modelModeTrigger(page).click();
-    await page.getByRole("button", { name: "Provider", exact: true }).click();
-    await page.getByRole("menuitemradio", { name }).click();
+    if (id !== "deepseek-flash") {
+      await page.getByTestId("picker-other-models").click();
+    }
+    await page.getByTestId(`model-option-${id}`).click();
+    await expect(page.getByTestId(`model-option-${id}`)).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    // From Other Models, the first Escape goes back a page.
+    if (id !== "deepseek-flash") {
+      await expect(page.getByTestId("picker-other-models")).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
     await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
   };
   const searchToggle = () => revealGlassToolToggle(page, "web-search-toggle");
@@ -123,7 +164,7 @@ test("glass keeps the chat search choice when the provider cannot search", async
   await expect(await searchToggle()).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
 
-  await chooseProvider(/OpenAI/);
+  await chooseModel("gpt-test");
   const blocked = await searchToggle();
   await expect(blocked).toBeDisabled();
   await expect(blocked).toHaveAttribute("aria-checked", "false");
@@ -131,7 +172,7 @@ test("glass keeps the chat search choice when the provider cannot search", async
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("web-search-toggle")).toHaveCount(0);
 
-  await chooseProvider(/DeepSeek/);
+  await chooseModel("deepseek-flash");
   const restored = await searchToggle();
   await expect(restored).toBeEnabled();
   await expect(restored).toHaveAttribute("aria-checked", "true");

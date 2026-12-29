@@ -1,0 +1,1190 @@
+import { expect, test, type Page } from "./coverage-fixture";
+
+import { gotoWithGlass, hideNextDevOverlay } from "./glass-helpers";
+import {
+  BE_URL,
+  createAccount,
+  modelModeTrigger,
+  openFromSidebar,
+  waitForBootstrap,
+} from "./helpers";
+
+type StubChat = {
+  selectedModelId: string;
+  heldEffort: string | null;
+  messages: Array<{ parts: Array<Record<string, unknown>> }>;
+};
+
+const FLASH = "deepseek-flash";
+const V4_PRO = "deepseek-v4-pro";
+
+async function start(page: Page): Promise<void> {
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await expect(page.locator('[data-glass-mount="composer-glass"]')).toBeAttached();
+  await expect(
+    page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+  ).toBeAttached();
+}
+
+function trigger(page: Page) {
+  return modelModeTrigger(page);
+}
+
+async function expectChoice(page: Page, model: string, effort: string) {
+  await expect(trigger(page)).toHaveAttribute(
+    "aria-label",
+    `${model} · ${effort}. Model and effort. Change.`,
+  );
+  await expect(trigger(page).getByTestId("effort-tag")).toHaveText(effort);
+}
+
+// Send `text` and return the body of the message request it made.
+async function send(page: Page, text: string) {
+  const request = page.waitForRequest(
+    (item) =>
+      item.method() === "POST" && /\/conversations\/[^/]+\/messages$/.test(item.url()),
+  );
+  await page.getByTestId("composer-textarea").fill(text);
+  await page.getByTestId("composer-send").click();
+  return (await request).postDataJSON() as Record<string, unknown>;
+}
+
+async function answered(page: Page) {
+  const answer = page.getByTestId("assistant-message").last();
+  await expect(answer).toHaveAttribute("data-status", "done");
+  return answer;
+}
+
+async function choose(page: Page, testIds: string[]) {
+  await trigger(page).click();
+  for (const id of testIds) await page.getByTestId(id).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId(testIds[0]!)).toHaveCount(0);
+}
+
+async function newChat(page: Page) {
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+}
+
+async function savedEffort(page: Page): Promise<unknown> {
+  const response = await page.request.get(`${BE_URL}/api/bootstrap`);
+  return (await response.json()).modelDefaults.defaultEffort;
+}
+
+// A chat stored the way an older client stored it, with one answer.
+async function tierChat(page: Page, tier: string): Promise<string> {
+  const created = await page.request.post(`${BE_URL}/api/conversations`, {
+    data: { selectedTierId: tier },
+  });
+  expect(created.ok()).toBe(true);
+  const id = (await created.json()).id as string;
+  const sent = await page.request.post(
+    `${BE_URL}/api/conversations/${id}/messages`,
+    {
+      data: {
+        clientMessageId: crypto.randomUUID(),
+        tierId: tier,
+        text: `from ${tier}`,
+      },
+    },
+  );
+  expect(sent.ok()).toBe(true);
+  return id;
+}
+
+test.describe("model and effort picker", () => {
+  test("a guest chooses among Flash's efforts and is asked to sign in for V4 Pro", async ({
+    page,
+  }) => {
+    await start(page);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+
+    await trigger(page).click();
+    await expect(page.getByTestId(`model-option-${V4_PRO}`)).toHaveCount(0);
+    await expect(page.getByTestId("model-sign-in")).toContainText(
+      "Sign in to use V4 Pro. Any account works.",
+    );
+    await expect(page.getByTestId("picker-other-models")).toHaveCount(0);
+    for (const effort of ["off", "low", "high", "max"]) {
+      await expect(page.getByTestId(`effort-option-${effort}`)).toBeVisible();
+    }
+    await page.getByTestId("effort-option-max").click();
+    // Choosing applies at once and leaves the picker open.
+    await expect(page.getByTestId("effort-option-max")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Max");
+    await page.getByTestId("model-sign-in").click();
+    await expect(page.getByTestId("guest-sign-in-copy")).toHaveText(
+      "Sign in to use V4 Pro. Any account works.",
+    );
+    await page.keyboard.press("Escape");
+
+    await expect.poll(() => savedEffort(page)).toBe("max");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Max");
+
+    const body = await send(page, "hello");
+    expect(body).toMatchObject({ modelId: FLASH, effort: "max" });
+    expect(body).not.toHaveProperty("tierId");
+    expect(body).not.toHaveProperty("reasoningEffort");
+    expect(body).not.toHaveProperty("providerId");
+    const answer = await answered(page);
+    await expect(answer.getByTestId("message-attribution")).toContainText(
+      "DeepSeek V4.1 Flash",
+    );
+    await expect(answer.getByTestId("effort-tag")).toHaveText("Max");
+  });
+
+  test("a model belongs to its chat and never changes the default", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+    const created = page.waitForRequest(
+      (item) => item.method() === "POST" && item.url().endsWith("/api/conversations"),
+    );
+    const body = await send(page, "a chat on V4 Pro");
+    expect((await created).postDataJSON()).toMatchObject({
+      selectedModelId: V4_PRO,
+    });
+    expect(body).toMatchObject({ modelId: V4_PRO, effort: "high" });
+    const answer = await answered(page);
+    await expect(answer.getByTestId("message-attribution")).toContainText(
+      "DeepSeek V4 Pro",
+    );
+    const chatId = page.url();
+
+    await newChat(page);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+    const list = await page.request.get(`${BE_URL}/api/bootstrap`);
+    const boot = await list.json();
+    expect(boot.modelDefaults.defaultModelId).toBe(FLASH);
+    await openFromSidebar(page, boot.conversations[0].id);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+
+    // Changing the model of a stored chat is saved on the chat.
+    await choose(page, [`model-option-${FLASH}`]);
+    await expect
+      .poll(async () => {
+        const chat = await page.request.get(
+          `${BE_URL}/api/conversations/${boot.conversations[0].id}`,
+        );
+        return (await chat.json()).selectedModelId;
+      })
+      .toBe(FLASH);
+    expect(chatId).toBeTruthy();
+  });
+
+  test("a chat or default that still holds a tier reads as a model and effort", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    const pro = await tierChat(page, "auto");
+    await page.route(`**/api/conversations/${pro}`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          selectedTierId: "pro",
+          selectedModelId: FLASH,
+          heldEffort: "max",
+        },
+      });
+    });
+    const fast = await tierChat(page, "fast");
+    const smart = await tierChat(page, "smart");
+    await start(page);
+
+    await openFromSidebar(page, pro);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Max");
+    await trigger(page).click();
+    await expect(
+      page.getByText(
+        "Thinks longest, costs most. This chat keeps Max from before. A choice here applies to all your chats.",
+      ),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await openFromSidebar(page, fast);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Instant");
+    await openFromSidebar(page, smart);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+
+    // Once the person chooses an effort it is used in old chats too.
+    await choose(page, ["effort-option-low"]);
+    await openFromSidebar(page, pro);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Low");
+    await openFromSidebar(page, fast);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Low");
+  });
+
+  test("a guest's Smart chat says why it uses Flash, then stays there", async ({
+    page,
+  }) => {
+    // A guest can still hold a Smart chat from before V4 Pro needed an account.
+    const smart = await tierChat(page, "smart");
+    await start(page);
+    await openFromSidebar(page, smart);
+    await expect(page.getByTestId("model-note")).toContainText(
+      "V4 Pro needs an account, so this chat uses V4.1 Flash.",
+    );
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+    const body = await send(page, "carry on");
+    expect(body).toMatchObject({ modelId: FLASH });
+    await answered(page);
+    await expect(page.getByTestId("model-note")).toHaveCount(0);
+  });
+
+  test("a default saved in Settings as a tier applies to the next new chat", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+
+    const setDefault = async (name: string) => {
+      await page.getByRole("button", { name: "Account menu" }).click();
+      await page.getByRole("menuitem", { name: "Settings" }).click();
+      await page.getByRole("button", { name: /^Chat Defaults/ }).click();
+      await page.getByRole("button", { name: /^Default Model/ }).click();
+      const saved = page.waitForResponse(
+        (item) =>
+          item.request().method() === "PUT" && item.url().endsWith("/api/preferences"),
+      );
+      await page.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }).click();
+      await saved;
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: /^Default Model/ })).toHaveCount(0);
+    };
+
+    // With no chosen effort, the tier brings its own.
+    await setDefault("Fast");
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Instant");
+    await setDefault("Smart");
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+
+    // A model picked in the composer is this chat's alone, and a chosen effort
+    // survives a later save in Settings.
+    await choose(page, [`model-option-${FLASH}`, "effort-option-max"]);
+    await expect.poll(() => savedEffort(page)).toBe("max");
+    await page.reload();
+    await waitForBootstrap(page);
+    await expectChoice(page, "DeepSeek V4 Pro", "Max");
+    await setDefault("Fast");
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Max");
+    expect(await savedEffort(page)).toBe("max");
+    await setDefault("Smart");
+    await expectChoice(page, "DeepSeek V4 Pro", "Max");
+    expect(await savedEffort(page)).toBe("max");
+  });
+
+  test("a switched answer says another model wrote it", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await send(page, "FORCE_V4_PRO_DOWN: prove it");
+    const answer = await answered(page);
+    await expect(answer.getByTestId("attribution-substitution")).toContainText(
+      "You chose DeepSeek V4 Pro. DeepSeek V4.1 Flash answered instead.",
+    );
+    await expect(answer.getByTestId("message-attribution")).toHaveAttribute(
+      "aria-label",
+      /Rerouted from DeepSeek V4 Pro, served by DeepSeek V4\.1 Flash, High effort/,
+    );
+    // The chat keeps its model.
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+  });
+
+  test("a model failure shows an error that can be tried again", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    // Both V4 Pro and the Flash stand-in fail on this marker.
+    await send(page, "FORCE_FALLBACK_RETRY: prove it");
+    const error = page.getByTestId("assistant-error");
+    await expect(error).toBeVisible();
+    await expect(error).toContainText("V4 Pro isn't available right now");
+    await expect(error).toContainText("V4.1 Flash couldn't answer either.");
+    await expect(error).toContainText("Your message is saved.");
+    const retried = page.waitForRequest("**/api/conversations/*/messages");
+    await page.getByTestId("assistant-error-retry").click();
+    expect((await retried).postDataJSON()).toMatchObject({ modelId: V4_PRO });
+    await expect(error).toBeVisible();
+  });
+
+  test("a guest refused V4 Pro can sign in or take one answer from Flash", async ({
+    page,
+  }) => {
+    await start(page);
+    let refused = false;
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      if (refused) return route.continue();
+      refused = true;
+      await route.fulfill({
+        status: 403,
+        json: {
+          code: "SIGN_IN_REQUIRED",
+          severity: "warning",
+          title: "Sign in to use V4 Pro",
+          body: "Guests can use V4.1 Flash.",
+          actions: [{ label: "Sign Up or Sign In", kind: "open_settings" }],
+          meta: { modelId: V4_PRO, fallbackModelId: FLASH },
+        },
+      });
+    });
+    await send(page, "hello");
+    const error = page.getByTestId("assistant-error");
+    await expect(error).toContainText("Sign in to use V4 Pro");
+    await expect(page.getByTestId("assistant-error-retry")).toHaveCount(0);
+    await page.getByTestId("assistant-error-sign-in").click();
+    await expect(page.getByTestId("guest-sign-in-copy")).toHaveText(
+      "Sign in to use V4 Pro. Any account works.",
+    );
+    await page.keyboard.press("Escape");
+    const retried = page.waitForRequest("**/api/conversations/*/messages");
+    await page.getByTestId("assistant-error-answer-with").click();
+    expect((await retried).postDataJSON()).toMatchObject({ modelId: FLASH });
+    await answered(page);
+  });
+
+  test("Regenerate With runs one answer on another model and effort", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    await send(page, "hello");
+    const answer = await answered(page);
+    await answer.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Regenerate With" }).click();
+    await expect(
+      page.getByTestId(`regenerate-with-${FLASH}-high`),
+    ).toHaveAttribute("aria-checked", "true");
+    const request = page.waitForRequest("**/api/conversations/*/messages");
+    await page.getByTestId(`regenerate-with-${V4_PRO}-max`).click();
+    const body = (await request).postDataJSON();
+    expect(body).toMatchObject({
+      modelId: V4_PRO,
+      effort: "max",
+      regenerate: true,
+    });
+    const next = await answered(page);
+    await expect(next.getByTestId("message-attribution")).toContainText(
+      "DeepSeek V4 Pro",
+    );
+    await expect(next.getByTestId("effort-tag")).toHaveText("Max");
+    // For that answer only.
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+    expect(await savedEffort(page)).toBeNull();
+  });
+
+  test("the radios are one Tab stop and arrows move and choose", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    await trigger(page).focus();
+    await page.keyboard.press("Enter");
+    const flash = page.getByTestId(`model-option-${FLASH}`);
+    const pro = page.getByTestId(`model-option-${V4_PRO}`);
+    await expect(flash).toHaveAttribute("tabindex", "0");
+    await expect(pro).toHaveAttribute("tabindex", "-1");
+    await flash.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(pro).toBeFocused();
+    await expect(pro).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("picker-other-models").click();
+    await expect(page.getByRole("button", { name: "Add an Anthropic Key" }).or(
+      page.getByRole("button", { name: /Add an Anthropic Key/ }),
+    ).first()).toBeVisible();
+    // Escape goes back a page, then closes.
+    await page.keyboard.press("Escape");
+    await expect(pro).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(pro).toHaveCount(0);
+    await expect(trigger(page)).toBeFocused();
+  });
+
+  for (const width of [320, 390]) {
+    test(`the effort stays in sight on a ${width}px phone`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await createAccount(page);
+      await start(page);
+      await choose(page, [`model-option-${V4_PRO}`, "effort-option-max"]);
+      for (const text of ["", "a question being written"]) {
+        await page.getByTestId("composer-textarea").fill(text);
+        await expect(trigger(page).getByTestId("effort-tag")).toBeInViewport({
+          ratio: 1,
+        });
+        const overflow = await page
+          .getByTestId("composer-textarea")
+          .evaluate((node) => {
+            const card = node.parentElement!.getBoundingClientRect();
+            const buttons = node.parentElement!.querySelectorAll("button");
+            return [...buttons].filter((button) => {
+              const box = button.getBoundingClientRect();
+              return box.width > 0 && (box.right > card.right + 0.5 || box.left < card.left - 0.5);
+            }).length;
+          });
+        expect(overflow).toBe(0);
+      }
+    });
+  }
+});
+
+// Rewrite one field of the bootstrap's model list.
+async function patchModels(
+  page: Page,
+  edit: (model: Record<string, unknown>) => void,
+): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.models.forEach(edit);
+    await route.fulfill({ response, json: body });
+  });
+}
+
+// Open a stored chat as if it held `patch`.
+async function stubChat(
+  page: Page,
+  patch: (chat: StubChat) => void,
+): Promise<string> {
+  const id = await tierChat(page, "auto");
+  await page.route(`**/api/conversations/${id}`, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const chat = await response.json();
+    patch(chat);
+    await route.fulfill({ response, json: chat });
+  });
+  return id;
+}
+
+test.describe("model picker: what a model can't do", () => {
+  // A stubbed chat can still be loading when its test ends.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("files the new model can't read are removed, and Undo brings them back", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.supportsAttachments = false;
+    });
+    await start(page);
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("notes"),
+    });
+    const chip = page.getByText("notes.txt", { exact: true });
+    await expect(chip).toBeVisible();
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expect(chip).toHaveCount(0);
+    await expect(
+      page.getByText("V4 Pro can't read files, so they were removed"),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(chip).toBeVisible();
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+  });
+
+  test("an image in the chat is named above the text and is not regenerated", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    const id = await stubChat(page, (chat) => {
+      chat.messages[0].parts.push({
+        type: "attachment",
+        id: "a1",
+        name: "screen.png",
+        mediaType: "image",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        storagePolicy: "transient",
+      });
+    });
+    await start(page);
+    await openFromSidebar(page, id);
+    const note = page.getByTestId("model-note");
+    await expect(note).toContainText(
+      "V4.1 Flash can't read the image in this chat. It answers from the text only.",
+    );
+    let asked = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/messages")) {
+        asked += 1;
+      }
+    });
+    const answer = page.getByTestId("assistant-message").last();
+    await answer.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Regenerate", exact: true }).click();
+    await expect(page.getByText("V4.1 Flash can't read this image")).toBeVisible();
+    await expect(answer).toHaveAttribute("data-status", "done");
+    expect(asked).toBe(0);
+    // Sending accepts the line.
+    await send(page, "go on");
+    await answered(page);
+    await expect(note).toHaveCount(0);
+  });
+
+  test("a chat on a model whose key is gone can't send until it changes", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    const id = await stubChat(page, (chat) => {
+      chat.selectedModelId = "claude-sonnet-4-6";
+      chat.heldEffort = null;
+    });
+    await start(page);
+    await openFromSidebar(page, id);
+    await expect(trigger(page)).toHaveAttribute(
+      "aria-label",
+      "Claude Sonnet 4.6. Model. Change.",
+    );
+    await expect(page.getByTestId("model-note")).toContainText(
+      "Sonnet 4.6 needs your Anthropic key.",
+    );
+    await page.getByTestId("composer-textarea").fill("hello");
+    await expect(page.getByTestId("composer-send")).toBeDisabled();
+    await page.getByRole("button", { name: "Change model" }).click();
+    await expect(
+      page.getByText(
+        "Claude Sonnet 4.6 has no effort setting. High is kept for your other chats.",
+      ),
+    ).toBeVisible();
+    await page.getByTestId(`model-option-${FLASH}`).click();
+    await expect(page.getByTestId("model-note")).toHaveCount(0);
+    await expect(page.getByTestId("composer-send")).toBeEnabled();
+  });
+
+  test("Deep Research says it runs on V4.1 Flash", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await page.getByTestId("composer-more-actions").click();
+    const research = page.getByTestId("deep-research-toggle");
+    await expect(research).toContainText("Runs on V4.1 Flash, not V4 Pro.");
+    await research.click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("model-note")).toHaveText(
+      "Deep Research runs on V4.1 Flash, not V4 Pro.",
+    );
+  });
+
+  test("creating an account from the V4 Pro card moves the chat to V4 Pro", async ({
+    page,
+  }) => {
+    await start(page);
+    await trigger(page).click();
+    await page.getByTestId("model-sign-in").click();
+    await page.getByText("Create Account", { exact: true }).first().click();
+    await page.getByLabel("Email").fill(`picker-${Date.now()}@example.com`);
+    await page.getByLabel("Password", { exact: true }).fill("supersecret");
+    await page.getByRole("button", { name: "Create Account", exact: true }).last().click();
+    await expect(page.getByText("Signed in. This chat uses V4 Pro.")).toBeVisible();
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+  });
+});
+
+// Hold every PATCH that names a model, and answer each when the test says so.
+async function holdModelSaves(page: Page) {
+  const held: Array<(status: number) => Promise<void>> = [];
+  await page.route("**/api/conversations/*", async (route) => {
+    const request = route.request();
+    if (
+      request.method() !== "PATCH" ||
+      !("selectedModelId" in (request.postDataJSON() ?? {}))
+    ) {
+      return route.continue();
+    }
+    let release!: (status: number) => void;
+    const answer = new Promise<number>((resolve) => {
+      release = resolve;
+    });
+    let finished!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finished = resolve;
+    });
+    held.push(async (status) => {
+      release(status);
+      await done;
+    });
+    const status = await answer;
+    if (status === 200) await route.continue();
+    else await route.fulfill({ status, json: { code: "BOOM", title: "no" } });
+    finished();
+  });
+  return held;
+}
+
+async function storedModel(page: Page, id: string): Promise<unknown> {
+  const chat = await page.request.get(`${BE_URL}/api/conversations/${id}`);
+  return (await chat.json()).selectedModelId;
+}
+
+test.describe("model picker: saving a chat's model", () => {
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("a save that fails after the chat is left changes nothing else", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    const first = await tierChat(page, "auto");
+    const second = await tierChat(page, "smart");
+    await start(page);
+    const held = await holdModelSaves(page);
+    await openFromSidebar(page, first);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await openFromSidebar(page, second);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+    await expect.poll(() => held.length).toBe(1);
+    await held[0]!(500);
+    await expect(page.getByText("Couldn't change the model")).toBeVisible();
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+  });
+
+  test("an earlier save that fails late leaves the last choice in place", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === "claude-sonnet-4-6") model.available = true;
+    });
+    const id = await tierChat(page, "auto");
+    await start(page);
+    const held = await holdModelSaves(page);
+    await openFromSidebar(page, id);
+    await trigger(page).click();
+    await page.getByTestId(`model-option-${V4_PRO}`).click();
+    await page.getByTestId("picker-other-models").click();
+    await page.getByTestId("model-option-claude-sonnet-4-6").click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    // Saves go one at a time, so the last choice is the last one stored.
+    await expect.poll(() => held.length).toBe(1);
+    await held[0]!(500);
+    await expect.poll(() => held.length).toBe(2);
+    await held[1]!(200);
+    await expect.poll(() => storedModel(page, id)).toBe("claude-sonnet-4-6");
+    await expect(trigger(page)).toHaveAttribute(
+      "aria-label",
+      "Claude Sonnet 4.6. Model. Change.",
+    );
+  });
+
+  test("a failed save puts the stored model back", async ({ page }) => {
+    await createAccount(page);
+    const id = await tierChat(page, "auto");
+    await start(page);
+    const held = await holdModelSaves(page);
+    await openFromSidebar(page, id);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expect.poll(() => held.length).toBe(1);
+    await held[0]!(500);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+  });
+
+  test("a model chosen while the chat is being created is kept", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/conversations", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    const sent = send(page, "hello");
+    await expect(page.getByTestId("user-message-text")).toBeVisible();
+    await choose(page, [`model-option-${V4_PRO}`]);
+    release();
+    // The message keeps the model it was sent with.
+    expect(await sent).toMatchObject({ modelId: FLASH });
+    await answered(page);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+    const boot = await (
+      await page.request.get(`${BE_URL}/api/bootstrap`)
+    ).json();
+    await expect
+      .poll(() => storedModel(page, boot.conversations[0].id))
+      .toBe(V4_PRO);
+  });
+});
+
+test.describe("model picker: Undo, focus and keys", () => {
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  const attach = (page: Page, name: string, mimeType = "text/plain") =>
+    page.locator('input[type="file"]').first().setInputFiles({
+      name,
+      mimeType,
+      buffer: Buffer.from(name),
+    });
+  const chip = (page: Page, name: string) =>
+    page.getByRole("button", { name: `Remove ${name}` });
+
+  test("Undo belongs to the chat whose files were removed", async ({ page }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.supportsAttachments = false;
+    });
+    const other = await tierChat(page, "auto");
+    await start(page);
+    await attach(page, "notes.txt");
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await openFromSidebar(page, other);
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  });
+
+  test("Undo keeps files added since, up to four", async ({ page }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === FLASH) model.supportsVision = true;
+      if (model.id === V4_PRO) model.supportsVision = false;
+    });
+    await start(page);
+    await attach(page, "photo.png", "image/png");
+    await expect(chip(page, "photo.png")).toBeVisible();
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await expect(chip(page, "photo.png")).toHaveCount(0);
+    for (const name of ["a.txt", "b.txt", "c.txt"]) {
+      await attach(page, name);
+      await expect(chip(page, name)).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Undo" }).click();
+    for (const name of ["photo.png", "a.txt", "b.txt", "c.txt"]) {
+      await expect(chip(page, name)).toBeVisible();
+    }
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+  });
+
+  test("Change Model from a blocked Regenerate opens the visible picker", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.supportsVision = true;
+    });
+    const id = await stubChat(page, (chat) => {
+      chat.messages[0]!.parts.push({
+        type: "attachment",
+        id: "a1",
+        name: "screen.png",
+        mediaType: "image",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        storagePolicy: "transient",
+      });
+    });
+    await start(page);
+    await openFromSidebar(page, id);
+    // A trigger that is in the page and not on screen comes first.
+    await page.evaluate(() => {
+      const hidden = document.createElement("button");
+      hidden.dataset.testid = "model-mode-trigger";
+      hidden.hidden = true;
+      document.body.prepend(hidden);
+    });
+    const answer = page.getByTestId("assistant-message").last();
+    await answer.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Regenerate", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Change Model", exact: true })
+      .click();
+    await expect(page.getByTestId(`model-option-${V4_PRO}`)).toBeVisible();
+  });
+
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test(`focus follows Other Models and back at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await createAccount(page);
+      await start(page);
+      await trigger(page).click();
+      const row = page.getByTestId("picker-other-models");
+      await row.focus();
+      await page.keyboard.press("Enter");
+      const inPage = () =>
+        page.evaluate(
+          () => !!document.activeElement?.closest(".g-model-pane"),
+        );
+      await expect.poll(inPage).toBe(true);
+      // Every Tab stop on the page can be seen: the two rows and Back. Past its
+      // ends a wide popover closes, so the walk stays inside.
+      for (const key of ["Tab", "Shift+Tab", "Shift+Tab"]) {
+        await page.keyboard.press(key);
+        const hidden = await page.evaluate(
+          () => !!document.activeElement?.closest(".sr-only"),
+        );
+        expect(hidden).toBe(false);
+      }
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(row).toBeFocused();
+      // Close stays reachable for a screen reader on the second page.
+      await row.click();
+      if (width === 390) {
+        await expect(page.getByRole("button", { name: "Close" })).toHaveCount(1);
+      }
+    });
+  }
+
+  test("Home and End choose the first and last model", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    await trigger(page).click();
+    const flash = page.getByTestId(`model-option-${FLASH}`);
+    const pro = page.getByTestId(`model-option-${V4_PRO}`);
+    await flash.focus();
+    await page.keyboard.press("End");
+    await expect(pro).toBeFocused();
+    await expect(pro).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Home");
+    await expect(flash).toBeFocused();
+    await expect(flash).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("an unavailable V4 Pro is not said to be chosen after signing in", async ({
+    page,
+  }) => {
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.available = false;
+    });
+    await start(page);
+    await trigger(page).click();
+    await page.getByTestId("model-sign-in").click();
+    await page.getByText("Create Account", { exact: true }).first().click();
+    await page.getByLabel("Email").fill(`picker-${Date.now()}@example.com`);
+    await page.getByLabel("Password", { exact: true }).fill("supersecret");
+    await page
+      .getByRole("button", { name: "Create Account", exact: true })
+      .last()
+      .click();
+    await expect(
+      page.getByText("Signed in. V4 Pro isn't available right now."),
+    ).toBeVisible();
+    await expect(page.getByText("This chat uses V4 Pro")).toHaveCount(0);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "High");
+  });
+
+  for (const [model, line] of [
+    [FLASH, "Deep Research on DeepSeek V4.1 Flash"],
+    [V4_PRO, "Deep Research on DeepSeek V4.1 Flash, not V4 Pro"],
+  ] as const) {
+    test(`a researched answer on a chat using ${model} names the research model`, async ({
+      page,
+    }) => {
+      await createAccount(page);
+      await start(page);
+      if (model === V4_PRO) await choose(page, [`model-option-${V4_PRO}`]);
+      await page.getByTestId("composer-more-actions").click();
+      await page.getByTestId("deep-research-toggle").click();
+      await page.keyboard.press("Escape");
+      await send(page, "compare two sync strategies");
+      await page.getByTestId("tool-approve").click();
+      const answer = await answered(page);
+      await expect(answer.getByTestId("message-attribution")).toContainText(
+        line,
+      );
+      if (model === FLASH) {
+        await expect(answer.getByTestId("message-attribution")).not.toContainText(
+          "not V4",
+        );
+      }
+      // No row wrote this answer: each one answers without research.
+      await answer.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Regenerate With" }).click();
+      const rows = page.locator('[data-testid^="regenerate-with-deepseek"]');
+      await expect(rows).toHaveCount(8);
+      await expect(rows.and(page.locator('[aria-checked="true"]'))).toHaveCount(0);
+    });
+  }
+});
+
+test.describe("model picker: the way to keys and tools", () => {
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test(`Add a Key opens the keys page at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await createAccount(page);
+      await start(page);
+      await trigger(page).click();
+      await page.getByTestId("picker-other-models").click();
+      await page.getByRole("button", { name: /Add an Anthropic Key/ }).click();
+      await expect(
+        page.getByRole("dialog").getByText("Your API Keys").first(),
+      ).toBeVisible();
+      await expect(page.getByTestId("byok-provider-anthropic")).toBeVisible();
+    });
+  }
+
+  test("a tool hides the button's arrow on the phone only", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    const arrow = trigger(page).locator(".g-model-chev");
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId("json-mode-toggle").click();
+    await page.keyboard.press("Escape");
+    await expect(arrow).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(arrow).toBeHidden();
+  });
+});
+
+test.describe("model picker: the effort's type and colour", () => {
+  const style = (page: Page, scope: string) =>
+    page
+      .locator(`${scope} [data-testid="effort-tag"]:visible`)
+      .first()
+      .evaluate((node) => {
+        const css = getComputedStyle(node);
+        return {
+          level: node.getAttribute("data-e"),
+          italic: css.fontStyle,
+          weight: css.fontWeight,
+          border: css.borderTopWidth,
+          gradient: css.backgroundImage.startsWith("linear-gradient"),
+          sameInk: css.color === getComputedStyle(node.parentElement!).color,
+          sameSize: css.fontSize === getComputedStyle(node.parentElement!).fontSize,
+        };
+      });
+
+  test("each effort is italic at the name's size, without a border", async ({
+    page,
+  }) => {
+    await start(page);
+    for (const [effort, weight, gradient] of [
+      ["off", "600", false],
+      ["low", "600", false],
+      ["high", "600", true],
+      ["max", "700", true],
+    ] as const) {
+      await choose(page, [`effort-option-${effort}`]);
+      expect(await style(page, '[data-testid="model-mode-trigger"]')).toEqual({
+        level: effort,
+        italic: "italic",
+        weight,
+        border: "0px",
+        gradient,
+        sameInk: false,
+        sameSize: true,
+      });
+    }
+    // Text under an answer is small, so it takes the solid colour.
+    await send(page, "hello");
+    await answered(page);
+    expect(await style(page, '[data-testid="message-attribution"]')).toMatchObject({
+      level: "max",
+      italic: "italic",
+      gradient: false,
+      sameInk: false,
+    });
+  });
+
+  for (const [name, media] of [
+    ["Increase Contrast", { contrast: "more" }],
+    ["forced colours", { forcedColors: "active" }],
+  ] as const) {
+    test(`${name} leaves only the type`, async ({ page }) => {
+      await page.emulateMedia(media);
+      await start(page);
+      await choose(page, ["effort-option-max"]);
+      expect(await style(page, '[data-testid="model-mode-trigger"]')).toMatchObject({
+        italic: "italic",
+        weight: "700",
+        gradient: false,
+        sameInk: true,
+      });
+    });
+  }
+});
+
+test.describe("model picker: a crowded phone row", () => {
+  for (const width of [320, 390]) {
+    test(`with two tools on nothing in the row overlaps at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await hideNextDevOverlay(page);
+      await createAccount(page);
+      await start(page);
+      await choose(page, ["effort-option-off"]);
+      // Search off, so the globe says something unusual, and both tools on.
+      for (const tool of [
+        "web-search-toggle",
+        "deep-research-toggle",
+        "json-mode-toggle",
+      ]) {
+        await page.getByTestId("composer-more-actions").click();
+        await page.getByTestId(tool).click();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId(tool)).toHaveCount(0);
+      }
+      await page.getByTestId("composer-textarea").fill("Compare the two");
+      await expect(trigger(page).getByTestId("effort-tag")).toBeVisible();
+      // Pairs of buttons in the row whose boxes cross.
+      const crossed = () =>
+        page.getByTestId("composer-textarea").evaluate((node) => {
+          const boxes = [
+            ...node.parentElement!.querySelectorAll(".g-composer-row button"),
+          ]
+            .map((button) => button.getBoundingClientRect())
+            .filter((box) => box.width > 0)
+            .sort((a, b) => a.left - b.left);
+          return boxes.filter(
+            (box, index) => index > 0 && boxes[index - 1]!.right > box.left + 1,
+          ).length;
+        });
+      await expect.poll(crossed).toBe(0);
+    });
+  }
+});
+
+test("a reopened answer says JSON output only if it used it", async ({ page }) => {
+  await createAccount(page);
+  await start(page);
+  const reopened = async (text: string) => {
+    await send(page, text);
+    await answered(page);
+    await page.reload();
+    await start(page);
+    const id = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    await openFromSidebar(page, id!);
+    return page.getByTestId("message-attribution").last();
+  };
+
+  const plain = await reopened("hello");
+  await expect(plain).toContainText("DeepSeek V4.1 Flash");
+  await expect(plain).not.toContainText("JSON output");
+  await expect(plain).not.toHaveAttribute("aria-label", /JSON/);
+
+  await newChat(page);
+  await page.getByTestId("composer-more-actions").click();
+  await page.getByTestId("json-mode-toggle").click();
+  await page.keyboard.press("Escape");
+  const structured = await reopened("Give me a structured result");
+  await expect(structured).toContainText("JSON output");
+});
+
+test("the effort shrinks only while the crowded row has no room for it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await hideNextDevOverlay(page);
+  await createAccount(page);
+  await start(page);
+  // Stands in for a wider font than this machine's.
+  await page.addStyleTag({ content: ".g-effort-tag { letter-spacing: 2px; }" });
+  await choose(page, ["effort-option-off"]);
+  for (const tool of [
+    "web-search-toggle",
+    "deep-research-toggle",
+    "json-mode-toggle",
+  ]) {
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId(tool).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId(tool)).toHaveCount(0);
+  }
+  await page.getByTestId("composer-textarea").fill("Compare the two");
+  const card = page.locator(".g-composer-card");
+  const tag = trigger(page).getByTestId("effort-tag");
+  await expect(card).toHaveAttribute("data-tight", "true");
+  await expect(tag).toHaveCSS("font-size", "12px");
+
+  await choose(page, ["effort-option-low"]);
+  await expect(tag).toHaveText("Low");
+  await expect(card).not.toHaveAttribute("data-tight");
+  await expect(tag).toHaveCSS("font-size", "15px");
+});
+
+test.describe("model picker: the effort alone on a touch phone", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const effort of ["High", "Max"]) {
+    test(`at 320 the button with only ${effort} is still 44px wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await hideNextDevOverlay(page);
+      await createAccount(page);
+      await start(page);
+      await choose(page, [`effort-option-${effort.toLowerCase()}`]);
+      for (const tool of ["deep-research-toggle", "json-mode-toggle"]) {
+        await page.getByTestId("composer-more-actions").click();
+        await page.getByTestId(tool).click();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId(tool)).toHaveCount(0);
+      }
+      await page.getByTestId("composer-textarea").fill("Compare the two");
+      await expect(trigger(page).getByTestId("effort-tag")).toHaveText(effort);
+      await expect(trigger(page).locator(".g-model-pill-label")).toBeHidden();
+      await expect
+        .poll(async () => (await trigger(page).boundingBox())!.width)
+        .toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(() =>
+          page.getByTestId("composer-textarea").evaluate((node) => {
+            const card = node.parentElement!;
+            const tight = [
+              ".g-composer-row",
+              ".g-composer-tools",
+              ".g-composer-tool span",
+            ].flatMap((selector) => [...card.querySelectorAll(selector)]);
+            return tight.filter(
+              (item) => item.scrollWidth > item.clientWidth + 0.5,
+            ).length;
+          }),
+        )
+        .toBe(0);
+    });
+  }
+});
+
+test("the whole signed-in picker is in view at 1280x800", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // A short name: the greeting stays on one line, which places the composer.
+  const upgraded = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
+    data: { email: `yue@r${Date.now()}.example.com`, password: "supersecret" },
+  });
+  expect(upgraded.ok()).toBe(true);
+  await start(page);
+  await trigger(page).click();
+  await expect(page.getByTestId(`model-option-${V4_PRO}`)).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator(".g-model-popup .g-pane")
+        .evaluate((node) => node.scrollHeight - node.clientHeight),
+    )
+    .toBeLessThanOrEqual(0);
+});

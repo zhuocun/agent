@@ -147,8 +147,10 @@
     padding: 0 10px;
     border-radius: 18px;
   }
+  /* The lighter fill: under the darker one, High and Max fall below 4.5:1 with
+     chat text behind the composer. */
   :root[data-glass] .g-model-pill:hover:not(:disabled) {
-    background: var(--lg-fill2);
+    background: var(--lg-fill);
   }
 }
 
@@ -192,13 +194,10 @@
   color: var(--label2);
   font-variant-numeric: tabular-nums;
 }
-:root[data-glass] .g-model-pane .g-row .g-model-price {
-  display: block;
-  margin-top: 3px;
-  font-size: var(--fn);
-  line-height: var(--fn-l);
-  color: var(--label2);
-  font-variant-numeric: tabular-nums;
+:root[data-glass] .g-model-pane .g-row .g-model-action {
+  flex: none;
+  align-self: center;
+  color: var(--tint);
 }
 :root[data-glass] .g-model-pane .g-row .g-model-check {
   width: 22px;
@@ -208,14 +207,16 @@
   place-items: center;
   min-height: 22px;
 }
-:root[data-glass] .g-model-pane .g-row .g-model-value {
+/* An unavailable model stays readable and checked, and cannot be chosen. */
+:root[data-glass] .g-model-pane .g-row[aria-disabled="true"] .g-model-name {
   color: var(--label2);
-  text-align: right;
-  max-width: 55%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+:root[data-glass] .g-model-pane > .g-ft {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--label2);
+  font-size: var(--fn);
+  line-height: calc(var(--fn) * 1.42);
 }
 :root[data-glass] .g-model-pane .g-seg {
   margin: 0;
@@ -223,7 +224,69 @@
 :root[data-glass] .g-model-pick-chev {
   color: var(--label3);
   flex: none;
+  align-self: center;
 }
+/* The popover is never taller than the room on its side, down to 240px. The
+   shared popover already scrolls only its content. */
+:root[data-glass] .g-model-popup.g-pop-popup > .g-pop {
+  max-height: min(620px, max(240px, var(--available-height)));
+}
+
+@media (min-width: 768px) and (min-height: 480px) {
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp {
+    margin-bottom: 12px;
+  }
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp:last-child {
+    margin-bottom: 0;
+  }
+  /* The signed-in picker fits the 400px above the button at 1280x800. */
+  :root[data-glass] .g-model-popup.g-pop-popup .g-shh {
+    height: 52px;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  :root[data-glass] .g-model-popup.g-pop-popup .g-pane {
+    padding-bottom: 10px;
+  }
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp > .g-ft {
+    padding-top: 4px;
+  }
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp > h3 {
+    padding-bottom: 6px;
+  }
+}
+
+/* The name gives way before the effort does. composer-glass sets data-fit. */
+:root[data-glass] .g-model-pill .g-model-pill-tiny {
+  display: none;
+}
+:root[data-glass] .g-composer-card[data-tools="true"] .g-model-chev,
+:root[data-glass] .g-composer-card:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-chev {
+  display: none;
+}
+:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-pill-full {
+  display: none;
+}
+:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-pill-tiny {
+  display: inline;
+}
+:root[data-glass] .g-composer-card[data-fit="4"] .g-model-pill-label {
+  max-width: 9ch;
+}
+:root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill:has(.g-effort-tag) .g-model-pill-label {
+  display: none;
+}
+
+/* The effort alone, at the narrowest: three tools and Instant just fit 320. */
+:root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill {
+  min-width: var(--ct);
+  justify-content: center;
+  padding: 0 2px;
+}
+:root[data-glass] .g-composer-card[data-fit="5"][data-tight="true"] .g-model-pill {
+  font-size: 12px;
+}
+
 @media (forced-colors: active) {
   :root[data-glass] .g-model-pill,
   :root[data-glass] .g-welcome-temp .g-btn {

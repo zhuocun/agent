@@ -149,6 +149,17 @@ import type {
 } from "@/components/chat/compare-view";
 import { LiveRegion } from "@/components/chat/live-region";
 import { showToast } from "@/components/ui/toast";
+import { useModelChoice } from "@/components/chat/use-model-choice";
+import {
+  choiceForTier,
+  FLASH_MODEL_ID,
+  heldChoice,
+  legacyEffort,
+  modelAsTier,
+  ModelChoiceContext,
+  withChosenEffort,
+  type ModelChoice,
+} from "@/lib/model-choice";
 import { cn } from "@/lib/utils";
 import { preloadMarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
 import type { CommandAction } from "@/components/chat/command-palette";
@@ -226,6 +237,7 @@ import type {
   ModelTierId,
   Project,
   ProviderTierOption,
+  EffortId,
   ReasoningEffortId,
   ShortcutId,
   Tag,
@@ -813,6 +825,8 @@ export function ChatThread() {
   // Set only when this save is an explicit change of the saved Web Search
   // default. Incidental saves leave it null so the PUT omits the choice.
   const preferencesSearchChoiceRef = useRef<"on" | "off" | null>(null);
+  // Likewise the effort, set only when the reader just chose one.
+  const preferencesEffortRef = useRef<EffortId | null>(null);
   // Latest in-flight `fetchConversation` request id; the load callback drops
   // its response if a faster selection has since superseded it.
   const selectConversationTokenRef = useRef<string | null>(null);
@@ -875,7 +889,7 @@ export function ChatThread() {
   // per-message "View spend" control uses it to land on the spend breakdown
   // rather than at the top of a long General tab.
   const [settingsInitialFocus, setSettingsInitialFocus] = useState<
-    "spend" | undefined
+    "spend" | "keys" | undefined
   >(undefined);
   // Advanced history search is now folded into the command palette's filter
   // mode (no separate dialog). When the host summons the palette for search —
@@ -895,6 +909,8 @@ export function ChatThread() {
   const lastPaletteCreateRef = useRef<"project" | "tag" | null>(null);
   const [paletteCreateDraft, setPaletteCreateDraft] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
+  // Why the sign-in sheet opened, when a guest asked for V4 Pro.
+  const [signInForPro, setSignInForPro] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
   const prebootTemporary = useSyncExternalStore(
@@ -1055,7 +1071,7 @@ export function ChatThread() {
         // Reuse the document's in-flight bootstrap. Do not pass the abort
         // signal into that request: a timeout or StrictMode cleanup must not
         // cancel the one guest-creating call and start a second.
-        const result = await fetchBootstrap();
+        const result = withChosenEffort(await fetchBootstrap());
         const bound = await bindDraftOwner(result.account);
         if (bootstrapControllerRef.current !== controller) return;
         if (bound.keptAccountDraft) {
@@ -1197,6 +1213,20 @@ export function ChatThread() {
     effectiveTierForProvider(tier, effectiveProviderId),
   );
   const selectedModelTier = modelTiers.find((t) => t.id === selectedTierId);
+  // The new UI picks a model and an effort. Null with the flag off.
+  const modelPick = useModelChoice({
+    glass,
+    bootstrap,
+    guest: !!account && isAnonymousAccount(account),
+    conversationId: activeConversationId,
+    isTemporary,
+    composerRef,
+    onTier: setSelectedTierId,
+  });
+  const picked = modelPick.view;
+  // What the composer's capability gates and cost warning read.
+  const composerTier = picked ? modelAsTier(picked.model) : selectedModelTier;
+  const { takeRequest, sent: acceptSent, overrideRef } = modelPick;
   // "Can use Pro on the platform" — mirrors the BE entitlement rule
   // (`_has_platform_pro_access`): a BYOK key OR an active Pro plan grants Pro.
   // We read the same signal the settings dialog uses (`billing.proEnabled`,
@@ -1232,7 +1262,7 @@ export function ChatThread() {
   // visibility and gates whether `webSearch` is ever sent. Defaults to false
   // while bootstrap is pending. Selection handlers clear it when moving to a
   // tier/provider that cannot search, and send paths still gate on this flag.
-  const selectedTierSupportsSearch = selectedModelTier?.supportsWebSearch === true;
+  const selectedTierSupportsSearch = composerTier?.supportsWebSearch === true;
   // Guest rule: bootstrap says search is unavailable because the caller is a
   // guest. A stale BE that omits the field still blocks an anonymous account.
   const guestSearchBlocked =
@@ -1241,12 +1271,12 @@ export function ChatThread() {
       isAnonymousAccount(account) &&
       bootstrap?.webSearchAvailable !== true);
   const selectedTierSupportsAttachments =
-    selectedModelTier?.supportsAttachments === true;
+    composerTier?.supportsAttachments === true;
   // Whether the selected tier can interpret images. DISTINCT from attachment
   // support: a tier may accept files (PDF/text as transcript) without vision.
   // Drives the composer's image-only auto-removal. Defaults to true while
   // bootstrap is pending so we never spuriously strip images mid-load.
-  const selectedTierSupportsVision = selectedModelTier?.supportsVision !== false;
+  const selectedTierSupportsVision = composerTier?.supportsVision !== false;
   // Effective, gated view used by every consumer.
   const effectiveSearchEnabled =
     searchEnabled && selectedTierSupportsSearch && !guestSearchBlocked;
@@ -1260,12 +1290,18 @@ export function ChatThread() {
       ? compareTierA?.supportsWebSearch === true ||
         compareTierB?.supportsWebSearch === true
       : selectedTierSupportsSearch,
-    anyProviderCanSearch: anyProviderCanSearch(baseModelTiers),
-    providerName:
-      providerOptions.find((option) => option.providerId === effectiveProviderId)
-        ?.label ??
-      selectedModelTier?.providerLabel ??
-      "",
+    anyProviderCanSearch: picked
+      ? picked.models.some(
+          (model) => model.available && model.supportsWebSearch,
+        )
+      : anyProviderCanSearch(baseModelTiers),
+    providerName: picked
+      ? picked.model.providerLabel
+      : (providerOptions.find(
+          (option) => option.providerId === effectiveProviderId,
+        )?.label ??
+        selectedModelTier?.providerLabel ??
+        ""),
   });
   // Whether the server's agentic seam is on (AGENTIC_ENABLED && TOOLS_ENABLED,
   // surfaced on bootstrap). Gates the picker's Deep Research toggle AND every
@@ -1364,7 +1400,7 @@ export function ChatThread() {
       if (!glass && nextTier?.supportsWebSearch !== true) {
         clearSearchIfUnsupported();
       }
-      if (nextTier?.supportsAttachments !== true) {
+      if (!glass && nextTier?.supportsAttachments !== true) {
         composerRef.current?.clearAttachments("unsupported");
       }
     },
@@ -1935,6 +1971,10 @@ export function ChatThread() {
     pendingId !== null && (state.status === "submitted" || state.status === "streaming");
 
   const handleSelectTier = (id: ModelTierId): void => {
+    if (modelPick.view) {
+      modelPick.selectModel(choiceForTier(id).modelId);
+      return;
+    }
     const previousTierId = selectedTierId;
     const nextBaseTier = baseModelTiers.find((tier) => tier.id === id);
     const nextProvider = providerOptionForTier(nextBaseTier, selectedProviderId);
@@ -2084,6 +2124,9 @@ export function ChatThread() {
       reuseLocalUser?: boolean;
     }): Promise<void> => {
       markAiDisclosureShownIfDisplayed();
+      // Read before any await, so a later change does not alter this send.
+      const request = takeRequest();
+      if (request?.override) deepResearchAtSendRef.current = false;
       const generation = ++turnGenerationRef.current;
       const cut = cutSnapshotRef.current;
       if (cut?.fresh) {
@@ -2098,6 +2141,7 @@ export function ChatThread() {
       };
       abortBeforeStartRef.current = false;
       let conversationId = activeConversationId;
+      let createdWith: string | undefined;
       if (!conversationId) {
         try {
           // File a fresh (non-temporary) chat under the active project context
@@ -2107,9 +2151,13 @@ export function ChatThread() {
               ? activeProjectIdRef.current
               : undefined;
           const created = await createConversation({
-            selectedTierId: args.tierId,
+            ...(request
+              ? request.create
+              : {
+                  selectedTierId: args.tierId,
+                  providerId: args.providerId,
+                }),
             isTemporary,
-            providerId: args.providerId,
             ...(projectIdForCreate ? { projectId: projectIdForCreate } : {}),
           });
           // Stop, navigation, or a newer send bumped the generation while this
@@ -2123,6 +2171,7 @@ export function ChatThread() {
             return;
           }
           conversationId = created.id;
+          createdWith = request?.create.selectedModelId;
           setCarryDraftToKey(true);
           setActiveConversationId(conversationId);
           if (glass) {
@@ -2255,8 +2304,9 @@ export function ChatThread() {
       start({
         conversationId,
         clientMessageId: args.clientMessageId ?? crypto.randomUUID(),
-        tierId: args.tierId,
-        providerId: args.providerId,
+        ...(request
+          ? request.send
+          : { tierId: args.tierId, providerId: args.providerId }),
         text: args.text,
         isTemporary: isTemporary || undefined,
         regenerate: args.regenerate,
@@ -2267,20 +2317,51 @@ export function ChatThread() {
         toolApproval: args.toolApproval,
         // Sent only when on; stream-client further drops it from the wire when
         // falsy, so the off path is byte-identical to today.
-        webSearch: args.webSearch,
+        webSearch: request?.override
+          ? (searchEnabled &&
+              !guestSearchBlocked &&
+              request.supportsWebSearch) ||
+            undefined
+          : args.webSearch,
         // Sent only when non-"auto"; stream-client drops it from the wire on
         // "auto"/absent, so the default path is byte-identical to today.
-        reasoningEffort: args.reasoningEffort,
+        reasoningEffort: request ? undefined : args.reasoningEffort,
         // Sent only when JSON mode is on; stream-client drops it from the wire
         // when undefined, so the off path is byte-identical to today.
         responseFormat: args.responseFormat,
         attachments: args.attachments,
         // Sent only on a Deep Research turn; stream-client drops anything but
         // "deep_research" from the wire, so the off path is byte-identical.
-        agenticMode: args.agenticMode,
+        agenticMode: request?.override ? undefined : args.agenticMode,
       });
+      // The server moves a guest's chat, and a V4 Pro default, to the model
+      // that was sent. Mirror it without a save.
+      if (
+        request &&
+        !request.override &&
+        acceptSent(conversationId, createdWith)
+      ) {
+        setBootstrap((prev) =>
+          prev && !isTemporary && prev.preferences.defaultTierId === "smart"
+            ? {
+                ...prev,
+                preferences: { ...prev.preferences, defaultTierId: "auto" },
+              }
+            : prev,
+        );
+      }
     },
-    [activeConversationId, glass, guestSearchBlocked, isTemporary, preferences, start],
+    [
+      acceptSent,
+      activeConversationId,
+      glass,
+      guestSearchBlocked,
+      isTemporary,
+      preferences,
+      searchEnabled,
+      start,
+      takeRequest,
+    ],
   );
 
   const handleSend = (
@@ -2677,8 +2758,30 @@ export function ChatThread() {
     };
   };
 
+  const openModelPicker = () => {
+    // The page can hold a trigger that is not on screen.
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="model-mode-trigger"]',
+      ),
+    ]
+      .find((node) => node.getClientRects().length > 0)
+      ?.click();
+  };
+
   const handleRegenerate = () => {
     if (isStreaming) return;
+    const question = [...messages].reverse().find((m) => m.role === "user");
+    if (
+      question &&
+      modelPick.blocksRetry(
+        question.parts,
+        overrideRef.current?.modelId,
+        openModelPicker,
+      )
+    ) {
+      return;
+    }
     // Compute the trailing user text from the pre-update `messages` snapshot
     // BEFORE the setMessages updater runs, so the value we send and the trim
     // below agree on one consistent view. (P2-4)
@@ -3055,6 +3158,15 @@ export function ChatThread() {
       handleRegenerate();
       return;
     }
+    if (
+      modelPick.blocksRetry(
+        user.parts,
+        overrideRef.current?.modelId,
+        openModelPicker,
+      )
+    ) {
+      return;
+    }
     const clientMessageId = user.clientMessageId;
     const attachments = user.sendAttachments ?? [];
     if (!clientMessageId) return;
@@ -3138,6 +3250,7 @@ export function ChatThread() {
         setIsTemporary(false);
         setMessages(hydrateConversationMessages(branched.messages));
         setSelectedTierId(branched.selectedTierId);
+        modelPick.setChat(heldChoice(branched));
         setSelectedProviderId(
           providerOptionForTierId(
             baseModelTiers,
@@ -3248,6 +3361,7 @@ export function ChatThread() {
     setActiveConversationId(null);
     if (preferences) {
       setSelectedTierId(preferences.defaultTierId);
+      modelPick.setChat(null);
       setSelectedProviderId(
         providerOptionForTierId(
           baseModelTiers,
@@ -3325,6 +3439,7 @@ export function ChatThread() {
     setActiveConversationId(null);
     if (preferences) {
       setSelectedTierId(preferences.defaultTierId);
+      modelPick.setChat(null);
       setSelectedProviderId(
         providerOptionForTierId(
           baseModelTiers,
@@ -3357,6 +3472,7 @@ export function ChatThread() {
     requestLeaveTemporary(() => {
     void preloadMarkdownRenderer();
     markAiDisclosureShownIfDisplayed();
+    modelPick.leaveChat();
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;
     // Cancel any in-flight welcome→thread seam. Without this, an exit timer
@@ -3416,6 +3532,7 @@ export function ChatThread() {
         setConversationLoading(false);
         setMessages(hydrateConversationMessages(conversation.messages));
         setSelectedTierId(conversation.selectedTierId);
+        modelPick.setChat(heldChoice(conversation));
         setSelectedProviderId(
           providerOptionForTierId(
             baseModelTiers,
@@ -3498,6 +3615,7 @@ export function ChatThread() {
         setCarryDraftToKey(false);
         composerRef.current?.clearComposer();
         setActiveConversationId(null);
+        modelPick.setChat(null);
       })
       .catch((cause) => {
       setConversations(previous);
@@ -4019,13 +4137,18 @@ export function ChatThread() {
             : snapshot.updatedAt;
         try {
           const explicitChoice = preferencesSearchChoiceRef.current;
+          const explicitEffort = preferencesEffortRef.current;
           const result = await putPreferences(snapshot, {
             ...(base !== undefined ? { baseUpdatedAt: base } : {}),
             ...(explicitChoice ? { webSearchChoice: explicitChoice } : {}),
+            ...(explicitEffort ? { defaultEffort: explicitEffort } : {}),
             signal: controller.signal,
           });
           if (preferencesSearchChoiceRef.current === explicitChoice) {
             preferencesSearchChoiceRef.current = null;
+          }
+          if (preferencesEffortRef.current === explicitEffort) {
+            preferencesEffortRef.current = null;
           }
           preferencesConfirmedRef.current = result.updatedAt
             ? { ...snapshot, updatedAt: result.updatedAt }
@@ -4057,7 +4180,7 @@ export function ChatThread() {
               // Reload before retrying. Replaying this tab's old snapshot
               // would put a stale Web Search choice back on the wire.
               try {
-                const fresh = await fetchBootstrap();
+                const fresh = withChosenEffort(await fetchBootstrap());
                 const confirmed = preferencesConfirmedRef.current;
                 const retry: UserPreferences = { ...fresh.preferences };
                 if (confirmed) {
@@ -4130,12 +4253,14 @@ export function ChatThread() {
   const commitPreferences = (
     next: UserPreferences,
     searchChoice?: "on" | "off",
+    effortChoice?: EffortId,
   ) => {
     if (!bootstrap) return;
     if (preferencesConfirmedRef.current === null) {
       preferencesConfirmedRef.current = bootstrap.preferences;
     }
     if (searchChoice) preferencesSearchChoiceRef.current = searchChoice;
+    if (effortChoice) preferencesEffortRef.current = effortChoice;
     setBootstrap({ ...bootstrap, preferences: next });
     preferencesPendingRef.current = next;
     if (preferencesFlightRef.current || preferencesLoopRef.current) {
@@ -4194,6 +4319,33 @@ export function ChatThread() {
   const handleSelectEffort = (id: ReasoningEffortId): void => {
     setSelectedReasoningEffortId(id);
     persistPopupDefault({ defaultReasoningEffortId: id });
+  };
+
+  const handleSelectModelEffort = (effort: EffortId): void => {
+    if (!bootstrap) return;
+    commitPreferences(
+      {
+        ...bootstrap.preferences,
+        chosenEffort: effort,
+        defaultReasoningEffortId: legacyEffort(effort),
+      },
+      undefined,
+      effort,
+    );
+  };
+
+  // One answer from another model. `beginTurn` reads the override as it starts,
+  // so it is cleared here whether or not a turn began.
+  const handleRegenerateWithModel = (modelId: string, effort: EffortId) => {
+    overrideRef.current = { modelId, effort };
+    handleRegenerate();
+    overrideRef.current = null;
+  };
+  const handleAnswerWithModel = (messageId: string, modelId: string) => {
+    if (!picked) return;
+    overrideRef.current = { modelId, effort: picked.effort };
+    handleErrorRetry(messageId);
+    overrideRef.current = null;
   };
 
   const handleToggleSearch = (next: boolean): void => {
@@ -4280,7 +4432,7 @@ export function ChatThread() {
   // pass the target tab here instead of opening a sibling dialog.
   const openSettings = (
     tab: SettingsTab = "general",
-    focus?: "spend",
+    focus?: "spend" | "keys",
   ) => {
     setSettingsInitialTab(tab);
     setSettingsInitialFocus(focus);
@@ -4308,11 +4460,13 @@ export function ChatThread() {
   const handleAccountChange = async (next: AccountInfo) => {
     setBootstrap((prev) => (prev ? { ...prev, account: next } : prev));
     try {
-      const refreshed = await fetchBootstrap();
+      const refreshed = withChosenEffort(await fetchBootstrap());
       setBootstrap((prev) =>
         prev
           ? {
               ...prev,
+              models: refreshed.models,
+              modelDefaults: refreshed.modelDefaults,
               account: refreshed.account,
               usage: refreshed.usage,
               modelTiers: refreshed.modelTiers,
@@ -4451,8 +4605,10 @@ export function ChatThread() {
   // and usage wholesale, and the conversation list hydrates once per mount.
   const handleAuthSuccess = (next: AccountInfo) => {
     setLiveMessage("Signed in");
+    if (signInForPro) modelPick.wantPro();
     if (account?.id === next.id) {
       void fetchBootstrap()
+        .then(withChosenEffort)
         .then(async (refreshed) => {
           await bindDraftOwner(refreshed.account);
           setBootstrap(refreshed);
@@ -4469,6 +4625,23 @@ export function ChatThread() {
     // from the back-forward cache.
     reloadAfterIdentityChange();
   };
+
+  const modelChoice: ModelChoice | null = picked
+    ? {
+        ...picked,
+        deepResearch: effectiveDeepResearch,
+        messages,
+        selectModel: modelPick.selectModel,
+        selectEffort: handleSelectModelEffort,
+        regenerateWith: handleRegenerateWithModel,
+        answerWith: handleAnswerWithModel,
+        signIn: () => {
+          setSignInForPro(true);
+          setAuthOpen(true);
+        },
+        openKeys: () => openSettings("general", "keys"),
+      }
+    : null;
 
   const showWelcome =
     !compareMode &&
@@ -5538,7 +5711,7 @@ export function ChatThread() {
   };
 
   return (
-    <>
+    <ModelChoiceContext.Provider value={modelChoice}>
       <AppShell
         sidebar={
           <ChatListSidebar
@@ -5755,11 +5928,19 @@ export function ChatThread() {
                 <UsageLimitBanner
                   notice={usageLimitNotice}
                   cheaperTierLabel={
-                    selectedTierId !== "fast" ? "Fast" : null
+                    picked
+                      ? picked.model.id !== FLASH_MODEL_ID
+                        ? "V4.1 Flash"
+                        : null
+                      : selectedTierId !== "fast"
+                        ? "Fast"
+                        : null
                   }
                   onViewUsage={() => openSettings("general", "spend")}
                   onUseCheaperTier={
-                    selectedTierId !== "fast"
+                    (picked
+                      ? picked.model.id !== FLASH_MODEL_ID
+                      : selectedTierId !== "fast")
                       ? () => handleSelectTier("fast")
                       : undefined
                   }
@@ -5979,16 +6160,22 @@ export function ChatThread() {
                 }}
                 sendOnEnter={preferences?.sendOnEnter ?? true}
                 appReady={appReady}
-                sendBlockedReason={sendBlockedReason}
+                sendBlockedReason={
+                  picked?.model.requiresOwnKey && !picked.model.available
+                    ? `${picked.model.shortName} needs your ${picked.model.providerLabel} key`
+                    : sendBlockedReason
+                }
                 supportsAttachments={
                   !compareMode && selectedTierSupportsAttachments
                 }
                 supportsVision={selectedTierSupportsVision}
-                estimateTier={compareMode ? undefined : selectedModelTier}
+                estimateTier={compareMode ? undefined : composerTier}
                 compare={compareMode}
                 heroGlow={showWelcome && !welcomeExiting}
-                tiers={modelTiers}
-                selectedTierId={selectedTierId}
+                tiers={picked && composerTier ? [composerTier] : modelTiers}
+                selectedTierId={
+                  picked && composerTier ? composerTier.id : selectedTierId
+                }
                 onSelectTier={handleSelectTier}
                 providerOptions={providerOptions}
                 selectedProviderId={effectiveProviderId}
@@ -6115,10 +6302,15 @@ export function ChatThread() {
 
       <SettingsAccountAuth
         open={authOpen}
-        onOpenChange={setAuthOpen}
+        onOpenChange={(open) => {
+          setAuthOpen(open);
+          if (!open) setSignInForPro(false);
+        }}
         onSuccess={handleAuthSuccess}
         guestSignInCopy={
-          guestSearchBlocked || guestDeepResearchBlocked
+          signInForPro
+            ? "Sign in to use V4 Pro. Any account works."
+            : guestSearchBlocked || guestDeepResearchBlocked
             ? "Sign in to use Web Search and Deep Research."
             : null
         }
@@ -6266,6 +6458,6 @@ export function ChatThread() {
       ) : null}
 
       <LiveRegion message={liveMessage} />
-    </>
+    </ModelChoiceContext.Provider>
   );
 }

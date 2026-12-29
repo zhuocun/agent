@@ -55,7 +55,7 @@ export function AttributionRow({
     providerLabel ? `provider ${providerLabel}` : null,
     `${tierLabel} tier`,
     isByok ? `billed to ${byokLabel.toLowerCase()}` : null,
-    outputFormat !== undefined
+    outputFormat != null
       ? jsonInvalid
         ? "structured JSON output (invalid)"
         : "structured JSON output"

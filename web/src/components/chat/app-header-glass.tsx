@@ -58,17 +58,25 @@ export function AppHeaderGlass({
   compareSlot,
   emptyChat,
   menuOpenRef,
+  menuFocusRef,
 }: AppHeaderImplProps & { title?: string }) {
   const shell = useGlassShell();
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
-  // Reopen through the trigger, so the menu takes its normal open path.
+  const temporaryRef = useRef<HTMLButtonElement>(null);
+  // Reopen through the trigger, so the menu takes its normal open path. A wide
+  // new chat has no menu, so focus goes to the button for its first row.
   useEffect(() => {
-    if (!menuOpenRef?.current) return;
-    menuOpenRef.current = false;
+    const wasOpen = menuOpenRef?.current;
+    if (!wasOpen && !menuFocusRef?.current) return;
+    if (menuOpenRef) menuOpenRef.current = false;
+    if (menuFocusRef) menuFocusRef.current = false;
     // Focus that has moved on, say to the composer, stays where it is.
     if (document.activeElement !== document.body) return;
-    menuTriggerRef.current?.click();
-  }, [menuOpenRef]);
+    const trigger = menuTriggerRef.current;
+    if (!trigger) temporaryRef.current?.focus();
+    else if (wasOpen) trigger.click();
+    else trigger.focus();
+  }, [menuFocusRef, menuOpenRef]);
   const layout = useLayout({
     listOpen: sidebarOpen ?? true,
     listFloated: shell?.listFloated ?? false,
@@ -254,6 +262,7 @@ export function AppHeaderGlass({
         {newChatPair ? (
           <>
             <IconButtonGlass
+              ref={temporaryRef}
               label="Temporary chat"
               aria-pressed={Boolean(isTemporary)}
               onClick={onToggleTemporary}

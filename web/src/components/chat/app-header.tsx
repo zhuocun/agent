@@ -99,15 +99,18 @@ const PILL_HALF =
 // which unmounts an open Chat menu. This ref carries that open state across.
 export type AppHeaderImplProps = AppHeaderProps & {
   menuOpenRef?: RefObject<boolean>;
+  // Focus is on the Chat menu button, which the swap removes.
+  menuFocusRef?: RefObject<boolean>;
 };
 
 export function AppHeader(props: AppHeaderProps) {
   const menuOpenRef = useRef(false);
+  const menuFocusRef = useRef(false);
   return (
     <GlassSeam<AppHeaderImplProps>
       surface="header"
       Current={AppHeaderCurrent}
-      props={{ ...props, menuOpenRef }}
+      props={{ ...props, menuOpenRef, menuFocusRef }}
     />
   );
 }
@@ -131,6 +134,7 @@ function AppHeaderCurrent({
   sidebarOpen,
   centerSlot,
   menuOpenRef,
+  menuFocusRef,
 }: AppHeaderImplProps) {
   return (
     <header
@@ -250,6 +254,14 @@ function AppHeaderCurrent({
                   type="button"
                   aria-label="Chat menu"
                   className={cn(PILL_HALF)}
+                  // React sends no blur for a removed button, so this stays
+                  // true when the header is replaced under it.
+                  onFocus={() => {
+                    if (menuFocusRef) menuFocusRef.current = true;
+                  }}
+                  onBlur={() => {
+                    if (menuFocusRef) menuFocusRef.current = false;
+                  }}
                 >
                   <MoreHorizontal className="size-[18px]" strokeWidth={2.25} />
                 </button>

@@ -6,7 +6,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { enableGlass } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
 
-async function gotoWithHeaderHeld(page: Page): Promise<() => void> {
+async function gotoWithHeaderHeld(
+  page: Page,
+  width = 390,
+): Promise<() => void> {
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -15,7 +18,7 @@ async function gotoWithHeaderHeld(page: Page): Promise<() => void> {
     if (route.request().url().includes("app-header-glass")) await held;
     await route.continue();
   });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width, height: 844 });
   await enableGlass(page);
   await page.goto("/?glass=1");
   await waitForBootstrap(page);
@@ -81,3 +84,27 @@ test("a press on a menu row holds the swap until it lifts, then acts once", asyn
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(turnOff).toBeVisible();
 });
+
+// A wide new chat has two buttons where the menu was.
+for (const open of [true, false]) {
+  test(`focus moves to Temporary chat when the ${
+    open ? "open" : "closed"
+  } wide Chat menu is replaced`, async ({ page }) => {
+    const release = await gotoWithHeaderHeld(page, 1280);
+    const trigger = page.getByRole("button", { name: "Chat menu" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toBeVisible();
+    if (!open) {
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+
+    release();
+    await expect(
+      page.getByRole("button", { name: "Temporary chat" }),
+    ).toBeFocused();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
+}
+

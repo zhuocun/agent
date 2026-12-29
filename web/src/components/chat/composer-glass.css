@@ -396,7 +396,7 @@ html[data-glass] .g-composer-template-row + .g-composer-template-row::before {
   top: 0;
   left: 16px;
   right: 16px;
-  height: 0.5px;
+  height: var(--hair);
   background: var(--sep);
 }
 

@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const SHARD_COUNT = 5;
+const SHARD_COUNT = 6;
 const shardsRoot = path.resolve(process.argv[2] ?? "coverage/shards");
 const dest = path.resolve(process.argv[3] ?? "coverage/.nyc_output");
 

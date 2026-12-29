@@ -37,7 +37,7 @@ suite before `deploy-api`. Do not replace this with a workflow-level `paths:`
 filter: a workflow skipped that way never reports, so a required check stays
 pending and blocks the merge.
 
-**Playwright runs in shards.** `web-coverage-shard` (5) runs every spec file
+**Playwright runs in shards.** `web-coverage-shard` (6) runs every spec file
 on pull requests and on `main`, split by measured time with
 `web/scripts/shard-specs.mjs`; refresh `web/tests/shard-weights.json` when
 shard durations drift apart. On `main`, `web-e2e-shard` (4) also runs every
@@ -49,7 +49,7 @@ that coverage runs skip, or fails a script load. Vercel deploys the web app
 from `main` without waiting for CI, so a failure that only the uninstrumented
 run shows can be live on the web when `main` reports it. The jobs named `web-e2e` and
 `web-coverage` wait for every shard and fail if any shard fails, times out, or
-is cancelled. Coverage shards upload istanbul JSON; `web-coverage` fails unless all five
+is cancelled. Coverage shards upload istanbul JSON; `web-coverage` fails unless all six
 shard reports are present and non-empty, then merges those files, runs
 `nyc check-coverage`, and uploads the lcov artifact. Keep the required check
 names `api`, `web-e2e` and `web-coverage`.
@@ -395,7 +395,7 @@ Standard commands are in `api/README.md` and `web/README.md`. Summary:
 - API: `cd api && uv run ruff check . && uv run mypy app && uv run pytest`
 - Web: `cd web && pnpm lint && pnpm build`
 - E2E: `cd web && pnpm test:e2e` (starts BE+FE; ports **3000** and **8000** must be free; first run `pnpm test:e2e:install`)
-- E2E coverage: `cd web && pnpm test:e2e:coverage && pnpm coverage:report` (FE-only Istanbul coverage via the same suite; `coverage:report` ends in `nyc check-coverage` and fails below the `web/.nycrc.json` floor — statements 73 / lines 77 / functions 75 / branches 64, set ~3 pts under achieved, with `src/app/**` RSC entries excluded). CI splits the suite across five `web-coverage-shard` jobs, then the `web-coverage` job merges the istanbul output, enforces the floor, and uploads the lcov artifact.
+- E2E coverage: `cd web && pnpm test:e2e:coverage && pnpm coverage:report` (FE-only Istanbul coverage via the same suite; `coverage:report` ends in `nyc check-coverage` and fails below the `web/.nycrc.json` floor — statements 73 / lines 77 / functions 75 / branches 64, set ~3 pts under achieved, with `src/app/**` RSC entries excluded). CI splits the suite across six `web-coverage-shard` jobs, then the `web-coverage` job merges the istanbul output, enforces the floor, and uploads the lcov artifact.
 
 ### Provider keys and pytest
 

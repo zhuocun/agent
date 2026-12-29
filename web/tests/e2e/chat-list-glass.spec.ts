@@ -816,7 +816,17 @@ test.describe("phone list before the glass sidebar arrives", () => {
       ).toBeVisible();
       await expect(placeholder(page)).toHaveCount(0);
       if (outcome === "failed") return;
+      // A press that is down when the stylesheet arrives keeps its control.
+      const account = page.getByRole("button", { name: "Account menu" });
+      const touch = { pointerType: "touch", pointerId: 99, bubbles: true };
+      await account.dispatchEvent("pointerdown", touch);
+      const arrived = page.waitForResponse(/chat-list-glass[^/]*\.css/);
       load();
+      await (await arrived).finished();
+      await page.waitForTimeout(500);
+      // Counted once: a placeholder that had shown would give up and leave.
+      expect(await placeholder(page).count()).toBe(0);
+      await account.dispatchEvent("pointerup", touch);
       await expect(placeholder(page)).toBeVisible();
     });
   }

@@ -38,13 +38,16 @@ import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { SPRING, Spring } from "@/lib/use-spring";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { publishGlassArea, readGlassArea } from "@/lib/glass-published-areas";
+import { whenNoPress } from "@/lib/when-no-press";
 import { SidebarWaitGlass } from "@/components/chat/sidebar-wait-glass";
 import { prefersReducedMotion } from "@/lib/motion";
 
 // The placeholder's styles load on their own. A stylesheet imported by this file
 // would be one more thing a stalled shell download holds the app on.
 void import("@/components/chat/chat-list-glass.css").then(
-  () => publishGlassArea("sidebar-wait", SidebarWaitGlass),
+  // Publishing replaces the list's controls, so it waits out a press.
+  () =>
+    whenNoPress(() => publishGlassArea("sidebar-wait", SidebarWaitGlass)),
   // Without them the current sidebar stays until the glass one arrives.
   () => {},
 );

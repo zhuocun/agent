@@ -28,6 +28,7 @@ import {
   distanceToRow,
   isRowCovered,
   pendingButtonRow,
+  SCROLL_KEYS,
   useApprovalRevealGlass,
 } from "@/components/chat/use-approval-reveal-glass";
 import { useLayout } from "@/lib/use-layout";
@@ -52,6 +53,9 @@ const USER_MESSAGE_ESTIMATE_PX = 96;
 const ASSISTANT_MESSAGE_ESTIMATE_PX = 220;
 const JUMP_HIDE_MS = 2200;
 const JUMP_FAR_PX = 48;
+// How long a restored position waits for the rows to reach their height. A time,
+// because a count of frames ends sooner on a faster screen.
+const RESTORE_LIMIT_MS = 5000;
 
 type HeldScroll = {
   top: number;
@@ -352,6 +356,9 @@ export function MessageListGlass({
   // new local id, and a resumed approval only appends one.
   const pinnedRef = useRef<{ index: number; ids: string[] } | null>(null);
   const restoreRef = useRef<HeldScroll | null>(heldScroll);
+  // Where the last restore write left the list, to tell when something else has
+  // scrolled it.
+  const restoredRef = useRef<number | null>(null);
   const jumpTillRef = useRef(0);
   const jumpTimerRef = useRef<number>(0);
   const jumpWasFarRef = useRef(false);
@@ -462,15 +469,36 @@ export function MessageListGlass({
     (sized[virtualWindow.endIndex - 1]?.index ?? -1) + 1,
   );
 
+  const dropHeldScroll = useCallback(() => {
+    if (!restoreRef.current) return;
+    restoreRef.current = null;
+    heldScroll = null;
+    if (scrollRef.current) scrollRef.current.style.overflowAnchor = "auto";
+  }, []);
+
   const applyHeldScroll = useCallback(() => {
     const held = restoreRef.current;
     const el = scrollRef.current;
     if (!held || !el) return false;
+    // Moved since our write: a scrollbar or a screen reader, which send no event
+    // to listen for, or other code. Theirs is the newer position. Rows growing
+    // do not move it while anchoring is off, and shrinking only cuts it to the end.
+    const last = restoredRef.current;
+    if (
+      last !== null &&
+      Math.abs(el.scrollTop - last) > 1 &&
+      !(el.scrollTop < last && absoluteGapPx(el) < 1)
+    ) {
+      dropHeldScroll();
+      return false;
+    }
+    el.style.overflowAnchor = "none";
     el.scrollTop = held.top;
+    restoredRef.current = el.scrollTop;
     atAbsoluteBottomRef.current = absoluteGapPx(el) < 8;
     refreshVirtualViewport();
     return true;
-  }, [refreshVirtualViewport]);
+  }, [dropHeldScroll, refreshVirtualViewport]);
 
   const scrollToLatest = useCallback(
     (smooth: boolean) => {
@@ -521,10 +549,7 @@ export function MessageListGlass({
     if (pinQuestion) {
       syncPinLead();
     }
-    if (restoreRef.current) {
-      applyHeldScroll();
-      return;
-    }
+    if (applyHeldScroll()) return;
     if (holdRestoreRef.current) {
       if (!pinQuestion && atAbsoluteBottomRef.current) {
         el.scrollTop = el.scrollHeight;
@@ -691,16 +716,68 @@ export function MessageListGlass({
     };
   }, [scrollerNode]);
 
+  // The reader scrolling ends the wait for a held position. A press that does
+  // not scroll, such as Stop or Copy, leaves it to be restored.
+  useEffect(() => {
+    const node = scrollerNode;
+    if (!node) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        SCROLL_KEYS.has(event.key) &&
+        !(target instanceof Element && target.closest("input, textarea, button"))
+      ) {
+        dropHeldScroll();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      // The scrollbar lies outside the client box.
+      if (event.offsetX >= node.clientWidth && event.target === node) {
+        dropHeldScroll();
+      }
+    };
+    const passive = { passive: true } as const;
+    node.addEventListener("wheel", dropHeldScroll, passive);
+    node.addEventListener("touchmove", dropHeldScroll, passive);
+    node.addEventListener("pointerdown", onPointerDown, passive);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      node.removeEventListener("wheel", dropHeldScroll);
+      node.removeEventListener("touchmove", dropHeldScroll);
+      node.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [dropHeldScroll, scrollerNode]);
+
+  // The rows can still be short of their height when the list arrives, which
+  // cuts the held position. Keep it until it is reached or time runs out.
   useLayoutEffect(() => {
     if (!restoreRef.current || !scrollerNode) return;
     applyHeldScroll();
-    const frame = window.requestAnimationFrame(() => {
-      applyHeldScroll();
-      restoreRef.current = null;
+    const limit = performance.now() + RESTORE_LIMIT_MS;
+    let frame = 0;
+    const settle = () => {
+      const held = restoreRef.current;
+      if (!held || !applyHeldScroll()) return;
+      if (
+        held.top - scrollerNode.scrollTop > 1 &&
+        performance.now() < limit
+      ) {
+        frame = window.requestAnimationFrame(settle);
+        return;
+      }
+      dropHeldScroll();
+      // Read the end state again from where the reader now is.
+      sizeRef.current = scrollerSize(scrollerNode);
+      syncJumpRef.current(false);
+    };
+    frame = window.requestAnimationFrame(settle);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      // A list mounted later must not restore this one's position.
       heldScroll = null;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [applyHeldScroll, scrollerNode]);
+    };
+  }, [applyHeldScroll, dropHeldScroll, scrollerNode]);
 
   useEffect(() => {
     if (heldPinIdRef.current === pinnedQuestionId) return;
@@ -715,6 +792,19 @@ export function MessageListGlass({
     const firstCommit = prev === null || prev.length === 0;
     const disjoint = !firstCommit && !current.some((id) => prevSet.has(id));
     const grew = current.length > (prev?.length ?? 0);
+
+    // A held position belongs to the chat and the turn it was read in. A send,
+    // edit or regenerate brings a new local id. Another chat empties the list
+    // or brings other saved ids; this one getting its saved ids does neither.
+    if (
+      prev !== null &&
+      prev.length > 0 &&
+      (current.length === 0 ||
+        current.some((id) => id.startsWith("local-") && !prevSet.has(id)) ||
+        (disjoint && !prev.some((id) => id.startsWith("local-"))))
+    ) {
+      dropHeldScroll();
+    }
 
     if (firstCommit || disjoint) {
       openEndRef.current = null;
@@ -733,7 +823,7 @@ export function MessageListGlass({
     }
 
     prevIdsRef.current = current;
-  }, [idsKey, pinScrollForContent]);
+  }, [dropHeldScroll, idsKey, pinScrollForContent]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -744,10 +834,7 @@ export function MessageListGlass({
       if (pinQuestion) {
         syncPinLead();
       }
-      if (restoreRef.current) {
-        applyHeldScroll();
-        return;
-      }
+      if (applyHeldScroll()) return;
       const size = scrollerSize(el);
       const resized = sizeRef.current !== "" && sizeRef.current !== size;
       sizeRef.current = size;
@@ -868,6 +955,7 @@ export function MessageListGlass({
     lastIndex: items.length - 1,
     lastStatus: last?.role === "assistant" ? messageStatusOf(last.child) : null,
     onChange: () => syncJump(false),
+    onReveal: dropHeldScroll,
   });
 
   const showOpening = items.length === 0;
@@ -955,6 +1043,7 @@ export function MessageListGlass({
             onClick={() => {
               haptic("light");
               noteJump();
+              dropHeldScroll();
               const el = scrollRef.current;
               const row = el ? pendingButtonRow(el) : null;
               if (el && row && isRowCovered(el, row)) {

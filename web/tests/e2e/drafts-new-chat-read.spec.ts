@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import { gotoWithGlass } from "./glass-helpers";
-import { waitForBootstrap } from "./helpers";
+import { signInAsNewAccount, waitForBootstrap } from "./helpers";
 
 // Open another chat and type before its saved draft has been read. Both happen
 // in one task, so the read cannot finish in between.
@@ -104,5 +104,101 @@ for (const glass of [false, true]) {
       await waitForBootstrap(page);
       await expect(field).toHaveValue("saved before\ntyped at once");
     });
+  });
+}
+
+// After a reload, press a key between the composer setting the saved draft and
+// React painting it. The hint write is the one step of the restore that a test
+// can hook at that moment.
+async function reloadWithKeyAsDraftReturns(
+  page: Page,
+  glass: boolean,
+  commands: string[],
+): Promise<void> {
+  await page.addInitScript(() => {
+    const armed = sessionStorage.getItem("key-as-draft-returns");
+    if (!armed) return;
+    // The reader has already clicked into the empty field.
+    const focus = new MutationObserver(() => {
+      const field = document.getElementById("composer-input");
+      if (!field) return;
+      field.focus();
+      focus.disconnect();
+    });
+    focus.observe(document, { childList: true, subtree: true });
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      setItem.call(this, key, value);
+      if (key !== "olune.prebootDraft" || value !== "saved before") return;
+      if (!sessionStorage.getItem("key-as-draft-returns")) return;
+      sessionStorage.removeItem("key-as-draft-returns");
+      queueMicrotask(() => {
+        document.getElementById("composer-input")!.focus();
+        for (const command of JSON.parse(armed) as string[]) {
+          document.execCommand(command, false, "x");
+        }
+      });
+    };
+  });
+  if (glass) await gotoWithGlass(page);
+  else await page.goto("/");
+  await waitForBootstrap(page);
+  await signInAsNewAccount(page);
+  await page.getByTestId("composer-textarea").fill("saved before");
+  await expect.poll(() => storedDrafts(page)).toEqual(["saved before"]);
+  await page.evaluate(
+    (value) => sessionStorage.setItem("key-as-draft-returns", value),
+    JSON.stringify(commands),
+  );
+  await page.reload();
+}
+
+function storedDrafts(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("olune-offline");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const rows = await new Promise<{ text: string }[]>((resolve) => {
+      const read = db.transaction("drafts").objectStore("drafts").getAll();
+      read.onsuccess = () => resolve(read.result);
+    });
+    db.close();
+    return rows.map((row) => row.text);
+  });
+}
+
+for (const glass of [false, true]) {
+  test(`a key pressed as the draft returns keeps it, glass ${glass}`, async ({
+    page,
+  }) => {
+    await reloadWithKeyAsDraftReturns(page, glass, ["insertText"]);
+    const field = page.getByTestId("composer-textarea");
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("saved beforex");
+    await expect.poll(() => storedDrafts(page)).toEqual(["saved beforex"]);
+    // Sending it must not put the old draft back in the composer.
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message").first()).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+    await expect(field).toHaveValue("");
+  });
+
+  test(`clearing the draft as it returns does not hold Send, glass ${glass}`, async ({
+    page,
+  }) => {
+    await reloadWithKeyAsDraftReturns(page, glass, ["selectAll", "delete"]);
+    const field = page.getByTestId("composer-textarea");
+    await waitForBootstrap(page);
+    await expect(field).toHaveValue("");
+    await expect.poll(() => storedDrafts(page)).toEqual([]);
+    await field.fill("new text");
+    await expect(page.getByTestId("composer-send")).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
   });
 }

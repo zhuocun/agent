@@ -22,6 +22,7 @@ import json
 import time
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID, uuid4
@@ -612,7 +613,8 @@ async def _select_fallback_route(
       first candidate with a non-None `get_binding(tier_id, provider_id=cand)`.
     - Resolve that candidate's BYOK key (mirrors the primary BYOK lookup).
 
-    `platform_paid=False` leaves only candidates the caller has a key for, and
+    `platform_paid=False` leaves only candidates the caller has a key for, as
+    for every research run on the person's own key, and
     `saved_keys=False` only those the platform can call. A candidate that
     cannot read all of `attachments` is passed over, so it never answers from
     the message's text alone.
@@ -662,9 +664,7 @@ async def _select_fallback_route(
         if candidate == "fake":
             # Distinct model id so the fake provider streams (doesn't re-raise)
             # on the retry — see providers/fake.py FORCE_FALLBACK_RETRY marker.
-            from dataclasses import replace as _replace
-
-            candidate_binding = _replace(candidate_binding, model_id="fake-fallback")
+            candidate_binding = replace(candidate_binding, model_id="fake-fallback")
         return candidate_binding, candidate, candidate_key
     return None
 
@@ -2955,7 +2955,7 @@ async def send_message(
 
     # Auto and orchestrated (Deep Research) turns, fresh or resumed, stay on
     # V4.1 Flash when the DeepSeek tier is Smart.
-    keep_flash = body.tier_id == "auto" or (
+    research_run = (
         settings.agentic_enabled
         and settings.tools_enabled
         and deep_research_allowed_for_caller(is_anonymous=user.is_anonymous)
@@ -2972,6 +2972,7 @@ async def send_message(
             )
         )
     )
+    keep_flash = body.tier_id == "auto" or research_run
     if keep_flash:
         binding = flash_binding(binding)
 
@@ -3005,16 +3006,16 @@ async def send_message(
     # A model request follows the same rules. Its candidates are those of the
     # chosen model's own tier, not of the label recorded on the answer.
     fallback_tier_id = binding.tier.id
-    platform_paid = True
+    # A research run on the person's own key never moves to a platform key, for
+    # a tier or a named model: every call in it stays on keys they saved.
+    platform_paid = not (research_run and resolved_api_key is not None)
     if binding.picked is not None:
         chosen_model = find_model(binding.model_id, settings)
         assert chosen_model is not None
         fallback_tier_id = chosen_model.source_tier
         # A turn on the person's own key skipped the platform budget gates, so
-        # it may move to the platform key only while both caps have room. A
-        # research run holds no platform reservation then, so it stays on keys.
+        # it may move to the platform key only while both caps have room.
         if resolved_api_key is not None:
-            platform_paid = not keep_flash
             if platform_paid and effective_quota_usd > 0:
                 platform_paid = await usage_repo.has_platform_allowance(
                     db, user_id=user.id, monthly_quota_usd=effective_quota_usd
@@ -3059,6 +3060,37 @@ async def send_message(
             fallback_binding = flash_binding(fallback_binding)
         if binding.picked is not None:
             fallback_binding = fallback_binding_for(fallback_binding, binding, settings)
+
+    # Research on an own key may resume a worker that had switched to a route it
+    # can no longer use. It resumes on the run's own key instead, and the pin
+    # checks below hold the request to the paused run's own route.
+    pin = resume_seed.agentic_continuation if resume_seed is not None else None
+    if (
+        pin is not None
+        and pin.paused_worker_used_fallback
+        and research_run
+        and resolved_api_key is not None
+        and not (
+            fallback_binding is not None
+            and pin.provider_id == fallback_provider_id
+            and _resume_model_matches(pin.model_id or "", fallback_binding)
+        )
+    ):
+        paused_row = await messages_repo.get_latest_assistant_with_status(
+            db, conversation_id, status="awaiting_approval"
+        )
+        ran = (paused_row.attribution if paused_row is not None else None) or {}
+        own_pin = replace(
+            pin,
+            paused_worker_used_fallback=False,
+            provider_id=ran.get("providerId"),
+            model_id=ran.get("modelId"),
+        )
+        assert resume_seed is not None
+        resume_seed = replace(resume_seed, agentic_continuation=own_pin)
+        # Stored files have no content, so no other model may take over one.
+        if answered is not None and _attachment_payloads_from_parts(answered.parts):
+            fallback_binding = fallback_provider_id = fallback_api_key = None
 
     # A guest's chat that held V4 Pro moves to V4.1 Flash with their first send,
     # and so does a Smart default, so later chats do not start there.
@@ -3755,6 +3787,9 @@ async def send_message(
                 await _abandon_unstarted_stream_claim(db, stream_id)
             raise
     except BaseException:
+        # A rejected resume (a pin check, say) must not leave the chat streaming.
+        if resume_seed is not None:
+            await _abandon_unstarted_stream_claim(db, stream_id)
         if resume_seed is None and precreated_assistant_id is not None:
             await discard_unfilled_assistant_attempt(
                 derive_session_factory(db),

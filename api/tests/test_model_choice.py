@@ -2137,6 +2137,8 @@ async def test_research_workers_do_not_move_to_a_model_that_cannot_see_the_image
     # Sonnet research is estimated well above the default $2.
     _research(env, AGENTIC_RUN_BUDGET_USD="50")
     chat = await _claude_chat(client, models, "tier")
+    # Research on an own key moves only to other saved keys.
+    await _add_key(client, "deepseek")
     real_stream = models.stream
 
     async def stream(adapter: Any, **kwargs: Any) -> Any:
@@ -2170,6 +2172,8 @@ async def test_a_worker_that_had_switched_stays_switched_on_resume(
     # Sonnet research is estimated well above the default $2.
     _research(env, AGENTIC_RUN_BUDGET_USD="50")
     chat = await _claude_chat(client, models, "tier")
+    # Research on an own key moves only to other saved keys.
+    await _add_key(client, "deepseek")
     real_stream = models.stream
     asked = False
 
@@ -2226,6 +2230,8 @@ async def test_a_plan_approval_resume_keeps_a_replacement_from_the_stored_image(
 ) -> None:
     _research(env, AGENTIC_RUN_BUDGET_USD="50", AGENTIC_PLAN_APPROVAL="true")
     chat = await _claude_chat(client, models, "tier")
+    # Research on an own key moves only to other saved keys.
+    await _add_key(client, "deepseek")
     real_stream = models.stream
 
     async def stream(adapter: Any, **kwargs: Any) -> Any:
@@ -2256,5 +2262,542 @@ async def test_a_plan_approval_resume_keeps_a_replacement_from_the_stored_image(
         },
         **_ON_CLAUDE["tier"],
     )
+
+    assert set(models.called) == {SONNET}
+
+
+# --- The research planner's fallback -----------------------------------------
+
+
+_QUESTION = "Compare solar and wind | hydro and nuclear"
+# Claude Haiku, for the same tokens: 0.1 + 0.05 (USD).
+HAIKU_COST = 0.15
+
+
+def _planner_is_down(
+    models: _Models, monkeypatch: pytest.MonkeyPatch, *also: str
+) -> list[str]:
+    """Fail the planner on V4.1 Flash, and on `also`. Returns who was asked."""
+    asked: list[str] = []
+    real_stream = models.stream
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        planner = "You are the planner" in kwargs["user_text"]
+        models.down = {FLASH, *also} if planner else set()
+        if planner:
+            asked.append(kwargs["model_id"])
+        async for event in real_stream(adapter, **kwargs):
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+    return asked
+
+
+async def _research_spend(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> tuple[float, float]:
+    """(what the answer cost, what the person's monthly usage records)."""
+    async with session_factory() as session:
+        row = (
+            await session.execute(select(Message).where(Message.role == "assistant"))
+        ).scalar_one()
+        rollups = (await session.execute(select(UsageRollup))).scalars().all()
+        return row.cost_usd, sum(r.cost_usd for r in rollups)
+
+
+@pytest.mark.parametrize("planner_fails_too", [False, True])
+async def test_a_tier_runs_planner_falls_back_to_the_saved_key(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    planner_fails_too: bool,
+) -> None:
+    set_pricing_clock(datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedTierId="smart")
+    down = [SONNET] if planner_fails_too else []
+    asked = _planner_is_down(models, monkeypatch, *down)
+
+    frames = _frames(
+        (
+            await _post(
+                client,
+                chat["id"],
+                tierId="smart",
+                agenticMode="deep_research",
+                text=_QUESTION,
+            )
+        ).text
+    )
+
+    assert asked == [FLASH, SONNET]
+    assert dict(frames)["terminal"]["status"] == "done"
+    workers = [
+        d for n, d in frames if n == "subagent_done" and d["role"] == "worker"
+    ]
+    assert workers
+    # The workers and the synthesizer run on the platform key.
+    platform = (len(workers) + 1) * FLASH_COST
+    total, metered = await _research_spend(session_factory)
+    planner = [
+        d for n, d in frames if n == "subagent_done" and d["role"] == "orchestrator"
+    ]
+    if planner_fails_too:
+        assert planner == []
+        assert total == pytest.approx(platform)
+    else:
+        attribution = planner[0]["attribution"]
+        assert attribution["servedModelLabel"] == "Claude Sonnet 4.6"
+        assert attribution["isByok"] is True
+        # The run's total, which its budget limits, holds the planner's call.
+        assert total == pytest.approx(platform + SONNET_COST)
+    assert metered == pytest.approx(platform)
+
+
+@pytest.mark.parametrize("platform_key", [False, True])
+async def test_a_named_models_planner_falls_back_only_to_platform_keys(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    platform_key: bool,
+) -> None:
+    """The platform pays for this research, so no saved key is used."""
+    set_pricing_clock(datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    if platform_key:
+        env(ANTHROPIC_API_KEY="platform-anthropic")
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=PRO)
+    asked = _planner_is_down(models, monkeypatch)
+
+    frames = _frames(
+        (
+            await _post(
+                client,
+                chat["id"],
+                modelId=PRO,
+                agenticMode="deep_research",
+                text=_QUESTION,
+            )
+        ).text
+    )
+
+    assert asked == ([FLASH, HAIKU] if platform_key else [FLASH])
+    assert {call["key"] for call in models.calls} == {None}
+    assert dict(frames)["terminal"]["status"] == "done"
+    workers = [
+        d for n, d in frames if n == "subagent_done" and d["role"] == "worker"
+    ]
+    assert workers
+    due = (len(workers) + 1) * FLASH_COST + (HAIKU_COST if platform_key else 0)
+    total, metered = await _research_spend(session_factory)
+    assert total == pytest.approx(due)
+    assert metered == pytest.approx(due)
+
+
+# --- Research on the person's own key never moves to a platform key ----------
+
+# A turn on a saved DeepSeek key, asked for by tier and by model. The platform
+# holds a Claude key, which comes before a saved OpenAI one in fallback order.
+_OWN_DEEPSEEK: dict[str, dict[str, Any]] = {
+    "tier": {"tierId": "smart"},
+    "model": {"modelId": PRO},
+}
+_OPENAI_KEY = "sk-openai-fake-12345678"
+
+
+async def _own_key_chat(
+    client: AsyncClient, env: Any, *providers: str, **extra: str
+) -> str:
+    env(ANTHROPIC_API_KEY="platform-anthropic")
+    _research(env, **extra)
+    await sign_in(client)
+    for provider in providers:
+        await _add_key(client, provider)
+    return (await _create(client, selectedTierId="smart"))["id"]
+
+
+def _fail_on_flash(
+    models: _Models, monkeypatch: pytest.MonkeyPatch, *, marker: str
+) -> None:
+    """Fail V4.1 Flash for the calls whose prompt holds `marker`."""
+    real_stream = models.stream
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        models.down = {FLASH} if marker in kwargs["user_text"] else set()
+        async for event in real_stream(adapter, **kwargs):
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+
+
+async def _platform_usage(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> float:
+    async with session_factory() as session:
+        rollups = (await session.execute(select(UsageRollup))).scalars().all()
+        return sum(r.cost_usd for r in rollups)
+
+
+@pytest.mark.parametrize("kind", ["tier", "model"])
+@pytest.mark.parametrize("other_key", [False, True])
+async def test_the_planner_of_research_on_an_own_key_stays_on_saved_keys(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    other_key: bool,
+) -> None:
+    providers = ["deepseek", "openai"] if other_key else ["deepseek"]
+    chat = await _own_key_chat(client, env, *providers)
+    _fail_on_flash(models, monkeypatch, marker="You are the planner")
+
+    frames = _frames(
+        (
+            await _post(
+                client,
+                chat,
+                agenticMode="deep_research",
+                text=_QUESTION,
+                **_OWN_DEEPSEEK[kind],
+            )
+        ).text
+    )
+
+    keys = [call["key"] for call in models.calls]
+    assert None not in keys
+    assert (_OPENAI_KEY in keys) is other_key
+    assert dict(frames)["terminal"]["status"] == "done"
+    roles = [d["role"] for n, d in frames if n == "subagent_done"]
+    assert "worker" in roles
+    # With no key to move to, the question is split without a model.
+    assert ("orchestrator" in roles) is other_key
+    assert await _platform_usage(session_factory) == 0
+
+
+@pytest.mark.parametrize("kind", ["tier", "model"])
+@pytest.mark.parametrize("other_key", [False, True])
+async def test_a_worker_of_research_on_an_own_key_stays_on_saved_keys(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    other_key: bool,
+) -> None:
+    providers = ["deepseek", "openai"] if other_key else ["deepseek"]
+    chat = await _own_key_chat(client, env, *providers)
+    real_stream = models.stream
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        # One of the two workers.
+        prompt = kwargs["user_text"]
+        failing = "research sub-agent" in prompt and prompt.endswith("causes of inflation")
+        models.down = {FLASH} if failing else set()
+        async for event in real_stream(adapter, **kwargs):
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+
+    frames = _frames(
+        (
+            await _post(
+                client,
+                chat,
+                agenticMode="deep_research",
+                text=_PROMPT,
+                **_OWN_DEEPSEEK[kind],
+            )
+        ).text
+    )
+
+    keys = [call["key"] for call in models.calls]
+    assert None not in keys
+    assert (_OPENAI_KEY in keys) is other_key
+    assert dict(frames)["terminal"]["status"] == "done"
+    summary = [d for n, d in frames if n == "run_cost"][-1]
+    assert summary["partial"] is not other_key
+    assert summary["failedWorkerCount"] == (0 if other_key else 1)
+    assert await _platform_usage(session_factory) == 0
+
+
+async def test_a_resumed_research_run_on_an_own_key_stays_on_saved_keys(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = await _own_key_chat(client, env, "deepseek", AGENTIC_PLAN_APPROVAL="true")
+    _fail_on_flash(models, monkeypatch, marker="research sub-agent")
+    paused = await _send(
+        client, chat, tierId="smart", agenticMode="deep_research", text=_PROMPT
+    )
+    models.calls.clear()
+
+    resumed = await _send(
+        client,
+        chat,
+        tierId="smart",
+        text="",
+        toolApproval={
+            "toolCallId": paused["tool_call"]["id"],
+            "decision": "approve",
+        },
+    )
+
+    assert models.calls
+    assert None not in [call["key"] for call in models.calls]
+    assert resumed["run_cost"]["partial"] is True
+    assert await _platform_usage(session_factory) == 0
+
+
+@pytest.mark.parametrize(
+    ("saved", "request_body", "moved_to"),
+    [
+        # Auto runs on Flash like research does, and is not research.
+        ("deepseek", {"tierId": "auto"}, HAIKU),
+        ("anthropic", {"tierId": "smart", "providerId": "anthropic"}, PRO),
+    ],
+    ids=["auto", "smart"],
+)
+async def test_an_ordinary_chat_on_an_own_key_can_still_move_to_the_platform(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    saved: str,
+    request_body: dict[str, Any],
+    moved_to: str,
+) -> None:
+    chat = await _own_key_chat(client, env, saved)
+    models.down = {FLASH if saved == "deepseek" else SONNET}
+
+    await _send(client, chat, **request_body)
+
+    assert [call["key"] for call in models.calls][-1] is None
+    assert models.called[-1] == moved_to
+
+
+@pytest.mark.parametrize(
+    ("attachment", "moved"), [(_IMAGE, False), (_TEXT, True)], ids=["image", "text"]
+)
+async def test_the_planner_moves_only_to_a_model_that_can_read_the_attachment(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    attachment: dict[str, Any],
+    moved: bool,
+) -> None:
+    # Sonnet research is estimated well above the default $2.
+    _research(env, AGENTIC_RUN_BUDGET_USD="50")
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    await _add_key(client, "deepseek")
+    chat = await _create(client, selectedTierId="smart")
+    asked: list[str] = []
+    real_stream = models.stream
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        planner = "You are the planner" in kwargs["user_text"]
+        models.down = {SONNET} if planner else set()
+        if planner:
+            asked.append(kwargs["model_id"])
+        async for event in real_stream(adapter, **kwargs):
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+
+    await _send(
+        client,
+        chat["id"],
+        agenticMode="deep_research",
+        text=_QUESTION,
+        attachments=[attachment],
+        **_ON_CLAUDE["tier"],
+    )
+
+    assert asked[0] == SONNET
+    assert len(asked) == (2 if moved else 1)
+
+
+# --- Resuming a worker that had switched to a platform key --------------------
+
+
+async def _paused_on_a_platform_key(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    *,
+    own_key: str = "deepseek",
+    **first_send: Any,
+) -> tuple[str, dict[str, Any]]:
+    """A run paused by a release that let own-key research use platform keys.
+
+    Returns the chat and the approval that resumes it.
+    """
+    # Sonnet research is estimated well above the default $2.
+    chat = await _own_key_chat(client, env, own_key, AGENTIC_RUN_BUDGET_USD="50")
+    primary = FLASH if own_key == "deepseek" else SONNET
+    real_stream = models.stream
+    asked = False
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        nonlocal asked
+        worker = "research sub-agent" in kwargs["user_text"]
+        models.down = {primary} if worker and not asked else set()
+        async for event in real_stream(adapter, **kwargs):
+            if (
+                worker
+                and not asked
+                and kwargs.get("api_key") is None
+                and isinstance(event, Complete)
+            ):
+                asked = True
+                yield ToolCall(
+                    id="call_1",
+                    name="calendar_create_event",
+                    input={"title": "Standup", "startsAt": "2026-12-30T09:00:00Z"},
+                )
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+    select_route = conversations_route._select_fallback_route
+
+    async def before_the_rule(*args: Any, **kwargs: Any) -> Any:
+        return await select_route(*args, **{**kwargs, "platform_paid": True})
+
+    monkeypatch.setattr(
+        conversations_route, "_select_fallback_route", before_the_rule
+    )
+    paused = await _send(
+        client,
+        chat,
+        agenticMode="deep_research",
+        text=_PROMPT,
+        **{**_OWN_DEEPSEEK[kind], **first_send},
+    )
+    assert None in [call["key"] for call in models.calls]
+    monkeypatch.setattr(conversations_route, "_select_fallback_route", select_route)
+    monkeypatch.setattr(models, "stream", real_stream)
+    models.calls.clear()
+    models.down = set()
+    approval = {
+        "toolCallId": paused["tool_call"]["id"],
+        "decision": "approve",
+    }
+    return chat, approval
+
+
+@pytest.mark.parametrize("kind", ["tier", "model"])
+@pytest.mark.parametrize("other_key", [False, True])
+async def test_a_worker_paused_on_a_platform_key_resumes_on_the_runs_own_key(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    other_key: bool,
+) -> None:
+    chat, approval = await _paused_on_a_platform_key(
+        client, models, env, monkeypatch, kind
+    )
+    if other_key:
+        await _add_key(client, "openai")
+    spent = await _platform_usage(session_factory)
+
+    frames = await _send(
+        client, chat, text="", toolApproval=approval, **_OWN_DEEPSEEK[kind]
+    )
+
+    assert frames["terminal"]["status"] == "done"
+    assert frames["run_cost"]["partial"] is False
+    assert {call["key"] for call in models.calls} == {"sk-deepseek-fake-12345678"}
+    assert await _platform_usage(session_factory) == spent
+
+
+@pytest.mark.parametrize(
+    "forced",
+    [{"tierId": "pro"}, {"tierId": "smart", "providerId": "openai"}],
+    ids=["tier", "provider"],
+)
+async def test_a_forced_route_is_still_rejected_and_the_chat_stays_usable(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    forced: dict[str, str],
+) -> None:
+    chat, approval = await _paused_on_a_platform_key(
+        client, models, env, monkeypatch, "tier"
+    )
+    await _add_key(client, "openai")
+
+    rejected = await _post(client, chat, text="", toolApproval=approval, **forced)
+
+    assert rejected.status_code == 400, rejected.text
+    assert "does not match the paused run" in rejected.json()["error"]["body"]
+    assert models.calls == []
+    # The approval is still open, and nothing holds the chat.
+    resumed = await _send(
+        client, chat, text="", toolApproval=approval, **_OWN_DEEPSEEK["tier"]
+    )
+    assert resumed["terminal"]["status"] == "done"
+    await _send(client, chat, **_OWN_DEEPSEEK["tier"])
+
+
+async def test_an_ordinary_send_works_right_after_a_rejected_resume(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat, approval = await _paused_on_a_platform_key(
+        client, models, env, monkeypatch, "tier"
+    )
+    rejected = await _post(
+        client, chat, text="", toolApproval=approval, tierId="pro"
+    )
+    assert rejected.status_code == 400, rejected.text
+
+    frames = await _send(client, chat, tierId="smart")
+
+    assert frames["terminal"]["status"] == "done"
+
+
+async def test_a_resume_on_the_runs_own_key_does_not_hand_a_stored_file_on(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    turn = _ON_CLAUDE["tier"]
+    chat, approval = await _paused_on_a_platform_key(
+        client,
+        models,
+        env,
+        monkeypatch,
+        "tier",
+        own_key="anthropic",
+        attachments=[_TEXT],
+        **turn,
+    )
+    await _add_key(client, "openai")
+    models.down = {SONNET}
+
+    await _send(client, chat, text="", toolApproval=approval, **turn)
 
     assert set(models.called) == {SONNET}

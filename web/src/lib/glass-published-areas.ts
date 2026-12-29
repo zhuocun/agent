@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 type GlassAreaListener = () => void;
 
@@ -80,4 +80,22 @@ export function useGlassArea(key: string): unknown {
     () => publishedAreas.get(key) ?? null,
     () => null,
   );
+}
+
+/**
+ * The glass version of a dialog, or null to show the current one. A dialog that
+ * opened in the current version keeps it until it closes: a swap under the
+ * person would drop their page and what they typed.
+ */
+export function useGlassDialog(key: string, open: boolean): unknown {
+  const glass = useGlassArea(key);
+  const [holdCurrent, setHoldCurrent] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setHoldCurrent(open && glass === null);
+  }
+
+  return open && !holdCurrent ? glass : null;
 }

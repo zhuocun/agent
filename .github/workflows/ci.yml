@@ -94,7 +94,7 @@ jobs:
 
   # Playwright shards, split by measured time (web/scripts/shard-specs.mjs).
   # Five coverage shards run every spec on pull requests and on main. Main also
-  # runs every spec uninstrumented in three shards, which deploy-api waits for.
+  # runs every spec uninstrumented in four shards, which deploy-api waits for.
   # A pull request runs one uninstrumented shard with only the specs whose
   # result depends on that build. The unsharded suite grew past the step limits:
   # web-e2e finished in 18.8m against a 20m cap on 42d69472, and web-coverage
@@ -109,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2, 3]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2, 3, 4]') }}
     env:
       ENV: test
       PROVIDER_BACKEND: fake
@@ -210,10 +210,10 @@ jobs:
               esac
             done
           else
-            specs=$(node scripts/shard-specs.mjs e2e ${{ matrix.shard }} 3)
+            specs=$(node scripts/shard-specs.mjs e2e ${{ matrix.shard }} 4)
           fi
           pnpm exec playwright test $specs
-        # A guard against a hung run. On main, three shards of a growing suite
+        # A guard against a hung run. On main, shards of a growing suite
         # ran past 20 minutes while still passing tests.
         timeout-minutes: 30
 

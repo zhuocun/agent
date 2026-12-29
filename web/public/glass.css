@@ -730,16 +730,20 @@ html[data-glass] .g-shf {
 html[data-glass] .g-pop {
   width: min(340px, calc(100vw - 24px));
   max-height: min(620px, calc(100dvh - 24px));
-  overflow: auto; border-radius: 22px;
+  border-radius: 22px;
+}
+html[data-glass] .g-pop .lg-body {
+  display: flex; flex-direction: column; max-height: inherit;
+  border-radius: inherit; overflow: clip;
 }
 html[data-glass] .g-pop .g-shh {
-  height: 60px; padding: 8px 10px 0 20px; position: relative;
+  height: 60px; padding: 8px 10px 0 20px; position: relative; flex: none;
 }
 html[data-glass] .g-pop .g-ti {
   font-size: min(var(--t3), 28px); line-height: min(var(--t3-l), 36px);
   font-weight: 600; margin: 0;
 }
-html[data-glass] .g-pop .g-pane { padding: 8px 16px 16px; }
+html[data-glass] .g-pop .g-pane { padding: 8px 16px 16px; min-height: 0; }
 html[data-glass] .g-tip {
   z-index: var(--z-tip); display: flex; gap: 9px; align-items: center;
   padding: 5px 10px; border-radius: 9px; background: #26272c; color: #fff;

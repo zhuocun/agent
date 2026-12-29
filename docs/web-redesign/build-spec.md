@@ -501,7 +501,9 @@ If it is wanted later, use it where nothing is being read, such as the launch sc
 | Effort | API: `off`, `low`, `high` or `max`, saved for the person; unset until they choose. Each model reports the efforts it takes, and the request leaves effort out for a model that reports none. Check this for every configured OpenAI model: some refuse the parameter, and today's default never sends it |
 | Old choices | API: read a stored tier as in "Old choices" in section 15. Keep reading them until no chat, default or project holds one |
 | V4 Pro needs an account | API: refuse it for guests on every path, Compare, edit and regenerate included. It does not need the Pro plan, so `tier_requires_pro` must not apply to it |
-| The model is never swapped | API: no fallback to another provider or model. When the chosen one fails, return the error in "Errors" in section 15 |
+| One switch when a model fails | API, in [#578](https://github.com/zhuocun/agent/pull/578): V4 Pro is answered once by V4.1 Flash, on the same key and at the same effort. V4.1 Flash goes to Claude Haiku, then OpenAI. Claude and OpenAI models go to DeepSeek first. **Not in it yet:** skip a model that can't read the image or file in this message. Today it answers from the text alone. See "When a model fails" in section 15 |
+| Naming both models on a switched answer | API: on the answer and on its shared copy, `modelId`, `servedModelLabel`, `effort` and `isByok` describe the model that answered. `requestedModelId` is the one asked for, and `substitution.reasonCode` the reason. **Two new fields,** stored with the answer: `requestedModelLabel`, because a model can leave the list, and `requestedEffort`, empty if that model has no effort setting. #578 has the other fields but not these two. Without them, take the name from the model list by its id, and leave out "It ran at High, not Max." |
+| The error after a failed switch | API: `MODEL_UNAVAILABLE` names the model asked for, not the one that stood in. New in its `meta`: `triedModelId` and `triedModelLabel`, absent if nobody could take over. Its text is in "Errors" in section 15. Drop `fallbackModelId` here and keep it on `SIGN_IN_REQUIRED` |
 | Effort on the attribution line | API: store the model name and the effort with each answer. `served_model_label` exists today; effort does not |
 | Deep Research on V4.1 Flash | API: use it for planner, workers and answer, whatever the chat's model is |
 | Peak prices | API: report the price now and when it changes. The client must not work out Chinese public holidays |
@@ -536,9 +538,9 @@ Sample data, billing, camera, file picking and sign-in are simulated in the prot
 | UI-CRAFT-12: no pure black | Dark page is `#000` |
 | UI-STREAM-5: follow the bottom until the reader scrolls | The question is pinned to the top and the page never follows |
 | UI-LAYOUT-4: no resting shadow in messages | Met; questions stay flat |
-| UI-TRUST-1, -8: the attribution line shows model and tier | Model and effort. An old answer shows only the model recorded with it |
-| UI-TRUST-2: a substitution names the requested tier | Only old answers have one. It says another model answered, without the old tier name |
-| UI-TRUST-11: the composer shows the tier, and "Auto" | It shows the model and its effort; there is no Auto. On a phone at rest the effort is only in the accessible name |
+| UI-TRUST-1, -8: the attribution line shows model and tier | The model and its effort, the effort in its tag. An old answer shows only the model recorded with it |
+| UI-TRUST-2: a substitution names the requested tier | It names the model that answered, the model asked for and the reason. An old answer says another model answered, without the old tier name |
+| UI-TRUST-11: the composer shows the tier, and "Auto" | It shows the model and its effort at every width, also on a phone at rest. There is no Auto |
 | Usage notices at 95%: "a cheaper tier"; the thumb-zone rule: "tier picker" | A cheaper model; model picker |
 
 C29 (arrows in right-to-left) and C65 (small text on attachments) were fixed in #481. Keep both working: directional arrows mirror under `dir="rtl"`, and no text on touch is below 12 px at the default text size.
@@ -598,10 +600,10 @@ Every merge to `main` goes live, so the new design stays behind one flag, off by
 | --- | --- | --- |
 | A. Chat list and search | `sidebar.tsx`, `command-palette.tsx`, `use-swipe-actions.ts` | Chats group; Command palette; Starting up |
 | B. Conversation | `message-list.tsx`, `assistant-message.tsx`, `user-message.tsx`, `message-actions.tsx`, `markdown-renderer.tsx`, `attribution-row.tsx`, `reasoning-panel.tsx`, `follow-up-chips.tsx`, `markdown-link.tsx`, `typing-indicator.tsx`, `ungrounded-marker.tsx`, `use-virtual-message-window.ts`, `citation-rehype.ts` | Long answer to Chinese content; Opening a chat; Trouble group |
-| C. Composer | `composer.tsx`, `model-mode-picker.tsx`, `tier-picker.tsx`, `slash-commands-popover.tsx`, `template-picker-popover.tsx`, `welcome-screen.tsx`, `ai-disclosure.tsx` | New chat, Keyboard and draft, Commands, Attachments, the Model and effort group |
+| C. Composer | `composer.tsx`, `model-mode-picker.tsx`, `tier-picker.tsx`, `slash-commands-popover.tsx`, `template-picker-popover.tsx`, `welcome-screen.tsx`, `ai-disclosure.tsx` | New chat, Keyboard and draft, Commands, Attachments, the Composer button group, the Model and effort group |
 | D. Research, tools and sources | `agentic-assistant-parts.tsx`, `subagent-panel.tsx`, `tool-part.tsx`, `tool-group-panel.tsx`, `web-search-panel.tsx`, `sources-panel.tsx` | Sources; approval, questions, plan, running and finished research |
 | E. Settings and accounts | `settings-dialog.tsx`, `auth-dialog.tsx`, `share-dialog.tsx`, `memory-dialog.tsx`, `spend-analytics-panel.tsx`, `usage-meter.tsx`, `usage-presentation.ts`, `byok-form.tsx`, `shortcuts-dialog.tsx`, `key-caps.tsx`, `activity-dialog.tsx`, `template-library-dialog.tsx`, `model-directory-dialog.tsx`, `theme-toggle.tsx` | Settings and dialogs groups; Usage loading |
-| F. Compare | `compare-view.tsx`, `compare-column.tsx` | Compare models; Compare, choosing one side; Compare, one model at two efforts; Compare, both sides the same; Compare, one search failed; Compare, one model can't search; Compare, stopped early |
+| F. Compare | `compare-view.tsx`, `compare-column.tsx` | Compare models; Compare, choosing one side; Compare, one model at two efforts; Compare, both sides the same; Compare, one side switched; Compare, one side failed; Compare, one search failed; Compare, one model can't search; Compare, stopped early |
 | G. Full pages | `public-conversation-view.tsx`, `public-attribution-row.tsx`, `platform-status-view.tsx`, `not-found.tsx`, the `share` and `status` pages | Shared chat, link removed, status, not found |
 
 **`chat-thread.tsx` has its own owner,** who is splitting it now. That person owns the file and every hook taken out of it. State and requests stay there; each area receives what it needs as props and callbacks.
@@ -676,7 +678,7 @@ These settle the builders' questions. They add no feature and remove none.
 | Visible label changed | Now reads, and is named | Today |
 | --- | --- | --- |
 | Save an edited question | Send Again | Save, named "Save and resubmit" |
-| Message field (placeholder and name) | Message Glassbell, from the brand constant | Message with the current product name |
+| Message field (placeholder and name) | Message Glassbell, from the brand constant. On a phone at rest the placeholder is "Message" where the long one does not fit; the name stays | Message with the current product name |
 | Model picker title | Model | Model and reasoning |
 | Effort control | Effort | Reasoning effort |
 | Other providers' models | Other Models | Provider |
@@ -753,7 +755,7 @@ These settle the builders' questions. They add no feature and remove none.
 
 ### Model and effort (B1, B2, C1, C2, E1, E2, F, G and the thread's owner)
 
-zhuocun decided on 28 December 2026 that people choose a model and an effort. The four tiers (Auto, Fast, Smart, Pro) are gone, and nothing chooses a model for the reader. Scenes: the "Model and effort" group.
+zhuocun decided on 28 December 2026 that people choose a model and an effort. The four tiers (Auto, Fast, Smart, Pro) are gone, and there is no automatic choice of model. Only when the chosen model fails may another answer, and the answer says so (see "When a model fails"). Scenes: the "Model and effort" group.
 
 **Models**
 
@@ -770,7 +772,7 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 
 **Effort**
 
-| Label | Sends | Text under the control | On the attribution line |
+| Label | Sends | Text under the control | In an export, and read aloud on the attribution line |
 | --- | --- | --- | --- |
 | Instant | `off` | Answers without thinking first. | Instant |
 | Low | `low` | Thinks briefly first. | Low effort |
@@ -805,15 +807,30 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 
 **Composer button.** It keeps `model-mode-trigger`.
 
+**Effort is a small outlined tag after the model's name,** so "V4 Pro" and "Max" never read as one product. zhuocun asked for this on 29 December 2026. In this section `[Max]` stands for the tag.
+
+- The tag is 12 px or 0.82 of the text beside it, whichever is larger, weight 600, line height 1.42, with 0.42em at each side, a 1 px border and a 0.46em radius. The border is the text colour at 58%, and at 100% with Increase Contrast and in forced colours. It has no fill and no colour of its own.
+- It is the same for all four efforts, the default High included. A model without an effort setting has no tag.
+- **It is used wherever a control or an answer shows a model with its effort:** this button, both buttons over Compare's columns, the phone's switch in Compare, the attribution line and shared pages. Sentences, titles, exports and accessible names have no tag and write "V4 Pro · Max".
+
 | Where | Shows | Name |
 | --- | --- | --- |
-| 768 and up; phone while writing | V4.1 Flash · High, the effort in a lighter weight | `DeepSeek V4.1 Flash · High. Model and effort. Change.` |
-| Phone at rest, or with a tool chip or a globe with a word | V4.1 Flash | The same |
+| Every width, at rest and while writing | V4 Pro `[Max]` | `DeepSeek V4 Pro · Max. Model and effort. Change.` |
 | Model without effort | Sonnet 4.6 | `Claude Sonnet 4.6. Model. Change.` |
-| Compare, two models | V4.1 Flash + V4 Pro | `V4.1 Flash + V4 Pro. Models being compared. Change.` |
-| Compare, one model | V4.1 Flash · High + Max. On a phone at rest, High + Max | `V4.1 Flash · High + Max. Models being compared. Change.` |
+| Compare, two models | V4.1 Flash `[High]` + V4 Pro `[High]` | `V4.1 Flash · High + V4 Pro · High. Models being compared. Change.` |
+| Compare, one model | V4.1 Flash `[High]` + `[Max]` | `V4.1 Flash · High + Max. Models being compared. Change.` |
 
-On the phone a tool chip uses a short word, Research or JSON, only if the whole word fits. Otherwise it shows its icon and the X. Its name does not change. With two long model names in Compare, the phone's placeholder at rest shows only "Message"; the field keeps its full name.
+**When the phone's row is too narrow, the effort always stays.** The rest gives way in this order, and only as far as needed. Plus, Send, the microphone and a globe that says something unusual never go.
+
+1. At rest, the placeholder becomes "Message". At 390 it always does.
+2. A tool chip loses its word, Research or JSON, and shows its icon and the X. The button's arrow goes; it is also gone whenever a tool chip is on.
+3. The name takes its short form: Flash, Haiku, Sonnet, Opus. V4 Pro stays V4 Pro, because "Pro" is the plan. This list is fixed in the client.
+4. A long OpenAI id is cut with an ellipsis.
+5. The name goes and the tag stays. Then "Search Off" beside the globe loses its word, the plain globe goes, because the plus menu has Web Search, and with two tools on their chips lose the X. Pressing a chip still removes it.
+
+In Compare, both names go together. At 390 and at rest, Flash `[High]` + V4 Pro `[High]` fits, with 5 px of padding at each end of the button. A pair with Instant, such as `[Instant]` + `[Max]`, and any pair of two models on a narrower phone, shows the two tags alone. The switch at the top of Compare still names both models.
+
+Accessible names never change with the width. Scenes: the "Composer button" group.
 
 **Picker**
 
@@ -843,7 +860,7 @@ On the phone a tool chip uses a short word, Research or JSON, only if the whole 
 | When | Text | Button |
 | --- | --- | --- |
 | Deep Research is on and the model isn't V4.1 Flash | Deep Research runs on V4.1 Flash, not V4 Pro. With an image in the chat: "It can't read the image in this chat." | None |
-| The model is unavailable | V4 Pro isn't available right now. | Change |
+| The model is known to be unavailable, and the last answer doesn't already say so | V4 Pro isn't available right now. | Change |
 | The key was removed | Sonnet 4.6 needs your Anthropic key. Send is disabled | Change |
 | A guest's chat held V4 Pro or Smart | V4 Pro needs an account, so this chat uses V4.1 Flash. | Sign In |
 | The chat has an image or file the model can't read | V4 Pro can't read the image in this chat. It answers from the text only. | Change |
@@ -851,17 +868,72 @@ On the phone a tool chip uses a short word, Research or JSON, only if the whole 
 
 Sending accepts the guest and image lines; they do not come back in that chat until the model changes. Change is named `Change model`, or `Change models` in Compare.
 
-**Errors**
+**Change Model, and Change here, appear only when the person can use another model.** Count what they can use: V4 Pro doesn't count for a guest, and a Claude or OpenAI model counts only with that provider's key. In an error, leave out the models that have just failed.
+
+**When a model fails.** zhuocun decided on 29 December 2026 that the app may switch by itself. **V4.1 Flash answers for V4 Pro, at Flash prices.**
+
+| Question | Decision |
+| --- | --- |
+| When | Once for each request, after a temporary error (a rate limit or a failure at the provider), and only before any text has appeared. Any other refusal shows its own error |
+| V4 Pro | V4.1 Flash, on the same key and at the same effort. There is no second switch: if V4.1 Flash fails too, a saved Anthropic or OpenAI key is not tried |
+| V4.1 Flash | Claude Haiku, then the OpenAI model of that size, if the platform or the reader has a key |
+| Claude and OpenAI models | DeepSeek first: V4 Pro for Sonnet and the OpenAI model of that size, V4.1 Flash for the others. Then the other provider |
+| Effort | The chosen one, or the nearest the model has. Claude has none, so `effort` is absent |
+| From the reader's own key to the platform's | Allowed while the monthly limit has room. The note says so |
+| Files | A model that can't read what this message brought doesn't take over |
+| The chat | Keeps its model. The next message, Try Again and Regenerate ask that model first |
+| "The model asked for" | The one chosen for this answer. With Regenerate With or Answer with V4.1 Flash, that is the model named there |
+| Cost | Usage, the limits and Activity count the model that answered, at its price. The cost warning before sending still uses the chosen model's price |
+| While it happens | Nothing new: the work line goes on. The note comes with the finished answer, also when it was stopped |
+
+**The note.** Under the answer's text and above its sources, with the `route` icon in secondary text, never orange or red, and no `role="alert"`. Id `attribution-substitution`. The attribution line under it names the model that answered.
+
+| Case | Note |
+| --- | --- |
+| V4 Pro, unavailable | DeepSeek V4.1 Flash answered instead of DeepSeek V4 Pro, which wasn't available. |
+| `rate_limited` | The same, ending "which had too many requests." |
+| The effort was not the one chosen | Then, in secondary text: "It ran at High, not Max." or "It has no effort setting." Nothing if it is the same, as from V4 Pro to V4.1 Flash, or if the chosen model has none |
+| The reader's own key paid | Nothing more in the note. The attribution line says it: Claude Haiku 4.5 · Your Anthropic key |
+| The chosen model was on the reader's own key and the platform paid | Then, in secondary text: "It counts toward your monthly limit, not your Anthropic key." Show it when `requestedModelId` is a Claude or OpenAI model and `isByok` is false. The attribution line has no key mark. A shared page leaves the sentence out |
+| Compare, both sides now equal | On the side that switched, once both have finished: "Both answers now come from the same model and effort." |
+
+- **Screen readers:** the note is ordinary text in the answer. The live region says "Response finished. DeepSeek V4.1 Flash answered instead of DeepSeek V4 Pro."
+- **Reopened and shared chats** show the same note and line from what was stored. On a shared page the line under the note starts "Answered with…".
+- **Copy Conversation, Markdown, Word and PDF** write "DeepSeek V4.1 Flash · High effort, instead of DeepSeek V4 Pro".
+- **Deep Research** always asks V4.1 Flash, so its note names V4.1 Flash as the model replaced. If only a worker switched, that worker's row says "Answered by Claude Haiku 4.5." and the answer has no note.
+- **Your API Keys** says: "If a model fails, another may answer, on your key or on your monthly limit. The answer says so."
+
+Scenes: "V4.1 Flash answered for V4 Pro", "A model on your key answered", "V4 Pro answered for a model on your key", "Compare, one side switched" and "Shared chat after a switch".
+
+**Errors.** One shows only when nobody could take over, or when the model that did failed too.
 
 | Case | Title and text | Buttons |
 | --- | --- | --- |
-| The chosen model is unavailable | V4 Pro isn't available right now. "Your message is saved. Try again, or let V4.1 Flash answer this one." | Try Again; Answer with V4.1 Flash |
+| V4 Pro failed, then V4.1 Flash | V4 Pro isn't available right now. "V4.1 Flash couldn't answer either. Your message is saved." | Try Again; Change Model |
+| Another model failed, then its replacement | V4.1 Flash isn't available right now. "Haiku 4.5 couldn't answer either. Your message is saved." | Try Again; Change Model |
+| Nobody could take over, or text had already appeared | V4.1 Flash isn't available right now. "Your message is saved." | Try Again; Change Model |
 | The server refuses V4 Pro for a guest, for example after the session ended | Sign in to use V4 Pro. "Guests can use V4.1 Flash. Any account can use V4 Pro, and your message is saved here." | Sign Up or Sign In; Answer with V4.1 Flash |
+| Compare, one side | The same title, without "Your message is saved." The other side is not touched | Try Again |
 | Regenerate or Try Again on a question whose image or file the model can't read | A toast: "V4 Pro can't read this image", with Change Model. The answer on screen stays | |
 
-"Answer with V4.1 Flash" is for that answer only. The chat keeps its model. **File content is not stored,** so no model, Claude included, sees an earlier image again: a new message, Regenerate and Continue have only the text and the file's name.
+- **Try Again** asks the chat's model, so it uses a new choice made with Change Model.
+- **There is no "Answer with V4.1 Flash" after a failure.** V4.1 Flash has just failed, or it was the model chosen. The button stays only where a guest was refused V4 Pro and V4.1 Flash has not been tried. It is for that answer only.
+- Someone with no key of their own has no third model after V4 Pro and V4.1 Flash fail, so they see only Try Again. A guest does too.
+- A temporary chat leaves out "Your message is saved."
 
-**Regenerate With.** A heading for each DeepSeek model, then one item for each effort, with a check on what wrote this answer. Providers with a key follow, one item for each model, at the person's effort. It applies to this answer only. Items are named `Max, V4 Pro`; ids are `regenerate-with-<model>-<effort>`. A model that can't be used is one disabled row with the reason, and for a guest V4 Pro is one row that signs in. Under a researched answer the first item is "Research Again", with "Runs on V4.1 Flash"; the headings read "V4 Pro, without research".
+The API sends these texts in `MODEL_UNAVAILABLE`, and "Try again, or let V4.1 Flash answer this one." goes:
+
+| Field | Value |
+| --- | --- |
+| `title` | `{chosen model} isn't available right now`, as today |
+| `body`, another model was tried | `{tried model} couldn't answer either. Your message is saved.` |
+| `body`, none was tried | `Your message is saved.` |
+| `body`, temporary chat or Compare | The same without `Your message is saved.`, so empty if none was tried |
+| `actions` | Only `Try Again`, `kind: "retry"`, as today. The client adds Change Model, because it knows which models this person can use |
+
+**File content is not stored,** so no model, Claude included, sees an earlier image again: a new message, Regenerate and Continue have only the text and the file's name.
+
+**Regenerate With.** A heading for each DeepSeek model, then one item for each effort, with a check on the model and effort that really wrote this answer. After a switch that is the model that stood in, never the one asked for; if it has no row here, nothing is checked. Providers with a key follow, one item for each model, at the person's effort. It applies to this answer only. Items are named `Max, V4 Pro`; ids are `regenerate-with-<model>-<effort>`. A model that can't be used is one disabled row with the reason, and for a guest V4 Pro is one row that signs in. Under a researched answer the first item is "Research Again", with "Runs on V4.1 Flash"; the headings read "V4 Pro, without research".
 
 **Deep Research always runs on V4.1 Flash.** With V4 Pro a run is estimated at $2.38 to $4.75, above the $2 limit for one run, so every run would be refused. With another model chosen, three places say so: the plus menu, "Next message only. Runs on V4.1 Flash, not V4 Pro. You approve a plan first"; the line above the text; and the plan, "Runs on V4.1 Flash, not V4 Pro. Estimated …". It can't read files, so its row is disabled while files are attached, and attaching is disabled while it is on.
 
@@ -869,14 +941,15 @@ Sending accepts the guest and image lines; they do not come back in that chat un
 
 | Answer | Shows |
 | --- | --- |
-| New | DeepSeek V4 Pro · High effort |
+| New | DeepSeek V4 Pro `[High]`. A screen reader hears "High effort" |
+| Switched | The model that answered and the effort it ran at, under the note in "When a model fails": DeepSeek V4.1 Flash `[High]` |
 | Claude | Claude Sonnet 4.6 · Your Anthropic key |
 | Researched | Deep Research on DeepSeek V4.1 Flash. If the chat's model was another: "Deep Research on DeepSeek V4.1 Flash, not V4 Pro" |
 | Old, model recorded | The recorded name, unchanged, and nothing else: DeepSeek V4 Flash |
 | Old, nothing recorded | Model not recorded |
 | Old, answered by another model | The note reads "DeepSeek V4 Flash answered instead of the model you chose.", then the stored reason |
 
-Never work out an old answer's model from its tier: old Smart answers came from either DeepSeek model. Shared pages say "Answered with DeepSeek V4 Pro · High effort", or "Answered by Deep Research on DeepSeek V4.1 Flash". Copy, Markdown, Word and PDF use the attribution line's words.
+Never work out an old answer's model from its tier: old Smart answers came from either DeepSeek model. Shared pages say "Answered with DeepSeek V4 Pro" and the tag, or "Answered by Deep Research on DeepSeek V4.1 Flash". Copy, Markdown, Word and PDF use the attribution line's words.
 
 **Settings.** The first group of Chat Defaults is Default Model (`default-model`) and Effort (`default-effort`), two menus. Under it: "New chats start with this model. Effort applies to all your chats. You can also change both beside the message box." A project has Default Model (`project-default-model`), with Inherit and what it inherits, and says "Effort isn't set for a project. It is the same in all your chats." These menus list V4.1 Flash, V4 Pro and the models the reader has a key for. A guest who picks V4 Pro signs in.
 
@@ -890,7 +963,7 @@ Never work out an old answer's model from its tier: old Smart answers came from 
 | 768 and up | The button over each column opens the picker for that side. It is titled First Model or Second Model, and its effort line ends "For this comparison only." |
 | Both sides equal | Allowed while choosing, so any pair can be reached in any order. The line above the text says it, and Send waits |
 
-**Search and usage.** The model filter lists the names recorded on answers, old names included. Effort is not a filter, and answers with no recorded model match no name. Usage groups spend the same way, at any effort, and puts what has no name under "Model not recorded".
+**Search and usage.** The model filter lists the names recorded on answers, old names included. A switched answer counts for the model that wrote it. Effort is not a filter, and answers with no recorded model match no name. Usage groups spend the same way, at any effort, and puts what has no name under "Model not recorded".
 
 **Cost warning.** The chosen model's price now, for the text, the files and the chat so far, plus 400 tokens of answer. Thinking can't be known beforehand and is left out. There is no warning with Deep Research on, because the plan has its own estimate.
 
@@ -1067,7 +1140,7 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | Model and effort | Each side has its own of both. See "Model and effort" |
 | Web search | Yes, each side on its own. See "Web Search", Compare, above |
 | What an answer keeps | Reasoning, tools, citations, sources, the model line and Copy. No ratings and no Regenerate, because the answers are not saved. Try Again reruns one side |
-| Phone switch | A radio group named `Model to show`; each option is named by its model and effort, as in `V4.1 Flash · High`. Each keeps `compare-tab` and its current element id |
+| Phone switch | A radio group named `Model to show`; each option shows the model and its effort tag and is named as in `V4.1 Flash · High`. It keeps the model asked for after a switch. Each keeps `compare-tab` and its current element id |
 | Unsent text | Kept in memory while the app is open, separate from the chat's draft. Not written to the device |
 | Testing one side failing | Intercept one of the two requests in the spec. The fake provider does not change |
 | Model buttons over the columns | F's component, in a slot the header provides. They keep `compare-slot-0` and `compare-slot-1`, inside `compare-tier-bar` |
@@ -1078,7 +1151,7 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | --- | --- |
 | Appearance | A menu with Light, Dark and System, as today |
 | Its button | Icon only, named `Change theme`. It shows a moon in light and a sun in dark |
-| Shared answers | Keep the steps, attachments, citations, sources, "Answered with…" with model and effort (see "Model and effort"), the reason when another model answered an old question, the own-key note, "Failed", and "This conversation has no messages yet." |
+| Shared answers | Keep the steps, attachments, citations, sources, "Answered with…" with model and effort (see "Model and effort"), the note when another model answered, the own-key note, "Failed", and "This conversation has no messages yet." |
 | Citations | Buttons, as today. Pressing one opens the source list under that answer and moves focus to the source |
 | Status | Keep the sentence under the heading, the note under the card, and the date as well as the time |
 | Loading and errors | Drawn; see "Waiting for data". Error text: "Something went wrong reaching the server. Check your connection and try again." |

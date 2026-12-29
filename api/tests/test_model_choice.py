@@ -1595,6 +1595,8 @@ async def test_research_workers_that_switch_keep_their_effort_low_and_name_the_k
                 "worker": worker,
                 "thinking": kwargs.get("thinking"),
                 "effort": kwargs.get("reasoning_effort"),
+                "tools": bool(kwargs.get("tools")),
+                "web_search": kwargs.get("web_search"),
             }
         )
         if worker and model == FLASH:
@@ -1628,21 +1630,34 @@ async def test_research_workers_that_switch_keep_their_effort_low_and_name_the_k
     )
     _research(env)
     await sign_in(client)
+    # A run on the person's own key moves between their saved keys.
+    await _add_key(client, "deepseek")
     await _add_key(client, "openai")
     chat = await _create(client, selectedModelId=PRO)
 
-    await _send(
+    response = await _post(
         client,
         chat["id"],
         modelId=PRO,
         effort="off",
         agenticMode="deep_research",
         text="Compare solar and wind energy tradeoffs",
+        webSearch=True,
     )
 
     switched = [c for c in sent if c["model"] == "gpt-5.4"]
     # OpenAI is sent none of DeepSeek's thinking switch.
     assert [(c["thinking"], c["effort"]) for c in switched] == [(None, "none")] * 2
+    # gpt-5.4 takes no tools beside reasoning, which the first route had.
+    first = [c for c in sent if c["worker"] and c["model"] == FLASH]
+    assert {(c["tools"], c["web_search"]) for c in first} == {(True, True)}
+    assert {(c["tools"], c["web_search"]) for c in switched} == {(False, False)}
+    live = [
+        data["attribution"]
+        for name, data in _frames(response.text)
+        if name == "subagent_done" and data["role"] == "worker"
+    ]
+    assert [(w["modelId"], w["isByok"]) for w in live] == [("gpt-5.4", True)] * 2
     parts = (await _last_message(client, chat["id"]))["parts"]
     workers = [
         p["attribution"]
@@ -1707,3 +1722,96 @@ async def test_a_model_that_had_started_is_not_said_to_be_unable_to_answer(
     assert "answer_delta" in frames
     assert frames["error"]["body"] == "Your message is saved."
     assert frames["error"]["meta"].get("triedModelId") == (HAIKU if switched else None)
+
+
+@pytest.mark.parametrize("way", ["regenerate", "edit"])
+async def test_dropping_old_answers_does_not_reopen_the_chat_cap(
+    client: AsyncClient, models: _Models, way: str
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=PRO)
+    await _send(client, chat["id"], modelId=PRO)  # 0.0858, over the cap below
+    await _save_preferences(client, perConversationBudgetUsd=0.01)
+    extra: dict[str, Any] = {"regenerate": True}
+    if way == "edit":
+        saved = (await client.get(f"/api/conversations/{chat['id']}")).json()
+        extra = {"editMessageId": saved["messages"][0]["id"]}
+    models.calls.clear()
+    models.down = {SONNET}
+
+    frames = await _send(client, chat["id"], modelId=SONNET, **extra)
+
+    assert models.called == [SONNET]
+    assert frames["error"]["code"] == "MODEL_UNAVAILABLE"
+
+
+async def test_a_model_is_replaced_by_one_of_its_own_size(
+    client: AsyncClient, models: _Models
+) -> None:
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=HAIKU)
+    models.down = {HAIKU}
+
+    await _send(client, chat["id"], modelId=HAIKU)
+
+    assert models.called == [HAIKU, FLASH]
+
+
+@pytest.mark.parametrize("platform_key", [False, True])
+async def test_research_the_platform_pays_for_never_uses_a_saved_key(
+    client: AsyncClient, models: _Models, env: Any, platform_key: bool
+) -> None:
+    if platform_key:
+        env(ANTHROPIC_API_KEY="platform-anthropic")
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedModelId=PRO)
+    models.down = {FLASH}
+
+    response = await _post(
+        client,
+        chat["id"],
+        modelId=PRO,
+        agenticMode="deep_research",
+        text="Compare solar and wind energy tradeoffs",
+    )
+
+    assert response.status_code == 200
+    assert (HAIKU in models.called) is platform_key
+    assert {call["key"] for call in models.calls} == {None}
+
+
+async def test_a_research_worker_names_the_key_that_ran_it_live_and_saved(
+    client: AsyncClient, models: _Models, env: Any
+) -> None:
+    """A tier run the platform pays for can still switch a worker to a saved key."""
+    _research(env)
+    await sign_in(client)
+    await _add_key(client, "anthropic")
+    chat = await _create(client, selectedTierId="smart")
+    models.down = {FLASH}
+
+    response = await _post(
+        client,
+        chat["id"],
+        tierId="smart",
+        agenticMode="deep_research",
+        text="Compare solar and wind energy tradeoffs",
+    )
+
+    live = [
+        data["attribution"]
+        for name, data in _frames(response.text)
+        if name == "subagent_done" and data["role"] == "worker"
+    ]
+    parts = (await _last_message(client, chat["id"]))["parts"]
+    saved = [
+        p["attribution"]
+        for p in parts
+        if p["type"] == "subagent" and p["role"] == "worker"
+    ]
+    assert live and saved
+    assert all(w["isByok"] is True for w in live + saved)

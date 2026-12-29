@@ -576,6 +576,7 @@ async def _select_fallback_route(
     primary: TierBinding,
     primary_route_id: str,
     platform_paid: bool = True,
+    saved_keys: bool = True,
 ) -> tuple[TierBinding, str, str | None] | None:
     """Pick a single alternate route to retry on a provider fallback.
 
@@ -594,7 +595,8 @@ async def _select_fallback_route(
       first candidate with a non-None `get_binding(tier_id, provider_id=cand)`.
     - Resolve that candidate's BYOK key (mirrors the primary BYOK lookup).
 
-    `platform_paid=False` leaves only candidates the caller has a key for.
+    `platform_paid=False` leaves only candidates the caller has a key for, and
+    `saved_keys=False` only those the platform can call.
 
     Returns `(binding, provider_id, api_key)` or None when no alternate exists.
 
@@ -624,7 +626,7 @@ async def _select_fallback_route(
             continue
         # Resolve a BYOK key for the candidate (non-anonymous users only).
         candidate_key: str | None = None
-        if not user.is_anonymous:
+        if saved_keys and not user.is_anonymous:
             candidate_key = await api_keys_repo.get_decrypted_for_user(
                 db, user_id=user.id, provider=candidate
             )
@@ -2256,6 +2258,9 @@ async def send_message(
     # currently consumes `user_prefs.custom_instructions`. With no project it is
     # byte-for-byte the user-global value, so the path without a project is unchanged.
     conversation_project: Project | None = None
+    # A saved chat's cap and its spend so far. Zero cap means none applies.
+    per_conversation_cap = 0.0
+    conversation_cost = 0.0
     effective_instructions: str = user_prefs.custom_instructions
     # Tier/provider or model validation. `provider_override` is the backend to
     # build when it is not the configured one.
@@ -2489,11 +2494,13 @@ async def send_message(
             per_conversation_cap = conversation_project.per_conversation_budget_usd
         else:
             per_conversation_cap = user_prefs.per_conversation_budget_usd or 0.0
-        if per_conversation_cap > 0 and resolved_api_key is None and not is_temp:
+        # Read here, before regenerate or edit deletes answers. The fallback
+        # route below needs the same figure for a turn on the person's own key.
+        if per_conversation_cap > 0 and not is_temp:
             conversation_cost = await usage_repo.get_conversation_cost(
                 db, conversation_id
             )
-            if conversation_cost >= per_conversation_cap:
+            if resolved_api_key is None and conversation_cost >= per_conversation_cap:
                 async with derive_session_factory(db)() as event_db:
                     await analytics_repo.record(
                         event_db,
@@ -2991,9 +2998,8 @@ async def send_message(
                 platform_paid = await usage_repo.has_platform_allowance(
                     db, user_id=user.id, monthly_quota_usd=effective_quota_usd
                 )
-            if platform_paid and not is_temp and per_conversation_cap > 0:
-                spent = await usage_repo.get_conversation_cost(db, conversation_id)
-                platform_paid = spent < per_conversation_cap
+            if platform_paid and per_conversation_cap > 0 and not is_temp:
+                platform_paid = conversation_cost < per_conversation_cap
     fallback_route = await _select_fallback_route(
         fallback_tier_id,
         binding.provider_id,
@@ -3004,6 +3010,11 @@ async def send_message(
         primary=binding,
         primary_route_id=selected_provider_id,
         platform_paid=platform_paid,
+        # The platform settles such a run as its own spend, so calls on a saved
+        # key would also count against the person's monthly limit.
+        saved_keys=not (
+            binding.picked is not None and keep_flash and resolved_api_key is None
+        ),
     )
     fallback_binding: TierBinding | None = None
     fallback_provider_id: str | None = None

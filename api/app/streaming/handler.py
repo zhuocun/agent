@@ -1662,11 +1662,7 @@ async def stream_and_persist(
                 response_format=judge_response_format,
                 supports_vision=binding.supports_vision,
                 system_prefix=judge_system_prefix,
-                tools=(
-                    None
-                    if suppress_tools or not binding.supports_tools
-                    else scoped_tools
-                ),
+                tools=None if suppress_tools else scoped_tools,
                 search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
@@ -3200,11 +3196,6 @@ async def stream_and_persist(
                     )
                     active_api_key = fallback_api_key
                     is_byok_turn = active_api_key is not None
-                    if binding.picked is not None:
-                        (
-                            internal_reasoning_effort_override,
-                            internal_thinking_override,
-                        ) = internal_effort(binding)
                     # Build the provider for the fallback route. The fallback may
                     # be a DIFFERENT backend (e.g. deepseek→anthropic), so we
                     # cannot reuse the primary provider object — that would send

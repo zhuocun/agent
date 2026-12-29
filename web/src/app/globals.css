@@ -14,7 +14,7 @@
    drawer, command palette), contextual popovers 60 (dropdown menus, tooltips —
    so a menu/tooltip opened from inside a modal stacks above it), toasts 70
    (always above modals), chunk recovery 80 (Retry stays clickable above an
-   open menu, and the banner stays in flow so it does not cover the header),
+   open menu; the banner is fixed below the header, so it moves nothing),
    status-bar strip 100. */
 
 @theme inline {
@@ -1097,6 +1097,21 @@ input[type="search"]::-webkit-search-decoration {
    desktop / ~4.5rem mobile; composer overlay ~9rem). */
 .chat-scroll::-webkit-scrollbar-track {
   margin: calc(env(safe-area-inset-top) + 5.5rem) 0 calc(var(--bottom-inset) + 9rem) 0;
+}
+
+/* Chunk recovery banner, old UI. Glass places it in glass.css. */
+html:not([data-glass]) .chunk-recovery {
+  top: calc(env(safe-area-inset-top, 0px) + 108px);
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+}
+@media (min-width: 768px) {
+  html:not([data-glass]) .chunk-recovery {
+    top: calc(env(safe-area-inset-top, 0px) + 120px);
+  }
+}
+html:not([data-glass]):has([data-slot="dialog-content"]) .chunk-recovery {
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
 }
 
 /* ===== Print (PDF export, T12) =====

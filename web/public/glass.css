@@ -846,6 +846,31 @@ html[data-glass] .g-mini {
   display: inline-flex; align-items: center; justify-content: center;
 }
 html[data-glass] .g-notice-tx { flex: 1; min-width: 0; }
+/* Chunk recovery. Fixed, so nothing moves. These are the top positions; the
+   banner measures the rest (chunk-recovery-banner.tsx). */
+html[data-glass] .chunk-recovery {
+  z-index: 60;
+  top: calc(var(--g-top) + var(--ct) + var(--nt) + 8px);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+html[data-glass]:has([data-slot="dialog-content"]) .chunk-recovery { top: calc(var(--g-safe) + 4px); }
+html[data-glass] .chunk-recovery-glass { width: max-content; max-width: min(440px, 100%); }
+html[data-glass] .chunk-recovery-glass .g-notice-body {
+  flex-wrap: wrap; gap: 8px; padding: 6px 6px 6px 16px;
+  font-size: .9375rem; line-height: 1.1875rem;
+}
+html[data-glass] .chunk-recovery-glass .g-notice-tx { flex: 1 1 10em; text-wrap: balance; }
+html[data-glass] .chunk-recovery-glass .g-mini {
+  height: auto; min-height: 44px; margin-left: auto; font-size: inherit;
+}
+/* Scroll space after a full-height surface, so its end clears the banner. */
+html[data-glass][data-recovery-space="page"] body::after,
+html[data-glass][data-recovery-space] .g-shell-list-screen .g-list-scroll::after,
+html[data-glass][data-recovery-space] .g-shell-list-screen [data-slot="scroll-area-viewport"]::after,
+html[data-glass][data-recovery-space] .g-sheet.large .g-pane::after {
+  content: ""; display: block; flex: none; height: var(--recovery-space);
+}
 html[data-glass] .g-toast-copy {
   display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px;
 }

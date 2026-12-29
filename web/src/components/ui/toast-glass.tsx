@@ -68,9 +68,18 @@ export function ToasterGlass() {
       );
       const yT = Number.isFinite(safeTop) ? safeTop : 0;
       const ct = layout.controlSize;
+      // A chunk recovery banner at the top sits over the toast; start below it.
+      const banner = document.querySelector(
+        ".chunk-recovery:not([data-bottom]) > *",
+      );
+      const clearOfBanner = (top: number) =>
+        banner ? Math.max(top, banner.getBoundingClientRect().bottom + 8) : top;
       if (dialog && layout.mode === "wide") {
         const toolbarTop = toolbar?.getBoundingClientRect().top ?? yT;
-        setSlotStyle({ left: window.innerWidth / 2, top: toolbarTop });
+        setSlotStyle({
+          left: window.innerWidth / 2,
+          top: clearOfBanner(toolbarTop),
+        });
         return;
       }
       const box = main?.getBoundingClientRect();
@@ -92,7 +101,9 @@ export function ToasterGlass() {
             : 8;
       setSlotStyle({
         left: box ? box.left + box.width / 2 : window.innerWidth / 2,
-        top: noticeBottom != null ? noticeBottom + gap : toolbarBottom + gap,
+        top: clearOfBanner(
+          noticeBottom != null ? noticeBottom + gap : toolbarBottom + gap,
+        ),
       });
     };
     place();

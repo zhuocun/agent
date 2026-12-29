@@ -1739,6 +1739,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       if (pendingAttachmentReads > 0) return;
       if (attachments.length > 0 && !supportsAttachments) return;
       if (sendBlockedReason) return;
+      // Glass only: offline, a send could only fail, so the draft stays. Read
+      // the browser here: a key can arrive before the offline render.
+      if (glass && !navigator.onLine) return;
       haptic("selection");
       const outgoingText = text;
       const outgoingAttachments = attachments;

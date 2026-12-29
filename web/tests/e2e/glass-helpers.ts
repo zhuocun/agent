@@ -32,6 +32,44 @@ export async function hideNextDevOverlay(page: Page): Promise<void> {
   });
 }
 
+// Resolves once the page has received the glass share view's code. It only
+// listens, so the dev server's scripts reach the page untouched. Call it before
+// the page loads.
+export function glassViewCodeReceived(page: Page): Promise<void> {
+  return page
+    .waitForResponse(
+      async (response) => {
+        const { pathname } = new URL(response.url());
+        if (!pathname.startsWith("/_next/static/") || !pathname.endsWith(".js")) {
+          return false;
+        }
+        // The view's own class name marks its code; chunk names vary.
+        const text = await response.text().catch(() => "");
+        return text.includes("fp-page");
+      },
+      { timeout: 0 },
+    )
+    .then(
+      () => undefined,
+      // The page closed first: the test is over and nothing is left to do.
+      () => new Promise<void>(() => {}),
+    );
+}
+
+// The share page gives the glass code 4 s once the chat is in, then keeps the
+// old page. A dev server can be slower than that, so hold the chat until the
+// code is in. Call it after stubbing the share request, which it falls back to.
+export async function answerShareAfterGlassView(
+  page: Page,
+): Promise<{ codeIn: Promise<void> }> {
+  const codeIn = glassViewCodeReceived(page);
+  await page.route("**/api/share/*", async (route) => {
+    await codeIn;
+    await route.fallback();
+  });
+  return { codeIn };
+}
+
 export async function gotoWithGlass(
   page: Page,
   path = "/",

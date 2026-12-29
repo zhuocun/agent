@@ -1,9 +1,13 @@
+import type { APIResponse, Route } from "@playwright/test";
+
 import { expect, test, type Page } from "./coverage-fixture";
 
 import {
+  answerShareAfterGlassView,
   disableGlass,
   enableGlass,
   expectGlassOff,
+  glassViewCodeReceived,
   gotoWithGlass,
 } from "./glass-helpers";
 
@@ -25,6 +29,46 @@ const PUBLIC_CONVERSATION = {
       role: "assistant",
       status: "done",
       parts: [{ type: "text", text: "Here is the shared answer." }],
+      createdAt: "2026-12-01T00:00:01.000Z",
+      attribution: {
+        requestedTierId: "fast",
+        servedTierId: "fast",
+        servedModelLabel: "DeepSeek Chat",
+        isByok: false,
+      },
+    },
+  ],
+};
+
+const CITED_CONVERSATION = {
+  id: "cite-convo",
+  title: "Cited shared chat",
+  messages: [
+    {
+      id: "m1",
+      role: "user",
+      parts: [{ type: "text", text: "Where is the guide?" }],
+      createdAt: "2026-12-01T00:00:00.000Z",
+    },
+    {
+      id: "m2",
+      role: "assistant",
+      status: "done",
+      parts: [
+        { type: "text", text: "See the guide [1]." },
+        {
+          type: "sources",
+          searched: true,
+          items: [
+            {
+              id: 1,
+              title: "Example guide",
+              url: "https://example.com/docs",
+              domain: "example.com",
+            },
+          ],
+        },
+      ],
       createdAt: "2026-12-01T00:00:01.000Z",
       attribution: {
         requestedTierId: "fast",
@@ -105,6 +149,7 @@ test.describe("glass full pages", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
     await expect(
       page.locator('[data-glass-mount="public-conversation-view-glass"]'),
@@ -151,6 +196,7 @@ test.describe("glass full pages", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
     await expect(page.getByTestId("public-conversation-title")).toBeVisible({
       timeout: 15_000,
@@ -172,6 +218,7 @@ test.describe("glass full pages", () => {
       { error: { code: "NOT_FOUND", title: "Missing", body: "gone" } },
       404,
     );
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, "/share/missing-token");
     await expect(
       page.locator('[data-glass-mount="public-conversation-view-glass"]'),
@@ -240,6 +287,7 @@ test.describe("glass full pages", () => {
   }) => {
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
     await expect(page.getByTestId("public-conversation-title")).toBeVisible({
       timeout: 15_000,
@@ -282,6 +330,7 @@ test.describe("glass full pages", () => {
       title: "Long shared chat",
       messages,
     });
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${LONG_TOKEN}`);
     await expect(
       page.locator('[data-glass-mount="public-conversation-view-glass"]'),
@@ -298,45 +347,8 @@ test.describe("glass full pages", () => {
     page,
   }) => {
     await enableGlass(page);
-    await stubShare(page, SHARE_TOKEN, {
-      id: "cite-convo",
-      title: "Cited shared chat",
-      messages: [
-        {
-          id: "m1",
-          role: "user",
-          parts: [{ type: "text", text: "Where is the guide?" }],
-          createdAt: "2026-12-01T00:00:00.000Z",
-        },
-        {
-          id: "m2",
-          role: "assistant",
-          status: "done",
-          parts: [
-            { type: "text", text: "See the guide [1]." },
-            {
-              type: "sources",
-              searched: true,
-              items: [
-                {
-                  id: 1,
-                  title: "Example guide",
-                  url: "https://example.com/docs",
-                  domain: "example.com",
-                },
-              ],
-            },
-          ],
-          createdAt: "2026-12-01T00:00:01.000Z",
-          attribution: {
-            requestedTierId: "fast",
-            servedTierId: "fast",
-            servedModelLabel: "DeepSeek Chat",
-            isByok: false,
-          },
-        },
-      ],
-    });
+    await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
     const citation = page.getByTestId("citation-marker").first();
     await expect(citation).toBeVisible({ timeout: 15_000 });
@@ -344,6 +356,196 @@ test.describe("glass full pages", () => {
     const source = page.getByTestId("source-card").first();
     await expect(source).toBeVisible();
     await expect(source).toBeFocused();
+  });
+
+  // A script can still be in flight when a test ends.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  // Intercepts the script that holds the glass view's code. It is found by the
+  // view's own class name, because Turbopack also names a chunk the page needs
+  // to hydrate after the module.
+  async function onGlassViewScript(
+    page: Page,
+    handle: (route: Route, response: APIResponse) => Promise<void>,
+  ): Promise<void> {
+    await page.route("**/_next/static/**/*.js*", async (route) => {
+      const response = await route.fetch();
+      if ((await response.text()).includes("fp-page")) {
+        await handle(route, response);
+      } else {
+        await route.fulfill({ response });
+      }
+    });
+  }
+
+  function countShareReads(page: Page): () => number {
+    let reads = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith(`/api/share/${SHARE_TOKEN}`)) reads += 1;
+    });
+    return () => reads;
+  }
+
+  test("the old shared page is not usable while the glass code loads", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await onGlassViewScript(page, async (route, response) => {
+      await held;
+      await route.fulfill({ response });
+    });
+    const reads = countShareReads(page);
+    const answered = page.waitForResponse(`**/api/share/${SHARE_TOKEN}`);
+    await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
+    await answered;
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading shared conversation" }),
+    ).toBeVisible();
+    // The answer is already here, and still nothing of the chat is on screen.
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("citation-marker")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Start your own chat" }),
+    ).toBeHidden();
+
+    release();
+    await page.getByTestId("citation-marker").first().click();
+    await expect(page.getByTestId("source-card").first()).toBeFocused();
+    expect(reads()).toBe(1);
+  });
+
+  async function holdGlassViewScript(page: Page): Promise<() => void> {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await onGlassViewScript(page, async (route, response) => {
+      await held;
+      await route.fulfill({ response });
+    });
+    return release;
+  }
+
+  test("late glass code leaves the old shared page in place", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
+    const release = await holdGlassViewScript(page);
+    const reads = countShareReads(page);
+    await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
+    await page
+      .getByTestId("citation-marker")
+      .first()
+      .click({ timeout: 15_000 });
+    const source = page.getByTestId("source-card").first();
+    await expect(source).toBeVisible();
+
+    release();
+    await page.waitForLoadState("load");
+    // Long enough for the released code to have replaced the page.
+    await page.waitForTimeout(1500);
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toHaveCount(0);
+    await expect(source).toBeVisible();
+    expect(reads()).toBe(1);
+  });
+
+  test("late glass code still lets a dead link explain itself", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubShare(
+      page,
+      SHARE_TOKEN,
+      { error: { code: "NOT_FOUND", title: "Not found", body: "gone" } },
+      404,
+    );
+    await holdGlassViewScript(page);
+    await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
+    await expect(
+      page.getByText("This shared conversation is no longer available"),
+    ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("a slow chat keeps the grey bars until the glass page has it", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    // Count frames with neither the bars nor the chat, once the bars are up.
+    await page.addInitScript(() => {
+      const state = window as unknown as { emptyFrames: number };
+      state.emptyFrames = 0;
+      let waited = false;
+      const sample = () => {
+        const bars = document.querySelector(".share-wait-bars");
+        const chat = document.querySelector(
+          '[data-testid="public-user-message"]',
+        );
+        if (bars) waited = true;
+        else if (waited && !chat) state.emptyFrames += 1;
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(`**/api/share/${SHARE_TOKEN}`, async (route) => {
+      await held;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(CITED_CONVERSATION),
+      });
+    });
+    let codeIn = false;
+    void glassViewCodeReceived(page).then(() => {
+      codeIn = true;
+    });
+    await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
+    await expect.poll(() => codeIn, { timeout: 15_000 }).toBe(true);
+    await page.waitForTimeout(500);
+    await expect(page.locator(".share-wait-bars")).toBeVisible();
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toHaveCount(0);
+
+    answer();
+    await expect(page.locator(".fp-bubble")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { emptyFrames: number }).emptyFrames,
+      ),
+    ).toBe(0);
+  });
+
+  test("the old shared page stands in when the glass code fails", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
+    await onGlassViewScript(page, (route) => route.abort("failed"));
+    const reads = countShareReads(page);
+    await page.goto(`/share/${SHARE_TOKEN}?glass=1`);
+    await page.getByTestId("citation-marker").first().click();
+    await expect(page.getByTestId("source-card").first()).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Start your own chat" }),
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-glass-mount="public-conversation-view-glass"]'),
+    ).toHaveCount(0);
+    expect(reads()).toBe(1);
   });
 
   test("shared chat loading and fetch error keep the header and retry", async ({
@@ -374,21 +576,23 @@ test.describe("glass full pages", () => {
         body: JSON.stringify(PUBLIC_CONVERSATION),
       });
     });
+    const { codeIn } = await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
+    // The glass view takes the page once the chat is in, so the wait is the old
+    // page's loading state.
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading shared conversation" }),
+    ).toHaveCount(1);
+    await expect(page.locator(".share-wait-bars")).toBeVisible();
     await expect(
       page.locator('[data-glass-mount="public-conversation-view-glass"]'),
-    ).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(".fp-head")).toBeVisible();
-    await expect(page.locator('p[role="status"]')).toHaveText("Loading chat");
-    await expect(
-      page.locator(".fp-head").getByRole("button", {
-        name: "Start Your Own Chat",
-      }),
     ).toHaveCount(0);
     await expect(
-      page.locator(".fp-head").getByRole("button", { name: "New Chat" }),
-    ).toHaveCount(0);
+      page.getByRole("button", { name: "Start your own chat" }),
+    ).toBeHidden();
     mode = "fail";
+    // The answer below should not also have to wait for the glass code.
+    await codeIn;
     release?.();
     await expect(
       page.getByRole("heading", { name: "Couldn't Load This Conversation" }),
@@ -469,6 +673,7 @@ test.describe("glass full pages", () => {
     await page.setViewportSize({ width: 768, height: 1024 });
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
     await expect(page.getByTestId("public-conversation-title")).toBeVisible({
       timeout: 15_000,
@@ -485,6 +690,7 @@ test.describe("glass full pages", () => {
     await page.emulateMedia({ colorScheme: "dark" });
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, PUBLIC_CONVERSATION);
+    await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
     await expect(
       page.locator('[data-glass-mount="public-conversation-view-glass"]'),

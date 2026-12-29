@@ -54,6 +54,8 @@ The screen holds four things: the mark, the greeting, the composer and the AI no
 | Keyboard open | The composer rides on the keyboard. The notice stays 28 px above it, and the greeting re-centres in what is left, in step with the keyboard | Everything re-centres in the space above the keyboard |
 | Long draft | The composer grows upward to its limit; the greeting and notice move up with it | The composer grows down into the space below first, then the greeting moves up. It never reaches the notice |
 
+**Keyboard open, in a chat with answers.** When the keyboard opens and the end of the last answer is visible or within 60 px of its resting place above the composer, chat and phone Compare scroll in the same frame as the composer, only as far as needed to keep that end where it was, using up any blank space first. Otherwise the page does not move; text that arrives later never scrolls it, and closing the keyboard adds no scroll. "The end" is the end of the last answer with its footer and follow-ups, not the blank space below it.
+
 - Greeting and notice lines are balanced, so neither leaves a single word on its own line.
 - If it does not all fit, the page scrolls behind the composer. This happens at the largest text sizes with the keyboard open, and in a phone held sideways with a very long draft.
 - The first send fades the greeting and notice out in .2 s.

@@ -181,8 +181,12 @@ function isRejected(value: Promise<unknown>): Promise<boolean> {
 // A script that is still loading must keep its resolver: the import waiting on
 // it never settles once the entry is gone. A script tag that failed before the
 // runtime listened to it leaves its resolver pending, so check both.
-async function hasFailed(key: unknown, entry: ChunkResolver): Promise<boolean> {
-  if (failedScripts.has(new URL(String(key), window.location.origin).href)) {
+async function hasFailed(
+  key: unknown,
+  entry: ChunkResolver,
+  failed: Set<string>,
+): Promise<boolean> {
+  if (failed.has(new URL(String(key), window.location.origin).href)) {
     return true;
   }
   return isRejected(entry.promise);
@@ -192,10 +196,12 @@ async function resetFailedChunkLoads(): Promise<void> {
   if (typeof window === "undefined") return;
   pruneChunkMaps();
   const maps = window.__oluneChunkMaps ?? [];
+  // This pass handles the failures known now and leaves later ones marked.
+  const failed = new Set(failedScripts);
   for (const map of maps) {
     for (const [key, value] of [...map.entries()]) {
       if (isResolver(value)) {
-        if (!value.resolved && (await hasFailed(key, value))) map.delete(key);
+        if (!value.resolved && (await hasFailed(key, value, failed))) map.delete(key);
         continue;
       }
       if (
@@ -211,9 +217,9 @@ async function resetFailedChunkLoads(): Promise<void> {
   }
   for (const script of [...document.scripts]) {
     if (!script.src) continue;
-    if (failedScripts.has(script.src)) script.remove();
+    if (failed.has(script.src)) script.remove();
   }
-  failedScripts.clear();
+  for (const url of failed) failedScripts.delete(url);
 }
 
 let resetInflight: Promise<void> | null = null;

@@ -253,6 +253,17 @@ test.describe("on-demand script recovery", () => {
     await page.getByRole("button", { name: "Chat menu" }).click();
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 
+    // Each failed load is retried once on its own. Wait for those retries to
+    // fail too, or one can succeed once the routes are lifted and open the menu
+    // before Retry is pressed.
+    await expect
+      .poll(() =>
+        state.failed.every(
+          (url) => state.failed.indexOf(url) !== state.failed.lastIndexOf(url),
+        ),
+      )
+      .toBe(true);
+
     await page.unroute("**/*");
     const urlBefore = page.url();
     await page.getByRole("button", { name: "Retry" }).click();

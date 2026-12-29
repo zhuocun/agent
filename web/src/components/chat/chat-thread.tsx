@@ -160,6 +160,7 @@ import {
   withChosenEffort,
   type ModelChoice,
 } from "@/lib/model-choice";
+import { answerCredit, switchedSentence } from "@/lib/answer-credit";
 import { cn } from "@/lib/utils";
 import { preloadMarkdownRenderer } from "@/components/chat/lazy-markdown-renderer";
 import type { CommandAction } from "@/components/chat/command-palette";
@@ -1808,7 +1809,11 @@ export function ChatThread() {
     }
 
     if (result.status === "done") {
-      setLiveMessage("Response ready");
+      setLiveMessage(
+        glass && result.attribution?.substitution
+          ? `Response finished. ${switchedSentence(result.attribution)}.`
+          : "Response ready",
+      );
       void fetchBootstrap()
         .then((refreshed) => {
           setBootstrap((prev) =>
@@ -4743,6 +4748,16 @@ export function ChatThread() {
   // streaming-time disclosure and dump noisily when copied. Pending and
   // errored assistant turns are skipped — the markdown should represent the
   // settled thread, not a half-streamed snapshot.
+  // The new UI says who wrote each answer.
+  const creditFor = (message: ChatMessage): string => {
+    if (!glass || message.role !== "assistant" || !message.attribution) return "";
+    return answerCredit(
+      message.attribution,
+      message.parts.some((part) => part.type === "subagent"),
+      (id) => modelPick.view?.models.find((model) => model.id === id)?.shortName,
+    );
+  };
+
   const renderConversationMarkdown = (
     source: ReadonlyArray<ChatMessage>,
   ): string => {
@@ -4757,7 +4772,10 @@ export function ChatThread() {
         .join("\n\n")
         .trim();
       if (!text) continue;
-      turns.push(`**${m.role === "user" ? "You" : "Assistant"}**\n\n${text}`);
+      const credit = creditFor(m);
+      turns.push(
+        `**${m.role === "user" ? "You" : "Assistant"}**\n\n${text}${credit ? `\n\n_${credit}_` : ""}`,
+      );
     }
     return turns.join("\n\n---\n\n");
   };
@@ -4903,8 +4921,9 @@ export function ChatThread() {
             `<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`,
         )
         .join("");
+      const credit = creditFor(m);
       blocks.push(
-        `<section class="turn turn-${m.role}"><h2>${role}</h2>${paragraphs}</section>`,
+        `<section class="turn turn-${m.role}"><h2>${role}</h2>${paragraphs}${credit ? `<p><em>${escapeHtml(credit)}</em></p>` : ""}</section>`,
       );
     }
     return blocks.join("\n");

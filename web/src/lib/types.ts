@@ -827,6 +827,12 @@ export interface PublicAttribution {
   isByok: boolean;
   // Present only when served != requested. Same shape as the private surface.
   substitution?: Substitution;
+  // As on the private surface, for a turn asked for by model.
+  modelId?: string;
+  effort?: EffortId;
+  requestedModelId?: string;
+  requestedModelLabel?: string;
+  requestedEffort?: EffortId;
 }
 
 export interface PublicMessage {

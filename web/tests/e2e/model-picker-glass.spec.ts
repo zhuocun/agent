@@ -293,8 +293,26 @@ test.describe("model and effort picker", () => {
     await choose(page, [`model-option-${V4_PRO}`]);
     await send(page, "FORCE_V4_PRO_DOWN: prove it");
     const answer = await answered(page);
-    await expect(answer.getByTestId("attribution-substitution")).toContainText(
-      "You chose DeepSeek V4 Pro. DeepSeek V4.1 Flash answered instead.",
+    const note = answer.getByTestId("attribution-substitution");
+    await expect(note).toHaveText(
+      "DeepSeek V4.1 Flash answered instead of DeepSeek V4 Pro, which wasn't available.",
+    );
+    // After the text and before its sources.
+    expect(
+      await note.evaluate((node) => {
+        const message = node.closest('[data-testid="assistant-message"]')!;
+        const follows = (a: Element, b: Element) =>
+          !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return [
+          follows(message.querySelector('[data-testid="assistant-answer"]')!, node),
+          follows(node, message.querySelector('[data-testid="message-attribution"]')!),
+        ];
+      }),
+    ).toEqual([true, true]);
+    await expect(
+      page.getByRole("status").filter({ hasText: "Response finished." }),
+    ).toHaveText(
+      "Response finished. DeepSeek V4.1 Flash answered instead of DeepSeek V4 Pro.",
     );
     await expect(answer.getByTestId("message-attribution")).toHaveAttribute(
       "aria-label",
@@ -304,24 +322,40 @@ test.describe("model and effort picker", () => {
     await expectChoice(page, "DeepSeek V4 Pro", "High");
   });
 
-  test("a model failure shows an error that can be tried again", async ({
-    page,
-  }) => {
-    await createAccount(page);
-    await start(page);
-    await choose(page, [`model-option-${V4_PRO}`]);
-    // Both V4 Pro and the Flash stand-in fail on this marker.
-    await send(page, "FORCE_FALLBACK_RETRY: prove it");
-    const error = page.getByTestId("assistant-error");
-    await expect(error).toBeVisible();
-    await expect(error).toContainText("V4 Pro isn't available right now");
-    await expect(error).toContainText("V4.1 Flash couldn't answer either.");
-    await expect(error).toContainText("Your message is saved.");
-    const retried = page.waitForRequest("**/api/conversations/*/messages");
-    await page.getByTestId("assistant-error-retry").click();
-    expect((await retried).postDataJSON()).toMatchObject({ modelId: V4_PRO });
-    await expect(error).toBeVisible();
-  });
+  for (const keys of [false, true]) {
+    test(`a model failure shows an error that can be tried again${keys ? ", or changed with a key" : ""}`, async ({
+      page,
+    }) => {
+      await createAccount(page);
+      if (keys) {
+        await patchModels(page, (model) => {
+          model.available = true;
+        });
+      }
+      await start(page);
+      await choose(page, [`model-option-${V4_PRO}`]);
+      // Both V4 Pro and the Flash stand-in fail on this marker.
+      await send(page, "FORCE_FALLBACK_RETRY: prove it");
+      const error = page.getByTestId("assistant-error");
+      await expect(error).toBeVisible();
+      await expect(error).toContainText("V4 Pro isn't available right now");
+      await expect(error).toContainText("V4.1 Flash couldn't answer either.");
+      await expect(error).toContainText("Your message is saved.");
+      // Without a key there is no third model after these two.
+      const change = page.getByTestId("assistant-error-change-model");
+      await expect(change).toHaveCount(keys ? 1 : 0);
+      if (keys) {
+        await change.click();
+        await expect(page.getByTestId(`model-option-${FLASH}`)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId(`model-option-${FLASH}`)).toHaveCount(0);
+      }
+      const retried = page.waitForRequest("**/api/conversations/*/messages");
+      await page.getByTestId("assistant-error-retry").click();
+      expect((await retried).postDataJSON()).toMatchObject({ modelId: V4_PRO });
+      await expect(error).toBeVisible();
+    });
+  }
 
   test("a guest refused V4 Pro can sign in or take one answer from Flash", async ({
     page,
@@ -731,6 +765,176 @@ test.describe("model picker: saving a chat's model", () => {
   });
 });
 
+test.describe("model picker: what an answer and a failure say", () => {
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  for (const guest of [false, true]) {
+    test(`a busy model is not called a rate limit${guest ? ", and a guest has nothing to change to" : ""}`, async ({
+      page,
+    }) => {
+      if (!guest) await createAccount(page);
+      await start(page);
+      await page.route("**/api/conversations/*/messages", (route) =>
+        route.fulfill({
+          status: 503,
+          json: {
+            code: "MODEL_UNAVAILABLE",
+            severity: "error",
+            title: "V4.1 Flash isn't available right now",
+            body: "Your message is saved.",
+            actions: [{ label: "Try Again", kind: "retry" }],
+            retryAfterMs: 30000,
+            meta: { modelId: FLASH },
+          },
+        }),
+      );
+      await send(page, "hello");
+      const error = page.getByTestId("assistant-error");
+      await expect(error).toContainText("V4.1 Flash isn't available right now");
+      await expect(error).not.toContainText("Rate limited");
+      await expect(page.getByTestId("assistant-error-retry")).toHaveText(
+        "Try Again",
+      );
+      await expect(page.getByTestId("assistant-error-retry")).toBeEnabled();
+      await expect(
+        page.getByTestId("assistant-error-change-model"),
+      ).toHaveCount(guest ? 0 : 1);
+    });
+  }
+
+  test("a note says what else differed, and the export says who answered", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    const id = await stubChat(page, (chat) => {
+      const answer = chat.messages[1] as unknown as {
+        attribution: Record<string, unknown>;
+      };
+      Object.assign(answer.attribution, {
+        modelId: V4_PRO,
+        servedModelLabel: "DeepSeek V4 Pro",
+        effort: "high",
+        requestedModelId: "claude-sonnet-4-6",
+        requestedModelLabel: "Claude Sonnet 4.6",
+        requestedEffort: "max",
+        isByok: false,
+        substitution: { reasonCode: "rate_limited", reasonText: "busy" },
+      });
+    });
+    await start(page);
+    await openFromSidebar(page, id);
+    await expect(page.getByTestId("attribution-substitution")).toHaveText(
+      "DeepSeek V4 Pro answered instead of Claude Sonnet 4.6, which had too many requests. It ran at High, not Max. It counts toward your monthly limit, not your Anthropic key.",
+    );
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitem", { name: "Download Markdown" }).click();
+    const file = await (await download).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of file) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks).toString()).toContain(
+      "_DeepSeek V4 Pro · High effort, instead of Claude Sonnet 4.6_",
+    );
+  });
+
+  test("a shared page names the model and effort, and the switch", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await send(page, "FORCE_V4_PRO_DOWN: share it");
+    await answered(page);
+    const id = await page
+      .locator("[data-conversation-id]")
+      .first()
+      .getAttribute("data-conversation-id");
+    const share = await page.request.post(
+      `${BE_URL}/api/conversations/${id}/share`,
+    );
+    const { sharePath } = (await share.json()) as { sharePath: string };
+    await gotoWithGlass(page, sharePath);
+    const line = page.getByTestId("public-attribution");
+    await expect(line).toContainText("Answered with DeepSeek V4.1 Flash High");
+    await expect(
+      page.getByTestId("public-attribution-substitution"),
+    ).toHaveText(
+      "DeepSeek V4.1 Flash answered instead of DeepSeek V4 Pro, which wasn't available.",
+    );
+  });
+
+  test("Regenerate With names its providers and why a model can't take the question", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await patchModels(page, (model) => {
+      model.available = true;
+      if (model.id === "claude-sonnet-4-6") model.supportsVision = true;
+    });
+    const id = await stubChat(page, (chat) => {
+      chat.messages[0].parts.push({
+        type: "attachment",
+        id: "a1",
+        name: "screen.png",
+        mediaType: "image",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        storagePolicy: "transient",
+      });
+    });
+    await start(page);
+    await openFromSidebar(page, id);
+    const answer = page.getByTestId("assistant-message").last();
+    await answer.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Regenerate With" }).click();
+    for (const name of ["Anthropic", "OpenAI"]) {
+      await expect(page.getByText(name, { exact: true })).toBeVisible();
+    }
+    for (const name of ["V4.1 Flash", "gpt-4o"]) {
+      const row = page.getByRole("menuitem", {
+        name: new RegExp(`^${name}\\s*Can't read the image in this question`),
+      });
+      await expect(row).toHaveAttribute("aria-disabled", "true");
+    }
+    await expect(
+      page.getByTestId("regenerate-with-deepseek-v4-pro-high"),
+    ).not.toHaveAttribute("aria-disabled", "true");
+    await expect(
+      page.getByTestId("regenerate-with-claude-sonnet-4-6-high"),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("with a mouse, headings and footnotes start where the rows' text does", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await createAccount(page);
+    await start(page);
+    await trigger(page).click();
+    const pane = page.locator(".g-model-pane");
+    await expect(pane.getByTestId(`model-option-${FLASH}`)).toBeVisible();
+    await expect
+      .poll(() =>
+        pane.evaluate((node) => {
+          const start = (selector: string) => {
+            const element = node.querySelector<HTMLElement>(selector)!;
+            return (
+              element.getBoundingClientRect().left +
+              parseFloat(getComputedStyle(element).paddingLeft)
+            );
+          };
+          const row = start(".g-model-name");
+          return [".g-grp > h3", ".g-grp > .g-ft"].map((selector) =>
+            Math.round(start(selector) - row),
+          );
+        }),
+      )
+      .toEqual([0, 0]);
+  });
+});
+
 test.describe("model picker: Undo, focus and keys", () => {
   test.afterEach(async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -1064,6 +1268,30 @@ test.describe("model picker: a crowded phone row", () => {
       await expect.poll(crossed).toBe(0);
     });
   }
+});
+
+test("at 320 the plain globe goes before the chips lose their X", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await hideNextDevOverlay(page);
+  await createAccount(page);
+  await start(page);
+  // Stands in for a wider font than this machine's.
+  await page.addStyleTag({ content: ".g-effort-tag { letter-spacing: 1px; }" });
+  await choose(page, ["effort-option-off"]);
+  for (const tool of ["deep-research-toggle", "json-mode-toggle"]) {
+    await page.getByTestId("composer-more-actions").click();
+    await page.getByTestId(tool).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId(tool)).toHaveCount(0);
+  }
+  await page.getByTestId("composer-textarea").fill("Compare the two");
+  const card = page.locator(".g-composer-card");
+  await expect(card).toHaveAttribute("data-fit", "6");
+  await expect(page.getByTestId("composer-search-toggle")).toBeHidden();
+  await expect(card.locator(".g-composer-tool svg.lucide-x").first()).toBeVisible();
+  await expect(card.locator(".g-composer-tool svg.lucide-x").last()).toBeVisible();
 });
 
 test("a reopened answer says JSON output only if it used it", async ({ page }) => {

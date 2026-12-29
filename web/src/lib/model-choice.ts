@@ -128,6 +128,8 @@ export interface ModelChoice {
     status?: string;
     parts: ReadonlyArray<{ type: string; mediaType?: string }>;
     error?: { code?: string };
+    id?: string;
+    attribution?: { substitution?: unknown; requestedModelId?: string };
   }>;
   selectModel: (id: string) => void | Promise<boolean>;
   selectEffort: (effort: EffortId) => void;

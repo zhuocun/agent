@@ -5,10 +5,43 @@ import { Route } from "lucide-react";
 
 import type { AttributionRow } from "@/components/chat/attribution-row";
 import { EffortTagGlass, EFFORTS } from "@/components/chat/effort-tag-glass";
+import { switchedNote } from "@/components/chat/model-copy-glass";
 import { ModelChoiceContext } from "@/lib/model-choice";
 import { MODEL_TIERS_BY_ID } from "@/lib/model-tiers";
 
 import "./answer-glass.css";
+
+// Under the answer's text and above its sources, when another model wrote it.
+export function SwitchNoteGlass({
+  attribution,
+}: {
+  attribution: ComponentProps<typeof AttributionRow>["attribution"];
+}) {
+  const choice = useContext(ModelChoiceContext);
+  const { requestedModelId, isByok, substitution } = attribution;
+  if (!substitution) return null;
+  const { text, detail } = switchedNote(attribution);
+  // The chosen model was on the reader's key and the platform paid.
+  const platformPaid =
+    !isByok && requestedModelId && !requestedModelId.startsWith("deepseek")
+      ? `It counts toward your monthly limit, not your ${
+          choice?.models.find((model) => model.id === requestedModelId)
+            ?.providerLabel ?? "own"
+        } key.`
+      : "";
+  const more = [detail, platformPaid].filter(Boolean).join(" ");
+  return (
+    <div className="g-note" data-testid="attribution-substitution">
+      <span className="g-note-sec">
+        <Route aria-hidden size={20} />
+      </span>
+      <span>
+        {text}
+        {more ? <span className="g-note-sec"> {more}</span> : null}
+      </span>
+    </div>
+  );
+}
 
 export function AttributionRowGlass({
   current: _Current,
@@ -67,31 +100,19 @@ export function AttributionRowGlass({
     <>
       <span hidden data-glass-mount="attribution-row-glass" />
       <div data-testid="message-attribution" aria-label={triggerLabel}>
-        {substitution ? (
-          <div className="g-note" data-testid="attribution-substitution">
-            <span className="g-note-warn">
-              <Route aria-hidden size={20} />
-            </span>
-            <span>
-              You chose {asked}. {servedModelLabel} answered instead.{" "}
-              <span className="g-note-sec">{substitution.reasonText}</span>
-            </span>
-          </div>
-        ) : null}
         <div className="g-attr g-foot-model">
-          {substitution && !effort ? null : (
-            <span>
-              <span className="g-attr-model">
-                {research ?? servedModelLabel}
-              </span>
-              {effort && !research ? (
-                <>
-                  {" "}
-                  <EffortTagGlass effort={effort} />
-                </>
-              ) : null}
-            </span>
-          )}
+          <span>
+            <span className="g-attr-model">{research ?? servedModelLabel}</span>
+            {effort && !research ? (
+              <>
+                {" "}
+                <EffortTagGlass effort={effort} />
+                {effort === "off" ? null : (
+                  <span className="g-note-sr"> effort</span>
+                )}
+              </>
+            ) : null}
+          </span>
           {isByok ? <span>{byokLabel}</span> : null}
           {outputFormat != null ? (
             <span>{jsonInvalid ? "JSON output (invalid)" : "JSON output"}</span>

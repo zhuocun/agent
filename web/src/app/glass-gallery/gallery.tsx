@@ -9,7 +9,6 @@ import { AppHeaderGlass } from "@/components/chat/app-header-glass";
 import { AppShellGlass } from "@/components/chat/app-shell-glass";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import { OfflineBannerGlass } from "@/components/chat/offline-banner-glass";
-import { TemporaryChatBannerGlass } from "@/components/chat/temporary-chat-banner-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { showToast } from "@/components/ui/toast";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
@@ -906,7 +905,6 @@ export function GlassGallery() {
           <>
             <AppHeaderGlass title="Glass foundation gallery" />
             <OfflineBannerGlass />
-            <TemporaryChatBannerGlass onTurnOff={() => undefined} />
             <ButtonGlass
               size="sm"
               onClick={() =>

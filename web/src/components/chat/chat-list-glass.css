@@ -318,6 +318,24 @@ html[data-glass] .g-list-foot {
   flex: none;
   gap: 2px;
 }
+/* A line of its own, or it takes the account's room. */
+html[data-glass] .g-list-foot > [data-testid="install-app-row"] {
+  flex: 0 0 100%;
+}
+html[data-glass] .g-list-foot > [data-testid="install-app-row"] > :first-child {
+  min-height: var(--ct);
+  height: auto;
+  gap: 10px;
+  padding-inline: 11px;
+  border-radius: 12px;
+  color: var(--label);
+  font-size: min(var(--co), 23px);
+}
+html[data-glass] .g-list-foot > [data-testid="install-app-row"] > :first-child svg {
+  width: 20px;
+  height: 20px;
+  color: var(--tint);
+}
 html[data-glass] .g-acct {
   display: flex;
   align-items: center;

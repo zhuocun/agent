@@ -950,7 +950,8 @@ test.describe("model picker: what an answer and a failure say", () => {
     );
     const { sharePath } = (await share.json()) as { sharePath: string };
     await gotoWithGlass(page, sharePath);
-    await expect(page.getByTestId("public-attribution")).toContainText(
+    // The approved plan is its own entry; the answer follows it.
+    await expect(page.getByTestId("public-attribution").last()).toContainText(
       "Answered by Deep Research on DeepSeek V4.1 Flash",
     );
   });

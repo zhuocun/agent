@@ -158,6 +158,41 @@ test.describe("glass chat list and search", () => {
     await expect(page.getByTestId("search-filter-model")).toBeVisible();
   });
 
+  test("phone: a press outside an open Chats menu only closes it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    const newChat = page.getByTestId("sidebar-new-chat");
+    const more = page.getByRole("button", { name: "More", exact: true });
+    const menu = page.getByRole("menu");
+    await more.click();
+    // Waits for the menu to stop moving before the point is read.
+    await menu.getByRole("menuitem").first().click({ trial: true });
+    const box = (await newChat.boundingBox())!;
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // New Chat is outside the menu, and something covers it.
+    expect(
+      await page.evaluate(({ x, y }) => {
+        const node = document.elementFromPoint(x, y);
+        return Boolean(
+          node?.closest('[role="menu"], [data-testid="sidebar-new-chat"]'),
+        );
+      }, point),
+    ).toBe(false);
+    await page.mouse.click(point.x, point.y);
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeVisible();
+    // With the menu gone the same press works, and leaves the Chats page.
+    await page.mouse.click(point.x, point.y);
+    await expect(more).toBeHidden();
+  });
+
   test("Organize opens the conversation dialog", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await gotoWithGlass(page);

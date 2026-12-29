@@ -877,58 +877,76 @@ test.describe("glass settings, usage and keys", () => {
     await expect(page.locator(".g-set")).toBeVisible();
   });
 
-  test("phone: leaving the Default Model menu keeps Settings on Chat Defaults", async ({
-    page,
-  }) => {
-    const { row, menu } = await openDefaultModel(page, PHONE);
-    const back = page.locator('button[aria-label="Back to Settings"]');
-    const stayed = async () => {
-      await expect(menu).toHaveCount(0);
-      await expect(page.locator(".g-set")).toBeVisible();
-      await expect(
-        page.getByRole("heading", { name: "Chat Defaults", exact: true }),
-      ).toBeVisible();
-      await expect(back).toBeVisible();
-      await expect(row.locator(".g-v")).toHaveText("Auto");
-    };
+  test.describe("with touch", () => {
+    test.use({ hasTouch: true });
 
-    await row.click();
-    await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
-      trial: true,
-    });
-    const box = (await back.boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    // The point is outside the menu, and something covers Back there.
-    expect(
-      await page.evaluate(
-        (point) => {
-          const node = document.elementFromPoint(point.x, point.y);
-          return Boolean(
-            node?.closest('[role="menu"], button[aria-label="Back to Settings"]'),
-          );
-        },
+    test("phone: leaving the Default Model menu keeps Settings on Chat Defaults", async ({
+      page,
+    }) => {
+      const { row, menu } = await openDefaultModel(page, PHONE);
+      const back = page.locator('button[aria-label="Back to Settings"]');
+      const stayed = async () => {
+        await expect(menu).toHaveCount(0);
+        await expect(page.locator(".g-set")).toBeVisible();
+        await expect(
+          page.getByRole("heading", { name: "Chat Defaults", exact: true }),
+        ).toBeVisible();
+        await expect(back).toBeVisible();
+        await expect(row.locator(".g-v")).toHaveText("Auto");
+      };
+
+      await row.click();
+      await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+        trial: true,
+      });
+      const box = (await back.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      // The point is outside the menu, and something covers Back there.
+      expect(
+        await page.evaluate(
+          (point) => {
+            const node = document.elementFromPoint(point.x, point.y);
+            return Boolean(
+              node?.closest('[role="menu"], button[aria-label="Back to Settings"]'),
+            );
+          },
+          { x, y },
+        ),
+      ).toBe(false);
+      await page.mouse.click(x, y);
+      await stayed();
+
+      await row.click();
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("Escape");
+      await stayed();
+
+      // A press on another control closes the menu without working it.
+      const json = page.getByRole("switch", { name: "JSON Output" });
+      const spot = (await json.boundingBox())!;
+      await row.click();
+      await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+        trial: true,
+      });
+      await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+      await stayed();
+      await expect(json).toHaveAttribute("aria-checked", "false");
+
+      // A finger opens a menu by another path, so tap Back and the switch too.
+      for (const point of [
         { x, y },
-      ),
-    ).toBe(false);
-    await page.mouse.click(x, y);
-    await stayed();
-
-    await row.click();
-    await expect(menu).toBeVisible();
-    await page.keyboard.press("Escape");
-    await stayed();
-
-    // A press on another control closes the menu without working it.
-    const json = page.getByRole("switch", { name: "JSON Output" });
-    const spot = (await json.boundingBox())!;
-    await row.click();
-    await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
-      trial: true,
+        { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 },
+      ]) {
+        await row.tap();
+        await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+          trial: true,
+        });
+        await page.touchscreen.tap(point.x, point.y);
+        await stayed();
+        await expect(json).toHaveAttribute("aria-checked", "false");
+      }
     });
-    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
-    await stayed();
-    await expect(json).toHaveAttribute("aria-checked", "false");
   });
 
   for (const { width, card } of [

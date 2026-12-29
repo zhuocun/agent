@@ -696,6 +696,10 @@ test.describe("glass compare follows the design", () => {
     await grantPro(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    // The current picker's menu, once open, is not swapped for the glass one.
+    await expect(
+      page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
     await modelModeTrigger(page).click();
     // V4 Pro is what Compare's "Smart" side runs.
     const v4Pro = page.getByTestId("model-option-deepseek-v4-pro");

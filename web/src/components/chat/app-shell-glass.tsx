@@ -37,7 +37,23 @@ import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { SPRING, Spring } from "@/lib/use-spring";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
+import { publishGlassArea } from "@/lib/glass-published-areas";
+import { whenNoPress } from "@/lib/when-no-press";
+import { SidebarWaitGlass } from "@/components/chat/sidebar-wait-glass";
 import { prefersReducedMotion } from "@/lib/motion";
+
+// The placeholder's styles load on their own. A stylesheet imported by this file
+// would be one more thing a stalled shell download holds the app on.
+void import("@/components/chat/chat-list-glass.css").then(
+  // Publishing replaces the list's controls, so it waits out a press.
+  () => {
+    // The development gallery also evaluates this file on the server.
+    if (typeof window === "undefined") return;
+    whenNoPress(() => publishGlassArea("sidebar-wait", SidebarWaitGlass));
+  },
+  // Without them the current sidebar stays until the glass one arrives.
+  () => {},
+);
 
 const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;
@@ -240,6 +256,7 @@ export function GlassShellChrome({
         closeCompare();
       },
       setDetailsTitle,
+      phoneList: listPlace === "screen",
     }),
     [
       closeCompare,
@@ -250,13 +267,15 @@ export function GlassShellChrome({
       detailsTitle,
       floatList,
       listFloated,
+      listPlace,
       onCompareOpenChange,
       onDetailsOpenChange,
       setDetailsTitle,
     ],
   );
 
-  useEffect(() => {
+  // Before paint, so an opening list never shows the previous sidebar first.
+  useLayoutEffect(() => {
     onApi(shellApi);
   }, [onApi, shellApi]);
 
@@ -488,23 +507,29 @@ export function GlassShellChrome({
         window.clearTimeout(timer);
       };
     }
-    returnFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    main?.setAttribute("inert", "");
     const screen = listRef.current;
+    // The list can be open and in use before this file arrives.
+    const inList = screen?.contains(document.activeElement) === true;
+    const opener = inList
+      ? document.querySelector<HTMLElement>('[aria-label="Open sidebar"]')
+      : document.activeElement;
+    returnFocusRef.current = opener instanceof HTMLElement ? opener : null;
+    main?.setAttribute("inert", "");
     const focusSelector =
       'button:not(:disabled), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
-      const first = screen
-        ? [...screen.querySelectorAll<HTMLElement>(focusSelector)].find(
-            (node) => node.offsetParent !== null,
-          )
-        : undefined;
+      // Until the glass sidebar is in place the list itself takes focus: what it
+      // shows meanwhile is replaced, which would drop focus, and its first
+      // control may be the search field, which would raise the keyboard.
+      const first =
+        screen?.querySelector('[data-glass-mount="sidebar-glass"]')
+          ? [...screen.querySelectorAll<HTMLElement>(focusSelector)].find(
+              (node) => node.offsetParent !== null,
+            )
+          : undefined;
       (first ?? screen)?.focus();
     };
-    focusFirst();
+    if (!inList) focusFirst();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !screen) return;
       const nodes = [

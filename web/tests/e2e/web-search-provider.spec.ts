@@ -142,6 +142,10 @@ test("glass keeps the chat search choice when the provider cannot search", async
 
   // Search lives in the composer's plus menu, the model in the Model picker.
   const chooseModel = async (id: string) => {
+    // The current picker's menu, once open, is not swapped for the glass one.
+    await expect(
+      page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
     await modelModeTrigger(page).click();
     if (id !== "deepseek-flash") {
       await page.getByTestId("picker-other-models").click();

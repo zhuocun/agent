@@ -7,8 +7,10 @@ import {
   disableGlass,
   enableGlass,
   expectGlassOff,
-  glassViewCodeReceived,
+  GLASS_VIEW_CODE,
   gotoWithGlass,
+  MARKDOWN_RENDERER_CODE,
+  scriptReceived,
 } from "./glass-helpers";
 
 const SHARE_TOKEN = "glass-share-token";
@@ -363,16 +365,17 @@ test.describe("glass full pages", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
-  // Intercepts the script that holds the glass view's code. It is found by the
-  // view's own class name, because Turbopack also names a chunk the page needs
-  // to hydrate after the module.
-  async function onGlassViewScript(
+  // Intercepts the scripts that contain `marker`. They are found by content,
+  // because Turbopack also names a chunk the page needs to hydrate after the
+  // glass view's module.
+  async function onScript(
     page: Page,
+    marker: string,
     handle: (route: Route, response: APIResponse) => Promise<void>,
   ): Promise<void> {
     await page.route("**/_next/static/**/*.js*", async (route) => {
       const response = await route.fetch();
-      if ((await response.text()).includes("fp-page")) {
+      if ((await response.text()).includes(marker)) {
         await handle(route, response);
       } else {
         await route.fulfill({ response });
@@ -397,7 +400,7 @@ test.describe("glass full pages", () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await onGlassViewScript(page, async (route, response) => {
+    await onScript(page, GLASS_VIEW_CODE, async (route, response) => {
       await held;
       await route.fulfill({ response });
     });
@@ -426,7 +429,7 @@ test.describe("glass full pages", () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await onGlassViewScript(page, async (route, response) => {
+    await onScript(page, GLASS_VIEW_CODE, async (route, response) => {
       await held;
       await route.fulfill({ response });
     });
@@ -509,7 +512,7 @@ test.describe("glass full pages", () => {
       });
     });
     let codeIn = false;
-    void glassViewCodeReceived(page).then(() => {
+    void scriptReceived(page, GLASS_VIEW_CODE).then(() => {
       codeIn = true;
     });
     await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
@@ -529,12 +532,36 @@ test.describe("glass full pages", () => {
     ).toBe(0);
   });
 
+  test("a slow markdown renderer holds the glass page only for the limit", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
+    const codeIn = scriptReceived(page, GLASS_VIEW_CODE);
+    await page.route(`**/api/share/${SHARE_TOKEN}`, async (route) => {
+      await codeIn;
+      await route.fallback();
+    });
+    await onScript(page, MARKDOWN_RENDERER_CODE, () => new Promise(() => {}));
+    const answered = page.waitForResponse(`**/api/share/${SHARE_TOKEN}`, {
+      timeout: 15_000,
+    });
+    await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
+    await answered;
+    const view = page.locator(
+      '[data-glass-mount="public-conversation-view-glass"]',
+    );
+    // Shorter than the 20 s after which the renderer's load gives up.
+    await expect(view).toBeVisible({ timeout: 8_000 });
+    await expect(page.locator("[data-markdown-pending]")).toHaveCount(1);
+  });
+
   test("the old shared page stands in when the glass code fails", async ({
     page,
   }) => {
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
-    await onGlassViewScript(page, (route) => route.abort("failed"));
+    await onScript(page, GLASS_VIEW_CODE, (route) => route.abort("failed"));
     const reads = countShareReads(page);
     await page.goto(`/share/${SHARE_TOKEN}?glass=1`);
     await page.getByTestId("citation-marker").first().click();
@@ -576,7 +603,7 @@ test.describe("glass full pages", () => {
         body: JSON.stringify(PUBLIC_CONVERSATION),
       });
     });
-    const { codeIn } = await answerShareAfterGlassView(page);
+    const { scriptsIn } = await answerShareAfterGlassView(page);
     await gotoWithGlass(page, `/share/${SHARE_TOKEN}`);
     // The glass view takes the page once the chat is in, so the wait is the old
     // page's loading state.
@@ -591,8 +618,8 @@ test.describe("glass full pages", () => {
       page.getByRole("button", { name: "Start your own chat" }),
     ).toBeHidden();
     mode = "fail";
-    // The answer below should not also have to wait for the glass code.
-    await codeIn;
+    // The answer below should not also have to wait for the scripts.
+    await scriptsIn;
     release?.();
     await expect(
       page.getByRole("heading", { name: "Couldn't Load This Conversation" }),

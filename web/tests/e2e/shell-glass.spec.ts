@@ -1,6 +1,11 @@
 import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { disableGlass, enableGlass, expectGlassOff } from "./glass-helpers";
+import {
+  disableGlass,
+  enableGlass,
+  expectGlassOff,
+  waitForGlassAreas,
+} from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
 
 async function callLiveShell(
@@ -1492,6 +1497,7 @@ test.describe("glass shell and notices", () => {
         if (viewport.width < 768) {
           await page.getByRole("button", { name: "Open sidebar" }).click();
         }
+        await waitForGlassAreas(page);
         await page.getByRole("button", { name: "Account menu" }).click();
         await page.getByRole("menuitem", { name: "Settings" }).click();
         // The wide glass dialog takes its section's name; a guest opens on

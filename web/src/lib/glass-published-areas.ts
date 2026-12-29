@@ -43,6 +43,9 @@ function subscribeGlassArea(
 }
 
 export function clearGlassAreas(): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.removeAttribute("data-glass-areas");
+  }
   if (publishedAreas.size === 0) return;
   const keys = [...publishedAreas.keys()];
   publishedAreas.clear();

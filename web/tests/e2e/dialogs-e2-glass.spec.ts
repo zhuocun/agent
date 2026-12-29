@@ -1,6 +1,10 @@
 import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass, hideNextDevOverlay } from "./glass-helpers";
+import {
+  gotoWithGlass,
+  hideNextDevOverlay,
+  waitForGlassAreas,
+} from "./glass-helpers";
 import { BE_URL, waitForBootstrap } from "./helpers";
 
 async function box(locator: Locator) {
@@ -55,6 +59,7 @@ async function expectOnScreen(page: Page, locator: Locator): Promise<void> {
 }
 
 async function openSignIn(page: Page): Promise<void> {
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign in" }).click();
   await expect(page.locator('[data-glass-mount="auth-dialog-glass"]')).toBeAttached({
@@ -63,6 +68,7 @@ async function openSignIn(page: Page): Promise<void> {
 }
 
 async function openSettingsTab(page: Page, testId: string): Promise<void> {
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   // The glass sheet names itself after the section on screen.
@@ -83,6 +89,7 @@ async function mintConversation(page: Page): Promise<string> {
 }
 
 async function openShare(page: Page): Promise<void> {
+  await waitForGlassAreas(page);
   const view = page.viewportSize();
   const phone = view !== null && (view.width < 768 || view.height < 480);
   if (phone) {

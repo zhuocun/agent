@@ -501,12 +501,14 @@ export function GlassShellChrome({
         window.clearTimeout(timer);
       };
     }
-    returnFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    main?.setAttribute("inert", "");
     const screen = listRef.current;
+    // The list can be open and in use before this file arrives.
+    const inList = screen?.contains(document.activeElement) === true;
+    const opener = inList
+      ? document.querySelector<HTMLElement>('[aria-label="Open sidebar"]')
+      : document.activeElement;
+    returnFocusRef.current = opener instanceof HTMLElement ? opener : null;
+    main?.setAttribute("inert", "");
     const focusSelector =
       'button:not(:disabled), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
@@ -520,7 +522,7 @@ export function GlassShellChrome({
           : undefined;
       (first ?? screen)?.focus();
     };
-    focusFirst();
+    if (!inList) focusFirst();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !screen) return;
       const nodes = [

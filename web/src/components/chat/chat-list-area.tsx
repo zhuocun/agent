@@ -87,7 +87,18 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
   const phoneList = useGlassShell()?.phoneList;
   const [gaveUp, setGaveUp] = useState(false);
   const markerRef = useRef<HTMLSpanElement>(null);
-  const waiting = phoneList && Wait !== null && !failed && !gaveUp;
+  // Whether the shell arrived over an open list, whose sidebar may be in use.
+  // Unknown until the shell reports; over once that list closes.
+  const [underShell, setUnderShell] = useState<boolean | null>(null);
+  if (underShell === null && phoneList !== undefined) setUnderShell(phoneList);
+  else if (underShell && !phoneList) setUnderShell(false);
+  const idle = useSwapWhenIdle(
+    underShell ? Wait : null,
+    markerRef,
+    sidebarInUse,
+  );
+  const waiting =
+    phoneList && Wait !== null && !failed && !gaveUp && (!underShell || idle);
   const ready = useSwapWhenIdle(
     Glass,
     markerRef,
@@ -130,7 +141,7 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
       ) : (
         current
       )}
-      {Glass ? <span hidden ref={markerRef} /> : null}
+      {Glass || underShell ? <span hidden ref={markerRef} /> : null}
     </>
   );
 }

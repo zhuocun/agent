@@ -20,6 +20,7 @@ import { useEdgeSwipe } from "@/lib/use-edge-swipe";
 import { haptic } from "@/lib/use-haptic";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import { cn } from "@/lib/utils";
+import { whenNoPress } from "@/lib/when-no-press";
 
 const FALLBACK_SHELL_API: GlassShellApi = {
   listFloated: false,
@@ -76,11 +77,15 @@ export function AppShellFrame({
   useEffect(() => {
     if (!framed) return;
     let cancelled = false;
+    let cancelWait = () => {};
     void import("@/components/chat/app-shell-glass").then((mod) => {
-      if (!cancelled) setChrome(() => mod.GlassShellChrome);
+      if (cancelled) return;
+      // The shell moves an open list, which would take a row from under a press.
+      cancelWait = whenNoPress(() => setChrome(() => mod.GlassShellChrome));
     });
     return () => {
       cancelled = true;
+      cancelWait();
     };
   }, [framed]);
 

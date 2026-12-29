@@ -855,6 +855,31 @@ test.describe("phone list before the glass sidebar arrives", () => {
     });
   }
 
+  // The dialog code holds back the swap, so the list opens on the current
+  // sidebar although the glass one has already loaded.
+  test("focus stays in a list opened before the loaded sidebar is in place", async ({
+    page,
+  }) => {
+    await holdScript(page, "dialog-impl");
+    const releaseSidebar = await holdScript(page, "sidebar-glass");
+    const dialogAsked = page.waitForRequest(/dialog-impl[^/]*\.js/);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await shellReady(page);
+    await dialogAsked;
+    await releaseSidebar();
+    await expect(glassList(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(glassList(page)).toBeAttached();
+    await expect
+      .poll(() =>
+        page
+          .locator(".g-shell-list-screen")
+          .evaluate((node) => node.contains(document.activeElement)),
+      )
+      .toBe(true);
+  });
+
   test("Search and New Chat stay put, and search text and caret carry over", async ({
     page,
   }) => {

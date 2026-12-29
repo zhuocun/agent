@@ -37,7 +37,7 @@ import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { SPRING, Spring } from "@/lib/use-spring";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
-import { publishGlassArea, readGlassArea } from "@/lib/glass-published-areas";
+import { publishGlassArea } from "@/lib/glass-published-areas";
 import { whenNoPress } from "@/lib/when-no-press";
 import { SidebarWaitGlass } from "@/components/chat/sidebar-wait-glass";
 import { prefersReducedMotion } from "@/lib/motion";
@@ -515,10 +515,11 @@ export function GlassShellChrome({
     const focusSelector =
       'button:not(:disabled), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusFirst = () => {
-      // Before the glass sidebar arrives the list itself takes focus: its first
+      // Until the glass sidebar is in place the list itself takes focus: what it
+      // shows meanwhile is replaced, which would drop focus, and its first
       // control may be the search field, which would raise the keyboard.
       const first =
-        screen && readGlassArea("sidebar") !== null
+        screen?.querySelector('[data-glass-mount="sidebar-glass"]')
           ? [...screen.querySelectorAll<HTMLElement>(focusSelector)].find(
               (node) => node.offsetParent !== null,
             )

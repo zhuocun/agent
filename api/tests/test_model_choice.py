@@ -2629,3 +2629,145 @@ async def test_the_planner_moves_only_to_a_model_that_can_read_the_attachment(
 
     assert asked[0] == SONNET
     assert len(asked) == (2 if moved else 1)
+
+
+# --- Resuming a worker that had switched to a platform key --------------------
+
+
+async def _paused_on_a_platform_key(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+) -> tuple[str, dict[str, Any]]:
+    """A run paused by a release that let own-key research use platform keys.
+
+    Returns the chat and the approval that resumes it.
+    """
+    chat = await _own_key_chat(client, env, "deepseek")
+    real_stream = models.stream
+    asked = False
+
+    async def stream(adapter: Any, **kwargs: Any) -> Any:
+        nonlocal asked
+        worker = "research sub-agent" in kwargs["user_text"]
+        models.down = {FLASH} if worker and not asked else set()
+        async for event in real_stream(adapter, **kwargs):
+            if (
+                worker
+                and not asked
+                and kwargs["model_id"] != FLASH
+                and isinstance(event, Complete)
+            ):
+                asked = True
+                yield ToolCall(
+                    id="call_1",
+                    name="calendar_create_event",
+                    input={"title": "Standup", "startsAt": "2026-12-30T09:00:00Z"},
+                )
+            yield event
+
+    monkeypatch.setattr(models, "stream", stream)
+    select_route = conversations_route._select_fallback_route
+
+    async def before_the_rule(*args: Any, **kwargs: Any) -> Any:
+        return await select_route(*args, **{**kwargs, "platform_paid": True})
+
+    monkeypatch.setattr(
+        conversations_route, "_select_fallback_route", before_the_rule
+    )
+    paused = await _send(
+        client,
+        chat,
+        agenticMode="deep_research",
+        text=_PROMPT,
+        **_OWN_DEEPSEEK[kind],
+    )
+    assert None in [call["key"] for call in models.calls]
+    monkeypatch.setattr(conversations_route, "_select_fallback_route", select_route)
+    monkeypatch.setattr(models, "stream", real_stream)
+    models.calls.clear()
+    models.down = set()
+    approval = {
+        "toolCallId": paused["tool_call"]["id"],
+        "decision": "approve",
+    }
+    return chat, approval
+
+
+@pytest.mark.parametrize("kind", ["tier", "model"])
+@pytest.mark.parametrize("other_key", [False, True])
+async def test_a_worker_paused_on_a_platform_key_resumes_on_the_runs_own_key(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    other_key: bool,
+) -> None:
+    chat, approval = await _paused_on_a_platform_key(
+        client, models, env, monkeypatch, kind
+    )
+    if other_key:
+        await _add_key(client, "openai")
+    spent = await _platform_usage(session_factory)
+
+    frames = await _send(
+        client, chat, text="", toolApproval=approval, **_OWN_DEEPSEEK[kind]
+    )
+
+    assert frames["terminal"]["status"] == "done"
+    assert frames["run_cost"]["partial"] is False
+    assert {call["key"] for call in models.calls} == {"sk-deepseek-fake-12345678"}
+    assert await _platform_usage(session_factory) == spent
+
+
+@pytest.mark.parametrize(
+    "forced",
+    [{"tierId": "pro"}, {"tierId": "smart", "providerId": "openai"}],
+    ids=["tier", "provider"],
+)
+async def test_a_forced_route_is_still_rejected_and_the_chat_stays_usable(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    forced: dict[str, str],
+) -> None:
+    chat, approval = await _paused_on_a_platform_key(
+        client, models, env, monkeypatch, "tier"
+    )
+    await _add_key(client, "openai")
+
+    rejected = await _post(client, chat, text="", toolApproval=approval, **forced)
+
+    assert rejected.status_code == 400, rejected.text
+    assert "does not match the paused run" in rejected.json()["error"]["body"]
+    assert models.calls == []
+    # The approval is still open, and nothing holds the chat.
+    resumed = await _send(
+        client, chat, text="", toolApproval=approval, **_OWN_DEEPSEEK["tier"]
+    )
+    assert resumed["terminal"]["status"] == "done"
+    await _send(client, chat, **_OWN_DEEPSEEK["tier"])
+
+
+async def test_an_ordinary_send_works_right_after_a_rejected_resume(
+    client: AsyncClient,
+    models: _Models,
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat, approval = await _paused_on_a_platform_key(
+        client, models, env, monkeypatch, "tier"
+    )
+    rejected = await _post(
+        client, chat, text="", toolApproval=approval, tierId="pro"
+    )
+    assert rejected.status_code == 400, rejected.text
+
+    frames = await _send(client, chat, tierId="smart")
+
+    assert frames["terminal"]["status"] == "done"

@@ -22,6 +22,7 @@ import json
 import time
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID, uuid4
@@ -663,9 +664,7 @@ async def _select_fallback_route(
         if candidate == "fake":
             # Distinct model id so the fake provider streams (doesn't re-raise)
             # on the retry — see providers/fake.py FORCE_FALLBACK_RETRY marker.
-            from dataclasses import replace as _replace
-
-            candidate_binding = _replace(candidate_binding, model_id="fake-fallback")
+            candidate_binding = replace(candidate_binding, model_id="fake-fallback")
         return candidate_binding, candidate, candidate_key
     return None
 
@@ -3062,6 +3061,37 @@ async def send_message(
         if binding.picked is not None:
             fallback_binding = fallback_binding_for(fallback_binding, binding, settings)
 
+    # Research on an own key may resume a worker that had switched to a route it
+    # can no longer use. It resumes on the run's own key instead, and the pin
+    # checks below hold the request to the paused run's own route.
+    pin = resume_seed.agentic_continuation if resume_seed is not None else None
+    if (
+        pin is not None
+        and pin.paused_worker_used_fallback
+        and research_run
+        and resolved_api_key is not None
+        and not (
+            fallback_binding is not None
+            and pin.provider_id == fallback_provider_id
+            and _resume_model_matches(pin.model_id or "", fallback_binding)
+        )
+    ):
+        paused_row = await messages_repo.get_latest_assistant_with_status(
+            db, conversation_id, status="awaiting_approval"
+        )
+        ran = (paused_row.attribution if paused_row is not None else None) or {}
+        own_pin = replace(
+            pin,
+            paused_worker_used_fallback=False,
+            provider_id=ran.get("providerId"),
+            model_id=ran.get("modelId"),
+        )
+        assert resume_seed is not None
+        resume_seed = replace(resume_seed, agentic_continuation=own_pin)
+        # Stored files have no content, so no other model may take over one.
+        if answered is not None and _attachment_payloads_from_parts(answered.parts):
+            fallback_binding = fallback_provider_id = fallback_api_key = None
+
     # A guest's chat that held V4 Pro moves to V4.1 Flash with their first send,
     # and so does a Smart default, so later chats do not start there.
     if body.model_id is not None and user.is_anonymous and not is_temp:
@@ -3757,6 +3787,9 @@ async def send_message(
                 await _abandon_unstarted_stream_claim(db, stream_id)
             raise
     except BaseException:
+        # A rejected resume (a pin check, say) must not leave the chat streaming.
+        if resume_seed is not None:
+            await _abandon_unstarted_stream_claim(db, stream_id)
         if resume_seed is None and precreated_assistant_id is not None:
             await discard_unfilled_assistant_attempt(
                 derive_session_factory(db),

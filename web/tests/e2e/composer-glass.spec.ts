@@ -185,7 +185,8 @@ async function stubSpeech(page: Page) {
         setTimeout(() => this.onstart?.(), 0);
       }
       stop() {
-        setTimeout(() => this.onend?.(), 0);
+        // A browser ends the session a while after stop(), not at once.
+        setTimeout(() => this.onend?.(), 500);
       }
       abort() {}
     }
@@ -1290,6 +1291,8 @@ test.describe("glass composer", () => {
     await page.getByTestId("composer-dictate").click();
     await page.getByRole("button", { name: "Cancel dictation" }).click();
     await page.keyboard.press("ControlOrMeta+Shift+D");
+    // Past the cancelled session's end, which must leave the new panel open.
+    await page.waitForTimeout(1_000);
     await speak(page, "words after cancel");
     await keep.click();
     await expect(field).toHaveValue("words after cancel");

@@ -102,6 +102,9 @@ export function useSpeechRecognition(
   const [supported] = useState(() => getRecognitionCtor() !== null);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  // Set from stop() until the next start(): browsers end a session some time
+  // after stop(), and that end must not close the session started meanwhile.
+  const stoppingRef = useRef(false);
   // Keep the latest callback without re-creating the recognition instance.
   const onTranscriptRef = useRef(onTranscript);
   useEffect(() => {
@@ -136,6 +139,7 @@ export function useSpeechRecognition(
   const stop = useCallback(() => {
     const recognition = recognitionRef.current;
     if (!recognition) return;
+    stoppingRef.current = true;
     try {
       recognition.stop();
     } catch {
@@ -145,9 +149,22 @@ export function useSpeechRecognition(
   }, []);
 
   const start = useCallback(() => {
-    if (recognitionRef.current) return; // already listening
+    const previous = recognitionRef.current;
+    if (previous && !stoppingRef.current) return; // already listening
     const Ctor = getRecognitionCtor();
     if (!Ctor) return;
+    if (previous) {
+      previous.onresult = null;
+      previous.onerror = null;
+      previous.onend = null;
+      previous.onstart = null;
+      try {
+        previous.abort();
+      } catch {
+        // abort() throws if already stopped, as on unmount.
+      }
+    }
+    stoppingRef.current = false;
     const recognition = new Ctor();
     // Use the page language so the engine picks a sensible model; continuous +
     // interim so a longer dictation streams in and we can append final chunks

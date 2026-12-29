@@ -21,7 +21,7 @@ import hashlib
 import json
 import time
 from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID, uuid4
@@ -568,6 +568,19 @@ def _map_internal_reasoning_effort(
     return "high", True
 
 
+def _can_read(binding: TierBinding, attachment: AttachmentPayload) -> bool:
+    """Whether a replacement on `binding` gets what is in the attachment.
+
+    Stored messages keep no file content, so no model can read one from them.
+    A model without vision reads only the text extracted from a file.
+    """
+    if attachment.data is None:
+        return False
+    return binding.supports_vision or (
+        attachment.media_type != "image" and bool(attachment.extracted_text)
+    )
+
+
 async def _select_fallback_route(
     tier_id: ModelTierId,
     primary_provider_id: str,
@@ -580,6 +593,7 @@ async def _select_fallback_route(
     primary_route_id: str,
     platform_paid: bool = True,
     saved_keys: bool = True,
+    attachments: Sequence[AttachmentPayload] = (),
 ) -> tuple[TierBinding, str, str | None] | None:
     """Pick a single alternate route to retry on a provider fallback.
 
@@ -599,7 +613,9 @@ async def _select_fallback_route(
     - Resolve that candidate's BYOK key (mirrors the primary BYOK lookup).
 
     `platform_paid=False` leaves only candidates the caller has a key for, and
-    `saved_keys=False` only those the platform can call.
+    `saved_keys=False` only those the platform can call. A candidate that
+    cannot read all of `attachments` is passed over, so it never answers from
+    the message's text alone.
 
     Returns `(binding, provider_id, api_key)` or None when no alternate exists.
 
@@ -640,6 +656,8 @@ async def _select_fallback_route(
             continue
         candidate_binding = get_binding(tier_id, settings=settings, provider_id=candidate)
         if candidate_binding is None:
+            continue
+        if not all(_can_read(candidate_binding, item) for item in attachments):
             continue
         if candidate == "fake":
             # Distinct model id so the fake provider streams (doesn't re-raise)
@@ -3003,6 +3021,18 @@ async def send_message(
                 )
             if platform_paid and per_conversation_cap > 0 and not is_temp:
                 platform_paid = conversation_cost < per_conversation_cap
+    # What the message being answered carries. Regenerate, Continue and an
+    # approval resume send no files, so theirs are read from the stored message.
+    answered_attachments = provider_attachments
+    if reuses_existing_user_message:
+        answered = await messages_repo.get_by_id(db, user_message_id)
+        answered_attachments = _attachment_payloads_from_parts(
+            answered.parts if answered is not None else None
+        )
+    # A worker resumed on the route it had already switched to stays there.
+    paused_run = resume_seed.agentic_continuation if resume_seed is not None else None
+    if getattr(paused_run, "paused_worker_used_fallback", False):
+        answered_attachments = []
     fallback_route = await _select_fallback_route(
         fallback_tier_id,
         binding.provider_id,
@@ -3018,6 +3048,7 @@ async def send_message(
         saved_keys=not (
             binding.picked is not None and keep_flash and resolved_api_key is None
         ),
+        attachments=answered_attachments,
     )
     fallback_binding: TierBinding | None = None
     fallback_provider_id: str | None = None

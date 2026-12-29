@@ -634,7 +634,6 @@ function SettingsGlassBody(props: SettingsDialogProps) {
         <span data-glass-mount="usage-meter-glass" />
         <span data-glass-mount="spend-analytics-panel-glass" />
         <span data-glass-mount="theme-toggle-glass" />
-        <span data-glass-mount="tier-picker-glass" />
         <span data-glass-mount="byok-form-glass" />
       </div>
       <DialogGlass

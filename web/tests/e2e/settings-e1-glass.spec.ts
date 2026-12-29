@@ -91,6 +91,24 @@ async function openMemberSettings(page: Page): Promise<void> {
   await openSettings(page);
 }
 
+// A guest's Chat Defaults, with the Default Model row and its menu.
+async function openDefaultModel(
+  page: Page,
+  size: { width: number; height: number },
+): Promise<{ row: Locator; menu: Locator }> {
+  await page.setViewportSize(size);
+  await hideNextDevOverlay(page);
+  await enableGlass(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await openSettings(page);
+  await openChatDefaults(page);
+  return {
+    row: page.getByRole("button", { name: /^Default Model/ }),
+    menu: page.getByRole("menu", { name: "Default Model" }),
+  };
+}
+
 async function openSection(page: Page, name: string): Promise<void> {
   await page
     .getByRole("navigation", { name: "Settings" })
@@ -801,6 +819,116 @@ test.describe("glass settings, usage and keys", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(page.locator(".g-set")).toBeVisible();
+  });
+
+  for (const { screen, size } of [
+    { screen: "a wide screen", size: { width: 1440, height: 900 } },
+    { screen: "a phone", size: PHONE },
+  ]) {
+    test(`a click chooses the default model on ${screen}`, async ({ page }) => {
+      const { row, menu } = await openDefaultModel(page, size);
+      await row.click();
+      const fast = menu.getByRole("menuitemradio", { name: /^Fast/ });
+      // Waits for the menu to stop moving before the point is read.
+      await fast.click({ trial: true });
+      const reachable = await fast.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const top = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return top === node || node.contains(top);
+      });
+      expect(reachable).toBe(true);
+      await fast.click();
+      await expect(menu).toHaveCount(0);
+      await expect(row.locator(".g-v")).toHaveText("Fast");
+      await expect(page.locator(".g-set")).toBeVisible();
+    });
+  }
+
+  test("default model options move with arrows, choose with Enter and are named by their text", async ({
+    page,
+  }) => {
+    const { row, menu } = await openDefaultModel(page, {
+      width: 1440,
+      height: 900,
+    });
+    await row.press("Enter");
+    const options = menu.getByRole("menuitemradio");
+    await expect(options).toHaveCount(4);
+    for (const option of await options.all()) {
+      const text = (await option.innerText()).replace(/\s+/g, " ").trim();
+      await expect(option).toHaveAccessibleName(text);
+    }
+    const auto = options.nth(0);
+    const fast = options.nth(1);
+    // The name carries the description too, not the label alone.
+    await expect(fast).toHaveAccessibleName(/^Fast\s+\S/);
+    await expect(auto).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(fast).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(auto).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(menu).toHaveCount(0);
+    await expect(row.locator(".g-v")).toHaveText("Fast");
+    await expect(page.locator(".g-set")).toBeVisible();
+  });
+
+  test("phone: leaving the Default Model menu keeps Settings on Chat Defaults", async ({
+    page,
+  }) => {
+    const { row, menu } = await openDefaultModel(page, PHONE);
+    const back = page.locator('button[aria-label="Back to Settings"]');
+    const stayed = async () => {
+      await expect(menu).toHaveCount(0);
+      await expect(page.locator(".g-set")).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Chat Defaults", exact: true }),
+      ).toBeVisible();
+      await expect(back).toBeVisible();
+      await expect(row.locator(".g-v")).toHaveText("Auto");
+    };
+
+    await row.click();
+    await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+      trial: true,
+    });
+    const box = (await back.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    // The point is outside the menu, and something covers Back there.
+    expect(
+      await page.evaluate(
+        (point) => {
+          const node = document.elementFromPoint(point.x, point.y);
+          return Boolean(
+            node?.closest('[role="menu"], button[aria-label="Back to Settings"]'),
+          );
+        },
+        { x, y },
+      ),
+    ).toBe(false);
+    await page.mouse.click(x, y);
+    await stayed();
+
+    await row.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await stayed();
+
+    // A press on another control closes the menu without working it.
+    const json = page.getByRole("switch", { name: "JSON Output" });
+    const spot = (await json.boundingBox())!;
+    await row.click();
+    await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+      trial: true,
+    });
+    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await stayed();
+    await expect(json).toHaveAttribute("aria-checked", "false");
   });
 
   for (const { width, card } of [

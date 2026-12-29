@@ -264,8 +264,38 @@ test.describe("composer send uses the text visible at gesture start", () => {
     }
   });
 
-  // Keys only: glass gives an aria-disabled Send no pointer events, so a
-  // mouse press cannot start a held send while the draft waits to join.
+  test("glass: a mouse press held until the app is ready sends the typed text", async ({
+    page,
+  }) => {
+    const posts = captureMessagePosts(page);
+    await saveAccountDraft(page);
+    await page.evaluate(() => localStorage.setItem("olune.glass", "1"));
+    const release = await holdBootstrap(page);
+    await page.reload({ waitUntil: "commit" });
+    await typeEarly(page);
+    await expect(
+      page.locator('[data-glass-mount="composer-glass"]'),
+    ).toHaveCount(1);
+    const send = page.getByTestId("composer-send");
+    await expect(send).toHaveJSProperty("disabled", false);
+    // Wait for the row to come to rest before taking the button's place.
+    let last = "";
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await send.boundingBox());
+        const same = now === last;
+        last = now;
+        return same;
+      })
+      .toBe(true);
+    await startGesture(page, "click");
+    release();
+    await waitForBootstrap(page);
+    await finishGesture(page, "click");
+    await expect.poll(() => posts).toEqual([TYPED]);
+  });
+
+  // Keys only: offline, the press has to start on a Send that is greyed.
   for (const gesture of ["enter", "shortcut"] as const) {
     test(`glass: going offline during a held ${gesture} sends nothing`, async ({
       page,

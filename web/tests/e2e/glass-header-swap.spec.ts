@@ -52,17 +52,32 @@ test("a Chat menu closed before the glass header arrives stays closed", async ({
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
-test("a press on a menu row during the swap neither acts nor reopens the menu", async ({
+test("a press on a menu row holds the swap until it lifts, then acts once", async ({
   page,
 }) => {
   const release = await gotoWithHeaderHeld(page);
   await page.getByRole("button", { name: "Chat menu" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).hover();
+  const row = page.getByRole("menuitemcheckbox", { name: "Temporary chat" });
+  await row.hover();
   await page.mouse.down();
 
+  const script = page.waitForResponse((response) =>
+    response.url().includes("app-header-glass"),
+  );
   release();
-  await expect(page.locator("header.g-toolbar")).toBeVisible();
+  await (await script).finished();
+  // Long enough for a swap that did not wait to show up.
+  await page.waitForTimeout(1_000);
+  await expect(page.locator("header.g-toolbar")).toHaveCount(0);
+  await expect(row).toBeVisible();
+
   await page.mouse.up();
+  // Only temporary chat offers Turn off. A second toggle would remove it again.
+  const turnOff = page.getByRole("button", { name: /^turn off$/i });
+  await expect(turnOff).toBeVisible();
+  await expect(page.locator("header.g-toolbar")).toBeVisible();
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(turnOff).toBeVisible();
 });

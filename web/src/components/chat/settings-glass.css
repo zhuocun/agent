@@ -459,6 +459,11 @@
   padding: 0 16px 12px;
 }
 
+/* A footnote sits under its card as on the other pages. */
+:root[data-glass] .g-set .e2-group:has(+ .e2-foot) {
+  margin-bottom: 0;
+}
+
 /* A pushed edit page is not hosted, so its cards need the same side space. */
 :root[data-glass] .g-set .g-pane > .e2-body {
   padding-inline: 16px;
@@ -548,6 +553,11 @@
 
   :root[data-glass].ic .g-set .g-card:has(.g-row .g-field:focus-visible) {
     outline: 3px solid var(--tint);
+  }
+
+  /* The edit page scrolls, so a ring outside its first card is cut off. */
+  :root[data-glass].ic .g-set .e2-body .g-card:has(.g-row .g-field:focus-visible) {
+    outline-offset: -3px;
   }
 
   /* With more than one row, the card would not say which field has focus. */

@@ -311,7 +311,7 @@ html[data-glass] .g-d-cell + .g-d-cell::before {
   top: 0;
   left: 16px;
   right: 16px;
-  height: .5px;
+  height: var(--hair);
   background: var(--sep);
 }
 html[data-glass] .g-d-cell[aria-current] { background: var(--tint-soft); }

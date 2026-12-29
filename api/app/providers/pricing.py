@@ -390,4 +390,10 @@ def build_attribution(
         requested_model_id=(
             binding.picked.requested_model_id if binding.picked is not None else None
         ),
+        requested_model_label=(
+            binding.picked.requested_model_label if binding.picked is not None else None
+        ),
+        requested_effort=(
+            binding.picked.requested_effort if binding.picked is not None else None
+        ),
     )

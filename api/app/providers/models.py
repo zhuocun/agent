@@ -266,7 +266,7 @@ def model_binding(
     settings: Settings,
     *,
     effort: EffortId = DEFAULT_EFFORT,
-    requested_model_id: str | None = None,
+    requested: PickableModel | None = None,
 ) -> TierBinding:
     """The binding that runs `model` at `effort`.
 
@@ -284,6 +284,21 @@ def model_binding(
     )
     assert base is not None
     tier_id: ModelTierId = "fast" if model.id == FLASH_MODEL_ID else "smart"
+    return _pick(
+        replace(base, tier=next(b.tier for b in TIER_BINDINGS if b.tier.id == tier_id)),
+        model,
+        effort=effort,
+        requested=requested or model,
+    )
+
+
+def _pick(
+    base: TierBinding,
+    model: PickableModel,
+    *,
+    effort: EffortId,
+    requested: PickableModel,
+) -> TierBinding:
     applied = applied_effort(model, effort)
 
     thinking: bool | None = None
@@ -299,17 +314,62 @@ def model_binding(
         base,
         supports_tools=tools,
         supports_web_search=base.supports_web_search and tools,
-        tier=next(b.tier for b in TIER_BINDINGS if b.tier.id == tier_id),
         model_id=model.id,
         model_label=model.name,
         thinking=thinking,
         reasoning_effort=reasoning_effort,
-        picked=PickedTurn(
-            effort=applied,
-            requested_model_id=(
-                requested_model_id if requested_model_id != model.id else None
+        picked=_picked_turn(model.id, applied, effort, requested),
+    )
+
+
+def _picked_turn(
+    model_id: str,
+    applied: EffortId | None,
+    asked: EffortId,
+    requested: PickableModel,
+) -> PickedTurn:
+    if requested.id == model_id:
+        return PickedTurn(effort=applied, asked_effort=asked)
+    return PickedTurn(
+        effort=applied,
+        asked_effort=asked,
+        requested_model_id=requested.id,
+        requested_model_label=requested.name,
+        requested_effort=applied_effort(requested, asked),
+    )
+
+
+def fallback_binding_for(
+    candidate: TierBinding, chosen: TierBinding, settings: Settings
+) -> TierBinding | None:
+    """`candidate`, a tier's binding on another provider, standing in for `chosen`.
+
+    It keeps the candidate's tier, so guest limits count it as they count a tier
+    request's fallback, and runs at the effort the person asked for as far as
+    its model takes one.
+    """
+    assert chosen.picked is not None
+    requested = find_model(
+        chosen.picked.requested_model_id or chosen.model_id, settings
+    )
+    assert requested is not None
+    asked = chosen.picked.asked_effort
+    if candidate.provider_id == "fake":
+        # The dev and test route has no model of its own to look up.
+        return replace(
+            candidate,
+            picked=_picked_turn(
+                candidate.model_id, chosen.picked.effort, asked, requested
             ),
-        ),
+        )
+    model = find_model(candidate.model_id, settings)
+    if model is None:
+        return None
+    return _pick(
+        candidate,
+        model,
+        effort=asked,
+        requested=requested,
     )
 
 
@@ -373,7 +433,8 @@ def model_options(
 
 
 # --- Errors ------------------------------------------------------------------
-# A request that names a model is answered by that model or not at all.
+# A request that names a model is refused if the person may not use it. When the
+# model itself fails, another provider may answer, as for a tier request.
 
 
 def _short_name(model_id: str, settings: Settings) -> str:
@@ -438,20 +499,32 @@ def unavailable_envelope(
     settings: Settings,
     *,
     saved: bool,
+    tried: TierBinding | None = None,
+    text_appeared: bool = False,
     retry_after_ms: int | None = None,
 ) -> ErrorEnvelope:
-    """`saved` says the person's message was stored before the model failed."""
-    advice = (
-        "Try again."
-        if model_id == FLASH_MODEL_ID
-        else "Try again, or let V4.1 Flash answer this one."
-    )
+    """`saved` says the person's message was stored before the model failed.
+
+    `tried` is the model that stood in and failed too. `meta` always names it;
+    the text does not say it couldn't answer once it had started to.
+    """
+    sentences: list[str] = []
+    meta = {"modelId": model_id}
+    if tried is not None:
+        found = find_model(tried.model_id, settings)
+        meta["triedModelId"] = tried.model_id
+        meta["triedModelLabel"] = tried.model_label
+        if not text_appeared:
+            name = found.short_name if found is not None else tried.model_label
+            sentences.append(f"{name} couldn't answer either.")
+    if saved:
+        sentences.append("Your message is saved.")
     return ErrorEnvelope(
         code="MODEL_UNAVAILABLE",
         severity="error",
         title=f"{_short_name(model_id, settings)} isn't available right now",
-        body=f"Your message is saved. {advice}" if saved else advice,
+        body=" ".join(sentences),
         actions=[ErrorAction(label="Try Again", kind="retry")],
         retry_after_ms=retry_after_ms,
-        meta=_meta(model_id),
+        meta=meta,
     )

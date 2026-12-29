@@ -68,6 +68,8 @@ class PublicAttribution(CamelModel):
     model_id: str | None = None
     effort: EffortId | None = None
     requested_model_id: str | None = None
+    requested_model_label: str | None = None
+    requested_effort: EffortId | None = None
 
 
 class PublicSubagentPart(CamelModel):

@@ -224,6 +224,7 @@
 :root[data-glass] .g-model-pick-chev {
   color: var(--label3);
   flex: none;
+  align-self: center;
 }
 /* The popover is never taller than the room on its side, down to 240px. The
    shared popover already scrolls only its content. */
@@ -278,6 +279,8 @@
 
 /* The effort alone, at the narrowest: three tools and Instant just fit 320. */
 :root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill {
+  min-width: var(--ct);
+  justify-content: center;
   padding: 0 2px;
 }
 

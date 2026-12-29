@@ -1742,7 +1742,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             (file) => !current.some((item) => item.id === file.id),
           );
           return [
-            ...missing.slice(0, MAX_ATTACHMENTS - current.length),
+            // A restored draft can already hold more than the limit.
+            ...missing.slice(0, Math.max(0, MAX_ATTACHMENTS - current.length)),
             ...current,
           ];
         });

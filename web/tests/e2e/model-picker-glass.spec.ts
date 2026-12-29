@@ -915,6 +915,12 @@ test.describe("model picker: Undo, focus and keys", () => {
           "not V4",
         );
       }
+      // No row wrote this answer: each one answers without research.
+      await answer.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Regenerate With" }).click();
+      const rows = page.locator('[data-testid^="regenerate-with-deepseek"]');
+      await expect(rows).toHaveCount(8);
+      await expect(rows.and(page.locator('[aria-checked="true"]'))).toHaveCount(0);
     });
   }
 });
@@ -1056,6 +1062,49 @@ test.describe("model picker: a crowded phone row", () => {
           ).length;
         });
       await expect.poll(crossed).toBe(0);
+    });
+  }
+});
+
+test.describe("model picker: the effort alone on a touch phone", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const effort of ["High", "Max"]) {
+    test(`at 320 the button with only ${effort} is still 44px wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await hideNextDevOverlay(page);
+      await createAccount(page);
+      await start(page);
+      await choose(page, [`effort-option-${effort.toLowerCase()}`]);
+      for (const tool of ["deep-research-toggle", "json-mode-toggle"]) {
+        await page.getByTestId("composer-more-actions").click();
+        await page.getByTestId(tool).click();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId(tool)).toHaveCount(0);
+      }
+      await page.getByTestId("composer-textarea").fill("Compare the two");
+      await expect(trigger(page).getByTestId("effort-tag")).toHaveText(effort);
+      await expect(trigger(page).locator(".g-model-pill-label")).toBeHidden();
+      await expect
+        .poll(async () => (await trigger(page).boundingBox())!.width)
+        .toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(() =>
+          page.getByTestId("composer-textarea").evaluate((node) => {
+            const card = node.parentElement!;
+            const tight = [
+              ".g-composer-row",
+              ".g-composer-tools",
+              ".g-composer-tool span",
+            ].flatMap((selector) => [...card.querySelectorAll(selector)]);
+            return tight.filter(
+              (item) => item.scrollWidth > item.clientWidth + 0.5,
+            ).length;
+          }),
+        )
+        .toBe(0);
     });
   }
 });

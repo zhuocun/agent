@@ -21,7 +21,8 @@ export interface WrittenBy {
 }
 
 // Regenerate With: every model and effort the person can use, for this answer
-// only. The check is on what really wrote the answer. A plain function, not a
+// only. The check is on what really wrote the answer, and every row here writes
+// without research, so a researched answer checks none. A plain function, not a
 // component: the phone menu moves these elements out of this tree.
 export function regenerateModelItems(
   choice: ModelChoice,
@@ -33,7 +34,7 @@ export function regenerateModelItems(
       ? true
       : !choice.guest && model.available,
   );
-  const checked = written.modelId
+  const checked = written.modelId && !written.researched
     ? `${written.modelId}:${written.effort ?? ""}`
     : "";
   const radio = (
@@ -64,13 +65,16 @@ export function regenerateModelItems(
   return (
     <>
       {written.researched && onResearchAgain ? (
-        <MenuGlassItem
-          icon={<RotateCcw size={17} />}
-          subtitle="Runs on V4.1 Flash"
-          onClick={onResearchAgain}
-        >
-          Research Again
-        </MenuGlassItem>
+        <>
+          <MenuGlassItem
+            icon={<RotateCcw size={17} />}
+            subtitle="Runs on V4.1 Flash"
+            onClick={onResearchAgain}
+          >
+            Research Again
+          </MenuGlassItem>
+          <MenuGlassSeparator />
+        </>
       ) : null}
       <MenuGlassRadioGroup value={checked}>
         {deepseek.map((model, index) => (

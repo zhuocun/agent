@@ -270,17 +270,9 @@ test.describe("on-demand script recovery", () => {
       if (glass) {
         await page.addInitScript(() => localStorage.setItem("olune.glass", "1"));
       }
-      let drop: () => void = () => {};
-      const dropped = new Promise<void>((resolve) => {
-        drop = resolve;
-      });
-      await page.route(
-        (url) => /command-palette/.test(url.pathname),
-        async (route) => {
-          await dropped;
-          await route.abort("failed");
-        },
-      );
+      // Fail a script only once the UI is in. A glass stylesheet held back
+      // keeps the webpack coverage build from mounting any glass part.
+      const drop = await gateScript(page, /checkbox-impl/, "hold-then-abort");
       await page.goto("/");
       await waitForBootstrap(page);
       if (glass) {
@@ -297,7 +289,6 @@ test.describe("on-demand script recovery", () => {
       await send.hover();
       const before = await send.boundingBox();
 
-      await page.keyboard.press("ControlOrMeta+k");
       drop();
       await expect(banner).toBeVisible();
       await expect(banner).toBeInViewport({ ratio: 1 });

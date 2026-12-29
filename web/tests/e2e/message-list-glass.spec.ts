@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import { enableGlass, gotoWithGlass } from "./glass-helpers";
-import { BE_URL, waitForBootstrap } from "./helpers";
+import { waitForBootstrap } from "./helpers";
 
 async function sendAndSettle(page: Page, text: string): Promise<void> {
   await page.getByTestId("composer-textarea").fill(text);
@@ -73,6 +73,10 @@ async function userRowTop(page: Page): Promise<number> {
   });
 }
 
+// Extra lines: the list has to be long enough to scroll. A model request is not
+// auto-routed, so its answer carries no routing note and is shorter.
+const LONG_QUESTION = "SLOW: write a long answer" + "\nanother line".repeat(6);
+
 // Leaves a finished chat scrolled down, then lets the glass list arrive while it
 // is still short, as before its rows have their height. `grow` gives it back.
 async function arriveShort(
@@ -97,7 +101,7 @@ async function arriveShort(
   await gotoWithGlass(page);
   await waitForBootstrap(page);
   if (earlier) {
-    await sendAndSettle(page, "SLOW: write a long answer");
+    await sendAndSettle(page, LONG_QUESTION);
     await page
       .getByRole("button", { name: "New chat" })
       .filter({ visible: true })
@@ -105,13 +109,13 @@ async function arriveShort(
     await expect(page.getByTestId("assistant-message")).toHaveCount(0);
   }
   if (streaming) {
-    await page.getByTestId("composer-textarea").fill("SLOW: write a long answer");
+    await page.getByTestId("composer-textarea").fill(LONG_QUESTION);
     await page.getByTestId("composer-send").click();
     await expect(page.getByTestId("assistant-message")).toContainText("part 12 ", {
       timeout: 15_000,
     });
   } else {
-    await sendAndSettle(page, "SLOW: write a long answer");
+    await sendAndSettle(page, LONG_QUESTION);
   }
   const scroller = page.getByRole("region", { name: "Messages" });
   // A place that the glass list can reach only at its full height.
@@ -393,7 +397,7 @@ test.describe("glass message list", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    await sendAndSettle(page, "SLOW: write a long answer");
+    await sendAndSettle(page, LONG_QUESTION);
     await expect(page.locator('[data-glass-mount="message-list-glass"]')).toHaveCount(
       0,
     );
@@ -537,7 +541,7 @@ test.describe("glass message list", () => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    await sendAndSettle(page, "SLOW: write a long answer");
+    await sendAndSettle(page, LONG_QUESTION);
     const scroller = page.getByRole("region", { name: "Messages" });
     await scroller.hover();
     await page.mouse.wheel(0, 1600);
@@ -720,7 +724,7 @@ test.describe("glass message list", () => {
     ).toBeVisible();
   });
 
-  test("Regenerate With lists tiers and providers without a runtime error", async ({
+  test("Regenerate With lists models and efforts without a runtime error", async ({
     page,
   }) => {
     await enableGlass(page);
@@ -730,25 +734,19 @@ test.describe("glass message list", () => {
     const answer = page.getByTestId("assistant-message").last();
     await answer.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Regenerate With" }).click();
-    await expect(page.getByTestId("regenerate-with-tier-fast")).toBeVisible();
-    const boot = await page.request.get(`${BE_URL}/api/bootstrap`);
-    expect(boot.status()).toBe(200);
-    const payload = (await boot.json()) as {
-      modelTiers?: Array<{
-        id: string;
-        providerOptions?: Array<{ status: string }>;
-      }>;
-    };
-    const fast = payload.modelTiers?.find((tier) => tier.id === "fast");
-    expect(fast).toBeDefined();
-    const availableProviders =
-      fast?.providerOptions?.filter((option) => option.status === "available")
-        .length ?? 0;
-    if (availableProviders > 1) {
-      await expect(page.getByText("Provider", { exact: true })).toBeVisible();
-    } else {
-      await expect(page.getByText("Provider", { exact: true })).toHaveCount(0);
+    for (const effort of ["off", "low", "high", "max"]) {
+      await expect(
+        page.getByTestId(`regenerate-with-deepseek-flash-${effort}`),
+      ).toBeVisible();
     }
+    // A guest has one row for V4 Pro, which signs in. There is no Provider.
+    await expect(
+      page.getByRole("menuitem", { name: /Sign in to use V4 Pro\./ }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByTestId("regenerate-with-deepseek-v4-pro-high"),
+    ).toHaveCount(0);
+    await expect(page.getByText("Provider", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Application error" })).toHaveCount(
       0,
     );

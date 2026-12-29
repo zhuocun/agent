@@ -1,0 +1,91 @@
+/* The effort beside a model's name, set apart by type and colour alone. */
+
+html[data-glass] {
+  --ef-off: #3c3c43;
+  --ef-low: #33496b;
+  --ef-high: #1b4b8f;
+  --ef-max: #7b2d8e;
+  --ef-high-g: linear-gradient(90deg, #1b4b8f, #0a6078);
+  --ef-max-g: linear-gradient(90deg, #1b4b8f, #7b2d8e 52%, #a3245f);
+}
+
+html[data-glass].dark {
+  --ef-off: #dcdce4;
+  --ef-low: #e6dfca;
+  --ef-high: #f2dfa7;
+  --ef-max: #ffd2b0;
+  --ef-high-g: linear-gradient(90deg, #f2dfa7, #ffd08a);
+  --ef-max-g: linear-gradient(90deg, #f2dfa7, #ffbd8f 52%, #ff9db5);
+}
+
+/* The padding on the right belongs to the effort: without it a gradient cuts
+   off the slanted last letter. */
+html[data-glass] .g-effort-tag {
+  display: inline-block;
+  flex: none;
+  font-style: italic;
+  font-weight: 600;
+  white-space: nowrap;
+  padding-right: 0.12em;
+  color: var(--ef-high);
+}
+
+html[data-glass] .g-effort-tag[data-e="off"] {
+  color: var(--ef-off);
+}
+
+html[data-glass] .g-effort-tag[data-e="low"] {
+  color: var(--ef-low);
+}
+
+html[data-glass] .g-effort-tag[data-e="max"] {
+  font-weight: 700;
+  color: var(--ef-max);
+}
+
+/* 6px after the name in a button, whose gap is 5px; 0.38em in a line of text,
+   where a space comes first. */
+html[data-glass] .g-model-pill .g-effort-tag {
+  margin-left: 1px;
+}
+
+html[data-glass] .g-attr .g-effort-tag {
+  margin-left: 0.13em;
+}
+
+html[data-glass] .g-attr-model {
+  font-weight: 500;
+}
+
+/* Gradients are for the model buttons only: elsewhere the text is small. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  html[data-glass] .g-model-pill:not(:disabled) .g-effort-tag:is([data-e="high"], [data-e="max"]) {
+    background: var(--ef-high-g);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  html[data-glass] .g-model-pill:not(:disabled) .g-effort-tag[data-e="max"] {
+    background-image: var(--ef-max-g);
+  }
+}
+
+html[data-glass] .g-model-pill:disabled .g-effort-tag[data-e] {
+  color: inherit;
+}
+
+/* Increase Contrast and forced colours leave only the type. */
+html[data-glass].ic .g-model-pill .g-effort-tag.g-effort-tag[data-e],
+html[data-glass].ic .g-effort-tag.g-effort-tag[data-e] {
+  background: none;
+  color: inherit;
+}
+
+@media (forced-colors: active) {
+  html[data-glass] .g-model-pill .g-effort-tag.g-effort-tag[data-e],
+  html[data-glass] .g-effort-tag.g-effort-tag[data-e] {
+    background: none !important;
+    color: inherit !important;
+  }
+}

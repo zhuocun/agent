@@ -372,6 +372,48 @@ html[data-glass] .g-composer-cost svg {
   color: var(--orange);
 }
 
+html[data-glass] .g-composer-note svg {
+  color: var(--label2);
+}
+
+html[data-glass] .g-composer-note span {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-glass] .g-composer-note button {
+  flex: none;
+  min-height: var(--ct);
+  margin: -8px -6px -8px 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tint);
+  font: inherit;
+  font-weight: 600;
+}
+
+/* The line above the text already says why Send is off. */
+html[data-glass] .g-composer-host:has([data-testid="model-note"][data-blocks]) [data-testid="composer-send-blocked"] {
+  display: none;
+}
+
+/* What gives way on a narrow phone, set by the composer's fit. */
+html[data-glass] .g-composer-card:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) button.g-composer-tool:not(.gl) span {
+  display: none;
+}
+
+html[data-glass] .g-composer-card[data-fit="5"] .g-composer-tool.gl span,
+html[data-glass] .g-composer-card[data-fit="5"] .g-composer-tool.gl.on.bare {
+  display: none;
+}
+
+html[data-glass] .g-composer-card[data-fit="5"] .g-composer-tool:not(.gl) ~ .g-composer-tool:not(.gl) > svg.lucide-x,
+html[data-glass] .g-composer-card[data-fit="5"] .g-composer-tool:not(.gl):has(~ .g-composer-tool:not(.gl)) > svg.lucide-x {
+  display: none;
+}
+
 /* A grouped list: one light card, hairlines between rows. */
 html[data-glass] .g-composer-template-list {
   margin: 0 16px 16px;

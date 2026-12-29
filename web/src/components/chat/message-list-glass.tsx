@@ -72,10 +72,16 @@ function readMessagesScroller(): HTMLElement | null {
   );
 }
 
-function captureHeldScroll(): void {
+// Call just before the glass list replaces the old one.
+export function captureHeldScroll(): void {
+  heldScroll = null;
+  heldScroller = null;
   const node = readMessagesScroller();
   if (!node) return;
   heldScroller = node;
+  // Where the old list scrolled itself, or the start of a list it has not
+  // scrolled yet, is not a place the reader chose.
+  if (Math.abs(node.scrollTop - Number(node.dataset.listTop ?? 0)) <= 1) return;
   const question = node.querySelector<HTMLElement>("[data-message-id]");
   heldScroll = {
     top: node.scrollTop,
@@ -83,10 +89,6 @@ function captureHeldScroll(): void {
       ? question.getBoundingClientRect().top - node.getBoundingClientRect().top
       : null,
   };
-}
-
-if (typeof window !== "undefined") {
-  captureHeldScroll();
 }
 
 function messageIdOf(child: ReactNode): string | null {
@@ -804,6 +806,17 @@ export function MessageListGlass({
         (disjoint && !prev.some((id) => id.startsWith("local-"))))
     ) {
       dropHeldScroll();
+    }
+
+    // Another chat has its own end. New local ids, and this chat's local ids
+    // becoming saved ids, are still the same chat.
+    if (
+      prev !== null &&
+      prev.length > 0 &&
+      (current.length === 0 ||
+        (disjoint && !prev.some((id) => id.startsWith("local-"))))
+    ) {
+      holdRestoreRef.current = false;
     }
 
     if (firstCommit || disjoint) {

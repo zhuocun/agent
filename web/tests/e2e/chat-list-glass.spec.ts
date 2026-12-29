@@ -824,14 +824,17 @@ test.describe("phone list before the glass sidebar arrives", () => {
       }
       await expect.poll(() => asked).toBeGreaterThan(0);
       // A webpack build holds the shell, and sometimes the whole app, on this
-      // stylesheet; a Turbopack build does not. Open the list after the shell
-      // when it comes, and queue the tap when it cannot.
-      await page
+      // stylesheet; a Turbopack build does not. Without the shell there is no
+      // list to watch yet, so it is opened once the stylesheet is in.
+      const shell = await page
         .getByTestId("app-shell-glass")
         .waitFor({ state: "attached", timeout: 5_000 })
-        .catch(() => {});
-      await page.getByRole("button", { name: "Open sidebar" }).click();
-      await page.waitForTimeout(500);
+        .then(
+          () => true,
+          () => false,
+        );
+      const open = page.getByRole("button", { name: "Open sidebar" });
+      if (shell) await open.click();
       await expect(placeholder(page)).toHaveCount(0);
       // A press that is down when the stylesheet arrives keeps its control.
       const touch = { pointerType: "touch", pointerId: 99, bubbles: true };
@@ -843,6 +846,11 @@ test.describe("phone list before the glass sidebar arrives", () => {
       // Counted once: a placeholder that had shown would give up and leave.
       expect(await placeholder(page).count()).toBe(0);
       await page.locator("body").dispatchEvent("pointerup", touch);
+      if (!shell) {
+        await waitForBootstrap(page);
+        await shellReady(page);
+        await open.click();
+      }
       await expect(placeholder(page)).toBeVisible();
     });
   }

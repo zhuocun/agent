@@ -459,6 +459,11 @@
   padding: 0 16px 12px;
 }
 
+/* A pushed edit page is not hosted, so its cards need the same side space. */
+:root[data-glass] .g-set .g-pane > .e2-body {
+  padding-inline: 16px;
+}
+
 :root[data-glass] .g-status-hero {
   display: grid;
   justify-items: center;

@@ -3456,10 +3456,10 @@ async def stream_and_persist(
                         breakdown=breakdown,
                         cost_confidence="exact",
                         is_byok=(
-                        fallback_api_key is not None
-                        if attr_binding is fallback_binding
-                        else is_byok_turn
-                    ),
+                            fallback_api_key is not None
+                            if attr_binding is fallback_binding
+                            else is_byok_turn
+                        ),
                         substitution=ev.substitution,
                         substituted_provider=ev.substituted_provider,
                         substituted_model=ev.substituted_model,

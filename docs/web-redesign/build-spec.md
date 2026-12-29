@@ -856,7 +856,7 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 2. A tool chip loses its word, Research or JSON, and shows its icon and the X. The button's arrow goes; it is also gone whenever a tool chip is on.
 3. The name takes its short form: Flash, Haiku, Sonnet, Opus. V4 Pro stays V4 Pro, because "Pro" is the plan. This list is fixed in the client.
 4. A long OpenAI id is cut with an ellipsis.
-5. The name goes and the effort stays. Then "Search Off" beside the globe loses its word, the plain globe goes, because the plus menu has Web Search, and with two tools on their chips lose the X. Pressing a chip still removes it.
+5. The name goes and the effort stays. Then "Search Off" beside the globe loses its word, the plain globe goes, because the plus menu has Web Search, and with two tools on their chips lose the X. Pressing a chip still removes it. If the row is still too narrow, the effort's text goes from 15 to 12 px, keeping its type and colour; the button stays at least 44 px wide and high, and nothing goes below 12 px.
 6. Only at 320 with the largest text, when both sides of Compare are Instant: the placeholder goes. The field keeps its name.
 
 Widths at the button's fixed 15 px, measured in Inter; measure again in SF Pro:

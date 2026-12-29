@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, holdScript } from "./glass-helpers";
 import { BE_URL, reloadIntoConversation, waitForBootstrap } from "./helpers";
 
 const TURNS = 45;
@@ -25,26 +25,17 @@ function answer(turn: number, paragraphs: number, codeLines?: number): string {
   );
 }
 
-// One real exchange, repeated in the response to the next read of the chat.
-// The page starts wide; `width` and `height` apply before the chat is opened.
-async function openLongChat(
+type LongChat = {
+  turns?: number;
+  firstAnswerParagraphs?: number;
+  codeLines?: number;
+};
+
+// One real exchange, repeated in the response to each later read of the chat.
+async function seedLongChat(
   page: Page,
-  {
-    turns = TURNS,
-    firstAnswerParagraphs = 1,
-    codeLines,
-    width = 1280,
-    height = 800,
-  }: {
-    turns?: number;
-    firstAnswerParagraphs?: number;
-    codeLines?: number;
-    width?: number;
-    height?: number;
-  } = {},
-): Promise<void> {
-  await gotoWithGlass(page);
-  await waitForBootstrap(page);
+  { turns = TURNS, firstAnswerParagraphs = 1, codeLines }: LongChat = {},
+): Promise<string> {
   const made = await page.request.post(`${BE_URL}/api/conversations`, {
     data: { selectedTierId: "fast" },
   });
@@ -78,6 +69,27 @@ async function openLongChat(
     ).flat();
     await route.fulfill({ response, json: body });
   });
+  return id;
+}
+
+// The page starts wide; `width` and `height` apply before the chat is opened.
+async function openLongChat(
+  page: Page,
+  {
+    width = 1280,
+    height = 800,
+    beforeReload,
+    ...chat
+  }: LongChat & {
+    width?: number;
+    height?: number;
+    beforeReload?: () => Promise<void>;
+  } = {},
+): Promise<string> {
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  const id = await seedLongChat(page, chat);
+  await beforeReload?.();
   if (width < 768) {
     await page.setViewportSize({ width, height });
     await page.reload();
@@ -91,6 +103,11 @@ async function openLongChat(
   } else {
     await reloadIntoConversation(page, id);
   }
+  await expectChat(page, chat.turns ?? TURNS);
+  return id;
+}
+
+async function expectChat(page: Page, turns: number): Promise<void> {
   await expect(page.getByTestId("message-list-row").first()).toHaveAttribute(
     "aria-setsize",
     String(turns * 2),
@@ -214,6 +231,103 @@ for (const [name, leave] of [
     expect((await place(page)).below).toBeGreaterThan(900);
   });
 }
+
+// The glass list arrives after the old list is already showing a chat.
+const LONG = { turns: 60, codeLines: 30 };
+
+// Opens one long chat in the old list, with a second one in the sidebar.
+async function openBeforeGlassList(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  let release = async () => {};
+  let second = "";
+  await openLongChat(page, {
+    ...LONG,
+    beforeReload: async () => {
+      second = await seedLongChat(page, { ...LONG, turns: 50 });
+      release = await holdScript(page, "message-list-glass");
+    },
+  });
+  const list = page.getByRole("region", { name: "Messages" });
+  await stopped(page);
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  return {
+    list,
+    release: () => release(),
+    other: page
+      .locator(`[data-conversation-id="${second}"]`)
+      .getByTestId("sidebar-conversation-link")
+      .locator("visible=true"),
+  };
+}
+
+// Waits until the list has stopped scrolling.
+async function stopped(page: Page): Promise<void> {
+  await page.getByRole("region", { name: "Messages" }).evaluate(async (el) => {
+    let last = -1;
+    let same = 0;
+    while (same < 10) {
+      await new Promise((done) => setTimeout(done, 50));
+      same = el.scrollTop > 0 && el.scrollTop === last ? same + 1 : 0;
+      last = el.scrollTop;
+    }
+  });
+}
+
+async function expectGlassListAtEnd(page: Page): Promise<void> {
+  await expect(
+    page.locator('[data-glass-mount="message-list-glass"]'),
+  ).toBeAttached();
+  await expect.poll(async () => (await place(page)).below).toBeLessThan(2);
+}
+
+test("a glass list that arrives over an open long chat shows its end", async ({
+  page,
+}) => {
+  const { release } = await openBeforeGlassList(page);
+  await release();
+  await expectGlassListAtEnd(page);
+});
+
+test("another chat opens at its end after the glass list arrived over one", async ({
+  page,
+}) => {
+  const { release, other } = await openBeforeGlassList(page);
+  await release();
+  await other.click();
+  await expectChat(page, 50);
+  await expectGlassListAtEnd(page);
+});
+
+test("a chat pressed as the glass list arrives does not get the old place", async ({
+  page,
+}) => {
+  const { list, release, other } = await openBeforeGlassList(page);
+  await list.evaluate((el) => {
+    el.scrollTop = 5000;
+  });
+  await other.hover();
+  await page.mouse.down();
+  await release();
+  await page.mouse.up();
+  await expectChat(page, 50);
+  await expectGlassListAtEnd(page);
+});
+
+test("a glass list that arrives after Jump to latest shows the end", async ({
+  page,
+}) => {
+  const { list, release } = await openBeforeGlassList(page);
+  await list.evaluate((el) => {
+    el.scrollTop = 5000;
+  });
+  await page.getByRole("button", { name: "Jump to latest" }).click();
+  await expect
+    .poll(() => list.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(5000);
+  await stopped(page);
+  await release();
+  await expectGlassListAtEnd(page);
+});
 
 test("only the newest question keeps its options button in a long glass chat", async ({
   page,

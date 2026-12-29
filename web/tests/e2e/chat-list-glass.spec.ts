@@ -509,3 +509,34 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
     await expect(glass).toBeAttached();
   });
 });
+
+test("the install row leaves the account its own line", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await expect(
+    page.locator('[data-glass-mount="sidebar-glass"]'),
+  ).toBeAttached();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      Object.assign(new Event("beforeinstallprompt"), {
+        prompt: async () => undefined,
+        userChoice: Promise.resolve({ outcome: "dismissed" }),
+      }),
+    );
+  });
+  const row = page.getByTestId("install-app-row");
+  await expect(row).toBeVisible();
+  const account = page.locator(".g-acct");
+  const name = account.locator(".g-clip").first();
+  const rowBox = (await row.boundingBox())!;
+  expect((await account.boundingBox())!.y).toBeGreaterThanOrEqual(
+    rowBox.y + rowBox.height,
+  );
+  // The whole name shows.
+  expect(
+    await name.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  expect((await name.boundingBox())!.width).toBeGreaterThan(30);
+});
+

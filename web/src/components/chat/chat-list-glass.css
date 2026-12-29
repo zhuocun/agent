@@ -318,6 +318,10 @@ html[data-glass] .g-list-foot {
   flex: none;
   gap: 2px;
 }
+/* A line of its own, or it takes the account's room. */
+html[data-glass] .g-list-foot > [data-testid="install-app-row"] {
+  flex: 0 0 100%;
+}
 html[data-glass] .g-acct {
   display: flex;
   align-items: center;

@@ -51,6 +51,7 @@ export function AppHeaderGlass({
   sidebarOpen,
   title,
   compareSlot,
+  emptyChat,
   menuOpenRef,
 }: AppHeaderImplProps & { title?: string }) {
   const shell = useGlassShell();
@@ -87,11 +88,21 @@ export function AppHeaderGlass({
     : !phone && !listHidden
       ? 0
       : (listHidden ? 1 : 0) + (onOpenCommandPalette ? 1 : 0) + (phone ? 0 : 1);
+  // A new chat on a wide screen has nothing to put in a menu, so its two
+  // actions stand in the bar.
+  const newChatPair =
+    !phone &&
+    !compareOpen &&
+    emptyChat &&
+    onToggleTemporary &&
+    onToggleCompare;
   const rightCount = phoneCompare
     ? 0
     : compareOpen && !phone
       ? 1
-      : 1 +
+      : newChatPair
+        ? 2
+        : 1 +
         (phone ? 1 : 0) +
         (onShareConversation && canShareConversation && !phone ? 1 : 0);
   const plateGap = phone ? 4 : 6;
@@ -215,7 +226,21 @@ export function AppHeaderGlass({
             <Share aria-hidden className="size-5" />
           </IconButtonGlass>
         ) : null}
-        {compareOpen && !phone ? null : (
+        {newChatPair ? (
+          <>
+            <IconButtonGlass
+              label="Temporary chat"
+              aria-pressed={Boolean(isTemporary)}
+              onClick={onToggleTemporary}
+            >
+              <Ghost aria-hidden className="size-5" />
+            </IconButtonGlass>
+            <IconButtonGlass label="Compare models" onClick={onToggleCompare}>
+              <Columns2 aria-hidden className="size-5" />
+            </IconButtonGlass>
+          </>
+        ) : null}
+        {newChatPair || (compareOpen && !phone) ? null : (
           <MenuGlass>
             <MenuGlassTrigger
               ref={menuTriggerRef}
@@ -235,7 +260,7 @@ export function AppHeaderGlass({
               >
                 Temporary chat
               </MenuGlassCheckboxItem>
-              {phone && onToggleCompare ? (
+              {onToggleCompare ? (
                 <MenuGlassItem
                   icon={<Columns2 aria-hidden className="size-4" />}
                   onClick={onToggleCompare}

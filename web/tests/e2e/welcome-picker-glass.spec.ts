@@ -15,7 +15,12 @@ async function waitForWelcomeGlass(page: Page): Promise<void> {
   ).toBeAttached({ timeout: 15_000 });
 }
 
+// A wide new chat has a toolbar button; the phone has it in the Chat menu.
 async function startTemporaryChat(page: Page): Promise<void> {
+  if (page.viewportSize()!.width >= 768) {
+    await page.getByRole("button", { name: "Temporary chat" }).click();
+    return;
+  }
   await page.getByRole("button", { name: "Chat menu" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
 }
@@ -730,4 +735,100 @@ test.describe("glass picker arriving while the current one is in use", () => {
       await expect(trigger).toBeFocused();
     });
   }
+});
+
+test.describe("glass new chat toolbar and spacing", () => {
+  async function open(page: Page, width: number, height: number) {
+    await page.setViewportSize({ width, height });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await expect(
+      page.locator('[data-glass-mount="composer-glass"]'),
+    ).toBeAttached();
+  }
+
+  for (const width of [820, 1280]) {
+    test(`a wide new chat has temporary chat and compare at ${width}`, async ({
+      page,
+    }) => {
+      await open(page, width, 900);
+      const toolbar = page.locator(".g-toolbar");
+      const temporary = toolbar.getByRole("button", { name: "Temporary chat" });
+      const menu = toolbar.getByRole("button", { name: "Chat menu" });
+      await expect(temporary).toHaveAttribute("aria-pressed", "false");
+      await expect(
+        toolbar.getByRole("button", { name: "Compare models" }),
+      ).toBeVisible();
+      await expect(menu).toHaveCount(0);
+
+      await temporary.click();
+      await expect(temporary).toHaveAttribute("aria-pressed", "true");
+      await temporary.click();
+      await expect(temporary).toHaveAttribute("aria-pressed", "false");
+
+      // A chat with messages keeps Compare in its menu.
+      await page.getByTestId("composer-textarea").fill("Fill the chat");
+      await page.getByTestId("composer-send").click();
+      await expect(temporary).toHaveCount(0);
+      await menu.click();
+      await page.getByRole("menuitem", { name: "Compare Models" }).click();
+      await expect(
+        toolbar.getByRole("button", { name: "Close Compare" }),
+      ).toBeVisible();
+    });
+  }
+
+  test("the composer sits 26 px under the greeting on a wide screen", async ({
+    page,
+  }) => {
+    await open(page, 1280, 800);
+    await expect(page.locator('[data-home="true"]')).toBeAttached();
+    await expect
+      .poll(async () => {
+        const title = (await page
+          .getByRole("heading", { level: 1 })
+          .boundingBox())!;
+        const card = (await page.locator(".g-composer-card").boundingBox())!;
+        return Math.round(card.y - (title.y + title.height));
+      })
+      .toBe(26);
+  });
+
+  test("the composer sits 28 px under the notice on a phone", async ({
+    page,
+  }) => {
+    await open(page, 390, 844);
+    await expect
+      .poll(async () => {
+        const notice = (await page
+          .getByTestId("ai-interaction-disclosure")
+          .boundingBox())!;
+        const card = (await page.locator(".g-composer-card").boundingBox())!;
+        return Math.round(card.y - (notice.y + notice.height));
+      })
+      .toBe(28);
+  });
+
+  test("the first send keeps a visible page title", async ({ page }) => {
+    await open(page, 1280, 800);
+    // Hold the reply, so the server has not named the chat yet.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/conversations/*/messages", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page
+      .getByTestId("composer-textarea")
+      .fill("Name this chat from what I asked, then keep going");
+    await page.getByTestId("composer-send").click();
+    await expect(page.locator(".g-toolbar h1")).toHaveText(
+      "Name this chat from what I asked, then keep",
+    );
+    release();
+  });
 });

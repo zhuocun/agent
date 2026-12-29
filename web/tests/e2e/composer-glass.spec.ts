@@ -947,6 +947,107 @@ test.describe("glass composer", () => {
     });
   }
 
+  for (const tool of ["json-mode-toggle", "deep-research-toggle"]) {
+    test(`a new-chat draft keeps ${tool} across another chat`, async ({
+      page,
+    }) => {
+      await openSignedIn(page, 1280, 800);
+      const field = page.getByTestId("composer-textarea");
+      await field.fill("first chat");
+      await page.getByTestId("composer-send").click();
+      await expect(page.getByTestId("assistant-message")).toHaveAttribute(
+        "data-status",
+        "done",
+      );
+      await page.getByTestId("sidebar-new-chat").click();
+      await field.fill("my draft");
+      await page.getByTestId("composer-more-actions").click();
+      await page.getByTestId(tool).click();
+      await page.keyboard.press("Escape");
+
+      await page.getByTestId("sidebar-conversation-link").first().click();
+      await expect(field).toHaveValue("");
+      await page.getByTestId("sidebar-new-chat").click();
+      await expect(field).toHaveValue("my draft");
+      await page.getByTestId("composer-more-actions").click();
+      await expect(page.getByTestId(tool)).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+    });
+  }
+
+  test("a send that needs Pro offers billing, not another send", async ({
+    page,
+  }) => {
+    await page.route("**/api/conversations", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fulfill({
+        status: 402,
+        json: {
+          error: {
+            code: "PRO_REQUIRED",
+            severity: "warning",
+            title: "Upgrade required",
+            body: "This platform-paid route requires Pro.",
+            actions: [{ label: "View billing", kind: "open_settings" }],
+          },
+        },
+      });
+    });
+    await openSignedIn(page, 1280, 800);
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("needs Pro");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByText("Upgrade required").first()).toBeVisible();
+    await expect(field).toHaveValue("needs Pro");
+    await expect(page.getByRole("button", { name: "Send again" })).toHaveCount(
+      0,
+    );
+    await page.getByRole("button", { name: "View billing" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+  test("switching to a model without files says nothing when none are attached", async ({
+    page,
+  }) => {
+    await stubBootstrap(page, (body) => {
+      for (const tier of body.modelTiers) {
+        const base = {
+          providerId: tier.providerId,
+          label: tier.providerLabel,
+          status: "available",
+          modelLabel: tier.modelLabel,
+          supportsWebSearch: true,
+          supportsAttachments: true,
+          defaultRouteEligible: true,
+          dataPolicy: null,
+          listPriceInPerM: 0,
+          listPriceOutPerM: 0,
+        };
+        tier.providerOptions = [
+          base,
+          {
+            ...base,
+            providerId: "other",
+            label: "Other",
+            supportsAttachments: false,
+          },
+        ];
+      }
+    });
+    await openSignedIn(page, 1280, 800);
+    await modelModeTrigger(page).click();
+    await page.getByRole("button", { name: "Provider", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /Other/ }).click();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("composer-more-actions").click();
+    await expect(
+      page.getByRole("menuitem", { name: /^Attach File/ }),
+    ).toContainText("doesn't accept files");
+    await expect(page.getByText("Attachments were removed")).toHaveCount(0);
+  });
+
   test("globe follows the Search default from Settings", async ({ page }) => {
     await stubBootstrap(page, (body) => {
       body.preferences.webSearchDefault = false;

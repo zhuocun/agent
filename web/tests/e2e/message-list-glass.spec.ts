@@ -711,7 +711,8 @@ test.describe("glass message list", () => {
       }
       await route.continue();
     });
-    await askForApproval(page, { width: 390, height: 844 });
+    // Short enough that the button row ends within 12 px of the composer.
+    await askForApproval(page, { width: 390, height: 840 });
     const scroller = page.getByRole("region", { name: "Messages" });
     await expect(page.getByTestId("user-message-text")).toBeVisible();
     await page.waitForTimeout(500);

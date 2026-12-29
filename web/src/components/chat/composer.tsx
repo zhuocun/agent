@@ -806,13 +806,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         setAttachments([]);
         setPendingAttachmentReads(0);
         setAttachmentNotice(
-          reason === "unsupported"
+          reason === "unsupported" &&
+            (!document.documentElement.hasAttribute("data-glass") ||
+              attachmentsRef.current.length > 0 ||
+              pendingAttachmentReads > 0)
             ? "Attachments were removed because the current model does not support files."
             : null,
         );
         if (fileInputRef.current) fileInputRef.current.value = "";
       },
-      [],
+      [pendingAttachmentReads],
     );
 
     useEffect(() => {
@@ -1353,6 +1356,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       };
     }, []);
 
+    // The tools of the draft that is open. A change of chat sets the next
+    // chat's tools in the same render, so this updates after the save below.
+    const keyToolsRef = useRef(draftTools);
+
     // Restore / re-key the offline draft when the conversation changes (T02).
     // Setting state happens inside async `.then` callbacks (never synchronously
     // in the effect body) to stay clear of the repo's set-state-in-effect lint.
@@ -1397,6 +1404,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       let cancelled = false;
       const valueAtLoadStart = valueRef.current;
       const attachmentsAtLoadStart = attachmentsRef.current.length;
+      const outgoingDraft = (): ComposerDraft => {
+        const draft = snapshotDraft();
+        return document.documentElement.hasAttribute("data-glass")
+          ? { ...draft, tools: keyToolsRef.current }
+          : draft;
+      };
       void (async () => {
         // Leaving persisted storage must flush the live draft first. The later
         // restore can clear the composer, and an empty persist write would
@@ -1406,7 +1419,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
             prevKey === NEW_CHAT_DRAFT_KEY || prevKey === undefined
               ? null
               : prevKey,
-            snapshotDraft(),
+            outgoingDraft(),
             "persist",
             currentDraftGeneration(),
           );
@@ -1417,7 +1430,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         ) {
           scheduleDraftSave(
             prevKey === NEW_CHAT_DRAFT_KEY ? null : prevKey,
-            snapshotDraft(),
+            outgoingDraft(),
             "persist",
             currentDraftGeneration(),
           );
@@ -1641,6 +1654,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         cancelled = true;
       };
     }, [autoGrow, carryDraftToKey, draftKey, persistence]);
+
+    useEffect(() => {
+      keyToolsRef.current = draftTools;
+    }, [draftTools]);
 
     // Debounced save of the live draft under the active key. Empty drafts are
     // deleted by `saveDraft`, so a cleared composer never leaves a stale row.

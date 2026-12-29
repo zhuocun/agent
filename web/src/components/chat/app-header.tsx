@@ -58,6 +58,8 @@ export interface AppHeaderProps {
   // first turn lands a row.
   canShareConversation?: boolean;
   isTemporary?: boolean;
+  // No messages and none on the way.
+  emptyChat?: boolean;
   sidebarOpen?: boolean;
   // Decorative centered slot between the left/right control groups — used by
   // the welcome state for the serif wordmark. Absolutely positioned so it

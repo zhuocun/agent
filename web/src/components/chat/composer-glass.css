@@ -5,6 +5,8 @@ html[data-glass] .group\/composer.g-composer-host {
   /* Lift the current 80ch column cap, so the width never changes on send. */
   max-width: 720px;
   margin-inline: auto;
+  /* The card meets the content above it with no inset of its own. */
+  padding-top: 0;
   padding-left: 0;
   padding-right: 0;
 }

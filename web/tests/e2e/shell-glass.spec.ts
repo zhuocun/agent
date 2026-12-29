@@ -256,7 +256,12 @@ test.describe("glass shell and notices", () => {
     ).toHaveCount(1);
     await expect(page.getByRole("complementary", { name: "Chats" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Skip to message" })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Chat menu" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Temporary chat" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Compare models" }),
+    ).toBeVisible();
     await expect(page.getByTestId("composer-textarea")).toBeVisible();
   });
 

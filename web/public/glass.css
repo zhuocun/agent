@@ -79,6 +79,9 @@ html[data-glass] {
   html[data-glass] .g-toolbar .g-ibtn {
     width: 36px; height: 36px; border-radius: 18px;
   }
+  html[data-glass] .g-toolbar .g-ibtn[aria-pressed="true"] {
+    background: var(--lg-fill2);
+  }
 }
 html[data-glass].rt {
   --lg-tint: rgb(250, 250, 252);
@@ -410,6 +413,7 @@ html[data-glass] .g-ibtn {
   background: transparent; color: var(--label);
 }
 html[data-glass] .g-ibtn:active { opacity: .55; }
+html[data-glass] .g-toolbar .g-ibtn[aria-pressed="true"] { color: var(--tint); }
 html[data-glass] .g-ibtn:disabled,
 html[data-glass] .g-ibtn[aria-disabled="true"] {
   opacity: 1;

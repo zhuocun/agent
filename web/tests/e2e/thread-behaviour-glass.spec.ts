@@ -480,8 +480,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await page.getByRole("button", { name: "Chat menu" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+    await page.getByRole("button", { name: "Temporary chat" }).click();
     await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
 
     await setWebSearch(page, true);
@@ -516,8 +515,7 @@ test.describe("thread behaviour with the glass flag on", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await signInAsNewAccount(page);
-    await page.getByRole("button", { name: "Chat menu" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+    await page.getByRole("button", { name: "Temporary chat" }).click();
     await expect(page.getByTestId("temporary-chat-banner")).toHaveCount(0);
 
     await setWebSearch(page, true);

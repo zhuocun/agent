@@ -709,5 +709,25 @@ test.describe("glass picker arriving while the current one is in use", () => {
       await page.mouse.up();
       await expect(page.getByTestId("picker-advanced")).toBeVisible();
     });
+
+    test(`focus stays on the button after the picker swaps at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "model-mode-picker-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      const trigger = page.locator('[data-testid="model-mode-trigger"]:visible');
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const panel = page.getByTestId("picker-advanced");
+      await expect(panel).toBeVisible();
+      await release();
+      await page.keyboard.press("Escape");
+      await expect(
+        page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+      ).toBeAttached();
+      await expect(trigger).toBeFocused();
+    });
   }
 });

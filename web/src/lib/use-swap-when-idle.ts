@@ -1,4 +1,10 @@
-import { useEffect, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 import {
   loadDialogImpl,
@@ -10,8 +16,9 @@ const IDLE_CHECK_MS = 100;
 
 // A press, menu or dialog that replacing the panel in `host` would drop.
 export function hostInUse(host: HTMLElement): boolean {
-  // A press that has not become a click yet.
-  if (host.matches(":active")) return true;
+  // A press that has not become a click yet. A held Space marks only the
+  // button, not the elements around it.
+  if (host.matches(":active") || host.querySelector(":active")) return true;
   // An open menu, including one whose code is still loading.
   if (host.querySelector('[aria-haspopup][aria-expanded="true"]')) return true;
   if (document.querySelector('[role="menu"], [data-slot="dialog-content"]')) {
@@ -19,6 +26,22 @@ export function hostInUse(host: HTMLElement): boolean {
   }
   // A dialog that a menu item asked for, before its code has arrived.
   return overlaysAreRequested() && !peekModule(loadDialogImpl);
+}
+
+// Names the focused control so that the same one can be found after the swap.
+function focusedControl(host: HTMLElement): string | null {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !host.contains(active)) return null;
+  const { testid } = active.dataset;
+  const label = active.getAttribute("aria-label");
+  const own = testid
+    ? `[data-testid="${CSS.escape(testid)}"]`
+    : label
+      ? `[aria-label="${CSS.escape(label)}"]`
+      : "button";
+  const chat = active.closest<HTMLElement>("[data-conversation-id]")?.dataset
+    .conversationId;
+  return chat ? `[data-conversation-id="${CSS.escape(chat)}"] ${own}` : own;
 }
 
 // A replacement component can finish loading while the current one is in use.
@@ -32,6 +55,7 @@ export function useSwapWhenIdle(
   inUse: (host: HTMLElement) => boolean = hostInUse,
 ): boolean {
   const [shown, setShown] = useState(() => loaded);
+  const focusRef = useRef<{ host: HTMLElement; control: string } | null>(null);
 
   useEffect(() => {
     const host = markerRef.current?.parentElement;
@@ -46,12 +70,28 @@ export function useSwapWhenIdle(
       } else {
         idleChecks += 1;
       }
-      if (idleChecks === neededChecks) setShown(() => loaded);
-      else timer = window.setTimeout(check, IDLE_CHECK_MS);
+      if (idleChecks === neededChecks) {
+        const control = focusedControl(host);
+        focusRef.current = control ? { host, control } : null;
+        setShown(() => loaded);
+      } else {
+        timer = window.setTimeout(check, IDLE_CHECK_MS);
+      }
     };
     timer = window.setTimeout(check, 0);
     return () => window.clearTimeout(timer);
   }, [loaded, shown, markerRef, inUse]);
+
+  // The swap replaces every control, which drops focus to the page.
+  useLayoutEffect(() => {
+    const lost = focusRef.current;
+    focusRef.current = null;
+    if (!lost || document.activeElement !== document.body) return;
+    const target =
+      lost.host.querySelector<HTMLElement>(lost.control) ??
+      lost.host.querySelector<HTMLElement>("button");
+    target?.focus({ preventScroll: true });
+  }, [shown]);
 
   return shown === loaded;
 }

@@ -881,6 +881,10 @@ test.describe("glass composer", () => {
       ];
     });
     await openSignedIn(page, 390, 844);
+    // The current picker keeps Provider under Advanced, and an open one stays.
+    await expect(
+      page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
     await page.getByTestId("composer-more-actions").click();
     const search = page.getByTestId("web-search-toggle");
     await expect(search).toHaveAttribute("aria-checked", "false");

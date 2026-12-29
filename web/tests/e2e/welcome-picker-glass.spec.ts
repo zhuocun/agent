@@ -483,6 +483,56 @@ test.describe("glass new chat at the largest text size", () => {
       .toBeGreaterThanOrEqual(0);
   });
 
+  // `shift` is how far the greeting may move when the glass notice, 52 px tall
+  // on a phone and 48 px wide, replaces the 48 px plain one.
+  for (const { width, shift, glassSpace } of [
+    { width: 390, shift: 4, glassSpace: "52px" },
+    { width: 1280, shift: 0, glassSpace: "48px" },
+  ]) {
+    test(`the plain offline notice does not cover the greeting at ${width}`, async ({
+      page,
+      context,
+    }) => {
+      // The glass notice's script has not arrived when the network drops.
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/offline-banner-glass.*\.js/, async (route) => {
+        await held;
+        // Fetched outside the page, which is offline by now.
+        await route.fulfill({ response: await route.fetch() });
+      });
+      await open(page, width, 480);
+      await context.setOffline(true);
+      const notice = page.getByTestId("offline-banner");
+      const bell = page.locator(".g-welcome-bell");
+      const card = page.locator(".g-composer-card");
+      const gap = async () => {
+        const banner = await box(notice);
+        return (await box(bell)).y - (banner.y + banner.height);
+      };
+      await expect(notice).toBeVisible();
+      await expect(page.locator(".g-notice-slot")).toHaveCount(0);
+      await expect.poll(gap).toBeGreaterThanOrEqual(0);
+
+      const greetingBefore = (await box(bell)).y;
+      const cardBefore = await box(card);
+      release();
+      await expect(page.locator(".g-notice-slot")).toBeAttached();
+      await expect(page.locator("html")).toHaveCSS("--nt", glassSpace);
+      await expect.poll(gap).toBeGreaterThanOrEqual(0);
+      expect(
+        Math.abs((await box(bell)).y - greetingBefore),
+      ).toBeLessThanOrEqual(shift);
+      expect(await box(card)).toEqual(cardBefore);
+
+      await context.setOffline(false);
+      await expect(notice).toHaveCount(0);
+      await expect(page.locator("html")).toHaveCSS("--nt", "0px");
+    });
+  }
+
   test("a long draft with files keeps the composer below the toolbar", async ({
     page,
   }) => {

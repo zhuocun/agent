@@ -128,7 +128,7 @@ html[data-glass] .g-list-phone .g-rowwrap:not(:last-child)::after {
   left: 20px;
   right: 0;
   bottom: 0;
-  height: 0.5px;
+  height: var(--hair);
   background: var(--sep);
 }
 html[data-glass] .g-list-phone .g-selecting .g-rowwrap::after { left: 58px; }

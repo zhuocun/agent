@@ -1719,6 +1719,26 @@ test.describe("preboot welcome shell", () => {
     await expect(field).toHaveValue("typed before the frame");
   });
 
+  test("flag on keeps the focused composer through hydration", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    const hold = await holdFlaggedSwitch(page);
+    await page.goto("/?glass=1", { waitUntil: "commit" });
+    const field = page.getByTestId("composer-textarea");
+    // Empty on purpose: typed text would be carried over to a new field.
+    await field.click();
+    const fieldNode = await field.elementHandle();
+
+    hold.releaseScripts();
+    await expect(page.locator("[data-shell-main]")).toHaveCount(1);
+    expect(await fieldNode!.evaluate((node) => node.isConnected)).toBe(true);
+    await expect(field).toBeFocused();
+    hold.releaseGlass();
+    hold.releaseBootstrap();
+  });
+
   test("a signed-in draft keeps the composer still through takeover", async ({
     page,
   }) => {

@@ -989,6 +989,10 @@ test.describe("glass composer", () => {
       }
     });
     await openSignedIn(page, 1280, 800);
+    // The current picker's menu, once open, is not swapped for the glass one.
+    await expect(
+      page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
     await modelModeTrigger(page).click();
     await page.getByTestId("model-option-deepseek-v4-pro").click();
     await page.keyboard.press("Escape");

@@ -5,6 +5,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 
 import {
   loadDialogImpl,
@@ -100,7 +101,9 @@ export function useSwapWhenIdle(
       }
       if (idleChecks === neededChecks) {
         focusRef.current = holdFocus(host);
-        setShown(() => loaded);
+        // In this task: a render left for later lets a press land on the panel
+        // that is about to be replaced.
+        flushSync(() => setShown(() => loaded));
       } else {
         timer = window.setTimeout(check, IDLE_CHECK_MS);
       }

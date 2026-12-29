@@ -1062,9 +1062,7 @@ test.describe("area D glass research, tools and sources", () => {
     await expect(page.locator("aside.g-shell-details")).toHaveCount(0);
   });
 
-  test("a long chat keeps scrolled-away sources and drops replaced ones", async ({
-    page,
-  }) => {
+  async function openSourcesInLongChat(page: Page) {
     await start(page);
     await setTool(page, "web-search-toggle", true);
     await send(page, "What is the latest on Playwright?");
@@ -1076,14 +1074,24 @@ test.describe("area D glass research, tools and sources", () => {
     await trigger.click();
     await expect(details.getByTestId("source-card").first()).toBeVisible();
     const open = page.locator('.g-d-srcs[aria-expanded="true"]');
+    return { trigger, details, open };
+  }
+
+  test("a long chat keeps scrolled-away sources", async ({ page }) => {
+    const { details, open } = await openSourcesInLongChat(page);
 
     await scrollThread(page, "top");
     await expect(open).toHaveCount(0);
     await expect(details.getByTestId("source-card").first()).toBeVisible();
     await page.getByRole("button", { name: "Close details" }).click();
     await expect(page.getByTestId("composer-textarea")).toBeFocused();
+  });
 
-    await scrollThread(page, "bottom");
+  test("a long chat marks reopened sources after scrolling back", async ({ page }) => {
+    const { trigger, details, open } = await openSourcesInLongChat(page);
+    await page.getByRole("button", { name: "Close details" }).click();
+    await expect(details).toHaveCount(0);
+
     await trigger.click();
     await scrollThread(page, "top");
     await scrollThread(page, "bottom");

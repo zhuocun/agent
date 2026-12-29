@@ -253,9 +253,8 @@ test.describe("C29 RTL chevron mirroring", () => {
     await expectMirrored(reasoning);
     const pre = page.locator(".chat-md pre").last();
     await expect(pre).toBeVisible();
-    expect(await pre.evaluate((el) => getComputedStyle(el).direction)).toBe(
-      "ltr",
-    );
+    // The highlighted block replaces the plain one shortly after it shows.
+    await expect(pre).toHaveCSS("direction", "ltr");
 
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByTestId("palette-filter-toggle").click();

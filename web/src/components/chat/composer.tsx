@@ -16,6 +16,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   ArrowUp,
   Camera,
@@ -1268,7 +1269,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         onPrebootHandover();
         return;
       }
-      const saved = savedDraftForCombine();
+      const saved = visitCombineSettled ? "" : savedDraftForCombine();
       if (saved && !value.includes(saved)) return;
       onPrebootHandover();
     }, [draftKey, draftRestoreTick, onPrebootHandover, persistence, value]);
@@ -1366,6 +1367,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       userEditedRef.current = false;
       const markRestored = () => {
         restoredKeyRef.current = currentKey;
+        // The saved draft is where it belongs. The reader may now edit or
+        // clear it, and nothing waits to see it in the field again.
+        if (currentKey === NEW_CHAT_DRAFT_KEY && persistence === "persist") {
+          visitCombineSettled = true;
+        }
         setDraftRestoreTick((tick) => tick + 1);
       };
 
@@ -1373,10 +1379,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         const next = stored?.text ?? "";
         prevValueRef.current = next;
         valueRef.current = next;
-        setValue(next);
         const nextAttachments = stored?.attachments ?? [];
         attachmentsRef.current = nextAttachments;
-        setAttachments(nextAttachments);
         lastPersistedAttachmentsRef.current = nextAttachments;
         restoredDraftRef.current = stored
           ? {
@@ -1390,7 +1394,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
               tools: { ...toolsRef.current },
             };
         userEditedRef.current = false;
-        if (stored) onRestoreDraftToolsRef.current?.(stored.tools);
+        // Commit now. A key pressed before React got to it would land in the
+        // old field and replace the draft. The restore is marked done in the
+        // same commit, so the account handover paints with the draft.
+        restoredKeyRef.current = currentKey;
+        flushSync(() => {
+          setValue(next);
+          setAttachments(nextAttachments);
+          setDraftRestoreTick((tick) => tick + 1);
+          if (stored) onRestoreDraftToolsRef.current?.(stored.tools);
+        });
         requestAnimationFrame(autoGrow);
       };
 
@@ -1758,6 +1771,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
       // Restore only a previous saved draft, never the text just sent.
       const liveSavedDraft = savedDraftForCombine();
       const earlySaved =
+        !visitCombineSettled &&
         liveSavedDraft &&
         liveSavedDraft !== text &&
         !visible.startsWith(`${liveSavedDraft}\n`) &&

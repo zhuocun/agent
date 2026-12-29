@@ -395,6 +395,25 @@ function rowOverflows(card: HTMLElement): boolean {
 function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean) {
   // Only the phone's row gives up the button's arrow for a tool.
   card.dataset.tools = phoneLayout && toolsAreOn(liveState) ? "true" : "false";
+  // What is typed never changes what fits, and stepping through the levels lays
+  // the row out each time. So it runs again only when something else changed.
+  const row = card.querySelector(".g-composer-row");
+  const key = [
+    phoneLayout,
+    expanded,
+    card.clientWidth,
+    window.innerWidth,
+    card.dataset.tools,
+    getComputedStyle(field).fontSize,
+    row?.querySelectorAll("button").length,
+    row?.textContent,
+  ].join("|");
+  if (card.dataset.fitKey === key) {
+    const kept = card.dataset.fitPlaceholder ?? FIELD_NAME;
+    if (field.placeholder !== kept) field.placeholder = kept;
+    return;
+  }
+  card.dataset.fitKey = key;
   card.dataset.fit = "0";
   let placeholder = FIELD_NAME;
   setPillWidth(card);
@@ -414,6 +433,7 @@ function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean
       setPillWidth(card);
     }
   }
+  card.dataset.fitPlaceholder = placeholder;
   if (field.placeholder !== placeholder) field.placeholder = placeholder;
 }
 

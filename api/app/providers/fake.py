@@ -35,6 +35,11 @@ answer carrying a `provider_fallback` substitution. Distinct from
 `FORCE_RATE_LIMIT:`, which raises AFTER deltas (post-token) and therefore must
 NOT be retried.
 
+Forced V4 Pro outage: when `user_text` starts with `FORCE_V4_PRO_DOWN:`, only
+`deepseek-v4-pro` raises the same retryable error, so the real route selection
+answers with V4.1 Flash. `FORCE_FALLBACK_RETRY:` fails Flash as well, which
+shows the case where the stand-in is down too.
+
 Mermaid diagram: when `user_text` starts with `MERMAID:`, the provider emits the
 usual reasoning block then a single well-formed, closed fenced ```mermaid block
 as its answer (instead of the templated text). Exercises the FE's Streamdown
@@ -291,7 +296,11 @@ class FakeProvider:
         # fallback a binding whose `model_id == "fake-fallback"`, so the retry
         # streams a normal answer and the handler emits a `provider_fallback`
         # substitution. Exercises the handler's pre-token fallback seam E2E.
-        if user_text.startswith("FORCE_FALLBACK_RETRY:") and model_id != "fake-fallback":
+        if (
+            user_text.startswith("FORCE_FALLBACK_RETRY:") and model_id != "fake-fallback"
+        ) or (
+            user_text.startswith("FORCE_V4_PRO_DOWN:") and model_id == "deepseek-v4-pro"
+        ):
             raise AppError(
                 ErrorEnvelope(
                     code="PROVIDER_UPSTREAM",

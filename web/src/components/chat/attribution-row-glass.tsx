@@ -81,7 +81,9 @@ export function AttributionRowGlass({
         <div className="g-attr g-foot-model">
           {substitution && !effort ? null : (
             <span>
-              {research ?? servedModelLabel}
+              <span className="g-attr-model">
+                {research ?? servedModelLabel}
+              </span>
               {effort && !research ? (
                 <>
                   {" "}

@@ -30,11 +30,11 @@ export const EFFORTS: Record<
   },
 };
 
-// The outlined tag after a model's name, so "V4 Pro" and "Max" never read as one
-// product. The wrapper's accessible name says the effort.
+// The effort after a model's name, in its own type and colour, so "V4 Pro" and
+// "Max" never read as one product. The wrapper's accessible name says the effort.
 export function EffortTagGlass({ effort }: { effort: EffortId }): JSX.Element {
   return (
-    <span className="g-effort-tag" data-testid="effort-tag">
+    <span className="g-effort-tag" data-testid="effort-tag" data-e={effort}>
       {EFFORTS[effort].label}
     </span>
   );

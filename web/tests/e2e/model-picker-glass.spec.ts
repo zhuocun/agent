@@ -834,9 +834,10 @@ test.describe("model picker: Undo, focus and keys", () => {
           () => !!document.activeElement?.closest(".g-model-pane"),
         );
       await expect.poll(inPage).toBe(true);
-      // Every Tab stop can be seen.
-      for (let step = 0; step < 6; step += 1) {
-        await page.keyboard.press("Tab");
+      // Every Tab stop on the page can be seen: the two rows and Back. Past its
+      // ends a wide popover closes, so the walk stays inside.
+      for (const key of ["Tab", "Shift+Tab", "Shift+Tab"]) {
+        await page.keyboard.press(key);
         const hidden = await page.evaluate(
           () => !!document.activeElement?.closest(".sr-only"),
         );
@@ -948,4 +949,72 @@ test.describe("model picker: the way to keys and tools", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(arrow).toBeHidden();
   });
+});
+
+test.describe("model picker: the effort's type and colour", () => {
+  const style = (page: Page, scope: string) =>
+    page
+      .locator(`${scope} [data-testid="effort-tag"]:visible`)
+      .first()
+      .evaluate((node) => {
+        const css = getComputedStyle(node);
+        return {
+          level: node.getAttribute("data-e"),
+          italic: css.fontStyle,
+          weight: css.fontWeight,
+          border: css.borderTopWidth,
+          gradient: css.backgroundImage.startsWith("linear-gradient"),
+          sameInk: css.color === getComputedStyle(node.parentElement!).color,
+          sameSize: css.fontSize === getComputedStyle(node.parentElement!).fontSize,
+        };
+      });
+
+  test("each effort is italic at the name's size, without a border", async ({
+    page,
+  }) => {
+    await start(page);
+    for (const [effort, weight, gradient] of [
+      ["off", "600", false],
+      ["low", "600", false],
+      ["high", "600", true],
+      ["max", "700", true],
+    ] as const) {
+      await choose(page, [`effort-option-${effort}`]);
+      expect(await style(page, '[data-testid="model-mode-trigger"]')).toEqual({
+        level: effort,
+        italic: "italic",
+        weight,
+        border: "0px",
+        gradient,
+        sameInk: false,
+        sameSize: true,
+      });
+    }
+    // Text under an answer is small, so it takes the solid colour.
+    await send(page, "hello");
+    await answered(page);
+    expect(await style(page, '[data-testid="message-attribution"]')).toMatchObject({
+      level: "max",
+      italic: "italic",
+      gradient: false,
+      sameInk: false,
+    });
+  });
+
+  for (const [name, media] of [
+    ["Increase Contrast", { contrast: "more" }],
+    ["forced colours", { forcedColors: "active" }],
+  ] as const) {
+    test(`${name} leaves only the type`, async ({ page }) => {
+      await page.emulateMedia(media);
+      await start(page);
+      await choose(page, ["effort-option-max"]);
+      expect(await style(page, '[data-testid="model-mode-trigger"]')).toMatchObject({
+        italic: "italic",
+        weight: "700",
+        gradient: false,
+        sameInk: true,
+      });
+    });
+  }
 });

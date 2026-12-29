@@ -1431,7 +1431,7 @@ async def stream_and_persist(
         await usage_repo.increment_for_period(
             session,
             user_id=user_id,
-            cost_usd_delta=cost_usd,
+            cost_usd_delta=turn_money.platform_share_usd(cost_usd),
             is_byok=is_byok_turn,
             monthly_quota_usd=(
                 monthly_quota_usd_override
@@ -1838,12 +1838,13 @@ async def stream_and_persist(
                 search_budget=turn_search_budget,
             )
             started_at = turn_money.stamp_call_start()
-            return price_provider_call(
+            priced = price_provider_call(
                 raw,
                 binding=fb_binding,
                 image_count=image_attachment_count,
                 started_at=started_at,
             )
+            return priced if fb_api_key is None else turn_money.track_own_key(priced)
 
         return _make
 
@@ -2643,6 +2644,7 @@ async def stream_and_persist(
                 server_state, error_envelope
             )
         attribution_payload = attribution.model_dump(by_alias=True, exclude_none=True)
+        turn_money.mark_own_key_share(attribution_payload, cost_usd)
         persist_status = status
         persist_parts = parts
         persist_cost = cost_usd
@@ -2833,7 +2835,7 @@ async def stream_and_persist(
                     await usage_repo.increment_for_period(
                         fresh_db,
                         user_id=user_id,
-                        cost_usd_delta=billable_cost,
+                        cost_usd_delta=turn_money.platform_share_usd(billable_cost),
                         is_byok=is_byok_turn,
                         monthly_quota_usd=(
                             monthly_quota_usd_override
@@ -3090,7 +3092,7 @@ async def stream_and_persist(
                         await usage_repo.increment_for_period(
                             fresh_db,
                             user_id=user_id,
-                            cost_usd_delta=billable_cost,
+                            cost_usd_delta=turn_money.platform_share_usd(billable_cost),
                             is_byok=is_byok_turn,
                             monthly_quota_usd=(
                                 monthly_quota_usd_override
@@ -3606,7 +3608,7 @@ async def stream_and_persist(
                     await usage_repo.increment_for_period(
                         db,
                         user_id=user_id,
-                        cost_usd_delta=pause_billable_cost,
+                        cost_usd_delta=turn_money.platform_share_usd(pause_billable_cost),
                         is_byok=is_byok_turn,
                         monthly_quota_usd=(
                             monthly_quota_usd_override
@@ -3737,6 +3739,7 @@ async def stream_and_persist(
             persist_parts = parts
             persist_cost = billable_cost
             persist_server_state = None
+            turn_money.mark_own_key_share(attribution_payload, billable_cost)
             persist_attribution = attribution_payload
             persist_status = "done"
             if continue_target_id is not None:
@@ -3802,7 +3805,7 @@ async def stream_and_persist(
                 await usage_repo.increment_for_period(
                     db,
                     user_id=user_id,
-                    cost_usd_delta=billable_cost,
+                    cost_usd_delta=turn_money.platform_share_usd(billable_cost),
                     is_byok=is_byok_turn,
                     monthly_quota_usd=(
                         monthly_quota_usd_override

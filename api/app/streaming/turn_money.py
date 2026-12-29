@@ -23,10 +23,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.agentic import budget
 from app.config import Settings
+from app.messages.continue_in_place import OWN_KEY_COST_KEY
 from app.providers.pricing import compute_cost_breakdown, pricing_now
 from app.providers.protocol import Complete, ProviderEvent, UsageUpdate
 from app.providers.tiers import TierBinding
@@ -79,6 +80,9 @@ class TurnMoney:
         self.billed_at: datetime = pricing_now()
         self.priced_cost_usd: float = 0.0
         self._priced_usage = None
+        # Spend on the person's saved key by fallback calls inside an agentic
+        # run. A turn wholly on their key is marked `is_byok` instead.
+        self.own_key_cost_usd: float = 0.0
 
     def stamp_call_start(self) -> datetime:
         """Record the start of the next provider call and return that instant.
@@ -89,6 +93,40 @@ class TurnMoney:
         started_at = pricing_now()
         self.billed_at = started_at
         return started_at
+
+    async def track_own_key(
+        self, stream: AsyncIterator[ProviderEvent]
+    ) -> AsyncIterator[ProviderEvent]:
+        """Count one priced provider call as the person's own spend.
+
+        Counted per event, so a call that is stopped or fails part way still
+        counts what it had reported.
+        """
+        counted = 0.0
+        async for event in stream:
+            usage = (
+                event
+                if isinstance(event, UsageUpdate)
+                else event.usage
+                if isinstance(event, Complete)
+                else None
+            )
+            if usage is not None and usage.priced_cost_usd is not None:
+                self.own_key_cost_usd += usage.priced_cost_usd - counted
+                counted = usage.priced_cost_usd
+            yield event
+
+    def platform_share_usd(self, billable_usd: float) -> float:
+        """The part of this leg's newly billable cost the platform paid."""
+        return max(0.0, billable_usd - self.own_key_cost_usd)
+
+    def mark_own_key_share(
+        self, attribution: dict[str, Any], billable_usd: float | None
+    ) -> None:
+        """Note on a stored receipt what the per-chat cap must leave out."""
+        share = min(self.own_key_cost_usd, billable_usd or 0.0)
+        if share > 0:
+            attribution[OWN_KEY_COST_KEY] = share
 
     def rebind(self, binding: TierBinding) -> None:
         """Point the pricers at the route a provider fallback retry switched to."""

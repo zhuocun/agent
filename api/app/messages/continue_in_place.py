@@ -535,6 +535,16 @@ def _breakdown_of(attribution: object) -> dict[str, Any] | None:
     return dict(breakdown) if isinstance(breakdown, dict) else None
 
 
+# Stored attribution only (the wire schema drops it): how much of the row's
+# `cost_usd` the person's own key paid on a turn the platform otherwise paid for.
+OWN_KEY_COST_KEY = "ownKeyCostUsd"
+
+
+def own_key_cost_usd(attribution: object) -> float:
+    value = attribution.get(OWN_KEY_COST_KEY) if isinstance(attribution, dict) else None
+    return float(value) if isinstance(value, (int, float)) else 0.0
+
+
 def call_was_billed(attribution: object, cost_usd: float | None) -> bool:
     if isinstance(cost_usd, (int, float)) and float(cost_usd) > 0:
         return True
@@ -621,6 +631,9 @@ def merge_continue_attribution(
         calls.append(call_breakdown)
     payload = dict(call_attribution)
     payload["costUsd"] = total_cost
+    own_key = own_key_cost_usd(base_attribution) + own_key_cost_usd(call_attribution)
+    if own_key > 0:
+        payload[OWN_KEY_COST_KEY] = own_key
     if calls:
         payload["callBreakdowns"] = deepcopy(calls)
         if _rates_agree(calls):

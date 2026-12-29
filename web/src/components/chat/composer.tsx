@@ -1405,6 +1405,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
         // old field and replace the draft. The restore is marked done in the
         // same commit, so the account handover paints with the draft.
         restoredKeyRef.current = currentKey;
+        // flushSync does not commit while a stylesheet React manages is still
+        // loading, so put the text in the field directly as well.
+        if (ref.current) ref.current.value = next;
         flushSync(() => {
           setValue(next);
           setAttachments(nextAttachments);

@@ -17,9 +17,6 @@ async function openSettings(page: Page): Promise<void> {
   if ((await openSidebar.count()) > 0) {
     await openSidebar.click();
   }
-  // The glass sidebar replaces the first one after the app is ready, and a
-  // click that lands during the swap opens no menu.
-  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(

@@ -634,6 +634,34 @@ test.describe("phone list before the glass sidebar arrives", () => {
     expect(await places()).toEqual(before);
   });
 
+  test("the rows arrive where their bars were", async ({ page }) => {
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    for (let i = 0; i < 3; i++) {
+      const created = await page.request.post(`${BE_URL}/api/conversations`, {
+        data: { selectedTierId: "fast" },
+      });
+      expect(created.ok()).toBe(true);
+    }
+    const release = await holdScript(page, "sidebar-glass");
+    await page.reload();
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const list = page.locator(".g-shell-list-screen");
+    const tops = async (row: string) => [
+      (await list.locator(".g-gh").first().boundingBox())!.y,
+      (await list.locator(row).nth(0).boundingBox())!.y,
+      (await list.locator(row).nth(2).boundingBox())!.y,
+    ];
+    await expect(list.locator(".g-skr")).toHaveCount(3);
+    const bars = await tops(".g-skr");
+
+    await release();
+    await expect(list.locator(".g-rowwrap")).toHaveCount(3);
+    const rows = await tops(".g-rowwrap");
+    rows.forEach((top, i) => expect(top).toBeCloseTo(bars[i]!, 0));
+  });
+
   test("bars stand for the known chats and New Chat works", async ({ page }) => {
     await holdScript(page, "sidebar-glass");
     await gotoWithGlass(page);
@@ -687,10 +715,34 @@ test.describe("phone list before the glass sidebar arrives", () => {
     await holdScript(page, "sidebar-glass");
     await page.route("**/api/bootstrap", (route) => route.abort());
     await gotoWithGlass(page);
+    // Nothing else marks this page as loaded: its bootstrap fails.
+    await expect(page.getByTestId("app-shell-glass")).toBeAttached();
     await page.getByRole("button", { name: "Open sidebar" }).click();
     const notice = page.locator("[data-sidebar-wait]").getByRole("alert");
     await expect(notice).toContainText("Couldn't Load Your Chats");
-    await expect(notice.getByRole("button", { name: "Try Again" })).toBeVisible();
+    const retry = notice.getByRole("button", { name: "Try Again" });
+    await expect(retry).toBeVisible();
+
+    // Settings styles .g-empty too. Check the gaps once its rule has arrived.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement("div"));
+          probe.className = "g-empty";
+          const { display } = getComputedStyle(probe);
+          probe.remove();
+          return display;
+        }),
+      )
+      .toBe("grid");
+    const gaps = await notice.evaluate((node) => {
+      const boxes = [...node.children].map((c) => c.getBoundingClientRect());
+      return boxes
+        .slice(1)
+        .map((box, i) => Math.round(box.top - boxes[i]!.bottom));
+    });
+    // Icon, title, text, Try Again.
+    expect(gaps).toEqual([8, 8, 20]);
   });
 
   test("a sidebar script that fails to load shows the current sidebar at once", async ({

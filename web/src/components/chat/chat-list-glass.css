@@ -190,6 +190,11 @@ html[data-glass] .g-clip {
   font-size: var(--bd);
   line-height: var(--bd-l);
 }
+/* The second line of a row keeps its own smaller type. */
+html[data-glass] :where(.g-rowwrap) .g-row .meta .g-clip {
+  font-size: inherit;
+  line-height: inherit;
+}
 html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap { border-radius: 10px; margin: 0 8px; }
 html[data-glass] .g-list:not(.g-list-phone) .g-row {
   background: none;
@@ -279,7 +284,8 @@ html[data-glass] mark.g-hit {
   text-underline-offset: 3px;
   text-decoration-color: var(--tint);
 }
-html[data-glass] .g-empty {
+html[data-glass] .g-empty,
+html[data-glass] .g-list .g-empty {
   padding: 18vh 40px 0;
   text-align: center;
   display: flex;
@@ -405,6 +411,9 @@ html[data-glass] .g-tok.on {
   font-weight: 600;
 }
 html[data-glass] .g-skr { padding: 14px 20px; min-height: 62px; }
+/* Each bar sits where the text it stands for will. */
+html[data-glass] .g-list-phone .g-gh .sk { margin: calc((var(--hl-l) - 10px) / 2) 0; }
+html[data-glass] .g-list-phone .g-skr { padding: 15px 20px 14px; }
 html[data-glass] .g-list:not(.g-list-phone) .g-skr { padding: 13px 20px; min-height: 58px; }
 html[data-glass] .g-ren {
   position: absolute;

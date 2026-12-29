@@ -18,7 +18,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-top: calc(var(--g-top) + 44px + 20px + var(--nt));
-  scroll-padding-bottom: calc(var(--dockb, 68px) + 12px);
+  scroll-padding-bottom: calc(var(--dockb, 68px) + 68px);
 }
 
 :root[data-glass] .g-msg-col {
@@ -31,6 +31,11 @@
   padding-left: 18px;
   padding-right: 18px;
   padding-bottom: calc(var(--dockb, 68px) + 24px);
+}
+
+/* Room for a waiting button row to rest 68px above the composer. */
+:root[data-glass] .g-msg-col[data-approval-pending] {
+  padding-bottom: calc(var(--dockb, 68px) + 68px);
 }
 
 :root[data-glass] .g-msg-row {

@@ -576,6 +576,25 @@ test.describe("glass picker arriving while the current one is in use", () => {
       await expect(page.getByTestId("picker-advanced")).toBeVisible();
     });
 
+    test(`a held button still opens a panel as the composer arrives at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await holdScript(page, "model-mode-picker-glass");
+      const release = await holdScript(page, "composer-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      const glass = page.locator('[data-glass-mount="composer-glass"]');
+      await expect(glass).toHaveCount(0);
+      await page.locator('[data-testid="model-mode-trigger"]:visible').hover();
+      await page.mouse.down();
+      await release();
+      await page.mouse.up();
+      await expect(page.getByTestId("picker-advanced")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(glass).toBeAttached();
+    });
+
     test(`focus stays on the button after the picker swaps at ${width}`, async ({
       page,
     }) => {

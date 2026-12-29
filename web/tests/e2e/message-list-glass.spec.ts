@@ -567,10 +567,17 @@ test.describe("glass message list", () => {
     await expect(continueButton).toBeVisible();
     await expect(continueButton).toHaveText("Continue");
     await assistant.getByTestId("message-actions-overflow").click();
+    // Wait for the menu: Escape before it is up is lost, and nothing can be
+    // pressed past an open menu.
+    const menu = page.getByRole("menu");
+    await expect(
+      menu.getByRole("menuitem", { name: "Regenerate", exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("menuitem", { name: "Continue" }),
     ).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
     await continueButton.click();
     await expect(assistant).toHaveAttribute("data-status", "done", {
       timeout: 20_000,

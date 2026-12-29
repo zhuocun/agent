@@ -3613,9 +3613,9 @@ export function ChatThread() {
 
   // Create a project. Optimistic insert with a temporary id replaced by the
   // server row on success; rollback + toast on failure.
-  const handleCreateProject = (name: string) => {
+  const handleCreateProject = (name: string): Promise<boolean> => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed) return Promise.resolve(false);
     const tempId = `temp-project-${crypto.randomUUID()}`;
     const optimistic: Project = {
       id: tempId,
@@ -3624,11 +3624,12 @@ export function ChatThread() {
       updatedAt: new Date().toISOString(),
     };
     setProjects((prev) => [optimistic, ...prev]);
-    void createProject({ name: trimmed })
+    return createProject({ name: trimmed })
       .then((created) => {
         setProjects((prev) =>
           prev.map((p) => (p.id === tempId ? created : p)),
         );
+        return true;
       })
       .catch((cause) => {
         setProjects((prev) => prev.filter((p) => p.id !== tempId));
@@ -3644,32 +3645,79 @@ export function ChatThread() {
                 ? cause.message
                 : undefined,
         });
+        return false;
       });
   };
 
   // Shared optimistic project-settings update (rename + the settings panel).
-  const handleUpdateProject = (id: string, patch: ProjectUpdateInput) => {
-    const previous = projects;
-    const target = previous.find((p) => p.id === id);
-    if (!target) return;
+  // Per project field: the newest value the server has accepted and how many
+  // writes are still out. Responses can arrive late, out of order and in any
+  // mix of success and failure.
+  const projectWritesRef = useRef(
+    new Map<string, { accepted: unknown; acceptedAt: string; pending: number }>(),
+  );
+  const handleUpdateProject = (
+    id: string,
+    patch: ProjectUpdateInput,
+  ): Promise<boolean> => {
+    const target = projects.find((p) => p.id === id);
+    if (!target) return Promise.resolve(false);
+    const writes = projectWritesRef.current;
+    const keys = Object.keys(patch) as (keyof ProjectUpdateInput)[];
+    for (const key of keys) {
+      const write = writes.get(`${id}:${key}`) ?? {
+        accepted: target[key],
+        acceptedAt: "",
+        pending: 0,
+      };
+      write.pending += 1;
+      writes.set(`${id}:${key}`, write);
+    }
     setProjects((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...patch } : p)),
     );
-    void updateProject(id, patch).catch((cause) => {
-      setProjects(previous);
-      if (cause instanceof ApiError) setLiveMessage(cause.title);
-      showToast({
-        severity: "error",
-        title:
-          cause instanceof ApiError ? cause.title : "Couldn't update project",
-        body:
-          cause instanceof ApiError
-            ? cause.body
-            : cause instanceof Error
-              ? cause.message
-              : undefined,
-      });
-    });
+    // Once nothing is out for a field, show what the server holds.
+    const settle = (saved: Project | null) => {
+      for (const key of keys) {
+        const write = writes.get(`${id}:${key}`);
+        if (!write) continue;
+        // A late response to an earlier write holds an older row. The
+        // server's timestamps share one ISO format, so they order as text.
+        if (saved && saved.updatedAt >= write.acceptedAt) {
+          write.accepted = saved[key];
+          write.acceptedAt = saved.updatedAt;
+        }
+        write.pending -= 1;
+        if (write.pending > 0) continue;
+        writes.delete(`${id}:${key}`);
+        const value = write.accepted;
+        setProjects((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, [key]: value } : p)),
+        );
+      }
+    };
+    return updateProject(id, patch).then(
+      (saved) => {
+        settle(saved);
+        return true;
+      },
+      (cause) => {
+        settle(null);
+        if (cause instanceof ApiError) setLiveMessage(cause.title);
+        showToast({
+          severity: "error",
+          title:
+            cause instanceof ApiError ? cause.title : "Couldn't update project",
+          body:
+            cause instanceof ApiError
+              ? cause.body
+              : cause instanceof Error
+                ? cause.message
+                : undefined,
+        });
+        return false;
+      },
+    );
   };
 
   const handleRenameProject = (id: string, name: string) => {
@@ -3680,14 +3728,14 @@ export function ChatThread() {
 
   // Delete a project. Conversations are un-filed (BE SET NULL); reflect that
   // locally by clearing membership on any conversation that pointed at it.
-  const handleDeleteProject = (id: string) => {
+  const handleDeleteProject = (id: string): Promise<boolean> => {
     const previousProjects = projects;
     const previousConversations = conversations;
     setProjects((prev) => prev.filter((p) => p.id !== id));
     setConversations((prev) =>
       prev.map((c) => (c.projectId === id ? { ...c, projectId: null } : c)),
     );
-    void deleteProject(id).catch((cause) => {
+    return deleteProject(id).then(() => true, (cause) => {
       setProjects(previousProjects);
       setConversations(previousConversations);
       if (cause instanceof ApiError) setLiveMessage(cause.title);
@@ -3702,6 +3750,7 @@ export function ChatThread() {
               ? cause.message
               : undefined,
       });
+      return false;
     });
   };
 
@@ -3730,9 +3779,9 @@ export function ChatThread() {
   };
 
   // Create a tag. Optimistic insert with a temp id swapped for the server row.
-  const handleCreateTag = (name: string) => {
+  const handleCreateTag = (name: string): Promise<boolean> => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed) return Promise.resolve(false);
     const tempId = `temp-tag-${crypto.randomUUID()}`;
     const optimistic: Tag = {
       id: tempId,
@@ -3741,34 +3790,41 @@ export function ChatThread() {
       updatedAt: new Date().toISOString(),
     };
     setTags((prev) => [...prev, optimistic]);
-    void createTag({ name: trimmed })
+    return createTag({ name: trimmed })
       .then((created) => {
         setTags((prev) => prev.map((t) => (t.id === tempId ? created : t)));
+        return true;
       })
       .catch((cause) => {
         setTags((prev) => prev.filter((t) => t.id !== tempId));
         showMutationError(cause, "Couldn't create tag");
+        return false;
       });
   };
 
-  const handleRenameTag = (id: string, name: string) => {
+  const handleRenameTag = (id: string, name: string): Promise<boolean> => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed) return Promise.resolve(false);
     const previous = tags;
     const target = previous.find((t) => t.id === id);
-    if (!target || target.name === trimmed) return;
+    if (!target) return Promise.resolve(false);
+    if (target.name === trimmed) return Promise.resolve(true);
     setTags((prev) =>
       prev.map((t) => (t.id === id ? { ...t, name: trimmed } : t)),
     );
-    void updateTag(id, { name: trimmed }).catch((cause) => {
-      setTags(previous);
-      showMutationError(cause, "Couldn't rename tag");
-    });
+    return updateTag(id, { name: trimmed }).then(
+      () => true,
+      (cause) => {
+        setTags(previous);
+        showMutationError(cause, "Couldn't rename tag");
+        return false;
+      },
+    );
   };
 
   // Delete a tag. Optimistically drop the tag AND strip it from every
   // conversation's `tagIds` (the BE removes the join rows); rollback both.
-  const handleDeleteTag = (id: string) => {
+  const handleDeleteTag = (id: string): Promise<boolean> => {
     const previousTags = tags;
     const previousConversations = conversations;
     if (activeTagId === id) setActiveTagId(null);
@@ -3780,11 +3836,15 @@ export function ChatThread() {
           : c,
       ),
     );
-    void deleteTag(id).catch((cause) => {
-      setTags(previousTags);
-      setConversations(previousConversations);
-      showMutationError(cause, "Couldn't delete tag");
-    });
+    return deleteTag(id).then(
+      () => true,
+      (cause) => {
+        setTags(previousTags);
+        setConversations(previousConversations);
+        showMutationError(cause, "Couldn't delete tag");
+        return false;
+      },
+    );
   };
 
   // Full-replace a single conversation's tag set (PATCH tagIds).
@@ -5943,7 +6003,13 @@ export function ChatThread() {
           setPendingDeleteAccount(true);
         }}
         projects={projects}
+        onCreateProject={handleCreateProject}
         onUpdateProject={handleUpdateProject}
+        onDeleteProject={handleDeleteProject}
+        tags={tags}
+        onCreateTag={handleCreateTag}
+        onRenameTag={handleRenameTag}
+        onDeleteTag={handleDeleteTag}
         // Folded-in hub surfaces (formerly sibling dialogs). The Settings hub
         // now hosts Memory / Templates / Models / Shortcuts / Activity as tabs,
         // so these props feed the in-place bodies instead of opening a sibling.

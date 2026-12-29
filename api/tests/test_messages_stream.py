@@ -88,7 +88,8 @@ async def _collect_sse(
         assert resp.status_code == 200, await resp.aread()
         # Verify required headers.
         assert resp.headers.get("content-type", "").startswith("text/event-stream")
-        assert resp.headers.get("cache-control") == "no-store"
+        # `no-transform` keeps a compressing proxy from holding the stream back.
+        assert resp.headers.get("cache-control") == "no-store, no-transform"
         # Defeats nginx/CDN buffering (set in routes/conversations.py).
         assert resp.headers.get("x-accel-buffering") == "no"
         chunks: list[str] = []

@@ -80,6 +80,7 @@ import {
   type AccountInfo,
   type ModelTierId,
   type Project,
+  type Tag,
   type UserPreferences,
   type UsageBudget,
 } from "@/lib/types";
@@ -126,7 +127,18 @@ export interface SettingsDialogProps {
   // project's settings (default tier, retention, budget sub-cap, shared
   // instructions). Optional so embeddings that predate projects still type-check.
   projects?: Project[];
-  onUpdateProject?: (id: string, patch: ProjectUpdateInput) => void;
+  // Resolves false when the server refused, after the caller has said why.
+  onUpdateProject?: (
+    id: string,
+    patch: ProjectUpdateInput,
+  ) => void | Promise<boolean>;
+  // Creating, deleting and tags are offered by the flag-on design only.
+  onCreateProject?: (name: string) => Promise<boolean>;
+  onDeleteProject?: (id: string) => Promise<boolean>;
+  tags?: Tag[];
+  onCreateTag?: (name: string) => Promise<boolean>;
+  onRenameTag?: (id: string, name: string) => Promise<boolean>;
+  onDeleteTag?: (id: string) => Promise<boolean>;
 
   // --- Folded-in hub surfaces ---------------------------------------------
   // Memory/Templates/Models/Shortcuts/Activity used to be sibling dialogs the

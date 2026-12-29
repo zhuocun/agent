@@ -23,7 +23,6 @@ const AREA_MOUNTS = [
   "ai-disclosure-glass",
   "typing-indicator-glass",
   "model-mode-picker-glass",
-  "tier-picker-glass",
   "message-list-glass",
   "user-message-glass",
   "message-actions-glass",
@@ -251,7 +250,6 @@ async function exerciseFlaggedSurfaces(page: Page): Promise<Set<string>> {
   await page.getByTestId("byok-section-toggle").click();
   await expectMount(page, "byok-form-glass");
   await expectMount(page, "theme-toggle-glass");
-  await expectMount(page, "tier-picker-glass");
   await page.getByTestId("open-memory-button").click();
   await expectMount(page, "memory-dialog-glass");
   await remember();

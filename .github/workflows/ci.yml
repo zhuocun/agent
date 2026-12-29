@@ -93,7 +93,7 @@ jobs:
         run: uv run pytest
 
   # Playwright shards, split by measured time (web/scripts/shard-specs.mjs).
-  # Five coverage shards run every spec on pull requests and on main. Main also
+  # Six coverage shards run every spec on pull requests and on main. Main also
   # runs every spec uninstrumented in four shards, which deploy-api waits for.
   # A pull request runs one uninstrumented shard with only the specs whose
   # result depends on that build. The unsharded suite grew past the step limits:
@@ -262,14 +262,14 @@ jobs:
           echo "All web-e2e shards passed."
 
   web-coverage-shard:
-    name: web-coverage-shard (${{ matrix.shard }}/5)
+    name: web-coverage-shard (${{ matrix.shard }}/6)
     needs: changes
     if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       ENV: test
       PROVIDER_BACKEND: fake
@@ -343,7 +343,7 @@ jobs:
         # then runs the floor check, so a partial shard cannot pass coverage.
         run: |
           rm -rf coverage
-          specs=$(node scripts/shard-specs.mjs coverage ${{ matrix.shard }} 5)
+          specs=$(node scripts/shard-specs.mjs coverage ${{ matrix.shard }} 6)
           COVERAGE=1 pnpm exec playwright test --retries=1 $specs
         timeout-minutes: 35
 
@@ -437,12 +437,12 @@ jobs:
           pattern: nyc-output-*
           path: web/coverage/shards
 
-      - name: Require five non-empty shard reports
+      - name: Require six non-empty shard reports
         if: steps.gate.outputs.docs_only != 'true'
         working-directory: web
         # download-artifact succeeds when no artifact matches, and nyc
         # check-coverage exits 0 on empty input. Fail here unless shards
-        # 1-5 each contributed at least one non-empty JSON report.
+        # 1-6 each contributed at least one non-empty JSON report.
         run: node scripts/require-coverage-shards.mjs
 
       - name: Enforce coverage floor

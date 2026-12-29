@@ -273,7 +273,7 @@ export function MenuGlassContent({
     popup?.focus({ preventScroll: true });
   }, [fill?.page, motion, phone]);
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal className="g-menu-portal">
       <MenuPrimitive.Positioner
         className={cn("isolate", phone && "g-menu-phone-host")}
         style={{ zIndex: "var(--z-menu)" }}
@@ -591,7 +591,7 @@ export function MenuGlassSubContent({
   }, [children, phone, sub]);
   if (phone) return null;
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal className="g-menu-portal">
       <MenuPrimitive.Positioner
         className={cn("isolate", phone && "g-menu-phone-host")}
         style={{ zIndex: "var(--z-menu)" }}

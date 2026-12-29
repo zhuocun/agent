@@ -11,13 +11,15 @@ import {
   overlaysAreRequested,
   peekModule,
 } from "@/lib/lazy-overlay";
+import { pressed } from "@/lib/when-no-press";
 
 const IDLE_CHECK_MS = 100;
 
 // A press, menu or dialog that replacing the panel in `host` would drop.
 export function hostInUse(host: HTMLElement): boolean {
-  // A press that has not become a click yet. A held Space marks only the
-  // button, not the elements around it.
+  // A press that has not become a click yet. A finger is down before anything
+  // is :active, and a held Space marks only the button.
+  if (pressed()) return true;
   if (host.matches(":active") || host.querySelector(":active")) return true;
   // An open menu, including one whose code is still loading.
   if (host.querySelector('[aria-haspopup][aria-expanded="true"]')) return true;

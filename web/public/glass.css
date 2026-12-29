@@ -182,6 +182,11 @@ html[data-glass] [aria-disabled="true"] {
   pointer-events: none;
   cursor: default;
 }
+/* Send stays pressable while a saved draft waits to join: a press that ends
+   after the app is ready sends the typed text. */
+html[data-glass] [data-testid="composer-send"][aria-disabled="true"]:not(:disabled) {
+  pointer-events: auto;
+}
 html[data-glass] :disabled svg,
 html[data-glass] [aria-disabled="true"] svg {
   color: var(--label3);
@@ -518,6 +523,11 @@ html[data-glass] .g-menu-popup[data-closed] *,
 html[data-glass] [data-slot="popover-content"][data-closed],
 html[data-glass] [data-slot="popover-content"][data-closed] * {
   pointer-events: none !important;
+}
+/* A modal menu or confirm has its own backdrop with no z-index, so anything
+   stacked on the page or in a sheet stayed pressable beside it. */
+html[data-glass] .g-menu-portal > [role="presentation"][data-base-ui-inert] {
+  z-index: calc(var(--z-menu) - 1);
 }
 html[data-glass] .g-menu-phone-host {
   position: fixed !important;

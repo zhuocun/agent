@@ -3,9 +3,14 @@
 
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { disableGlass, enableGlass, gotoWithGlass } from "./glass-helpers";
 import {
-  modelModeTrigger,
+  disableGlass,
+  enableGlass,
+  gotoWithGlass,
+  revealGlassToolToggle,
+  setGlassToolToggle,
+} from "./glass-helpers";
+import {
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
@@ -48,13 +53,7 @@ async function pickCompareTier(
 }
 
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  const toggle = page.getByTestId("web-search-toggle");
-  await expect(toggle).toBeVisible({ timeout: 5_000 });
-  const checked = (await toggle.getAttribute("aria-checked")) === "true";
-  if (checked !== on) await toggle.click();
-  await page.keyboard.press("Escape");
+  await setGlassToolToggle(page, "web-search-toggle", on);
 }
 
 function collectSearchBodies(page: Page): Array<{ webSearch?: boolean }> {
@@ -175,9 +174,9 @@ test("pressing search in Compare changes the opened chat and waits for the next 
   expect(firstAnswer).toContain("Based on the sources");
 
   await exitCompare(page);
-  await modelModeTrigger(page).click();
-  await page.getByTestId("picker-advanced").click();
-  await expect(page.getByTestId("web-search-toggle")).toHaveAttribute(
+  await expect(
+    await revealGlassToolToggle(page, "web-search-toggle"),
+  ).toHaveAttribute(
     "aria-checked",
     "false",
   );

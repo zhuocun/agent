@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, holdScript } from "./glass-helpers";
 import { BE_URL, waitForBootstrap } from "./helpers";
 
 async function seedChat(page: Page, prompt: string): Promise<void> {
@@ -296,30 +296,6 @@ test.describe("glass chat list and search", () => {
 
 // Holds the scripts whose URL contains `name`. The returned release lets them
 // through and waits until one has arrived and had time to take effect.
-async function holdScript(
-  page: Page,
-  name: string,
-): Promise<() => Promise<void>> {
-  const isScript = (url: string) => url.includes(name) && !url.includes(".css");
-  let open: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  await page.route(
-    (url) => isScript(url.href),
-    async (route) => {
-      await held;
-      await route.continue();
-    },
-  );
-  return async () => {
-    const arrived = page.waitForResponse((response) => isScript(response.url()));
-    open();
-    await (await arrived).finished();
-    await page.waitForTimeout(1000);
-  };
-}
-
 test.describe("glass sidebar arriving while the current one is in use", () => {
   for (const width of [1280, 390] as const) {
     test(`an open menu stays, works, and then the sidebar swaps at ${width}`, async ({
@@ -377,7 +353,70 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
         page.locator('[data-glass-mount="sidebar-glass"]'),
       ).toBeAttached();
     });
+
+    test(`focus stays on the same chat when the sidebar swaps at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "sidebar-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await page.getByTestId("composer-textarea").fill("Focus across the swap");
+      await page.getByTestId("composer-send").click();
+      await expect(page.getByTestId("assistant-message")).toHaveAttribute(
+        "data-status",
+        "done",
+        { timeout: 20_000 },
+      );
+      if (width < 768) {
+        await page.getByRole("button", { name: "Open sidebar" }).click();
+      }
+      const row = page.getByTestId("sidebar-conversation-link");
+      await row.focus();
+      await release();
+      await expect(
+        page.locator('[data-glass-mount="sidebar-glass"]'),
+      ).toBeAttached();
+      await expect(row).toBeFocused();
+    });
   }
+
+  test("a held Space still presses its button before the sidebar swaps", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const release = await holdScript(page, "sidebar-glass");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    const glass = page.locator('[data-glass-mount="sidebar-glass"]');
+    await page.getByTestId("sidebar-select-toggle").focus();
+    await page.keyboard.down("Space");
+    await release();
+    await expect(glass).toHaveCount(0);
+    await page.keyboard.up("Space");
+    await expect(page.getByTestId("sidebar-bulk-bar")).toBeVisible();
+  });
+
+  test("focus stays in the phone list when its control has no glass twin", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const release = await holdScript(page, "sidebar-glass");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.getByRole("button", { name: "Collapse sidebar" }),
+    ).toBeFocused();
+    await release();
+    const list = page.locator(".g-shell-list-screen");
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    await expect
+      .poll(() => list.evaluate((node) => node.contains(document.activeElement)))
+      .toBe(true);
+  });
 
   test("a rename in progress is finished before the sidebar swaps", async ({
     page,

@@ -1,0 +1,733 @@
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
+
+import {
+  disableGlass,
+  enableGlass,
+  expectGlassOff,
+  gotoWithGlass,
+  holdScript,
+} from "./glass-helpers";
+import { waitForBootstrap } from "./helpers";
+
+async function waitForWelcomeGlass(page: Page): Promise<void> {
+  await expect(
+    page.locator('[data-glass-mount="welcome-screen-glass"]'),
+  ).toBeAttached({ timeout: 15_000 });
+}
+
+async function startTemporaryChat(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Chat menu" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Temporary chat" }).click();
+}
+
+test.describe("glass new chat and model picker", () => {
+  test("flag off keeps the current welcome and picker", async ({ page }) => {
+    await disableGlass(page);
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await expectGlassOff(page);
+    await expect(page.locator("[data-glass-mount]")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Got an idea/ })).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Suggested prompts" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Connect your API key/ }),
+    ).toBeVisible();
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+    await expect(page.getByTestId("picker-advanced")).toBeVisible();
+  });
+
+  test("flag on shows the greeting, notice, and no suggestions", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await expect(
+      page.getByRole("heading", { name: "Got an idea?", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.getByTestId("ai-interaction-disclosure")).toHaveText(
+      "Glassbell is an AI assistant and can make mistakes. Check important information.",
+    );
+    await expect(
+      page.getByRole("list", { name: "Suggested prompts" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /Connect your API key/ }),
+    ).toHaveCount(0);
+    await expect(page.locator(".g-welcome-bell")).toHaveCount(1);
+  });
+
+  test("the AI notice stays on a later new chat", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await expect(page.getByTestId("ai-interaction-disclosure")).toBeVisible();
+
+    await page.getByTestId("composer-textarea").fill("Keep the notice");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("user-message-text").first()).toBeVisible();
+    await expect(page.getByTestId("ai-interaction-disclosure")).toHaveCount(0);
+
+    await page.getByTestId("sidebar-new-chat").click();
+    await waitForWelcomeGlass(page);
+    await expect(page.getByTestId("ai-interaction-disclosure")).toBeVisible();
+  });
+
+  test("the picker title is Model", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+    await expect(page.getByRole("heading", { name: "Model" })).toBeVisible();
+    await expect(page.getByText("Model and reasoning")).toHaveCount(0);
+    await expect(page.getByTestId("picker-advanced")).toHaveCount(0);
+    await expect(page.getByTestId("web-search-toggle")).toHaveCount(0);
+    await expect(page.getByTestId("json-mode-toggle")).toHaveCount(0);
+    await expect(page.getByTestId("deep-research-toggle")).toHaveCount(0);
+  });
+
+  test("a temporary new chat replaces the greeting", async ({ page }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await startTemporaryChat(page);
+
+    await expect(
+      page.getByRole("heading", { name: "Temporary Chat", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByTestId("ai-interaction-disclosure")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Got an idea/ }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+
+    await startTemporaryChat(page);
+    await expect(
+      page.getByRole("heading", { name: "Got an idea?", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  });
+
+  test("phone Turn Off leaves temporary chat", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await startTemporaryChat(page);
+
+    await expect(
+      page.getByRole("heading", { name: "Temporary Chat", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await page
+      .locator(".g-welcome")
+      .getByRole("button", { name: "Turn Off", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Got an idea?", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  });
+
+  test("phone Turn Off asks before discarding a draft and a file", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await startTemporaryChat(page);
+
+    const field = page.getByTestId("composer-textarea");
+    await field.fill("Keep these words");
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("notes"),
+      });
+    const file = page.getByRole("button", { name: "Remove notes.txt" });
+    await expect(file).toBeVisible();
+
+    const turnOff = page
+      .locator(".g-welcome")
+      .getByRole("button", { name: "Turn Off", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Discard this message?" });
+    await turnOff.click();
+    await expect(dialog).toBeVisible();
+    await page.getByRole("button", { name: "Keep Editing" }).click();
+    await expect(field).toHaveValue("Keep these words");
+    await expect(file).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Temporary Chat", level: 1 }),
+    ).toBeVisible();
+
+    await turnOff.click();
+    await page.getByTestId("discard-temporary-draft").click();
+    await expect(
+      page.getByRole("heading", { name: "Got an idea?", level: 1 }),
+    ).toBeVisible();
+    await expect(field).toHaveValue("");
+    await expect(file).toHaveCount(0);
+  });
+
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`a long draft grows the composer downward at ${viewport.width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await waitForWelcomeGlass(page);
+      await expect(
+        page.locator('[data-glass-mount="composer-glass"]'),
+      ).toBeAttached();
+
+      const card = page.locator(".g-composer-card");
+      const heading = page.getByRole("heading", { level: 1 });
+      // The composer has docked into the welcome screen once it is fixed there.
+      await expect(page.locator('[data-home="true"]')).toBeAttached();
+      const restingCard = (await card.boundingBox())!;
+      const restingHeading = (await heading.boundingBox())!;
+
+      await page
+        .getByTestId("composer-textarea")
+        .fill(Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n"));
+      await expect
+        .poll(async () => (await card.boundingBox())!.height)
+        .toBeGreaterThan(restingCard.height + 200);
+
+      await expect
+        .poll(async () =>
+          Math.abs((await card.boundingBox())!.y - restingCard.y),
+        )
+        .toBeLessThan(2);
+      expect(
+        Math.abs((await heading.boundingBox())!.y - restingHeading.y),
+      ).toBeLessThan(2);
+      const grown = (await card.boundingBox())!;
+      const notice = (await page
+        .getByTestId("ai-interaction-disclosure")
+        .boundingBox())!;
+      expect(grown.y + grown.height).toBeLessThanOrEqual(notice.y);
+    });
+  }
+
+  test("Send stays disabled until the app is ready", async ({ page }) => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/bootstrap", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await enableGlass(page);
+    await page.goto("/?glass=1");
+    await expect(page.getByTestId("composer-textarea")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("composer-send")).toBeDisabled();
+    release?.();
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+  });
+
+  test("model radios move with arrows and name the visible text", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+    const group = page.getByRole("radiogroup", { name: "Model" });
+    await expect(group).toBeVisible();
+    await expectRadioGroupKeyboard(group);
+  });
+
+  test("settings model radios move with arrows and name the visible text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await expect(
+      page.locator('[data-glass-mount="tier-picker-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
+    await page.getByRole("button", { name: /Change model tier/ }).click();
+    const group = page.getByRole("radiogroup", { name: "Model" });
+    await expect(group).toBeVisible();
+    await expectRadioGroupKeyboard(group);
+  });
+
+  test("settings Default model chooses a tier with a click on a wide screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await chooseSettingsTierWithClick(page);
+  });
+
+  test("settings Default model chooses a tier with a click on a phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await chooseSettingsTierWithClick(page);
+  });
+
+  test("phone Settings stays put while the Model sheet is open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPhoneSettingsModelSheet(page);
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const back = page.locator('button[aria-label="Back to Settings"]');
+    await expect(back).toBeAttached();
+    const box = await back.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    const blocked = await page.evaluate(
+      ({ x, y }) => {
+        const node = document.elementFromPoint(x, y);
+        return Boolean(node?.closest(".g-scrim, .g-sheet"));
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(blocked).toBe(true);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await expect(settings.getByText("Default model")).toBeVisible();
+    await expect(settings.getByRole("button", { name: "General" })).toHaveCount(
+      0,
+    );
+
+    await settings.getByRole("button", { name: /Change model tier/ }).click();
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toBeVisible();
+    await page.locator(".g-sheet").getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
+    await expect(settings.getByText("Default model")).toBeVisible();
+
+    await settings.getByRole("button", { name: /Change model tier/ }).click();
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await expect(settings.getByText("Default model")).toBeVisible();
+
+    await settings.getByRole("button", { name: /Change model tier/ }).click();
+    const fast = page.getByRole("radio", { name: /^Fast/ });
+    await fast.scrollIntoViewIfNeeded();
+    await fast.click();
+    await expect(
+      settings.getByRole("button", { name: "Model: Fast. Change model tier." }),
+    ).toBeVisible();
+  });
+
+  test("the wide picker shows the full word Extended", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+    await expect(page.getByRole("heading", { name: "Model" })).toBeVisible();
+    const extended = page.getByRole("radio", { name: "Extended" });
+    await expect(extended).toBeVisible();
+    await expect(extended).toHaveText("Extended");
+    const clipped = await extended.evaluate(
+      (node) => node.scrollWidth > node.clientWidth + 1,
+    );
+    expect(clipped).toBe(false);
+  });
+});
+
+async function openPhoneSettingsModelSheet(page: Page): Promise<void> {
+  await enableGlass(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await waitForWelcomeGlass(page);
+
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "General" }).click();
+  await expect(
+    page.locator('[data-glass-mount="tier-picker-glass"]'),
+  ).toBeAttached({ timeout: 15_000 });
+  const trigger = settings.getByRole("button", { name: /Change model tier/ });
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  await expect(page.getByRole("radiogroup", { name: "Model" })).toBeVisible();
+}
+
+async function chooseSettingsTierWithClick(page: Page): Promise<void> {
+  await enableGlass(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await waitForWelcomeGlass(page);
+
+  const account = page.getByRole("button", { name: "Account menu" });
+  if (!(await account.isVisible())) {
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+  }
+  await account.click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings).toBeVisible();
+  const general = settings.getByRole("button", { name: "General" });
+  if (await general.isVisible()) {
+    await general.click();
+  }
+  await expect(
+    page.locator('[data-glass-mount="tier-picker-glass"]'),
+  ).toBeAttached({ timeout: 15_000 });
+
+  const trigger = settings.getByRole("button", { name: /Change model tier/ });
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const group = page.getByRole("radiogroup", { name: "Model" });
+  await expect(group).toBeVisible();
+  const fast = group.getByRole("radio", { name: /^Fast/ });
+  await expect(fast).toBeVisible();
+  await fast.scrollIntoViewIfNeeded();
+  const reachable = await fast.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const top = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    );
+    return top === node || node.contains(top);
+  });
+  expect(reachable).toBe(true);
+  await fast.click();
+  await expect(
+    settings.getByRole("button", { name: "Model: Fast. Change model tier." }),
+  ).toBeVisible();
+  await expect(settings).toBeVisible();
+}
+
+async function expectRadioGroupKeyboard(
+  group: ReturnType<Page["getByRole"]>,
+): Promise<void> {
+  const radios = group.getByRole("radio");
+  await expect(radios).toHaveCount(4);
+  const tabStops = await radios.evaluateAll((nodes) =>
+    nodes.map((node) => (node as HTMLElement).tabIndex),
+  );
+  expect(tabStops.filter((value) => value === 0)).toHaveLength(1);
+
+  const auto = radios.nth(0);
+  const fast = radios.nth(1);
+  await auto.focus();
+  await expect(auto).toBeFocused();
+  await auto.press("ArrowDown");
+  await expect(fast).toBeFocused();
+  await expect(fast).toHaveAttribute("aria-checked", "true");
+  await expect(auto).toHaveAttribute("aria-checked", "false");
+
+  const fastName = ((await fast.getAttribute("aria-label")) ?? "").trim();
+  const fastText = ((await fast.innerText()) ?? "").replace(/\s+/g, " ").trim();
+  expect(fastName === "Fast").toBe(false);
+  expect(fastText.startsWith("Fast")).toBe(true);
+  expect(fastText.length).toBeGreaterThan("Fast".length);
+  await expect(fast).toHaveAccessibleName(fastText);
+}
+
+// Text against the most common colour behind it, read from the painted pixels,
+// so anything drawn over the text counts.
+async function paintedContrast(page: Page, target: Locator): Promise<number> {
+  const png = (await target.screenshot()).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
+    const luminances: number[] = [];
+    const counts = new Map<number, number>();
+    for (let i = 0; i < rgba.length; i += 4) {
+      const [r, g, b] = [rgba[i], rgba[i + 1], rgba[i + 2]].map((value) => {
+        const c = value / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      luminances.push(light);
+      counts.set(light, (counts.get(light) ?? 0) + 1);
+    }
+    const ground = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+    // The sixth darkest pixel is solid ink, not a stray.
+    const ink = luminances.sort((a, b) => a - b)[5];
+    return (ground + 0.05) / (ink + 0.05);
+  }, png);
+}
+
+test.describe("glass new chat finish", () => {
+  test.use({ deviceScaleFactor: 2, colorScheme: "light" });
+
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`the AI notice reads clearly at ${viewport.width}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await waitForWelcomeGlass(page);
+      const notice = page.getByTestId("ai-interaction-disclosure");
+      await expect
+        .poll(() => paintedContrast(page, notice))
+        .toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  test("a scrolled Model panel keeps its title and glass in place", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 820, height: 500 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+
+    const panel = page.locator(".g-pop");
+    const title = panel.getByRole("heading", { name: "Model" });
+    const glass = panel.locator(":scope > .fx");
+    await expect(title).toBeVisible();
+    // Let the panel finish opening before recording where things sit.
+    await expect
+      .poll(async () => {
+        const before = await title.boundingBox();
+        await page.waitForTimeout(100);
+        return Math.abs((await title.boundingBox())!.y - before!.y);
+      })
+      .toBe(0);
+    const titleBefore = (await title.boundingBox())!;
+    const glassBefore = (await glass.boundingBox())!;
+
+    await panel.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect
+      .poll(() => panel.locator(".g-pane").evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0);
+    expect((await title.boundingBox())!.y).toBe(titleBefore.y);
+    expect((await glass.boundingBox())!.y).toBe(glassBefore.y);
+    expect(await panel.evaluate((node) => node.scrollTop)).toBe(0);
+  });
+
+  test("the first send fades the greeting out", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await waitForWelcomeGlass(page);
+    await page.getByTestId("composer-textarea").fill("Fade out");
+    await page.evaluate(() => {
+      const seen: number[] = [];
+      (window as unknown as { fade: number[] }).fade = seen;
+      const sample = () => {
+        const welcome = document.querySelector(".g-welcome");
+        if (welcome) seen.push(Number(getComputedStyle(welcome).opacity));
+        requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await page.getByTestId("composer-send").click();
+    await expect(page.locator(".g-welcome")).toHaveCount(0);
+    const fade = await page.evaluate(
+      () => (window as unknown as { fade: number[] }).fade,
+    );
+    expect(fade.some((value) => value > 0.05 && value < 0.95)).toBe(true);
+  });
+});
+
+// The largest text size, where the new chat no longer fits its window.
+test.describe("glass new chat at the largest text size", () => {
+  async function open(page: Page, width: number, height: number) {
+    await page.setViewportSize({ width, height });
+    await enableGlass(page);
+    await gotoWithGlass(page, "/?text=AX5");
+    await waitForBootstrap(page);
+    await expect(
+      page.locator('[data-glass-mount="welcome-screen-glass"]'),
+    ).toBeAttached({ timeout: 15_000 });
+    await expect(
+      page.locator('[data-glass-mount="composer-glass"]'),
+    ).toBeAttached();
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+  }
+
+  const box = async (target: Locator) => (await target.boundingBox())!;
+
+  async function scrollToEnd(page: Page) {
+    await page.locator(".g-welcome").evaluate((node) => {
+      const scroller = node.parentElement!;
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+  }
+
+  test("the offline notice does not cover the greeting", async ({
+    page,
+    context,
+  }) => {
+    await open(page, 768, 480);
+    await context.setOffline(true);
+    const notice = page.getByRole("status").filter({ hasText: /offline/i });
+    await expect(notice).toBeVisible();
+    await expect
+      .poll(async () => {
+        const bell = await box(page.locator(".g-welcome-bell"));
+        const banner = await box(notice);
+        return bell.y - (banner.y + banner.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+
+  test("a long draft with files keeps the composer below the toolbar", async ({
+    page,
+  }) => {
+    await open(page, 768, 480);
+    const card = page.locator(".g-composer-card");
+    await page
+      .getByTestId("composer-textarea")
+      .fill(Array(30).fill("line of text").join("\n"));
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles(
+        [1, 2, 3, 4].map((n) => ({
+          name: `f${n}.txt`,
+          mimeType: "text/plain",
+          buffer: Buffer.from("a"),
+        })),
+      );
+    await expect(card.getByRole("button", { name: "Remove f4.txt" })).toBeAttached();
+    // Before any scrolling, Send is wholly inside the window.
+    await expect(page.getByTestId("composer-send")).toBeInViewport({
+      ratio: 1,
+    });
+    await scrollToEnd(page);
+    const toolbar = await box(page.locator(".g-toolbar"));
+    await expect
+      .poll(async () => (await box(card)).y)
+      .toBeGreaterThanOrEqual(toolbar.y + toolbar.height - 0.5);
+  });
+
+  test.describe("on a touch phone", () => {
+    // Touch gets the larger type scale, where the text outgrows the screen.
+    test.use({ hasTouch: true, isMobile: true });
+
+    test("a temporary chat can be read from title to notice", async ({
+      page,
+    }) => {
+      await open(page, 390, 844);
+      await startTemporaryChat(page);
+      const title = page.getByRole("heading", {
+        name: "Temporary Chat",
+        level: 1,
+      });
+      await expect(title).toBeVisible();
+      const toolbar = await box(page.locator(".g-toolbar"));
+      await expect
+        .poll(async () => (await box(title)).y)
+        .toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+      await scrollToEnd(page);
+      await expect
+        .poll(async () => {
+          const notice = await box(
+            page.getByTestId("ai-interaction-disclosure"),
+          );
+          const card = await box(page.locator(".g-composer-card"));
+          return card.y - (notice.y + notice.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+    });
+  });
+});
+
+test.describe("glass picker arriving while the current one is in use", () => {
+  for (const width of [1280, 390] as const) {
+    test(`an open panel stays until it closes at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "model-mode-picker-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      const glass = page.locator('[data-glass-mount="model-mode-picker-glass"]');
+      await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+      const panel = page.getByTestId("picker-advanced");
+      await expect(panel).toBeVisible();
+      await release();
+      await expect(panel).toBeVisible();
+      await expect(glass).toHaveCount(0);
+
+      await page.keyboard.press("Escape");
+      await expect(glass).toBeAttached();
+    });
+
+    test(`a held button still opens a panel at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "model-mode-picker-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await page.locator('[data-testid="model-mode-trigger"]:visible').hover();
+      await page.mouse.down();
+      await release();
+      await page.mouse.up();
+      await expect(page.getByTestId("picker-advanced")).toBeVisible();
+    });
+
+    test(`focus stays on the button after the picker swaps at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const release = await holdScript(page, "model-mode-picker-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      const trigger = page.locator('[data-testid="model-mode-trigger"]:visible');
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const panel = page.getByTestId("picker-advanced");
+      await expect(panel).toBeVisible();
+      await release();
+      await page.keyboard.press("Escape");
+      await expect(
+        page.locator('[data-glass-mount="model-mode-picker-glass"]'),
+      ).toBeAttached();
+      await expect(trigger).toBeFocused();
+    });
+  }
+});

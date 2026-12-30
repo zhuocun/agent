@@ -409,10 +409,32 @@ export function MessageListGlass({
     }
     return null;
   }, [items]);
-  // Before the observer sees the answer grow.
+  // Before the observer sees the answer grow, and before a paint.
   useLayoutEffect(() => {
-    if (liveKey !== null) openEndRef.current = null;
-  }, [liveKey]);
+    if (liveKey === null) return;
+    openEndRef.current = null;
+    // Continue and an approved call have no question to rest on, and move
+    // nothing. Keep the room that the answer's buttons give up as they leave,
+    // and stop the browser anchoring on what follows the new text.
+    const el = scrollRef.current;
+    const col = contentRef.current;
+    const top = endPlaceRef.current?.top;
+    if (pinQuestion || !el || !col) return;
+    el.style.overflowAnchor = "none";
+    // Only a reader whom the shorter list cut to its end gets the room back.
+    if (top !== undefined && top > el.scrollTop && absoluteGapPx(el) < 1) {
+      col.style.minHeight = pinMinHeight(top);
+      el.scrollTop = top;
+    }
+    return () => {
+      // After the frame that draws the finished answer.
+      window.requestAnimationFrame(() =>
+        window.requestAnimationFrame(() => {
+          el.style.overflowAnchor = "auto";
+        }),
+      );
+    };
+  }, [liveKey, pinQuestion]);
   const prevIdsRef = useRef<string[] | null>(null);
   const isNew = (id: string | null): boolean => id !== null && entered.has(id);
   // Rows that take room. Hidden ones stay out of the height sums.
@@ -852,6 +874,8 @@ export function MessageListGlass({
 
     if (firstCommit || disjoint) {
       openEndRef.current = null;
+      // The room a Continue held belongs to the chat it was in.
+      if (contentRef.current && !pinQuestion) contentRef.current.style.minHeight = "";
       setEntered((cur) => (cur.size === 0 ? cur : new Set()));
       window.requestAnimationFrame(pinScrollForContent);
     } else if (grew) {
@@ -867,7 +891,7 @@ export function MessageListGlass({
     }
 
     prevIdsRef.current = current;
-  }, [dropHeldScroll, idsKey, pinScrollForContent]);
+  }, [dropHeldScroll, idsKey, pinQuestion, pinScrollForContent]);
 
   useEffect(() => {
     const content = contentRef.current;

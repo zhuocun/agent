@@ -170,8 +170,20 @@ for (const [name, width, height] of [
   });
 }
 
-test("Continue leaves a reopened glass chat where it is", async ({ page }) => {
-  const release = await holdAnswerAt(page, "continued");
+// From before the press, so the buttons that leave count too.
+async function expectTextStays(page: Page, press: () => Promise<void>): Promise<void> {
+  const asked = page.getByTestId("user-message-text").last();
+  const y = async () => (await asked.boundingBox())!.y;
+  const before = await y();
+  await press();
+  await expect(lastAnswer(page)).toHaveAttribute("data-status", "done", {
+    timeout: 20_000,
+  });
+  await page.waitForTimeout(1000);
+  expect(Math.abs((await y()) - before)).toBeLessThanOrEqual(1);
+}
+
+test("Continue leaves the text of a reopened glass chat where it is", async ({ page }) => {
   await open(page);
   const id = await saveChat(page, ["Earlier question"]);
   await reopen(page, id);
@@ -182,11 +194,13 @@ test("Continue leaves a reopened glass chat where it is", async ({ page }) => {
   await page.getByRole("button", { name: "Stop generating" }).click();
   await expect(lastAnswer(page)).toHaveAttribute("data-status", "stopped");
   await reopen(page, id);
-  await page.getByTestId("continue-turn").click();
-  await expect(lastAnswer(page)).toHaveAttribute("data-status", "streaming");
-  const list = messages(page);
-  await settle(list);
-  await stepUp(page, list, release);
+  await expectTextStays(page, () => page.getByTestId("continue-turn").click());
+});
+
+test("an approval leaves the text of a reopened glass chat where it is", async ({ page }) => {
+  await open(page);
+  await reopen(page, await saveChat(page, [`TOOL_APPROVE: ${LINES}`]));
+  await expectTextStays(page, () => page.getByTestId("tool-approve").click());
 });
 
 test("an approved call leaves a reopened glass chat where it is", async ({ page }) => {

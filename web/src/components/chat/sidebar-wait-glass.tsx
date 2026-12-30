@@ -24,6 +24,7 @@ import { ButtonGlass } from "@/components/ui/button-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import { PhoneDockGlass } from "@/components/chat/phone-dock-glass";
 
+import { useListTitle } from "@/lib/glass-shell-context";
 import type { ConversationSummary } from "@/lib/types";
 
 const BAR_WIDTHS = [78, 62, 86, 54, 72, 66, 80, 48];
@@ -112,6 +113,9 @@ export function SidebarWaitGlass({
   const draft = useDraftPreview();
   const preview = showNewChatDraft ? draft : null;
   const query = search.trim();
+  useListTitle(
+    query ? "" : (tags.find((tag) => tag.id === activeTagId)?.name ?? ""),
+  );
   // Unknown while the chats are still loading. Archived chats are searched, but
   // are not in the list otherwise.
   const listed = listLoading

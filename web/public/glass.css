@@ -287,6 +287,10 @@ html[data-glass] .lg.tinted > .fx .n {
 }
 html[data-glass] .lg.tinted > .fx .r { --lg-rim-a: rgba(255, 255, 255, .8); --lg-rim-b: rgba(255, 255, 255, .24); }
 html[data-glass].ic .fx .r { --lg-rim-w: 1.5px; }
+/* At increased contrast tinted glass is one flat fill, with no inner ring. */
+html[data-glass].ic .lg.tinted > .fx .e { display: none; }
+html[data-glass].ic .lg.tinted > .fx .a { inset: 0; border-radius: inherit; background: var(--tint); }
+html[data-glass].ic .lg.tinted > .fx .r { --lg-rim-a: var(--label); --lg-rim-b: var(--label); }
 html[data-glass].ic .fx .n,
 html[data-glass].ic .fx .g { display: none; }
 html[data-glass] .lg[data-glass-stacked] > .fx .a,
@@ -939,8 +943,12 @@ html[data-glass] .g-shell-details-float {
   margin: 0;
 }
 html[data-glass] .g-chats-title {
-  margin: 0; padding: 8px 20px 6px;
+  /* The space below is margin: a cut-off line would show in padding. */
+  margin: 0 0 calc(6px - .06em); padding: 8px 20px .06em;
   font-size: var(--lt); line-height: var(--lt-l); font-weight: 700; letter-spacing: .004em;
+  /* A project or tag can name the list: two lines at most. */
+  flex: none; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
 html[data-glass] .g-compare-slot {
   position: absolute; left: 0; right: 0; top: var(--g-top); z-index: var(--z-chrome);
@@ -1409,7 +1417,7 @@ html[data-glass] .g-lsearch input {
   border: 0;
   background: transparent;
   color: var(--label);
-  font-size: max(16px, var(--bd));
+  font-size: clamp(16px, var(--bd), 23px);
   outline: none;
 }
 html[data-glass] .g-lsearch input::placeholder { color: var(--label2); }
@@ -1504,8 +1512,17 @@ html[data-glass].ax .g-list-touch .g-rowwrap .g-row .t-bd {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  /* Room for the last line's descenders, which a fallback font draws below the
+     line box. The margin gives the space back. */
+  padding-bottom: .08em;
+  margin-bottom: -.08em;
 }
-html[data-glass].ax .g-list-touch .g-rowwrap .g-row .meta .g-clip { white-space: normal; }
+html[data-glass].ax .g-list-touch .g-rowwrap .g-row .meta .g-clip {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
 html[data-glass] :where(.g-rowwrap) .g-row:focus-visible { outline-offset: -3px; }
 html[data-glass] .g-drf { font-weight: 600; color: var(--label); margin-right: 6px; }
 html[data-glass] mark.g-hit {
@@ -1575,6 +1592,18 @@ html[data-glass] .g-phone-dock {
   pointer-events: none;
 }
 html[data-glass] .g-phone-dock > * { pointer-events: auto; }
+/* Rows fade out under the two controls. It takes no presses: the dock passes its
+   pointer-events: none on to it. */
+html[data-glass] .g-phone-dock::before {
+  content: ""; position: absolute; inset: -26px 0 0;
+  background: linear-gradient(transparent,
+    color-mix(in srgb, var(--bg) 35%, transparent) 45%,
+    color-mix(in srgb, var(--bg) 42%, transparent) 72%,
+    color-mix(in srgb, var(--bg) 82%, transparent));
+}
+@media (forced-colors: active) {
+  html[data-glass] .g-phone-dock::before { content: none; }
+}
 html[data-glass] .g-dock-field {
   flex: 1;
   min-width: 0;

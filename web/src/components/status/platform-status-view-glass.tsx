@@ -144,7 +144,11 @@ function StatusLoadingGlass(): JSX.Element {
         <div>
           <div className="fp-status-hero status-wait-hero">
             <SkeletonGlass width={24} height={24} announce={false} />
-            <SkeletonGlass width="62%" height={28} announce={false} />
+            <SkeletonGlass
+              width="calc(var(--t1) * 11.7)"
+              height={28}
+              announce={false}
+            />
             <div className="status-wait-lines">
               <SkeletonGlass width="100%" height={16} announce={false} />
               <SkeletonGlass width="92%" height={16} announce={false} />
@@ -154,7 +158,10 @@ function StatusLoadingGlass(): JSX.Element {
           <SkeletonGlass
             width="100%"
             announce={false}
-            style={{ height: "var(--status-card-h)" }}
+            style={{
+              height: "var(--status-card-h)",
+              borderRadius: "var(--status-card-r)",
+            }}
           />
         </div>
       </div>

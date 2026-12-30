@@ -1257,9 +1257,9 @@ html[data-glass] .g-steps {
 /* The Status page's grey bars, sized like the loaded page: a 34 or 29 px title
    line, the description's lines and three rows. The old page's wait and the
    glass loading state both use them. */
-html[data-glass] { --status-card-h: 156px; }
+html[data-glass] { --status-card-h: 156px; --status-card-r: 26px; }
 @media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
-  html[data-glass] { --status-card-h: 126px; }
+  html[data-glass] { --status-card-h: 126px; --status-card-r: 16px; }
 }
 html[data-glass] .status-wait-hero > .sk:nth-child(2) {
   margin-block: calc((var(--t1-l) - 28px) / 2);

@@ -721,23 +721,47 @@ test.describe("glass full pages", () => {
     );
   }
 
-  test("the glass status page takes the answer the visit already asked for", async ({
-    page,
-  }) => {
-    await enableGlass(page);
-    await stubStatus(page);
-    await answerAfterScripts(page, "**/api/status", [STATUS_VIEW_CODE]);
-    const reads = countReads(page, "/api/status");
-    await gotoWithGlass(page, "/status");
-    await expect(page.getByTestId("platform-status")).toBeVisible({
-      timeout: 15_000,
+  for (const { name, viewport, hasTouch } of [
+    { name: "390 touch", viewport: { width: 390, height: 844 }, hasTouch: true },
+    {
+      name: "1280 mouse",
+      viewport: { width: 1280, height: 800 },
+      hasTouch: false,
+    },
+  ]) {
+    test.describe(name, () => {
+      test.use({ viewport, hasTouch });
+
+      test("the glass status page takes the one answer and keeps the card in place", async ({
+        page,
+      }) => {
+        await enableGlass(page);
+        await stubStatus(page);
+        await answerAfterScripts(page, "**/api/status", [STATUS_VIEW_CODE]);
+        let release: () => void = () => {};
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route("**/api/status", async (route) => {
+          await held;
+          await route.fallback();
+        });
+        const reads = countReads(page, "/api/status");
+        await gotoWithGlass(page, "/status");
+        const bar = page.locator(".glass-wait-bars .status-wait-hero + .sk");
+        await expect(bar).toBeVisible();
+        const waiting = (await bar.boundingBox())!;
+        release();
+        const card = page.locator(".fp-status-card");
+        await expect(card).toBeVisible({ timeout: 15_000 });
+        const loaded = (await card.boundingBox())!;
+        expect(Math.abs(loaded.y - waiting.y)).toBeLessThanOrEqual(2);
+        expect(Math.abs(loaded.height - waiting.height)).toBeLessThanOrEqual(2);
+        await page.waitForTimeout(500);
+        expect(reads()).toBe(1);
+      });
     });
-    await expect(
-      page.locator('[data-glass-mount="platform-status-view-glass"]'),
-    ).toBeVisible();
-    await page.waitForTimeout(500);
-    expect(reads()).toBe(1);
-  });
+  }
 
   test("the old status page stands in when the glass code fails", async ({
     page,

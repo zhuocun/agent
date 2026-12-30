@@ -199,7 +199,7 @@ function LoadingState({ waiting }: { waiting: boolean }) {
           <div>
             <div className="glass-wait-hero status-wait-hero">
               <span className="sk" style={{ width: 24, height: 24 }} />
-              <span className="sk" style={{ width: "62%", height: 28 }} />
+              <span className="sk" style={{ width: "calc(var(--t1) * 11.7)", height: 28 }} />
               <div className="status-wait-lines">
                 <span className="sk" style={{ width: "100%", height: 16 }} />
                 <span className="sk" style={{ width: "92%", height: 16 }} />
@@ -208,7 +208,11 @@ function LoadingState({ waiting }: { waiting: boolean }) {
             </div>
             <span
               className="sk"
-              style={{ width: "100%", height: "var(--status-card-h)" }}
+              style={{
+                width: "100%",
+                height: "var(--status-card-h)",
+                borderRadius: "var(--status-card-r)",
+              }}
             />
           </div>
         </div>

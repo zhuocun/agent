@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type GlassAreaListener = () => void;
 
@@ -13,6 +13,16 @@ function notifyKey(key: string): void {
   const bucket = keyListeners.get(key);
   if (!bucket) return;
   for (const listener of bucket) listener();
+}
+
+// Most areas wait for the first screen's to download. Anything beyond the empty
+// home screen, an open dialog included, calls for them at once.
+let needLater: () => void = () => {};
+export const laterGlassAreasNeeded = new Promise<void>((resolve) => {
+  needLater = resolve;
+});
+export function needLaterGlassAreas(): void {
+  needLater();
 }
 
 export function publishGlassArea(key: string, value: unknown): void {
@@ -94,6 +104,10 @@ export function useGlassDialog(key: string, open: boolean): unknown {
   const glass = useGlassArea(key);
   const [holdCurrent, setHoldCurrent] = useState(false);
   const [wasOpen, setWasOpen] = useState(false);
+
+  useEffect(() => {
+    if (open) needLaterGlassAreas();
+  }, [open]);
 
   if (open !== wasOpen) {
     setWasOpen(open);

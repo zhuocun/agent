@@ -1331,6 +1331,7 @@ test.describe("phone list before the glass sidebar arrives", () => {
   test("a chat list that failed to load says so while waiting", async ({
     page,
   }) => {
+    await page.clock.install();
     await holdScript(page, "sidebar-glass");
     await page.route("**/api/bootstrap", (route) => route.abort());
     await gotoWithGlass(page);
@@ -1342,7 +1343,19 @@ test.describe("phone list before the glass sidebar arrives", () => {
     const retry = notice.getByRole("button", { name: "Try Again" });
     await expect(retry).toBeVisible();
 
-    // Settings styles .g-empty too. Check the gaps once its rule has arrived.
+    const gaps = () =>
+      notice.evaluate((node) => {
+        const boxes = [...node.children].map((c) => c.getBoundingClientRect());
+        return boxes
+          .slice(1)
+          .map((box, i) => Math.round(box.top - boxes[i]!.bottom));
+      });
+    // Icon, title, text, Try Again.
+    expect(await gaps()).toEqual([8, 8, 20]);
+
+    // Settings styles .g-empty too, and arrives with the later areas: here at
+    // the limit, as the held sidebar never answers. Check the gaps again then.
+    await page.clock.fastForward(15_000);
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -1354,14 +1367,7 @@ test.describe("phone list before the glass sidebar arrives", () => {
         }),
       )
       .toBe("grid");
-    const gaps = await notice.evaluate((node) => {
-      const boxes = [...node.children].map((c) => c.getBoundingClientRect());
-      return boxes
-        .slice(1)
-        .map((box, i) => Math.round(box.top - boxes[i]!.bottom));
-    });
-    // Icon, title, text, Try Again.
-    expect(gaps).toEqual([8, 8, 20]);
+    expect(await gaps()).toEqual([8, 8, 20]);
   });
 
   test("a sidebar script that fails to load shows the current sidebar at once", async ({

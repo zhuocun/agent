@@ -101,7 +101,10 @@ import { SettingsAccountSettings } from "@/components/chat/settings-area";
 import { useComposerTools } from "@/components/chat/use-composer-tools";
 import { resolveContinueTurnTools } from "@/components/chat/use-continue-turn";
 import { useQuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
-import { clearGlassAreas } from "@/lib/glass-published-areas";
+import {
+  clearGlassAreas,
+  needLaterGlassAreas,
+} from "@/lib/glass-published-areas";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { markAiDisclosureShownIfDisplayed } from "@/components/chat/ai-disclosure";
 import { TemporaryChatBanner } from "@/components/chat/temporary-chat-banner";
@@ -974,6 +977,11 @@ export function ChatThread() {
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
+  const beyondEmptyHome =
+    compareMode || activeConversationId !== null || messages.length > 0;
+  useEffect(() => {
+    if (beyondEmptyHome) needLaterGlassAreas();
+  }, [beyondEmptyHome]);
   if (!glass) {
     loadedChatCostsRef.current.clear();
   } else if (!conversationLoading) {

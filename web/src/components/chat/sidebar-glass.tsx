@@ -82,6 +82,7 @@ import {
 } from "@/components/chat/chat-list-rows-glass";
 import { useListTitle } from "@/lib/glass-shell-context";
 import { PhoneDockGlass } from "@/components/chat/phone-dock-glass";
+import { Glass } from "@/components/glass/glass";
 
 import "./chat-list-glass.css";
 
@@ -892,6 +893,16 @@ export function SidebarGlass({
   };
 
   const selectedList = [...selectedIds];
+
+  // The selection's buttons go with it; focus returns to the menu that started
+  // it.
+  const endSelecting = () => {
+    flushSync(() => {
+      setSelecting(false);
+      setSelectedIds(new Set());
+    });
+    moreRef.current?.focus();
+  };
   const bulkEnabled = Boolean(onBulkArchive || onBulkDelete || onBulkAddTag);
 
   const onListKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -1021,6 +1032,90 @@ export function SidebarGlass({
   const headingLevel = phone ? "h2" : "h3";
   const Heading = headingLevel;
 
+  const bulkToolbar = (
+    <div
+      className="g-selw"
+      role="toolbar"
+      aria-label="Selected chats"
+      data-testid="sidebar-bulk-bar"
+    >
+      <span className="sr-only" data-testid="sidebar-bulk-count">
+        {selectedIds.size} selected
+      </span>
+      {onBulkArchive ? (
+        <button
+          type="button"
+          aria-label={
+            filter.type === "arch" ? "Unarchive selected" : "Archive selected"
+          }
+          data-testid={
+            filter.type === "arch"
+              ? "sidebar-bulk-unarchive"
+              : "sidebar-bulk-archive"
+          }
+          disabled={selectedList.length === 0}
+          onClick={() => {
+            onBulkArchive(selectedList, filter.type !== "arch");
+            // What was selected has left the list; a later Delete must not
+            // reach it.
+            endSelecting();
+          }}
+        >
+          <Archive aria-hidden className="size-5" />
+          {filter.type === "arch" ? "Unarchive" : "Archive"}
+        </button>
+      ) : null}
+      {onBulkAddTag && tags[0] ? (
+        <MenuGlass>
+          <MenuGlassTrigger
+            data-testid="sidebar-bulk-tag"
+            disabled={selectedList.length === 0}
+          >
+            <TagIcon aria-hidden className="size-5" />
+            Tag
+          </MenuGlassTrigger>
+          <MenuGlassContent>
+            {tags.map((tag) => (
+              <MenuGlassItem
+                key={tag.id}
+                data-testid="sidebar-bulk-add-tag"
+                onClick={() => onBulkAddTag(selectedList, tag.id)}
+              >
+                {tag.name}
+              </MenuGlassItem>
+            ))}
+            {onBulkRemoveTag
+              ? tags.map((tag) => (
+                  <MenuGlassItem
+                    key={`rm-${tag.id}`}
+                    data-testid="sidebar-bulk-remove-tag"
+                    onClick={() =>
+                      onBulkRemoveTag(selectedList, tag.id)
+                    }
+                  >
+                    Remove {tag.name}
+                  </MenuGlassItem>
+                ))
+              : null}
+          </MenuGlassContent>
+        </MenuGlass>
+      ) : null}
+      {onBulkDelete ? (
+        <button
+          type="button"
+          className="red"
+          aria-label="Delete selected"
+          data-testid="sidebar-bulk-delete"
+          disabled={selectedList.length === 0}
+          onClick={() => setPendingBulkDelete(selectedList)}
+        >
+          <Trash2 aria-hidden className="size-5" />
+          Delete
+        </button>
+      ) : null}
+    </div>
+  );
+
   return (
     <nav
       aria-label="Conversation history"
@@ -1045,15 +1140,7 @@ export function SidebarGlass({
             <ButtonGlass
               size="sm"
               data-testid="sidebar-bulk-cancel"
-              onClick={() => {
-                // Done goes with the selection; focus returns to the menu
-                // that started it.
-                flushSync(() => {
-                  setSelecting(false);
-                  setSelectedIds(new Set());
-                });
-                moreRef.current?.focus();
-              }}
+              onClick={endSelecting}
             >
               Done
             </ButtonGlass>
@@ -1436,8 +1523,13 @@ export function SidebarGlass({
       </div>
 
       {phone ? (
-        // While selecting, the toolbar below takes its place.
-        selecting ? null : (
+        selecting ? (
+          <div className="g-phone-dock">
+            <Glass level="control" radius={24} className="g-selbar">
+              {bulkToolbar}
+            </Glass>
+          </div>
+        ) : (
           <PhoneDockGlass
             search={search}
             onSearchChange={onSearchChange}
@@ -1448,77 +1540,7 @@ export function SidebarGlass({
       ) : (
         <div className="g-list-foot">
           {selecting ? (
-            <div className="g-selw" data-testid="sidebar-bulk-bar">
-              <span className="sr-only" data-testid="sidebar-bulk-count">
-                {selectedIds.size} selected
-              </span>
-              {onBulkArchive ? (
-                <button
-                  type="button"
-                  aria-label="Archive selected"
-                  data-testid={
-                    filter.type === "arch"
-                      ? "sidebar-bulk-unarchive"
-                      : "sidebar-bulk-archive"
-                  }
-                  disabled={selectedList.length === 0}
-                  onClick={() =>
-                    onBulkArchive(selectedList, filter.type !== "arch")
-                  }
-                >
-                  <Archive aria-hidden className="size-5" />
-                  {filter.type === "arch" ? "Unarchive" : "Archive"}
-                </button>
-              ) : null}
-              {onBulkAddTag && tags[0] ? (
-                <MenuGlass>
-                  <MenuGlassTrigger
-                    data-testid="sidebar-bulk-tag"
-                    disabled={selectedList.length === 0}
-                  >
-                    <TagIcon aria-hidden className="size-5" />
-                    Tag
-                  </MenuGlassTrigger>
-                  <MenuGlassContent>
-                    {tags.map((tag) => (
-                      <MenuGlassItem
-                        key={tag.id}
-                        data-testid="sidebar-bulk-add-tag"
-                        onClick={() => onBulkAddTag(selectedList, tag.id)}
-                      >
-                        {tag.name}
-                      </MenuGlassItem>
-                    ))}
-                    {onBulkRemoveTag
-                      ? tags.map((tag) => (
-                          <MenuGlassItem
-                            key={`rm-${tag.id}`}
-                            data-testid="sidebar-bulk-remove-tag"
-                            onClick={() =>
-                              onBulkRemoveTag(selectedList, tag.id)
-                            }
-                          >
-                            Remove {tag.name}
-                          </MenuGlassItem>
-                        ))
-                      : null}
-                  </MenuGlassContent>
-                </MenuGlass>
-              ) : null}
-              {onBulkDelete ? (
-                <button
-                  type="button"
-                  className="red"
-                  aria-label="Delete selected"
-                  data-testid="sidebar-bulk-delete"
-                  disabled={selectedList.length === 0}
-                  onClick={() => setPendingBulkDelete(selectedList)}
-                >
-                  <Trash2 aria-hidden className="size-5" />
-                  Delete
-                </button>
-              ) : null}
-            </div>
+            bulkToolbar
           ) : (
             <>
               <InstallAppRow label="Install App" />
@@ -1574,35 +1596,6 @@ export function SidebarGlass({
         </div>
       )}
 
-      {phone && selecting ? (
-        <div className="g-selw" data-testid="sidebar-bulk-bar">
-          <span className="sr-only" data-testid="sidebar-bulk-count">
-            {selectedIds.size} selected
-          </span>
-          {onBulkArchive ? (
-            <button
-              type="button"
-              data-testid="sidebar-bulk-archive"
-              disabled={selectedList.length === 0}
-              onClick={() => onBulkArchive(selectedList, true)}
-            >
-              Archive
-            </button>
-          ) : null}
-          {onBulkDelete ? (
-            <button
-              type="button"
-              className="red"
-              data-testid="sidebar-bulk-delete"
-              disabled={selectedList.length === 0}
-              onClick={() => setPendingBulkDelete(selectedList)}
-            >
-              Delete
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       <DialogGlass
         open={pendingDelete !== null}
         onOpenChange={(open) => {
@@ -1640,7 +1633,11 @@ export function SidebarGlass({
         }}
       >
         <DialogGlassContent>
-          <DialogGlassTitle>Delete conversations?</DialogGlassTitle>
+          <DialogGlassTitle>
+            {pendingBulkDelete?.length === 1
+              ? "Delete conversation?"
+              : `Delete ${pendingBulkDelete?.length ?? 0} conversations?`}
+          </DialogGlassTitle>
           <div className="g-dlg-actions">
             <ButtonGlass
               data-testid="sidebar-bulk-delete-cancel"

@@ -193,6 +193,21 @@ html[data-glass] .g-selw button {
 }
 html[data-glass] .g-selw button:disabled { color: var(--label3); }
 html[data-glass] .g-selw button.red { color: var(--red); }
+html[data-glass] .g-phone-dock .g-selbar { flex: 1; min-width: 0; }
+html[data-glass] .g-phone-dock .g-selw { justify-content: space-around; }
+html[data-glass] .g-phone-dock .g-selw button {
+  flex: 0 1 auto; min-width: 44px;
+  display: flex; align-items: center; justify-content: center;
+  gap: 7px; padding: 0 6px; font-size: 16px; line-height: 20px;
+}
+html[data-glass].ax .g-phone-dock .g-selw button {
+  flex-direction: column; gap: 2px; padding: 7px 4px;
+  font-size: min(var(--co), 23px); line-height: 28px;
+}
+html[data-glass] .g-selw button svg { flex: none; }
+html[data-glass] .g-selw button.red:disabled { color: var(--label3); }
+html[data-glass] .g-list-phone .g-list-select-title { line-height: min(var(--hl-l), 29px); }
+html[data-glass] .g-list-phone .g-list-top .g-btn.sm { font-size: min(var(--sh), 23px); }
 html[data-glass] .g-tok.on {
   background: var(--tint-soft);
   color: var(--tint);

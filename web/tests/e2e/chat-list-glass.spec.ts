@@ -1585,18 +1585,210 @@ test.describe("phone chat list heading, dock and large text", () => {
         page.getByTestId("sidebar-bulk-delete-confirm"),
       ).toBeVisible();
       await page.getByTestId("sidebar-bulk-delete-cancel").click();
+      const more = page.getByRole("button", { name: "More", exact: true });
+      await page.getByTestId("sidebar-bulk-cancel").click();
+      await expect(more).toBeFocused();
+      await expect(search).toBeVisible();
+      await expect(list.getByRole("button", { name: "New chat" })).toBeVisible();
+
+      await more.click();
+      await page.getByTestId("sidebar-select-mobile").click();
+      await page.locator(".g-rowwrap", { hasText: "Loose note" }).click();
       const sent = page.waitForRequest("**/api/conversations/bulk");
       await archive.click();
       await sent;
-
-      await page.getByTestId("sidebar-bulk-cancel").click();
-      await expect(
-        page.getByRole("button", { name: "More", exact: true }),
-      ).toBeFocused();
-      await expect(search).toBeVisible();
-      await expect(list.getByRole("button", { name: "New chat" })).toBeVisible();
+      await expect(page.getByTestId("sidebar-bulk-bar")).toHaveCount(0);
+      await expect(more).toBeFocused();
     });
   }
+
+  test("selected archived chats can be unarchived", async ({ page }) => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.conversations = [
+        {
+          id,
+          title: "Old plan",
+          updatedAt: "2026-06-01T12:00:00Z",
+          isTemporary: false,
+          archived: true,
+        },
+      ];
+      await route.fulfill({ response, json: body });
+    });
+    await page.route("**/api/conversations/bulk", (route) =>
+      route.fulfill({ json: { affected: 1 } }),
+    );
+    await openList(page);
+    await page.getByRole("button", { name: "Filter chats" }).click();
+    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByTestId("sidebar-select-mobile").click();
+    await page.locator(".g-rowwrap", { hasText: "Old plan" }).click();
+
+    const unarchive = page.getByTestId("sidebar-bulk-unarchive");
+    await expect(unarchive).toHaveText("Unarchive");
+    await expect(unarchive).toHaveAccessibleName("Unarchive selected");
+    const sent = page.waitForRequest("**/api/conversations/bulk");
+    await unarchive.click();
+    expect((await sent).postDataJSON()).toEqual({
+      conversationIds: [id],
+      action: "unarchive",
+    });
+    await expect(page.getByTestId("sidebar-bulk-bar")).toHaveCount(0);
+  });
+
+  for (const width of [390, 1280]) {
+    test(`Delete after Archive leaves the archived chat alone at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await listOrganizedChats(page);
+      await page.route("**/api/conversations/bulk", (route) =>
+        route.fulfill({ json: { affected: 1 } }),
+      );
+      const startSelecting = async () => {
+        await page.getByRole("button", { name: "More", exact: true }).click();
+        await page
+          .getByTestId(
+            width < 768 ? "sidebar-select-mobile" : "sidebar-select-toggle",
+          )
+          .click();
+      };
+      const row = (title: string) =>
+        page.locator(".g-rowwrap", { hasText: title });
+      if (width < 768) await openList(page);
+      else {
+        await gotoWithGlass(page);
+        await waitForBootstrap(page);
+        await expect(
+          page.locator('[data-glass-mount="sidebar-glass"]'),
+        ).toBeAttached();
+      }
+
+      await startSelecting();
+      await row("Loose note").click();
+      await page.getByTestId("sidebar-bulk-archive").click();
+      await expect(page.getByTestId("sidebar-bulk-bar")).toHaveCount(0);
+
+      await startSelecting();
+      await expect(page.getByTestId("sidebar-bulk-delete")).toBeDisabled();
+      await row("Trip plan").click();
+      await page.getByTestId("sidebar-bulk-delete").click();
+      await expect(
+        page.getByRole("dialog", { name: "Delete conversation?" }),
+      ).toBeVisible();
+      const sent = page.waitForRequest("**/api/conversations/bulk");
+      await page.getByTestId("sidebar-bulk-delete-confirm").click();
+      expect((await sent).postDataJSON()).toEqual({
+        conversationIds: ["00000000-0000-4000-8000-000000000001"],
+        action: "delete",
+      });
+    });
+  }
+
+  test("the phone toolbar tags the selected chats from a menu above it", async ({
+    page,
+  }) => {
+    await listOrganizedChats(page);
+    await page.route("**/api/conversations/bulk", (route) =>
+      route.fulfill({ json: { affected: 1 } }),
+    );
+    await openList(page);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByTestId("sidebar-select-mobile").click();
+    const remove = page.getByTestId("sidebar-bulk-delete");
+    // Nothing chosen: Delete is as quiet as its neighbours, not red.
+    const color = (node: Element) => getComputedStyle(node).color;
+    expect(await remove.evaluate(color)).toBe(
+      await page.getByTestId("sidebar-bulk-archive").evaluate(color),
+    );
+    await page.locator(".g-rowwrap", { hasText: "Loose note" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Delete conversations?" }),
+    ).toHaveCount(0);
+    await remove.click();
+    await expect(
+      page.getByRole("dialog", { name: "Delete conversation?" }),
+    ).toBeVisible();
+    await page.getByTestId("sidebar-bulk-delete-cancel").click();
+    await page.locator(".g-rowwrap", { hasText: "Trip plan" }).click();
+    await remove.click();
+    await expect(
+      page.getByRole("dialog", { name: "Delete 2 conversations?" }),
+    ).toBeVisible();
+    await page.getByTestId("sidebar-bulk-delete-cancel").click();
+
+    const bar = (await page.getByTestId("sidebar-bulk-bar").boundingBox())!;
+    await page.getByTestId("sidebar-bulk-tag").click();
+    const item = page.getByRole("menuitem", { name: "Travel", exact: true });
+    await expect
+      .poll(async () => {
+        const box = await item.boundingBox();
+        return box ? box.y + box.height : Infinity;
+      })
+      .toBeLessThanOrEqual(bar.y + 1);
+    const sent = page.waitForRequest("**/api/conversations/bulk");
+    await item.click();
+    expect((await sent).postDataJSON()).toEqual({
+      conversationIds: [
+        "00000000-0000-4000-8000-000000000002",
+        "00000000-0000-4000-8000-000000000001",
+      ],
+      action: "tag",
+      tagId: "20000000-0000-4000-8000-000000000000",
+    });
+  });
+
+  test("the bottom controls sit 8px above the safe area", async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { bottom: 34 },
+    });
+    await openList(page);
+    const gap = (selector: string) =>
+      page
+        .locator(selector)
+        .evaluate(
+          (node) => window.innerHeight - 34 - node.getBoundingClientRect().bottom,
+        );
+    expect(await gap(".g-dock-field")).toBeCloseTo(8, 0);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByTestId("sidebar-select-mobile").click();
+    expect(await gap(".g-selbar")).toBeCloseTo(8, 0);
+  });
+
+  test("12 Selected and Done stay on one line at the largest text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.conversations = Array.from({ length: 12 }, (_, n) => ({
+        id: `00000000-0000-4000-8000-0000000000${10 + n}`,
+        title: `Chat ${n + 1}`,
+        updatedAt: "2026-06-01T12:00:00Z",
+        isTemporary: false,
+      }));
+      await route.fulfill({ response, json: body });
+    });
+    await openList(page, "/?text=AX5");
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByTestId("sidebar-select-mobile").click();
+    const rows = page.locator(".g-rowwrap");
+    for (let index = 0; index < 12; index += 1) await rows.nth(index).click();
+    const title = page.locator(".g-list-select-title");
+    await expect(title).toHaveText("12 Selected");
+    const lines = await title.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set([...range.getClientRects()].map((rect) => rect.top)).size;
+    });
+    expect(lines).toBe(1);
+  });
 
   test("the heading names the project, tag or archive shown", async ({
     page,

@@ -784,7 +784,7 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 - Never offer `medium` or `xhigh`: DeepSeek treats both as `high`.
 - **Claude models have no effort setting.** The control gives way to "Claude Sonnet 4.6 has no effort setting. High is kept for your other chats."
 - **An OpenAI model shows only the efforts it really takes,** the `efforts` the API reports for it: o1 has Low and High. With none, as for gpt-4o, the control gives way to the same words as for Claude: "gpt-4o has no effort setting. High is kept for your other chats."
-- For an OpenAI model that has the effort: Low sends `medium`, and the text adds "OpenAI calls this medium." With Max saved it runs at High, and the text says "OpenAI models stop at High. Max is kept for DeepSeek models." With Instant saved, a model without Instant runs at Low (`applied_effort` in `api/app/providers/models.py`).
+- For an OpenAI model that has the effort: Low sends `medium`, and the text adds "OpenAI calls this medium." With Max saved it runs at High, and the text says "OpenAI models stop at High. Max is kept for DeepSeek models." With Instant saved, a model without Instant runs at Low (`applied_effort` in `api/app/providers/models.py`), and the text says "o1 can't answer without thinking. Instant is kept for your other chats.", with that model's short name. Like the Max text, it replaces the whole text under the control. In Compare the second sentence is "For this comparison only." If the chat holds Instant from an old choice and the person has saved no effort, the text for old choices below stays.
 
 **What is remembered**
 

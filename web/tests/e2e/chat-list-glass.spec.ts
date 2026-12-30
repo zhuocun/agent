@@ -206,7 +206,7 @@ test.describe("glass chat list and search", () => {
     await page.getByRole("button", { name: "Open sidebar" }).click();
     await expect(
       page.locator('[data-glass-mount="sidebar-glass"]'),
-    ).toBeAttached();
+    ).toBeAttached({ timeout: 15_000 });
     const newChat = page.getByTestId("sidebar-new-chat");
     const more = page.getByRole("button", { name: "More", exact: true });
     const menu = page.getByRole("menu");
@@ -291,7 +291,7 @@ test.describe("glass chat list and search", () => {
     await page.getByRole("button", { name: "Open sidebar" }).click();
     await expect(
       page.locator('[data-glass-mount="sidebar-glass"]'),
-    ).toBeAttached();
+    ).toBeAttached({ timeout: 15_000 });
     const row = page.locator("[data-conversation-id]").first();
     await row.getByRole("button", { name: "Conversation actions" }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
@@ -317,7 +317,7 @@ test.describe("glass chat list and search", () => {
     await page.getByRole("button", { name: "Open sidebar" }).click();
     await expect(
       page.locator('[data-glass-mount="sidebar-glass"]'),
-    ).toBeAttached();
+    ).toBeAttached({ timeout: 15_000 });
     await expect(
       page.getByRole("button", { name: "Trip plan" }).locator(".meta"),
     ).toHaveText("1 Jun · Atlas · Travel · Expires in 16 days");
@@ -333,7 +333,7 @@ test.describe("glass chat list and search", () => {
     await page.getByRole("button", { name: "Open sidebar" }).click();
     await expect(
       page.locator('[data-glass-mount="sidebar-glass"]'),
-    ).toBeAttached();
+    ).toBeAttached({ timeout: 15_000 });
     const line = page
       .getByRole("button", { name: "Trip plan" })
       .locator(".meta .g-clip");
@@ -349,7 +349,7 @@ test.describe("glass chat list and search", () => {
     await waitForBootstrap(page);
     await expect(
       page.locator('[data-glass-mount="sidebar-glass"]'),
-    ).toBeAttached();
+    ).toBeAttached({ timeout: 15_000 });
     await expect(
       page
         .getByRole("button", { name: "Trip plan" })

@@ -114,7 +114,15 @@ export function publishGlassAreas(): Promise<void> {
     publishLoadedArea(
       "area-compare",
       () => import("@/components/chat/compare-view-glass"),
-      (mod) => (mod as { CompareViewGlass: unknown }).CompareViewGlass,
+      (mod) => {
+        const loaded = mod as {
+          CompareViewGlass: unknown;
+          ModelModePickerGlass: unknown;
+        };
+        // Compare carries the new picker. The old one would write to the chat.
+        publishGlassArea("model-mode-picker", loaded.ModelModePickerGlass);
+        return loaded.CompareViewGlass;
+      },
     ),
     publishLoadedArea(
       "research-area",

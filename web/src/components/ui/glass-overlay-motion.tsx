@@ -804,7 +804,7 @@ export function useGlassMotionController(
         paint(1);
         return;
       }
-      paint(0);
+      spring.set(0);
       spring.to(1);
     },
     [ensureSpring, paint],

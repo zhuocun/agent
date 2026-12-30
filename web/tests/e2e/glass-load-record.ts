@@ -13,12 +13,20 @@ const NEEDED = [
 ];
 
 const records = new WeakMap<Page, () => Promise<object>>();
+const notes = new WeakMap<Page, (text: string) => void>();
+
+// Adds a dated line of the test's own to the record.
+export function noteGlass(page: Page, text: string): void {
+  notes.get(page)?.(text);
+}
 
 export function recordGlassLoading(page: Page): void {
   const started = Date.now();
   const at = () => `${((Date.now() - started) / 1000).toFixed(1)}s`;
   const files = new Map<Request, { name: string; state: string }>();
   const errors: string[] = [];
+  const said: string[] = [];
+  notes.set(page, (text) => said.push(`${at()} ${text}`));
   page.on("request", (request) => {
     const name = new URL(request.url()).pathname.slice(-90);
     if (!/glass/.test(name)) return;
@@ -77,6 +85,7 @@ export function recordGlassLoading(page: Page): void {
       files: seen.map((f) => `${f.name}: ${f.state}`),
       page: inPage,
       errors: errors.slice(-20),
+      notes: said,
     };
   });
 }

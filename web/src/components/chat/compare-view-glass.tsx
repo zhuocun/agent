@@ -32,7 +32,10 @@ import {
   readEndPlace,
   type EndPlace,
 } from "@/components/chat/keep-end-glass";
-import { CompareSideButton } from "@/components/chat/model-mode-picker-glass";
+import {
+  CompareSideButton,
+  ModelModePickerGlass,
+} from "@/components/chat/model-mode-picker-glass";
 import { UserMessageArea } from "@/components/chat/user-message-area";
 import { Glass } from "@/components/glass/glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
@@ -209,6 +212,8 @@ export function CompareTierBarGlass({
     </div>
   );
 }
+
+export { ModelModePickerGlass };
 
 export function CompareViewGlass({
   current: Current,

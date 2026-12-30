@@ -336,27 +336,13 @@ test.describe("glass chat list and search", () => {
 
 // Holds the scripts whose URL contains `name`. The returned release lets them
 // through and waits until one has arrived and had time to take effect.
-// A phone list opened before the glass sidebar arrives shows a placeholder, and
-// falls back to the current sidebar after 4 s. Needs `page.clock.install()`.
-async function openPhoneListAndGiveUp(page: Page): Promise<void> {
+// A phone shows the current sidebar only until the glass shell arrives, so the
+// phone cases keep that back.
+async function openCurrentPhoneList(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Open sidebar" }).click();
-  await expect(page.locator("[data-sidebar-wait]")).toBeVisible();
-  await page.clock.fastForward(4_000);
   await expect(
     page.getByRole("button", { name: "Collapse sidebar" }),
   ).toBeVisible();
-}
-
-// The sidebar that gave up waiting is replaced once the list is closed.
-async function closePhoneListAndReopen(page: Page): Promise<void> {
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
-  const glass = page.locator('[data-glass-mount="sidebar-glass"]');
-  await expect(glass).toBeAttached();
-  await page.getByRole("button", { name: "Open sidebar" }).click();
-  await expect(page.locator(".g-shell-list-screen")).toBeVisible();
-  await expect(glass).toBeAttached();
-  await expect(page.locator("[data-sidebar-wait]")).toHaveCount(0);
 }
 
 test.describe("glass sidebar arriving while the current one is in use", () => {
@@ -365,12 +351,12 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
-      await page.clock.install();
       const release = await holdScript(page, "sidebar-glass");
+      if (width < 768) await holdScript(page, "app-shell-glass");
       await gotoWithGlass(page);
       await waitForBootstrap(page);
       const glass = page.locator('[data-glass-mount="sidebar-glass"]');
-      if (width < 768) await openPhoneListAndGiveUp(page);
+      if (width < 768) await openCurrentPhoneList(page);
       await page.getByRole("button", { name: "Account menu" }).click();
       const settings = page.getByRole("menuitem", { name: "Settings" });
       await expect(settings).toBeVisible();
@@ -381,11 +367,6 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
       await settings.click();
       await expect(page.getByTestId("open-memory-button")).toBeVisible();
       await page.keyboard.press("Escape");
-      if (width < 768) {
-        await expect(page.getByTestId("open-memory-button")).toHaveCount(0);
-        await expect(glass).toHaveCount(0);
-        await closePhoneListAndReopen(page);
-      }
       await expect(glass).toBeAttached();
     });
 
@@ -393,8 +374,8 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
-      await page.clock.install();
       const release = await holdScript(page, "sidebar-glass");
+      if (width < 768) await holdScript(page, "app-shell-glass");
       await gotoWithGlass(page);
       await waitForBootstrap(page);
       await page.getByTestId("composer-textarea").fill("Select this chat");
@@ -405,7 +386,7 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
         { timeout: 20_000 },
       );
       if (width < 768) {
-        await openPhoneListAndGiveUp(page);
+        await openCurrentPhoneList(page);
         await page.getByRole("button", { name: "Account menu" }).click();
         await page.getByTestId("sidebar-select-mobile").click();
       } else {
@@ -417,7 +398,6 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
       await expect(bar).toBeVisible();
 
       await page.getByTestId("sidebar-bulk-cancel").click();
-      if (width < 768) await closePhoneListAndReopen(page);
       await expect(
         page.locator('[data-glass-mount="sidebar-glass"]'),
       ).toBeAttached();
@@ -427,8 +407,8 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
-      await page.clock.install();
       const release = await holdScript(page, "sidebar-glass");
+      if (width < 768) await holdScript(page, "app-shell-glass");
       await gotoWithGlass(page);
       await waitForBootstrap(page);
       await page.getByTestId("composer-textarea").fill("Focus across the swap");
@@ -438,14 +418,13 @@ test.describe("glass sidebar arriving while the current one is in use", () => {
         "done",
         { timeout: 20_000 },
       );
-      if (width < 768) await openPhoneListAndGiveUp(page);
+      if (width < 768) await openCurrentPhoneList(page);
       const row = page.getByTestId("sidebar-conversation-link");
       await row.focus();
       await release();
-      // A phone list that gave up waiting is not replaced while it is open.
       await expect(
         page.locator('[data-glass-mount="sidebar-glass"]'),
-      ).toHaveCount(width < 768 ? 0 : 1);
+      ).toBeAttached();
       await expect(row).toBeFocused();
     });
   }
@@ -854,7 +833,7 @@ test.describe("phone list before the glass sidebar arrives", () => {
       new MutationObserver(() => {
         if (
           document.querySelector(
-            '.g-shell-list-screen [data-testid="sidebar-conversation-link"]',
+            '.g-shell-list-screen button[aria-label="Collapse sidebar"]',
           )
         ) {
           document.body.dataset.sawCurrentSidebar = "";
@@ -899,10 +878,16 @@ test.describe("phone list before the glass sidebar arrives", () => {
         await shellReady(page);
         await page.getByRole("button", { name: "Open sidebar" }).click();
         await expect.poll(() => asked).toBeGreaterThan(0);
+        // A webpack dev build's import() of a stylesheet succeeds whether or
+        // not the file arrives, so which list shows depends on the bundler.
+        // Either has its styles. service-worker.spec covers a production build.
+        const dock = placeholder(page).locator(".g-phone-dock");
         await expect(
-          page.getByRole("button", { name: "Account menu" }),
+          page.getByRole("button", { name: "Account menu" }).or(dock),
         ).toBeVisible();
-        await expect(placeholder(page)).toHaveCount(0);
+        if ((await dock.count()) > 0) {
+          await expect(dock).toHaveCSS("position", "absolute");
+        }
         return;
       }
       await expect.poll(() => asked).toBeGreaterThan(0);
@@ -997,35 +982,89 @@ test.describe("phone list before the glass sidebar arrives", () => {
     expect(await places()).toEqual(before);
   });
 
-  test("the rows arrive where their bars were", async ({ page }) => {
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    for (let i = 0; i < 3; i++) {
+  // Chats that exercise what a row can show: a pinned one, a tag, an expiry
+  // and enough to scroll.
+  async function seedChats(page: Page): Promise<void> {
+    const tag = await page.request.post(`${BE_URL}/api/tags`, {
+      data: { name: "Travel" },
+    });
+    expect(tag.ok()).toBe(true);
+    const { id: tagId } = (await tag.json()) as { id: string };
+    for (let i = 1; i <= 14; i++) {
       const created = await page.request.post(`${BE_URL}/api/conversations`, {
         data: { selectedTierId: "fast" },
       });
       expect(created.ok()).toBe(true);
+      const { id } = (await created.json()) as { id: string };
+      const patched = await page.request.patch(
+        `${BE_URL}/api/conversations/${id}`,
+        {
+          data: {
+            title: `Chat ${String(i).padStart(2, "0")}`,
+            ...(i === 3 ? { pinned: true } : {}),
+            ...(i === 13 ? { tagIds: [tagId] } : {}),
+            ...(i === 12 ? { retentionDays: 30 } : {}),
+          },
+        },
+      );
+      expect(patched.ok()).toBe(true);
     }
-    const release = await holdScript(page, "sidebar-glass");
-    await page.reload();
-    await waitForBootstrap(page);
-    await page.getByRole("button", { name: "Open sidebar" }).click();
-    const list = page.locator(".g-shell-list-screen");
-    const tops = async (row: string) => [
-      (await list.locator(".g-gh").first().boundingBox())!.y,
-      (await list.locator(row).nth(0).boundingBox())!.y,
-      (await list.locator(row).nth(2).boundingBox())!.y,
-    ];
-    await expect(list.locator(".g-skr")).toHaveCount(3);
-    const bars = await tops(".g-skr");
+  }
 
-    await release();
-    await expect(list.locator(".g-rowwrap")).toHaveCount(3);
-    const rows = await tops(".g-rowwrap");
-    rows.forEach((top, i) => expect(top).toBeCloseTo(bars[i]!, 0));
-  });
+  for (const state of ["scrolled", "searching"] as const) {
+    test(`rows neither move nor change when the sidebar arrives, ${state}`, async ({
+      page,
+    }) => {
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await seedChats(page);
+      const release = await holdScript(page, "sidebar-glass");
+      await page.reload();
+      await waitForBootstrap(page);
+      await page.getByTestId("composer-textarea").fill("Half written");
+      const open = page.getByRole("button", { name: "Open sidebar" });
+      const list = page.locator(".g-shell-list-screen");
+      await open.click();
+      await list.locator(".g-row", { hasText: "Chat 14" }).click();
+      await expect(list).toHaveCount(0);
+      await open.click();
+      await expect(placeholder(page)).toBeVisible();
+      await expect
+        .poll(async () => (await list.boundingBox())?.x)
+        .toBe(0);
+      if (state === "searching") {
+        await field(page).fill("Chat 1");
+        await expect(list.getByText("5 Chats")).toBeVisible();
+      } else {
+        await expect(list.getByTestId("sidebar-draft-link")).toBeVisible();
+        await list.locator(".g-list-scroll").evaluate((node) => {
+          node.scrollTop = 120;
+        });
+      }
+      const rows = () =>
+        list.locator(".g-gh, .g-row").evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect();
+            return {
+              text: (node as HTMLElement).innerText.replace(/\s+/g, " ").trim(),
+              y: Math.round(box.y),
+              height: Math.round(box.height),
+              current: node.getAttribute("aria-current"),
+            };
+          }),
+        );
+      const before = await rows();
+      expect(before.filter((row) => row.current === "page")).toHaveLength(1);
 
-  test("bars stand for the known chats and New Chat works", async ({ page }) => {
+      await release();
+      await expect(glassList(page)).toBeAttached();
+      expect(await rows()).toEqual(before);
+    });
+  }
+
+  test("known chats open, and Settings opens, while the sidebar is still loading", async ({
+    page,
+  }) => {
     await holdScript(page, "sidebar-glass");
     await gotoWithGlass(page);
     await waitForBootstrap(page);
@@ -1036,13 +1075,58 @@ test.describe("phone list before the glass sidebar arrives", () => {
       "done",
       { timeout: 20_000 },
     );
-    await page.getByRole("button", { name: "Open sidebar" }).click();
-    const waiting = page.locator("[data-sidebar-wait]");
-    await expect(waiting.getByRole("status")).toHaveText("Loading chats");
-    await expect(waiting.locator(".g-skr")).toHaveCount(1);
+    const open = page.getByRole("button", { name: "Open sidebar" });
+    const waiting = placeholder(page);
+    const row = waiting.getByTestId("sidebar-conversation-link");
+    await open.click();
     await waiting.getByTestId("sidebar-new-chat").click();
-    await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
     await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+
+    await open.click();
+    await row.click();
+    await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
+    await expect(page.getByTestId("assistant-message")).toBeVisible();
+
+    await open.click();
+    await waiting.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByTestId("open-memory-button")).toBeVisible();
+  });
+
+  test("a sidebar script that fails under a finger swaps after it lifts, keeping the caret", async ({
+    page,
+  }) => {
+    let fail: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      fail = resolve;
+    });
+    await page.route(
+      (url) => url.href.includes("sidebar-glass") && !url.href.includes(".css"),
+      async (route) => {
+        await held;
+        await route.abort();
+      },
+    );
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(placeholder(page)).toBeVisible();
+    await field(page).fill("ab");
+    await field(page).evaluate((node) =>
+      (node as HTMLInputElement).setSelectionRange(1, 1),
+    );
+    const newChat = page.getByTestId("sidebar-new-chat");
+    const touch = { pointerType: "touch", pointerId: 99, bubbles: true };
+    await newChat.dispatchEvent("pointerdown", touch);
+    fail();
+    await page.waitForTimeout(1000);
+    await expect(placeholder(page)).toBeVisible();
+    await newChat.dispatchEvent("pointerup", touch);
+    await expect(
+      page.getByRole("button", { name: "Collapse sidebar" }),
+    ).toBeVisible();
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type("X");
+    await expect(field(page)).toHaveValue("aXb");
   });
 
   test("the swap waits for a press and for a word being composed", async ({
@@ -1111,7 +1195,6 @@ test.describe("phone list before the glass sidebar arrives", () => {
   test("a sidebar script that fails to load shows the current sidebar at once", async ({
     page,
   }) => {
-    await page.clock.install();
     await page.route(
       (url) =>
         url.href.includes("sidebar-glass") && !url.href.includes(".css"),

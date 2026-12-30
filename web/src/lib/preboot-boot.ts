@@ -54,6 +54,15 @@ export function takePrebootActions(): PrebootAction[] {
   return pendingPrebootActions;
 }
 
+// Taps queued after the queue was taken. The app is rendered but not yet
+// committed then, which lasts as long as React holds the commit.
+export function takeLatePrebootActions(): PrebootAction[] {
+  const host = window as Window & { [PREBOOT_ACTIONS_KEY]?: unknown };
+  const queued = host[PREBOOT_ACTIONS_KEY];
+  host[PREBOOT_ACTIONS_KEY] = [];
+  return Array.isArray(queued) ? queued.filter(isPrebootAction) : [];
+}
+
 export function clearPrebootActions(): void {
   pendingPrebootActions = [];
   if (typeof window === "undefined") return;
@@ -150,7 +159,7 @@ export function prebootActionResultVisible(action: PrebootAction): boolean {
   }
 }
 
-function findPrebootWaitButton(action: PrebootAction): HTMLElement | null {
+export function findPrebootWaitButton(action: PrebootAction): HTMLElement | null {
   switch (action) {
     case "sidebar":
       return document.querySelector('button[aria-label="Open sidebar"]');

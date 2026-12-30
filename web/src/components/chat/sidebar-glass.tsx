@@ -4,10 +4,8 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from "react";
 import {
   Archive,
@@ -32,7 +30,6 @@ import {
   SquarePen,
   Tag as TagIcon,
   Trash2,
-  User,
   X,
 } from "lucide-react";
 
@@ -58,10 +55,6 @@ import {
 import { FieldGlass } from "@/components/ui/field-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
-import {
-  getNewChatDraftPreview,
-  subscribeNewChatDraft,
-} from "@/lib/new-chat-draft-store";
 import { useLayout } from "@/lib/use-layout";
 import { useSwipeActionsGlass } from "@/lib/use-swipe-actions-glass";
 import {
@@ -71,27 +64,22 @@ import {
   type Tag,
 } from "@/lib/types";
 
+import {
+  AccountFace,
+  ChatRowText,
+  expiresHint,
+  GROUP_ORDER,
+  groupConversations,
+  initials,
+  RECENCY_LABELS,
+  SearchFilters,
+  searchChats,
+  SearchResults,
+  shortWhen,
+  useDraftPreview,
+} from "@/components/chat/chat-list-rows-glass";
+
 import "./chat-list-glass.css";
-
-const RECENCY_LABELS = {
-  pinned: "Pinned",
-  today: "Today",
-  yesterday: "Yesterday",
-  week: "Previous 7 Days",
-  month: "Previous 30 Days",
-  older: "Older",
-} as const;
-
-type RecencyKey = keyof typeof RECENCY_LABELS;
-
-const GROUP_ORDER: RecencyKey[] = [
-  "pinned",
-  "today",
-  "yesterday",
-  "week",
-  "month",
-  "older",
-];
 
 const RETENTION_OPTIONS: { value: number | null; label: string }[] = [
   { value: null, label: "Use default" },
@@ -108,98 +96,6 @@ type ListFilter =
   | { type: "arch" }
   | { type: "proj"; id: string }
   | { type: "tag"; id: string };
-
-function dayNumber(ms: number): number {
-  const d = new Date(ms);
-  return Math.floor(
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000,
-  );
-}
-
-function groupConversations(
-  conversations: ConversationSummary[],
-): Map<RecencyKey, ConversationSummary[]> {
-  const groups = new Map<RecencyKey, ConversationSummary[]>();
-  if (conversations.length === 0) return groups;
-  const referenceMs = Math.max(
-    ...conversations.map((c) => Date.parse(c.updatedAt)),
-  );
-  const referenceDay = dayNumber(referenceMs);
-  const push = (key: RecencyKey, item: ConversationSummary) => {
-    const existing = groups.get(key);
-    if (existing) existing.push(item);
-    else groups.set(key, [item]);
-  };
-  for (const conversation of conversations) {
-    if (conversation.pinned) {
-      push("pinned", conversation);
-      continue;
-    }
-    const diff = referenceDay - dayNumber(Date.parse(conversation.updatedAt));
-    if (diff <= 0) push("today", conversation);
-    else if (diff === 1) push("yesterday", conversation);
-    else if (diff <= 7) push("week", conversation);
-    else if (diff <= 30) push("month", conversation);
-    else push("older", conversation);
-  }
-  return groups;
-}
-
-function expiresHint(
-  retentionDays: number | null | undefined,
-  updatedAt: string,
-): string | null {
-  if (retentionDays == null) return null;
-  const updatedMs = Date.parse(updatedAt);
-  if (Number.isNaN(updatedMs)) return null;
-  const expiresMs = updatedMs + retentionDays * 86_400_000;
-  const dayDiff = Math.ceil((expiresMs - Date.now()) / 86_400_000);
-  if (dayDiff <= 0) return "expires soon";
-  if (dayDiff === 1) return "expires in ~1 day";
-  return `expires in ~${dayDiff} days`;
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function shortWhen(iso: string): string {
-  const at = Date.parse(iso);
-  if (Number.isNaN(at)) return "";
-  const now = Date.now();
-  const day = 86_400_000;
-  const date = new Date(at);
-  if (now - at < day && date.getDate() === new Date(now).getDate()) {
-    return new Intl.DateTimeFormat("en-GB", {
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(date);
-  }
-  if (now - at < 7 * day) {
-    return new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(date);
-  }
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-  }).format(date);
-}
-
-function highlightMatch(text: string, query: string): ReactNode {
-  const q = query.trim();
-  if (!q) return text;
-  const index = text.toLowerCase().indexOf(q.toLowerCase());
-  if (index < 0) return text;
-  return (
-    <>
-      {text.slice(0, index)}
-      <mark className="g-hit">{text.slice(index, index + q.length)}</mark>
-      {text.slice(index + q.length)}
-    </>
-  );
-}
 
 function isMacPlatform(): boolean {
   return (
@@ -218,14 +114,6 @@ function summonPalette(): void {
       ctrlKey: !isMac,
       bubbles: true,
     }),
-  );
-}
-
-function useDraftPreview(): string | null {
-  return useSyncExternalStore(
-    subscribeNewChatDraft,
-    getNewChatDraftPreview,
-    () => null,
   );
 }
 
@@ -501,13 +389,7 @@ function ChatRow({
   const [draftSource, setDraftSource] = useState(conversation.title);
   const [organizeOpen, setOrganizeOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const assignedTags = (conversation.tagIds ?? [])
-    .map((id) => tags.find((tag) => tag.id === id))
-    .filter((tag): tag is Tag => tag !== undefined);
   const hint = expiresHint(conversation.retentionDays, conversation.updatedAt);
-  const rawSnippet = conversation.matchSnippet?.trim();
-  const snippet =
-    rawSnippet && rawSnippet !== conversation.title ? rawSnippet : undefined;
 
   if (renaming && draftSource !== `${conversation.id}:${conversation.title}`) {
     setDraftSource(`${conversation.id}:${conversation.title}`);
@@ -607,52 +489,13 @@ function ChatRow({
               <Check aria-hidden className="size-4" />
             </span>
           ) : null}
-          <span className="m">
-            <span
-              className="t-bd g-clip"
-              data-testid="sidebar-conversation-title"
-            >
-              {searching
-                ? highlightMatch(conversation.title, searchQuery)
-                : conversation.title}
-            </span>
-            {phone || !mouse ? (
-              <span className="meta">
-                {draftPreview && !snippet ? (
-                  <>
-                    <b className="g-drf">Draft</b>
-                    <span className="g-clip">{draftPreview}</span>
-                  </>
-                ) : (
-                  <span className="g-clip">
-                    {searching && snippet ? (
-                      <>
-                        {shortWhen(conversation.updatedAt)}
-                        {" · "}
-                        {highlightMatch(snippet, searchQuery)}
-                      </>
-                    ) : snippet ? (
-                      highlightMatch(snippet, searchQuery)
-                    ) : (
-                      shortWhen(conversation.updatedAt)
-                    )}
-                    {hint && !snippet ? ` · ${hint}` : ""}
-                  </span>
-                )}
-              </span>
-            ) : null}
-            {assignedTags.length > 0 ? (
-              <span data-testid="sidebar-conversation-tags">
-                {assignedTags.map((tag) => (
-                  <span
-                    key={tag.id}
-                    data-testid="sidebar-conversation-tag-chip"
-                  >
-                    {tag.name}
-                  </span>
-                ))}
-              </span>
-            ) : null}
+          <ChatRowText
+            conversation={conversation}
+            query={searching ? searchQuery : ""}
+            showMeta={phone || !mouse}
+            draftPreview={draftPreview}
+            tags={tags}
+          >
             {hint && mouse && !phone ? (
               <span
                 className="sr-only"
@@ -661,7 +504,7 @@ function ChatRow({
                 {hint}
               </span>
             ) : null}
-          </span>
+          </ChatRowText>
           {mouse && !phone && !selecting ? (
             <span className="g-aux">
               {draftPreview ? <b className="g-drf">Draft</b> : null}
@@ -964,16 +807,8 @@ export function SidebarGlass({
       : null;
 
   const visible = useMemo(() => {
-    const source = remote ?? conversations;
-    if (searching && !remote) {
-      const q = trimmedSearch.toLowerCase();
-      return source.filter(
-        (c) =>
-          c.title.toLowerCase().includes(q) ||
-          (c.matchSnippet ?? "").toLowerCase().includes(q),
-      );
-    }
-    if (searching) return source;
+    if (searching) return searchChats(conversations, remote, trimmedSearch);
+    const source = conversations;
     switch (filter.type) {
       case "all":
         return source.filter((c) => c.archived !== true);
@@ -1315,11 +1150,7 @@ export function SidebarGlass({
                   className="g-ibtn g-acct-phone"
                   aria-label={`${account.name}, ${account.planLabel}, Account menu`}
                 >
-                  {anonymous ? (
-                    <User aria-hidden className="size-5" />
-                  ) : (
-                    <span className="g-ava">{initials(account.name)}</span>
-                  )}
+                  <AccountFace account={account} />
                 </MenuGlassTrigger>
                 <MenuGlassContent>
                   {anonymous ? (
@@ -1401,15 +1232,7 @@ export function SidebarGlass({
       ) : null}
 
       {phone && searching ? (
-        <div className="g-toks">
-          <button
-            type="button"
-            className="g-tok"
-            onClick={() => onOpenAdvancedSearch?.()}
-          >
-            Filters
-          </button>
-        </div>
+        <SearchFilters onOpen={() => onOpenAdvancedSearch?.()} />
       ) : null}
 
       {collectionsOpen ? (
@@ -1528,24 +1351,9 @@ export function SidebarGlass({
               </ButtonGlass>
             </div>
           ) : searching ? (
-            visible.length === 0 ? (
-              <div className="g-empty">
-                <Search aria-hidden className="size-6" />
-                <h2>No Matches</h2>
-                <p>Try a different term or loosen the filters.</p>
-              </div>
-            ) : (
-              <>
-                {phone ? (
-                  <div className="g-gh">
-                    {visible.length} {visible.length === 1 ? "Chat" : "Chats"}
-                  </div>
-                ) : null}
-                <div role="list" aria-label="Search results">
-                  {renderRows(visible)}
-                </div>
-              </>
-            )
+            <SearchResults count={visible.length} counted={phone}>
+              {renderRows(visible)}
+            </SearchResults>
           ) : (
             <>
               {showNewChatDraft ? (

@@ -7,7 +7,6 @@ import {
   useState,
   type ComponentType,
 } from "react";
-import { flushSync } from "react-dom";
 
 import { CommandPalette } from "@/components/chat/lazy-chat-surfaces";
 import type { CommandAction } from "@/components/chat/command-palette";
@@ -29,12 +28,7 @@ import {
 } from "@/lib/glass-published-areas";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import type { ConversationSummary, Project, Tag } from "@/lib/types";
-import {
-  holdFocus,
-  hostInUse,
-  useSwapWhenIdle,
-} from "@/lib/use-swap-when-idle";
-import { pressed } from "@/lib/when-no-press";
+import { hostInUse, useSwapWhenIdle } from "@/lib/use-swap-when-idle";
 
 export type ChatListSidebarProps = SidebarProps & {
   listLoading?: boolean;
@@ -59,36 +53,22 @@ function sidebarInUse(host: HTMLElement, used = true): boolean {
   return active instanceof HTMLInputElement && host.contains(active);
 }
 
-export type SidebarWaitProps = {
-  search: string;
-  onSearchChange: (next: string) => void;
-  onNewChat: () => void;
-  // Unknown while the chats are still loading.
-  count: number | null;
-  failed: boolean;
-  onRetry: () => void;
-  onGiveUp: (host: HTMLElement) => void;
-};
-
-// The placeholder holds nothing a swap would lose, apart from a press or a
-// word still being composed.
+// The placeholder keeps its search text and place across a swap, so it waits
+// only for what a swap would still drop.
 function placeholderInUse(host: HTMLElement): boolean {
-  return pressed() || host.querySelector("[data-composing]") !== null;
-}
-
-// A list that gave up waiting is not replaced while it is on screen.
-function shownListInUse(host: HTMLElement): boolean {
-  return host.closest(".g-shell-list-screen") !== null || sidebarInUse(host);
+  // Nothing in it asks for a dialog, so the dialog's code is no reason to wait.
+  return (
+    hostInUse(host, false) || host.querySelector("[data-composing]") !== null
+  );
 }
 
 export function ChatListSidebar(props: ChatListSidebarProps) {
   const Glass = useGlassArea("sidebar") as GlassSidebar | null;
   const Wait = useGlassArea(
     "sidebar-wait",
-  ) as ComponentType<SidebarWaitProps> | null;
+  ) as ComponentType<ChatListSidebarProps> | null;
   const failed = useGlassArea("sidebar-failed") !== null;
   const phoneList = useGlassShell()?.phoneList;
-  const [gaveUp, setGaveUp] = useState(false);
   const markerRef = useRef<HTMLSpanElement>(null);
   // Whether the shell arrived over an open list, whose sidebar may be in use.
   // Unknown until the shell reports; over once that list closes.
@@ -103,12 +83,15 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
     [],
   );
   const idle = useSwapWhenIdle(underShell ? Wait : null, markerRef, listInUse);
-  const waiting =
-    phoneList && Wait !== null && !failed && !gaveUp && (!underShell || idle);
+  // What replaces the sidebar shown now: the glass one, or, for a phone list
+  // whose glass sidebar failed to load, the current one.
+  const next = Glass ?? (failed ? "current" : null);
+  const onPlaceholder =
+    !!phoneList && Wait !== null && (!underShell || (idle && !failed));
   const ready = useSwapWhenIdle(
-    Glass,
+    next,
     markerRef,
-    waiting ? placeholderInUse : gaveUp ? shownListInUse : sidebarInUse,
+    onPlaceholder ? placeholderInUse : sidebarInUse,
   );
   // Listen only until the list under the shell has been dealt with.
   const watching =
@@ -130,13 +113,13 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
       for (const name of events) document.removeEventListener(name, note, true);
     };
   }, [watching]);
+  const waiting = onPlaceholder && !(failed && ready);
 
   if (Glass && ready) {
     const View = Glass;
     return <View current={Sidebar} {...props} />;
   }
   const {
-    listLoading: _listLoading,
     listFailed,
     onRetryList,
     ...sidebarProps
@@ -146,19 +129,7 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
   return (
     <>
       {waiting ? (
-        <Wait
-          search={props.search}
-          onSearchChange={props.onSearchChange}
-          onNewChat={props.onNewChat}
-          count={_listLoading ? null : props.conversations.length}
-          failed={!!listFailed}
-          onRetry={() => onRetryList?.()}
-          onGiveUp={(host) => {
-            const restoreFocus = holdFocus(host);
-            flushSync(() => setGaveUp(true));
-            restoreFocus();
-          }}
-        />
+        <Wait {...props} />
       ) : listFailed ? (
         <div data-chat-list-failed="">
           <ChatListLoadFailure onRetryList={onRetryList} />
@@ -167,7 +138,7 @@ export function ChatListSidebar(props: ChatListSidebarProps) {
       ) : (
         current
       )}
-      {Glass || underShell ? <span hidden ref={markerRef} /> : null}
+      {next || underShell ? <span hidden ref={markerRef} /> : null}
     </>
   );
 }

@@ -614,6 +614,9 @@ export interface UserPreferences {
   // Client only: the effort the person chose, seeded from `modelDefaults`. The
   // PUT sends it as `defaultEffort` when it was just chosen.
   chosenEffort?: EffortId | null;
+  // Client only: the default model, seeded from `modelDefaults`. The PUT sends
+  // it when it was just chosen.
+  defaultModelId?: string;
   temporaryByDefault: boolean;
   trainingOptIn: boolean; // default false — conversations are not used for training
   sendOnEnter: boolean;

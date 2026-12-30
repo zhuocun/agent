@@ -138,6 +138,7 @@ async function openSection(page: Page, name: string): Promise<void> {
 type Bootstrap = {
   account: { byokKeys?: Array<Record<string, unknown>>; byokEnabled: boolean };
   agenticEnabled: boolean;
+  models: Array<{ id: string; available: boolean }>;
   modelTiers: Array<{
     id: string;
     supportsWebSearch: boolean;
@@ -921,19 +922,18 @@ test.describe("glass settings, usage and keys", () => {
     page,
   }) => {
     await rewriteBootstrap(page, (body) => {
-      for (const tier of body.modelTiers) {
-        if (tier.id === "pro") tier.providerRouteStatus = "unavailable";
+      for (const model of body.models) {
+        if (model.id === "deepseek-v4-pro") model.available = false;
       }
     });
     await openMemberSettings(page);
     await openSection(page, "Chat Defaults");
     await page.getByRole("button", { name: /^Default Model/ }).click();
     const menu = page.getByRole("menu", { name: "Default Model" });
-    await expect(menu.getByRole("menuitemradio", { name: /^Auto/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await expect(menu.getByRole("menuitemradio", { name: /^Pro/ })).toHaveAttribute(
+    await expect(
+      menu.getByRole("menuitemradio", { name: /^V4\.1 Flash/ }),
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(menu.getByRole("menuitemradio", { name: /^V4 Pro/ })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -947,12 +947,13 @@ test.describe("glass settings, usage and keys", () => {
     { screen: "a phone", size: PHONE },
   ]) {
     test(`a click chooses the default model on ${screen}`, async ({ page }) => {
+      await createAccount(page);
       const { row, menu } = await openDefaultModel(page, size);
       await row.click();
-      const fast = menu.getByRole("menuitemradio", { name: /^Fast/ });
+      const pro = menu.getByRole("menuitemradio", { name: /^V4 Pro/ });
       // Waits for the menu to stop moving before the point is read.
-      await fast.click({ trial: true });
-      const reachable = await fast.evaluate((node) => {
+      await pro.click({ trial: true });
+      const reachable = await pro.evaluate((node) => {
         const box = node.getBoundingClientRect();
         const top = document.elementFromPoint(
           box.left + box.width / 2,
@@ -961,9 +962,9 @@ test.describe("glass settings, usage and keys", () => {
         return top === node || node.contains(top);
       });
       expect(reachable).toBe(true);
-      await fast.click();
+      await pro.click();
       await expect(menu).toHaveCount(0);
-      await expect(row.locator(".g-v")).toHaveText("Fast");
+      await expect(row.locator(".g-v")).toHaveText("V4 Pro");
       await expect(page.locator(".g-set")).toBeVisible();
     });
   }
@@ -971,30 +972,29 @@ test.describe("glass settings, usage and keys", () => {
   test("default model options move with arrows, choose with Enter and are named by their text", async ({
     page,
   }) => {
+    await createAccount(page);
     const { row, menu } = await openDefaultModel(page, {
       width: 1440,
       height: 900,
     });
     await row.press("Enter");
     const options = menu.getByRole("menuitemradio");
-    await expect(options).toHaveCount(4);
+    await expect(options).toHaveCount(2);
     for (const option of await options.all()) {
       const text = (await option.innerText()).replace(/\s+/g, " ").trim();
       await expect(option).toHaveAccessibleName(text);
     }
-    const auto = options.nth(0);
-    const fast = options.nth(1);
-    // The name carries the description too, not the label alone.
-    await expect(fast).toHaveAccessibleName(/^Fast\s+\S/);
-    await expect(auto).toBeFocused();
+    const flash = options.nth(0);
+    const pro = options.nth(1);
+    await expect(flash).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expect(fast).toBeFocused();
+    await expect(pro).toBeFocused();
     await page.keyboard.press("ArrowUp");
-    await expect(auto).toBeFocused();
+    await expect(flash).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(menu).toHaveCount(0);
-    await expect(row.locator(".g-v")).toHaveText("Fast");
+    await expect(row.locator(".g-v")).toHaveText("V4 Pro");
     await expect(page.locator(".g-set")).toBeVisible();
   });
 
@@ -1160,11 +1160,11 @@ test.describe("glass settings, usage and keys", () => {
           page.getByRole("heading", { name: "Chat Defaults", exact: true }),
         ).toBeVisible();
         await expect(back).toBeVisible();
-        await expect(row.locator(".g-v")).toHaveText("Auto");
+        await expect(row.locator(".g-v")).toHaveText("V4.1 Flash");
       };
 
       await row.click();
-      await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+      await menu.getByRole("menuitemradio", { name: /^V4\.1 Flash/ }).click({
         trial: true,
       });
       const box = (await back.boundingBox())!;
@@ -1194,7 +1194,7 @@ test.describe("glass settings, usage and keys", () => {
       const json = page.getByRole("switch", { name: "JSON Output" });
       const spot = (await json.boundingBox())!;
       await row.click();
-      await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+      await menu.getByRole("menuitemradio", { name: /^V4\.1 Flash/ }).click({
         trial: true,
       });
       await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
@@ -1207,7 +1207,7 @@ test.describe("glass settings, usage and keys", () => {
         { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 },
       ]) {
         await row.tap();
-        await menu.getByRole("menuitemradio", { name: /^Auto/ }).click({
+        await menu.getByRole("menuitemradio", { name: /^V4\.1 Flash/ }).click({
           trial: true,
         });
         await page.touchscreen.tap(point.x, point.y);
@@ -1569,12 +1569,12 @@ test.describe("glass settings, usage and keys", () => {
     };
 
     await pick(keep, /^30 Days/);
-    await pick(model, /^Fast/);
+    await pick(model, /^V4 Pro/);
     await expect.poll(() => held.length).toBe(2);
     await held[1]!();
     await held[0]!();
     await expect(keep).toContainText("30 Days");
-    await expect(model).toContainText("Fast");
+    await expect(model).toContainText("V4 Pro");
     // One request for each change, not two.
     expect(held).toHaveLength(2);
 
@@ -1585,7 +1585,7 @@ test.describe("glass settings, usage and keys", () => {
     await held[2]!(true);
     await held[3]!(true);
     await expect(keep).toContainText("30 Days");
-    await expect(model).toContainText("Fast");
+    await expect(model).toContainText("V4 Pro");
   });
 
   test("project setting responses that arrive in reverse keep the newer value", async ({

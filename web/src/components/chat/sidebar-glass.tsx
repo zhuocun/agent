@@ -800,6 +800,8 @@ export function SidebarGlass({
   const [pendingBulkDelete, setPendingBulkDelete] = useState<string[] | null>(
     null,
   );
+  // Kept while the dialog closes, when nothing is pending any more.
+  const [bulkDeleteCount, setBulkDeleteCount] = useState(0);
   const [projectDialog, setProjectDialog] = useState<
     { mode: "create" } | { mode: "rename"; id: string; name: string } | null
   >(null);
@@ -814,6 +816,8 @@ export function SidebarGlass({
   const listRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const moreRef = useRef<HTMLButtonElement | null>(null);
+  const doneRef = useRef<HTMLButtonElement | null>(null);
+  const tagRef = useRef<HTMLButtonElement | null>(null);
 
   const trimmedSearch = search.trim();
   const searching = trimmedSearch.length > 0;
@@ -892,7 +896,13 @@ export function SidebarGlass({
     });
   };
 
-  const selectedList = [...selectedIds];
+  // Only chats on screen count as selected: a filter, a removed tag or a
+  // refresh can take one away, and no action may reach it then.
+  const shownIds = new Set(rowIds);
+  if (filter.type === "all" && !searching && archivedOpen) {
+    for (const c of archived) shownIds.add(c.id);
+  }
+  const selectedList = [...selectedIds].filter((id) => shownIds.has(id));
 
   // The selection's buttons go with it; focus returns to the menu that started
   // it.
@@ -1040,7 +1050,7 @@ export function SidebarGlass({
       data-testid="sidebar-bulk-bar"
     >
       <span className="sr-only" data-testid="sidebar-bulk-count">
-        {selectedIds.size} selected
+        {selectedList.length} selected
       </span>
       {onBulkArchive ? (
         <button
@@ -1068,13 +1078,20 @@ export function SidebarGlass({
       {onBulkAddTag && tags[0] ? (
         <MenuGlass>
           <MenuGlassTrigger
+            ref={tagRef}
             data-testid="sidebar-bulk-tag"
             disabled={selectedList.length === 0}
           >
             <TagIcon aria-hidden className="size-5" />
             Tag
           </MenuGlassTrigger>
-          <MenuGlassContent>
+          <MenuGlassContent
+            // Removing the tag shown can leave nothing selected, and Tag
+            // then takes no focus.
+            finalFocus={() =>
+              tagRef.current?.disabled ? doneRef.current : true
+            }
+          >
             {tags.map((tag) => (
               <MenuGlassItem
                 key={tag.id}
@@ -1107,7 +1124,10 @@ export function SidebarGlass({
           aria-label="Delete selected"
           data-testid="sidebar-bulk-delete"
           disabled={selectedList.length === 0}
-          onClick={() => setPendingBulkDelete(selectedList)}
+          onClick={() => {
+            setBulkDeleteCount(selectedList.length);
+            setPendingBulkDelete(selectedList);
+          }}
         >
           <Trash2 aria-hidden className="size-5" />
           Delete
@@ -1134,10 +1154,13 @@ export function SidebarGlass({
         {selecting ? (
           <>
             <b className="g-list-select-title">
-              {selectedIds.size ? `${selectedIds.size} Selected` : "Select Chats"}
+              {selectedList.length
+                ? `${selectedList.length} Selected`
+                : "Select Chats"}
             </b>
             <span style={{ flex: 1 }} />
             <ButtonGlass
+              ref={doneRef}
               size="sm"
               data-testid="sidebar-bulk-cancel"
               onClick={endSelecting}
@@ -1632,12 +1655,17 @@ export function SidebarGlass({
           if (!open) setPendingBulkDelete(null);
         }}
       >
-        <DialogGlassContent>
+        {/* More is back once the chats are deleted; on Cancel it is not
+            there and focus returns to Delete. */}
+        <DialogGlassContent finalFocus={() => moreRef.current ?? true}>
           <DialogGlassTitle>
-            {pendingBulkDelete?.length === 1
+            {bulkDeleteCount === 1
               ? "Delete conversation?"
-              : `Delete ${pendingBulkDelete?.length ?? 0} conversations?`}
+              : `Delete ${bulkDeleteCount} conversations?`}
           </DialogGlassTitle>
+          <DialogGlassDescription>
+            This can&apos;t be undone.
+          </DialogGlassDescription>
           <div className="g-dlg-actions">
             <ButtonGlass
               data-testid="sidebar-bulk-delete-cancel"

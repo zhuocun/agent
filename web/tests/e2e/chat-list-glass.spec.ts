@@ -1742,6 +1742,173 @@ test.describe("phone chat list heading, dock and large text", () => {
     });
   });
 
+  async function selectFromMore(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page
+      .getByTestId(
+        page.viewportSize()!.width < 768
+          ? "sidebar-select-mobile"
+          : "sidebar-select-toggle",
+      )
+      .click();
+  }
+
+  async function expectNothingSelected(page: Page): Promise<void> {
+    await expect(page.locator(".g-list-select-title")).toHaveText(
+      "Select Chats",
+    );
+    await expect(page.getByTestId("sidebar-bulk-count")).toHaveText(
+      "0 selected",
+    );
+    await expect(page.getByTestId("sidebar-bulk-delete")).toBeDisabled();
+    await expect(page.getByTestId("sidebar-bulk-archive")).toBeDisabled();
+    await expect(page.getByTestId("sidebar-bulk-tag")).toBeDisabled();
+  }
+
+  for (const width of [390, 1280]) {
+    test(`a chat filtered out of sight is not selected at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await listOrganizedChats(page);
+      if (width < 768) await openList(page);
+      else {
+        await gotoWithGlass(page);
+        await waitForBootstrap(page);
+        await expect(
+          page.locator('[data-glass-mount="sidebar-glass"]'),
+        ).toBeAttached();
+      }
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page.getByTestId("sidebar-collections-toggle").click();
+      await selectFromMore(page);
+      await page.locator(".g-rowwrap", { hasText: "Loose note" }).click();
+      const panel = page.getByTestId("sidebar-collections");
+      await panel.getByRole("button", { name: /Travel/ }).first().click();
+      await expect(
+        page.locator(".g-rowwrap", { hasText: "Loose note" }),
+      ).toHaveCount(0);
+      await expectNothingSelected(page);
+      // The choice is kept, and counts again once the chat is back.
+      await page.getByTestId("sidebar-collections-clear-filter").click();
+      await expect(page.locator(".g-list-select-title")).toHaveText(
+        "1 Selected",
+      );
+    });
+  }
+
+  test("an archived chat that is folded away is not selected", async ({
+    page,
+  }) => {
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.tags = [
+        { id: "20000000-0000-4000-8000-000000000000", name: "Travel" },
+      ];
+      body.conversations = [false, true].map((archived, n) => ({
+        id: `00000000-0000-4000-8000-00000000000${n + 1}`,
+        title: archived ? "Old plan" : "Loose note",
+        updatedAt: "2026-06-01T12:00:00Z",
+        isTemporary: false,
+        archived,
+      }));
+      await route.fulfill({ response, json: body });
+    });
+    await openList(page);
+    await selectFromMore(page);
+    const toggle = page.getByTestId("sidebar-archived-toggle");
+    await toggle.click();
+    await page.locator(".g-rowwrap", { hasText: "Old plan" }).click();
+    await expect(page.locator(".g-list-select-title")).toHaveText("1 Selected");
+    await toggle.click();
+    await expectNothingSelected(page);
+  });
+
+  test("removing the tag shown moves focus to Done", async ({ page }) => {
+    await listOrganizedChats(page);
+    await page.route("**/api/conversations/bulk", (route) =>
+      route.fulfill({ json: { affected: 1 } }),
+    );
+    await openList(page);
+    await page.getByRole("button", { name: "Filter chats" }).click();
+    await page.getByRole("menuitem", { name: "Travel", exact: true }).click();
+    await selectFromMore(page);
+    await page.locator(".g-rowwrap", { hasText: "Trip plan" }).click();
+    const tag = page.getByTestId("sidebar-bulk-tag");
+    // Adding it leaves the chat in place, so focus goes back to Tag.
+    await tag.click();
+    await page.getByRole("menuitem", { name: "Travel", exact: true }).click();
+    await expect(tag).toBeFocused();
+    await tag.click();
+    await page.getByRole("menuitem", { name: "Remove Travel" }).click();
+    await expect(page.locator(".g-rowwrap")).toHaveCount(0);
+    await expectNothingSelected(page);
+    await expect(page.getByTestId("sidebar-bulk-cancel")).toBeFocused();
+  });
+
+  test("the delete dialog keeps its count as it closes and returns focus", async ({
+    page,
+  }) => {
+    await listOrganizedChats(page);
+    await page.route("**/api/conversations/bulk", (route) =>
+      route.fulfill({ json: { affected: 2 } }),
+    );
+    await openList(page);
+    await selectFromMore(page);
+    await page.locator(".g-rowwrap", { hasText: "Loose note" }).click();
+    await page.locator(".g-rowwrap", { hasText: "Trip plan" }).click();
+    const remove = page.getByTestId("sidebar-bulk-delete");
+    const name = "Delete 2 conversations?";
+    const dialog = page.getByRole("dialog", { name });
+    await remove.click();
+    await expect(dialog).toHaveAccessibleDescription("This can't be undone.");
+
+    // Read the title on every frame until the dialog has gone.
+    const titles = page.evaluate(
+      () =>
+        new Promise<string[]>((resolve) => {
+          const seen: string[] = [];
+          const read = () => {
+            const title = document.querySelector(
+              '[data-slot="dialog-content"] [data-slot="dialog-title"]',
+            );
+            if (!title) return resolve(seen);
+            seen.push(title.textContent ?? "");
+            requestAnimationFrame(read);
+          };
+          read();
+        }),
+    );
+    await page.keyboard.press("Escape");
+    const seen = await titles;
+    expect(seen.length).toBeGreaterThan(2);
+    expect([...new Set(seen)]).toEqual([name]);
+    await expect(remove).toBeFocused();
+
+    await remove.click();
+    await page.getByTestId("sidebar-bulk-delete-cancel").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(remove).toBeFocused();
+
+    await remove.click();
+    await page.getByTestId("sidebar-bulk-delete-confirm").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "More", exact: true }),
+    ).toBeFocused();
+  });
+
+  test("forced colors tick only the chosen chats", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await listOrganizedChats(page);
+    await openList(page);
+    await selectFromMore(page);
+    await page.locator(".g-rowwrap", { hasText: "Loose note" }).click();
+    await expect(page.locator(".g-ck.on svg")).toBeVisible();
+    await expect(page.locator(".g-ck:not(.on) svg")).toBeHidden();
+  });
+
   test("the bottom controls sit 8px above the safe area", async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setSafeAreaInsetsOverride", {

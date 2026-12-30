@@ -461,6 +461,14 @@ html[data-glass]:not(:has([data-testid="app-shell-glass"])) .g-menu-phone-host {
     background: Highlight;
     color: HighlightText;
   }
+  /* Forced colors paint the hidden tick, so say which rows are chosen. */
+  html[data-glass] .g-ck:not(.on) svg { visibility: hidden; }
+  html[data-glass] .g-ck.on {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
   /* The actions button lies over the open row. */
   html[data-glass] .g-rowwrap:has(.g-row[aria-current="page"]) .g-rm {
     color: HighlightText;

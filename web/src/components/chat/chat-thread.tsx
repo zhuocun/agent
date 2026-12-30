@@ -84,6 +84,7 @@ import {
   loadPopoverImpl,
   loadSettingsDialog,
   peekLoaderFailure,
+  requestOverlays,
   subscribeLazyModules,
 } from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
@@ -5198,7 +5199,15 @@ export function ChatThread() {
           return;
         }
         setPaletteFilterMode(false);
-        setPaletteOpen((v) => !v);
+        // Until its code arrives nothing is on screen, so a second press must
+        // not take the request back. Either version has one of these.
+        const onScreen =
+          document.querySelector(
+            '[data-testid^="palette-filter"], [data-testid="search-dialog"]',
+          ) !== null;
+        // Asks again for code that failed to load; otherwise it does nothing.
+        if (!onScreen) requestOverlays();
+        setPaletteOpen((v) => !v || !onScreen);
         return;
       case "new-chat":
         handleNewChat();

@@ -225,12 +225,15 @@ jobs:
           path: web/playwright-report
           retention-days: 14
 
+      # A test that passes on retry leaves the job green, so this cannot wait
+      # for failure(). Only a failed or retried test writes a visible file here.
       - name: Upload Playwright traces
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-${{ matrix.shard }}
-          path: web/test-results
+          name: playwright-traces-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: web/test-results/output
+          if-no-files-found: ignore
           retention-days: 14
 
   web-e2e:
@@ -356,12 +359,15 @@ jobs:
           path: web/playwright-report
           retention-days: 14
 
+      # A test that passes on retry leaves the job green, so this cannot wait
+      # for failure(). Only a failed or retried test writes a visible file here.
       - name: Upload Playwright traces
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-coverage-${{ matrix.shard }}
-          path: web/test-results
+          name: playwright-traces-coverage-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: web/test-results/output
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Merge shard coverage

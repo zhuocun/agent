@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
 import { expect, test, type Page } from "./coverage-fixture";
 
 import {
@@ -22,7 +25,10 @@ async function seedChat(page: Page, prompt: string): Promise<void> {
 }
 
 // Two chats, the first with a project, a tag and a retention period.
-async function listOrganizedChats(page: Page): Promise<void> {
+async function listOrganizedChats(
+  page: Page,
+  projectName = "Atlas",
+): Promise<void> {
   await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
   await page.route("**/api/bootstrap", async (route) => {
     const response = await route.fetch();
@@ -33,7 +39,7 @@ async function listOrganizedChats(page: Page): Promise<void> {
       updatedAt: "2026-06-01T12:00:00Z",
       isTemporary: false,
     });
-    body.projects = [{ id: "10000000-0000-4000-8000-000000000000", name: "Atlas" }];
+    body.projects = [{ id: "10000000-0000-4000-8000-000000000000", name: projectName }];
     body.tags = [{ id: "20000000-0000-4000-8000-000000000000", name: "Travel" }];
     body.conversations = [
       {
@@ -884,6 +890,7 @@ test.describe("phone list before the glass sidebar arrives", () => {
     await expect(
       placeholder(page).getByTestId("sidebar-conversation-title"),
     ).toHaveText(["Trip plan"]);
+    await expect(page.locator(".g-chats-title")).toHaveText("Travel");
   });
 
   for (const control of ["Account menu", "Filters"] as const) {
@@ -1474,6 +1481,243 @@ test("phone Search sits on glass that hides the rows under it", async ({
     .filter({ has: page.getByRole("searchbox") })
     .locator(".fx .a");
   await expect(fill).toHaveCSS("background-color", /^rgb\(/);
+});
+
+// How far descenders and accents reach into the lines around them depends on
+// the font, and machines differ. These screenshots use one that ships with
+// Next, placed in the line box by the metrics given here.
+async function useTestFont(
+  page: Page,
+  ascent: string,
+  descent: string,
+): Promise<void> {
+  const file = join(
+    dirname(require.resolve("next/package.json")),
+    "dist/next-devtools/server/font/geist-latin.woff2",
+  );
+  const source = readFileSync(file).toString("base64");
+  await page.addStyleTag({
+    content: `@font-face {
+        font-family: "List Test";
+        src: url(data:font/woff2;base64,${source}) format("woff2");
+        font-weight: 100 900;
+        ascent-override: ${ascent};
+        descent-override: ${descent};
+        line-gap-override: 0%;
+      }
+      html[data-glass] { --font: "List Test" !important; }`,
+  });
+  const loaded = await page.evaluate(async () =>
+    (await document.fonts.load('34px "List Test"', "ÄMg")).map(
+      (face) => face.status,
+    ),
+  );
+  expect(loaded).toEqual(["loaded"]);
+}
+
+test.describe("phone chat list heading, dock and large text", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  async function openList(page: Page, path = "/"): Promise<void> {
+    await gotoWithGlass(page, path);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    // The page slides in; pictures of a moving row differ.
+    await expect
+      .poll(() =>
+        page
+          .locator(".g-list-phone")
+          .evaluate((node) => node.getBoundingClientRect().x),
+      )
+      .toBe(0);
+  }
+
+  test("the heading names the project, tag or archive shown", async ({
+    page,
+  }) => {
+    await listOrganizedChats(page);
+    await openList(page);
+    const heading = page.locator(".g-chats-title");
+    for (const [item, name] of [
+      ["Atlas", "Atlas"],
+      ["Travel", "Travel"],
+      ["Archive", "Archived"],
+      ["All Chats", "Chats"],
+      ["Atlas", "Atlas"],
+    ]) {
+      await page.getByRole("button", { name: "Filter chats" }).click();
+      await page.getByRole("menuitem", { name: item, exact: true }).click();
+      await expect(heading).toHaveText(name!);
+    }
+    // A search looks through every chat.
+    const search = page.getByRole("searchbox", {
+      name: "Search conversations",
+    });
+    await search.fill("note");
+    await expect(heading).toHaveText("Chats");
+    await search.fill("");
+    await expect(heading).toHaveText("Atlas");
+  });
+
+  test("a long name stays within two lines at the largest text", async ({
+    page,
+  }) => {
+    const name = "Northern-coast-expedition-logistics and family summer travel";
+    await listOrganizedChats(page, name);
+    await openList(page, "/?text=AX3");
+    await page.getByRole("button", { name: "Filter chats" }).click();
+    await page.getByRole("menuitem", { name }).click();
+    const heading = page.locator(".g-chats-title");
+    await expect(heading).toHaveText(name);
+    const size = await heading.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        over: node.scrollWidth - node.clientWidth,
+        lines:
+          (node.clientHeight -
+            parseFloat(style.paddingTop) -
+            parseFloat(style.paddingBottom)) /
+          parseFloat(style.lineHeight),
+      };
+    });
+    expect(size.over).toBeLessThanOrEqual(0);
+    expect(size.lines).toBeLessThanOrEqual(2.05);
+  });
+
+  test("wrapped rows at the largest text do not crop descenders", async ({
+    page,
+  }) => {
+    await listOrganizedChats(page);
+    await openList(page, "/?text=AX3");
+    // A low baseline, so descenders end below the line box.
+    await useTestFont(page, "124%", "24%");
+    const row = page.locator(".g-rowwrap", { hasText: "Trip plan" });
+    await expect(row).toContainText("days");
+    await page.evaluate(() => document.fonts.ready);
+    const shown = await row.screenshot({ animations: "disabled" });
+    // Cropping nothing looks the same as not cropping at all.
+    // Only up and down: a letter's soft edge can reach left of its box.
+    await page.addStyleTag({
+      content:
+        ".g-row .t-bd, .g-row .g-clip { overflow-x: clip !important; overflow-y: visible !important; }",
+    });
+    const uncropped = await row.screenshot({ animations: "disabled" });
+    expect(shown.equals(uncropped)).toBe(true);
+  });
+
+  test("rows fade under the dock and can still be pressed there", async ({
+    page,
+  }) => {
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.conversations = Array.from({ length: 20 }, (_, n) => ({
+        id: `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`,
+        title: `Chat ${n}`,
+        updatedAt: "2026-06-01T10:00:00Z",
+        isTemporary: false,
+      }));
+      await route.fulfill({ response, json: body });
+    });
+    await openList(page);
+    const dock = page.locator(".g-phone-dock");
+    const fade = () =>
+      dock.evaluate((node) => {
+        const style = getComputedStyle(node, "::before");
+        return { content: style.content, image: style.backgroundImage };
+      });
+    expect((await fade()).image).toContain("linear-gradient");
+    await page.emulateMedia({ forcedColors: "active" });
+    expect((await fade()).content).toBe("none");
+    await page.emulateMedia({ forcedColors: "none" });
+    // Above the controls, where only the fade lies over the row.
+    const box = (await dock.boundingBox())!;
+    const point = { x: 100, y: box.y - 12 };
+    expect(
+      await page.evaluate(
+        ({ x, y }) =>
+          !!document.elementFromPoint(x, y)?.closest(".g-rowwrap"),
+        point,
+      ),
+    ).toBe(true);
+    await page.mouse.click(point.x, point.y);
+    await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
+  });
+
+  test("at increased contrast New chat is one flat fill", async ({ page }) => {
+    await page.emulateMedia({ contrast: "more", colorScheme: "light" });
+    await openList(page);
+    const glass = page.locator(".g-phone-dock .lg.tinted > .fx");
+    await expect(glass.locator(".e")).toHaveCSS("display", "none");
+    await expect(glass.locator(".a")).toHaveCSS("top", "0px");
+    await expect(glass.locator(".a")).toHaveCSS(
+      "background-color",
+      "rgb(13, 47, 99)",
+    );
+  });
+
+  // Lines past the clamp start with tall letters; their dots must not show
+  // below the last line that is kept.
+  for (const { where, path, kept } of [
+    { where: "heading", path: "/", kept: "MMMMMMMMM MMMMMMMMM" },
+    { where: "row title", path: "/?text=AX3", kept: "MMMMMMM MMMMMMM MMMMMMM" },
+  ]) {
+    test(`a cut-off line does not show below the ${where}`, async ({ page }) => {
+      const name = `${kept} ÄÜÄÜÄÜÄÜ`;
+      await page.route("**/api/bootstrap", async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        const id = "10000000-0000-4000-8000-000000000000";
+        body.projects = [{ id, name }];
+        body.conversations = [
+          {
+            id: "00000000-0000-4000-8000-000000000001",
+            title: name,
+            updatedAt: "2026-06-01T10:00:00Z",
+            isTemporary: false,
+            projectId: id,
+          },
+        ];
+        await route.fulfill({ response, json: body });
+      });
+      await openList(page, path);
+      // The metrics of Noto Sans CJK, which the font list names.
+      await useTestFont(page, "116%", "28.8%");
+      let text = page.getByTestId("sidebar-conversation-title");
+      if (where === "heading") {
+        await page.getByRole("button", { name: "Filter chats" }).click();
+        await page.getByRole("menuitem", { name }).click();
+        // The closing menu lies over the heading.
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        text = page.locator(".g-chats-title");
+      }
+      await expect(text).toHaveText(name);
+      await page.evaluate(() => document.fonts.ready);
+      const tall = await text.screenshot({ animations: "disabled" });
+      // The same kept lines, with nothing in the cut-off one that reaches up.
+      await text.evaluate((node, next) => {
+        node.textContent = next;
+      }, `${kept} oooooooo`);
+      const low = await text.screenshot({ animations: "disabled" });
+      expect(tall.equals(low)).toBe(true);
+    });
+  }
+
+  for (const [path, size] of [
+    ["/", "17px"],
+    ["/?text=AX3", "23px"],
+    ["/?text=AX5", "23px"],
+  ] as const) {
+    test(`search text is ${size} at ${path}`, async ({ page }) => {
+      await openList(page, path);
+      await expect(
+        page.getByRole("searchbox", { name: "Search conversations" }),
+      ).toHaveCSS("font-size", size);
+    });
+  }
 });
 
 async function openPhoneFilters(page: Page, width: number, query: string) {

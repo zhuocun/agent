@@ -1,6 +1,11 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  type ReactNode,
+} from "react";
 
 export interface GlassShellApi {
   listFloated: boolean;
@@ -14,6 +19,8 @@ export interface GlassShellApi {
   setDetailsTitle: (title: string) => void;
   // The phone's chat list is on screen, or closing.
   phoneList?: boolean;
+  // The heading over that list; "" is "Chats".
+  setListTitle?: (title: string) => void;
 }
 
 const GlassShellContext = createContext<GlassShellApi | null>(null);
@@ -34,4 +41,13 @@ export function GlassShellProvider({
 
 export function useGlassShell(): GlassShellApi | null {
   return useContext(GlassShellContext);
+}
+
+// Names the phone's chat list after what it shows.
+export function useListTitle(title: string): void {
+  const setListTitle = useGlassShell()?.setListTitle;
+  useLayoutEffect(() => {
+    setListTitle?.(title);
+    return () => setListTitle?.("");
+  }, [setListTitle, title]);
 }

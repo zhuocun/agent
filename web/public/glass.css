@@ -1001,11 +1001,11 @@ html[data-glass] .g-shell-main {
 html[data-glass] .g-shell-main { z-index: 1; }
 html[data-glass] .g-shell-main [data-shell-main] { z-index: auto; }
 html[data-glass] .g-shell-main [class*="chat-chrome-pad-top"] { isolation: isolate; }
-html[data-glass] .g-edge-top {
+html[data-glass] :is(.g-edge-top, .g-list-edge) {
   position: absolute; left: 0; right: 0; top: 0; pointer-events: none; z-index: var(--z-edge);
   height: calc(var(--g-top) + 74px);
 }
-html[data-glass] .g-edge-top i {
+html[data-glass] :is(.g-edge-top, .g-list-edge) i {
   position: absolute; inset: 0; opacity: 0; visibility: hidden;
   transition: opacity .2s, visibility 0s .2s;
 }
@@ -1014,7 +1014,7 @@ html[data-glass] .g-shell.under-t .g-edge-top i {
 }
 /* First layer on purpose. As the last child, WebKit draws the title into the
    backdrop and gives it a halo. Phone only: 8 px over the middle 70%. */
-html[data-glass] .g-edge-top::before {
+html[data-glass] :is(.g-edge-top, .g-list-edge)::before {
   content: "";
   position: absolute;
   inset: 0 16% 0 14%;
@@ -1042,7 +1042,8 @@ html[data-glass] .g-edge-fade {
   mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 12%, #000 32% 68%, rgba(0,0,0,.5) 88%);
 }
 html[data-glass].rt .g-edge-blur, html[data-glass].ic .g-edge-blur,
-html[data-glass].rt .g-edge-top::before, html[data-glass].ic .g-edge-top::before { display: none; }
+html[data-glass].rt :is(.g-edge-top, .g-list-edge)::before,
+html[data-glass].ic :is(.g-edge-top, .g-list-edge)::before { display: none; }
 html[data-glass].rt .g-edge-fade, html[data-glass].ic .g-edge-fade {
   background: linear-gradient(var(--bg) 84%, transparent);
 }
@@ -1056,14 +1057,14 @@ html[data-glass] .g-toolbar {
   position: relative; min-height: calc(var(--g-top) + 44px);
   z-index: var(--z-chrome);
 }
-html[data-glass] .g-tb-plate {
+html[data-glass] :is(.g-tb-plate, .g-list-plate) {
   position: absolute; top: var(--g-top); height: 44px;
 }
-html[data-glass] .g-tb-plate .lg-body {
+html[data-glass] :is(.g-tb-plate, .g-list-plate) .lg-body {
   display: flex; align-items: center; justify-content: center; height: 100%;
 }
-html[data-glass] .g-tb-plate.left { left: 16px; }
-html[data-glass] .g-tb-plate.right { right: 16px; }
+html[data-glass] :is(.g-tb-plate, .g-list-plate).left { left: 16px; }
+html[data-glass] :is(.g-tb-plate, .g-list-plate).right { right: 16px; }
 html[data-glass] .g-toolbar-title {
   position: absolute; top: var(--g-top); height: 44px;
   left: 120px; right: 120px; display: flex; flex-direction: column;
@@ -1154,7 +1155,7 @@ html[data-glass] [class*="chat-chrome-pad-top"] {
     color: HighlightText !important;
   }
   html[data-glass] .g-edge-blur,
-  html[data-glass] .g-edge-top::before {
+  html[data-glass] :is(.g-edge-top, .g-list-edge)::before {
     display: none;
   }
   /* The card has its border; this keeps its rows apart. */
@@ -1400,22 +1401,19 @@ html[data-glass] .g-list-phone .g-list-top {
   height: calc(var(--g-top) + 44px); min-height: 0; padding: 0;
   pointer-events: none;
 }
-html[data-glass] .g-list-top .g-tb-plate { pointer-events: auto; }
-html[data-glass] .g-list-top .g-tb-plate .lg-body { gap: 4px; }
+html[data-glass] .g-list-plate { pointer-events: auto; }
+html[data-glass] .g-list-plate .lg-body { gap: 4px; }
 html[data-glass] .g-bar-title {
   position: absolute; top: calc(var(--g-top) + 11.5px); left: 120px; right: 120px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   text-align: center; font-size: 17px; line-height: 21px; font-weight: 600;
   opacity: 0;
 }
-/* The list's own top edge follows its own scrolling, not the conversation's. */
-html[data-glass] .g-list .g-edge-top.g-list-edge { height: calc(var(--g-top) + 74px); }
-html[data-glass] .g-list .g-edge-top.g-list-edge i,
-html[data-glass] .g-list .g-edge-top.g-list-edge::before {
-  opacity: 0; visibility: hidden;
-}
-html[data-glass] .g-list .g-edge-top.g-list-edge.on i,
-html[data-glass] .g-list .g-edge-top.g-list-edge.on::before {
+/* The list's own top edge is drawn like the conversation's and follows its own
+   scrolling. Its class differs, so that each can be told from the other. */
+html[data-glass] .g-list-edge { height: calc(var(--g-top) + 74px); }
+html[data-glass] .g-list-edge.on i,
+html[data-glass] .g-list-edge.on::before {
   opacity: 1; visibility: inherit; transition-delay: 0s;
 }
 html[data-glass].rt .g-list-edge .g-edge-fade,
@@ -1424,7 +1422,7 @@ html[data-glass].ic .g-list-edge .g-edge-fade {
   -webkit-mask-image: none; mask-image: none;
 }
 @media (forced-colors: active) {
-  html[data-glass] .g-list .g-edge-top.g-list-edge { height: calc(var(--g-top) + 50px); }
+  html[data-glass] .g-list-edge { height: calc(var(--g-top) + 50px); }
   html[data-glass] .g-list-edge .g-edge-fade {
     background: Canvas; -webkit-mask-image: none; mask-image: none;
   }

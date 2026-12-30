@@ -87,7 +87,7 @@ export function PhoneListTop({
 
   return (
     <>
-      <div ref={edgeRef} className="g-edge-top g-list-edge" aria-hidden="true">
+      <div ref={edgeRef} className="g-list-edge" aria-hidden="true">
         <i className="g-edge-blur" />
         <i className="g-edge-fade" />
       </div>

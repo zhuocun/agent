@@ -163,7 +163,7 @@ export function SidebarWaitGlass({
         view={query ? "search" : (tag?.id ?? "")}
       >
         {account && !listLoading && !failed && !query ? (
-          <Glass level="control" radius={22} className="g-tb-plate left">
+          <Glass level="control" radius={22} className="g-list-plate left">
             <IconButtonGlass
               label="Settings"
               className="g-acct-phone"

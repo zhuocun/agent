@@ -1330,15 +1330,15 @@ export function SidebarGlass({
           }
         >
           {selecting ? (
-            <Glass level="control" radius={22} className="g-tb-plate right">
+            <Glass level="control" radius={22} className="g-list-plate right">
               {doneButton}
             </Glass>
           ) : searching ? null : (
             <>
-              <Glass level="control" radius={22} className="g-tb-plate left">
+              <Glass level="control" radius={22} className="g-list-plate left">
                 {accountMenu}
               </Glass>
-              <Glass level="control" radius={22} className="g-tb-plate right">
+              <Glass level="control" radius={22} className="g-list-plate right">
                 {filterMenu}
                 {moreMenu}
               </Glass>

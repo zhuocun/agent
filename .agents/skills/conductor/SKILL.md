@@ -110,7 +110,7 @@ A rule on length, detail, layout or internal names does not remove a role line t
 
 ## Reviewer
 
-After each worker returns, dispatch its output to fresh reviewers before integrating: one reviewer, or the pair that **Review routing and verdicts** in `references/dispatch.md` requires, whose verdicts combine as **Pair verdicts** there directs. Reviewers run in parallel across multiple worker outputs.
+After each worker returns, dispatch its output to fresh reviewers before integrating: one for each position that **Review routing and verdicts** in `references/dispatch.md` requires, whose verdicts combine as **Combined verdicts** there directs. Reviewers run in parallel across multiple worker outputs.
 
 `references/review-and-evidence.md` defines a verifier and the reviewer's input, output and grounding.
 
@@ -168,7 +168,7 @@ Before declaring a conductor task done, read in full every reference file this c
 - [ ] Each item of the **Dispatch check** in `references/dispatch.md` held.
 - [ ] Every decision that needed the user's consent went straight to the user; every other hard decision went to an advisor wherever one could run, and each consultation met the **Advisor check** in `references/advisor.md`.
 - [ ] Every brief met each obligation of **In every brief**: ownership of quality and efficiency, consideration of downstream costs, prompt reporting of actionable blockers or findings, verification at the source, and self-review against the brief's scope and constraints before declaring done, added to the reviewer hop; the applicable verification plan and evidence references; a worker's success criteria traced to the DoD items it serves; the leaf restriction unless the brief lifts it; and correctness and reliability wording, with any security check stated as the defect it prevents.
-- [ ] Every worker artifact, except a pure fact lookup or a mechanical summary you verified at the source in seconds, was integrated only when every reviewer position **Reviewer** requires held a `pass` you accepted or a `revise`/`redo` you rejected, with a pair decided under **Pair verdicts** in `references/dispatch.md`.
+- [ ] Every worker artifact, except a pure fact lookup or a mechanical summary you verified at the source in seconds, was integrated only when every reviewer position **Reviewer** requires held a `pass` you accepted or a `revise`/`redo` you rejected, with a review of several positions decided under **Combined verdicts** in `references/dispatch.md`.
 - [ ] No subtask was reviewed again after its second failed review: it was pulled local or escalated to the user.
 - [ ] Verification followed the claim and risk plan in the DoD or the progress record — evidence reuse passed the **Evidence reuse** checks in `references/review-and-evidence.md`, required independent execution ran, and further checks addressed iteration, coverage, invalidation or unresolved results (see **Verification**).
 - [ ] The DoD met **Quality** and **Run it to done** before dispatch. Acceptance and reporting used that DoD plus only user-approved additions.

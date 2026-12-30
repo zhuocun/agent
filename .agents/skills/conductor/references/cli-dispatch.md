@@ -31,6 +31,7 @@ assignment into a different shell unchanged.
 - [Antigravity: `agy -p`](#antigravity-agy--p)
 - [TRAE CLI: `trae-cli exec`](#trae-cli-trae-cli-exec)
 - [Amp: `amp -x`](#amp-amp--x)
+- [Factory Droid: `droid exec`](#factory-droid-droid-exec)
 
 ## Rules for every CLI
 
@@ -72,13 +73,12 @@ assignment into a different shell unchanged.
   apply steps 5–7 of that procedure again on the same CLI, which selects the
   next-newest eligible listed ID of the same model line. For an advisor
   dispatch that fails at run time, follow **Advisor model** in `advisor.md`.
-- **Speed**: apply **Speed modes** in `dispatch.md` to select Standard, Fast or
-  Ultrafast from the user's explicit scope and current source support. A Fast
-  control does not establish Ultrafast support. Saved settings and defaults can
-  affect headless runs; explicitly carry the authorized request without changing
-  the assigned model, family, source or effort. If no documented Ultrafast control
-  is verified in a source's section of this file, treat Ultrafast as unavailable
-  there.
+- **Speed**: select Standard, Fast or Ultrafast as **Speed modes** in
+  `dispatch.md` directs, the support check in **Matching and availability**
+  there included. Take the control for an accelerated tier from the installed
+  build's help or schema or the source's current documentation. Saved settings
+  and defaults can affect headless runs; explicitly carry the authorized request
+  without changing the assigned model, family, source or effort.
 - **Reporting evidence**: the run records and catalog labels in each
   source's **Output and verification** help identify the model, effort and
   speed request the invocation carried; a label never establishes a
@@ -142,7 +142,7 @@ assignment into a different shell unchanged.
   `-r <SESSION_ID>`; Antigravity uses
   `--conversation <conversation_id>` from JSON `.conversation_id` (or
   `stream-json` `init` `.conversation_id` / `result` `.result.conversation_id`);
-  TRAE CLI and Amp follow **Resume** in their respective sections.
+  TRAE CLI, Amp and Factory Droid follow **Resume** in their respective sections.
   Try print-mode resume once where supported. If the ID is missing, resume
   fails or ignores print mode, or the session cannot apply the settings, start fresh with
   the original brief, current artifact and outstanding issues.
@@ -163,15 +163,15 @@ supported `CLAUDE_CONFIG_DIR` override rather than assuming a home location.
   --output-format stream-json --verbose < /dev/null`. For a long brief,
   keep the flags and redirect `< brief.md` instead of `< /dev/null`; piped
   stdin adds input beside the argument. Put the prompt before tool lists.
-- **Model**: `opus` selects the Opus version recommended by the installed build,
-  subject to environment overrides and restrictions. Verify that it resolves to
-  the selected version of the top-tier line **Tiers.** in `dispatch.md` defines;
-  otherwise pin the full supported ID from `/model` or the model configuration
-  reference.
-  `ANTHROPIC_DEFAULT_OPUS_MODEL` repoints the alias; cloud providers can map it
-  differently, so pin their full ID for that line. Do not use `best`,
-  `default`, `opusplan`, `sonnet`, `haiku`, `fable` or any other alias or ID
-  for a tier **Tiers.** in `dispatch.md` forbids.
+- **Model**: an alias named after one model line selects the version of that
+  line that the installed build recommends, subject to restrictions and to
+  environment overrides such as `ANTHROPIC_DEFAULT_<LINE>_MODEL`. Use the alias
+  of the top-tier line **Tiers.** in `dispatch.md` defines only after you verify
+  that it resolves to the selected version; otherwise pin the full supported ID
+  from `/model` or the model configuration reference. Cloud providers can map an
+  alias differently, so pin their full ID. Do not use an alias that can resolve
+  to more than one line, such as `best` or `default`, or any alias or ID for a
+  tier **Tiers.** forbids.
 - **Effort**: where exposed, pass `--effort <level>` and unset
   `CLAUDE_CODE_EFFORT_LEVEL` for the child or set it to the same level, because
   it overrides the flag. Check stderr and effective settings: builds can ignore
@@ -186,15 +186,15 @@ supported `CLAUDE_CONFIG_DIR` override rather than assuming a home location.
   `ultracode` is a separate mode, not an effort level.
 - **Auth**: `claude auth status` returns 0 for a login and 1 otherwise; JSON
   `authMethod` identifies the method. `ANTHROPIC_API_KEY` takes precedence over
-  subscription login in `-p`; `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`
-  can replace browser login. `--bare` ignores OAuth/subscription credentials and
-  skips automatic CLAUDE.md, skill, hook and subagent discovery. Supply an
-  Anthropic API key through `ANTHROPIC_API_KEY` or an `apiKeyHelper` in
-  `--settings`; Bedrock, Vertex and Foundry retain provider authentication.
-  Select bare mode only when intended and supported credentials exist. It is
-  not the current default. If status passes but the child reports missing auth,
-  check its bare/SIMPLE mode, provider and credential selection; resolve the
-  mismatch or treat this invocation as unavailable.
+  subscription login in `-p`; `CLAUDE_CODE_OAUTH_TOKEN` from `claude
+  setup-token` can replace browser login. `--bare` ignores OAuth/subscription
+  credentials and skips automatic CLAUDE.md, skill, hook and subagent discovery.
+  Supply an Anthropic API key through `ANTHROPIC_API_KEY` or an `apiKeyHelper`
+  in `--settings`; Bedrock, Vertex and Foundry retain provider authentication.
+  Select bare mode only when intended and supported credentials exist. If status
+  passes but the child reports missing auth, check its bare/SIMPLE mode,
+  provider and credential selection; resolve the mismatch or treat this
+  invocation as unavailable.
 - **Permissions**: pass a mode explicitly. Use `--permission-mode acceptEdits`
   for an editing worker with `--allowedTools` for required shell commands, such
   as `--allowedTools 'Bash(git rev-parse *)'`. `dontAsk` denies calls that
@@ -203,27 +203,28 @@ supported `CLAUDE_CONFIG_DIR` override rather than assuming a home location.
   Reserve `--dangerously-skip-permissions`/`bypassPermissions` for an isolated
   container or VM as a non-root user. A leaf needs `--disallowedTools Agent Workflow`
   after the prompt, plus the brief's prohibition on all delegation routes.
-- **Fast selection**: there is no dedicated flag or Fast model ID. Request it
-  for one run with `--settings '{"fastMode": true}'`, and unset
+- **Speed selection**: Fast is a session setting, not a model ID. Request it for
+  one run with `--settings '{"fastMode": true}'`, and unset
   `CLAUDE_CODE_DISABLE_FAST_MODE` for that child. This session setting is not
   saved. Request standard with `CLAUDE_CODE_DISABLE_FAST_MODE=1`; no settings
   key overrides that switch. `--settings '{"fastMode": false}'` is a weaker
-  session-only off setting. Fast is offered only for supported Opus models via
-  Anthropic API/subscription, not cloud providers; organizations can block it.
+  session-only off setting. The [fast mode
+  reference](https://code.claude.com/docs/en/fast-mode) gives the models,
+  providers and accounts that currently offer Fast; organizations can block it.
   Managed `fastModePerSessionOptIn: true` blocks it in `-p` even with settings.
   Interactive `/fast` saves a home setting. An ordinary local non-interactive
   run outside a cloud session requires its own settings opt-in, but use the off
   switch on every out-of-scope run rather than depending on that gate.
 - **Output and verification**: plain `-p` prints final text; JSON puts it in
-  `.result`. In the stream, require a terminal `result` with `subtype`
-  `success` and `is_error: false`. Check `permission_denials` and the
-  corresponding `tool_result` records: a denied Bash call can still leave
-  a successful terminal result with a nonblank answer. For model evidence, read
+  `.result`. In the stream, require a terminal `result` with `subtype` `success`
+  and `is_error: false`. Check `permission_denials` and the corresponding
+  `tool_result` records: a denied Bash call can still leave a successful
+  terminal result with a nonblank answer. For model evidence, read
   `.message.model` on assistant records whose `parent_tool_use_id` is null.
-  `.modelUsage` is cumulative on resume and does not alone prove which model
-  ran this invocation; compare prior totals. A small Haiku usage entry can be
-  auxiliary and does not alone establish a delegated Haiku run. Print mode can
-  wait for background subagents/workflows up to
+  `.modelUsage` is cumulative on resume and does not alone prove which model ran
+  this invocation; compare prior totals. A small usage entry for a lower-tier
+  model can be auxiliary and does not alone establish a delegated run on that
+  model. Print mode can wait for background subagents/workflows up to
   `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`.
 
   Check `fast_mode_state` (`on`, `off`, `cooldown`) and
@@ -232,8 +233,8 @@ supported `CLAUDE_CONFIG_DIR` override rather than assuming a home location.
   insufficient: exhausted credits can leave it on while requests use standard;
   rate limits can also cause standard requests during cooldown. Unsupported
   models and fallback retries can run standard, and enabling Fast from an
-  unsupported model can switch to the default Fast Opus. Check the main-loop
-  model as well as request speed.
+  unsupported model can switch to the build's default Fast model. Check the
+  main-loop model as well as request speed.
 
 ## Codex: `codex exec`
 
@@ -249,33 +250,34 @@ including a supported `CODEX_HOME` override. Check
 [platform sandbox prerequisites](https://learn.chatgpt.com/docs/agent-approvals-security)
 before relying on a sandbox mode.
 
-- **Invocation**: `codex exec -m <model-id> -c model_reasoning_effort=<level>
-  -c 'approval_policy="never"' --sandbox <mode> --json -o <file>
-  "<prompt>" < /dev/null`, with approval and sandbox controls as **Permissions**
-  directs. A prompt argument with nonterminal stdin still reads to EOF and
-  appends that input; always close stdin. For a long brief, replace only
-  `"<prompt>" < /dev/null` with `- < brief.md`. Outside a Git repository, pass
-  `--skip-git-repo-check`.
+- **Invocation**: `codex exec -m <model-id> --effort <level> --service-tier
+  <tier> -c 'approval_policy="never"' --sandbox <mode> --json -o <file>
+  "<prompt>" < /dev/null`, with effort as **Effort**, the tier as **Speed
+  selection**, and approval and sandbox controls as **Permissions** direct.
+  Where the installed help lacks `--effort` or `--service-tier`, use the
+  configuration key that its bullet names. A prompt argument with nonterminal
+  stdin still reads to EOF and appends that input; always close stdin. For a
+  long brief, replace only `"<prompt>" < /dev/null` with `- < brief.md`. Outside
+  a Git repository, pass `--skip-git-repo-check`.
 - **Model**: always pass `-m` because omission uses effective configuration and
   built-in defaults. Pin the full ID of the selected version of the top-tier
   line **Tiers.** in `dispatch.md` defines, from the current launcher,
   interactive `/model` picker or fresh applicable account catalog; no family
-  alias is documented.
-  `codex debug models --bundled` and the documentation's Models page describe
-  capabilities, not account access. Never pick Astra, Luna, `-mini` or any
-  other model **Tiers.** in `dispatch.md` forbids. A failed fetch or bundled fallback does not
-  prove account unavailability; only a successful applicable catalog lacking
+  alias is documented. `codex debug models --bundled` and the documentation's
+  Models page describe capabilities, not account access. Never pick a model that
+  **Tiers.** in `dispatch.md` forbids. A failed fetch or bundled fallback does
+  not prove account unavailability; only a successful applicable catalog lacking
   that line establishes that the family is absent.
-- **Effort**: when setting effort, use `-c model_reasoning_effort=<level>`;
-  there is no dedicated effort flag, and
+- **Effort**: when setting effort, pass `--effort <level>`, or `-c
+  model_reasoning_effort=<level>` on a build without that flag;
   `--strict-config` makes a misspelled key fail instead of being ignored. Check
   the effort levels available for the selected model and client in `/model` or
   the catalog, and copy the exact token, such as lowercase `xhigh`. Do not raise
   the assigned effort merely because `max` or `ultra` is available. Max adds
-  reasoning depth within one task; Ultra uses maximum reasoning and can
-  delegate suitable work to subagents in supported Codex and ChatGPT clients.
-  Verify the effective effort: configuration acceptance alone does not prove
-  backend support or clamping. Do not invent levels or assume unsupported-level
+  reasoning depth within one task; Ultra uses maximum reasoning and can delegate
+  suitable work to subagents in supported Codex and ChatGPT clients. Verify the
+  effective effort: configuration acceptance alone does not prove backend
+  support or clamping. Do not invent levels or assume unsupported-level
   behavior. An omitted effort takes a default, which can be as low as `low`.
 - **Auth**: `codex login status` returns 0 when saved credentials are present.
   Exec reuses them; `CODEX_API_KEY=<key> codex exec ...` supplies an API key for
@@ -296,24 +298,21 @@ before relying on a sandbox mode.
   `turn_context` where available: on an observed build, global `-a never`
   left `on-request` in effect, while the override in **Invocation** applied
   to both new and resumed turns. Do not require the retired `--full-auto` flag.
-- **Speed selection**: keep the same model ID. Where the installed schema and
-  selected provider support these keys, request Fast per run with
-  `-c service_tier=fast -c features.fast_mode=true`, Ultrafast with
-  `-c service_tier=ultrafast -c features.ultrafast_mode=true`, and Standard with
-  `-c service_tier=default`.
-  The [speed reference](https://learn.chatgpt.com/docs/agent-configuration/speed)
-  describes Ultrafast availability in Work and Codex; the
-  [API Ultrafast reference](https://developers.openai.com/api/docs/guides/ultrafast-mode)
-  documents `service_tier=ultrafast` for supported models. Neither establishes
-  availability for this account, provider or build. `features.fast_mode` and
-  `features.ultrafast_mode` gate their own modes independently; do not use the
-  `ultra` effort to select Ultrafast.
-  If the supported interface differs, use its verified equivalent; without one,
-  apply **Speed modes** in `dispatch.md`. Do not substitute `flex`.
-  Check effective settings, profiles, feature gates, managed restrictions and
-  the model's advertised tiers; explicitly select the required tier on new and
-  resumed runs. Do not rely on interactive `/fast` storage or TUI defaults to
-  configure exec. An omitted service tier can inherit Project Fast.
+- **Speed selection**: keep the same model ID, and name the tier on every new
+  and resumed run, because an omitted tier can inherit Project Fast. Pass
+  `--service-tier fast -c features.fast_mode=true` for Fast, `--service-tier
+  ultrafast -c features.ultrafast_mode=true` for Ultrafast and `--service-tier
+  default` for Standard. Where the command lacks that flag, as `codex exec
+  resume` does on observed builds, set the `service_tier` key to the same value
+  with `-c`. Each feature key gates only its own mode. Check the model's
+  advertised tiers in the live catalog, then the effective settings, profiles,
+  feature gates and managed restrictions. The [speed
+  reference](https://learn.chatgpt.com/docs/agent-configuration/speed) and the
+  [API Ultrafast
+  reference](https://developers.openai.com/api/docs/guides/ultrafast-mode)
+  describe current support, but neither overrides those checks. Do not
+  substitute `flex`, use the `ultra` effort to select Ultrafast, or rely on
+  interactive `/fast` storage or TUI defaults to configure exec.
 - **Output and verification**: `--json` emits JSONL on stdout. Capture stderr
   and read the final message from `-o`/`--output-last-message`.
   `--output-schema <file>` requests a final answer matching a JSON Schema.
@@ -361,11 +360,11 @@ configuration the CLI discovers for a directory.
 - **Model**: list IDs with `grok models` under the planned account and
   configuration, copy the selected version's base ID, and pass `-m` on every
   run, because without it a run takes a configured or saved default, which can
-  be a router. Never pass `default` or a router such as Auto, which can hide
-  the model that handled a request. The catalog also lists the host's own model
-  lines; no row of **Task types** in `dispatch.md` names them, so they never
-  fill a role. In the observed rejection form, an ID the CLI cannot use fails
-  with `Cannot use this model` and exit 1, and the message lists accepted IDs,
+  be a router. Never pass `default` or a router such as Auto, which can hide the
+  model that handled a request. The catalog also lists other model lines; such a
+  line fills a role only when a row of **Task types** in `dispatch.md` names its
+  family. In the observed rejection form, an ID the CLI cannot use fails with
+  `Cannot use this model` and exit 1, and the message lists accepted IDs,
   including flat IDs that each name one variant; use such a list only to check
   IDs on the same model line. **Model and effort** in **Rules for every CLI**
   governs a rejection that identifies the requested ID as unusable.
@@ -377,16 +376,16 @@ configuration the CLI discovers for a directory.
   without `--effort`. Never combine a flat ID with an `--effort` of another
   level. When that procedure leaves effort unset, pass neither `--effort` nor an
   ID that carries a level.
-- **Fast selection**: Fast has no dedicated flag; it is a setting of the model,
-  and a saved model setting can apply to a bare ID. Carry the speed request in
-  the `-m` argument on every run, as a bracket setting on the base ID, such as
-  `-m '<model-id>[fast=false]'` for Standard, quoted for the shell, or as one
-  listed flat ID that names the speed, such as one ending in `-high-fast`. An
-  observed run accepted the bracket form together with `--effort`. Models from a
-  custom endpoint have no flat IDs. Do not strip a `-fast` suffix to derive a
-  Standard ID that the build does not list. Where no form that carries the speed
-  request is confirmed for the selected model, check the installed build; if
-  none exists, apply **Carrying the request** in `dispatch.md`.
+- **Speed selection**: speed is a setting of the model, and a saved model
+  setting can apply to a bare ID, so name the tier, Standard included, in the
+  `-m` argument on every run. Use a form confirmed for the selected model on the
+  installed build, such as a bracket setting on the base ID (`-m
+  '<model-id>[fast=false]'` for Standard, quoted for the shell) or a listed flat
+  ID that names the speed (for example, one ending in `-high-fast`). An observed
+  run accepted the bracket form together with `--effort`. Models from a custom
+  endpoint have no flat IDs. Do not strip a `-fast` suffix to derive a Standard
+  ID that the build does not list. When no such form is confirmed, apply **Speed
+  modes** in `dispatch.md`.
 - **Resume**: resume rework as **Rework** directs, never with `-c`, which
   continues the newest session in the folder. A resumed session restores its
   saved sandbox profile and accepts only the same explicit `--sandbox`, except
@@ -501,11 +500,11 @@ a new account or build.
   Never use the `adaptive` router or a `fusion` lead/sidekick pairing.
 - **Defaults and resume**: pass the exact UID on new runs and resumes.
   `DEVIN_MODEL`, user `agent.model` (which interactive `/model` saves) or a team
-  default model can select a default; the documented built-in default is a fast
-  Cognition SWE model. A resume without `--model` keeps its saved model. Do not
-  depend on unverified family-preference reuse. `/fast` switches to a fast
-  Cognition model instead of selecting the current assigned model's Fast
-  variant. `-c` is `--continue`, not a Codex-style configuration override.
+  default model can select a default; the built-in default can be a model
+  outside the assigned family. A resume without `--model` keeps its saved model.
+  Do not depend on unverified family-preference reuse. `/fast` can switch to
+  another model instead of selecting the assigned model's Fast variant. `-c` is
+  `--continue`, not a Codex-style configuration override.
 - **Auth**: check the supported `devin auth status` with the child's effective
   configuration and existing credentials. No API-key environment route is
   documented for `-p`;
@@ -515,40 +514,38 @@ a new account or build.
   `--respect-workspace-trust false` only where trusting that workspace is
   authorized. Choose the narrowest applicable mode, such as `accept-edits` for
   edits or `normal` for read-only work. Where authorized, use scoped
-  `permissions.allow` rules such as `Exec(git --version)` for commands.
-  Skip `smart`: the CLI accepts it, but it is rolling out and, beyond workspace
-  edits, prompts unless a model judges an action safe. `dangerous` (`bypass`,
-  `yolo`) auto-approves tools and belongs in an isolated runner. Under a sandbox
-  (`--sandbox`, or an organization requiring it) only `autonomous` exists: pass
-  `--sandbox --permission-mode autonomous` and expect `edit`/`write` to prompt.
-  If the sandbox cannot start, the CLI refuses to run. Follow **Rework** in
-  **Rules for every CLI**.
-  Organization deny/ask rules apply in every mode, including dangerous; set a
-  timeout and treat a stall as failure.
-- **Fast selection**: for a Fast request, choose the exact catalog variant
-  labelled Fast of the UID that Devin's **Model and effort** selects, and for
-  Standard its exact standard counterpart.
-  There is no dedicated Fast flag/environment/config key. Suffixes are not the
+  `permissions.allow` rules such as `Exec(git --version)` for commands. Skip
+  `smart`: beyond workspace edits, it prompts unless a model judges an action
+  safe. `dangerous` (`bypass`, `yolo`) auto-approves tools and belongs in an
+  isolated runner. Under a sandbox (`--sandbox`, or an organization requiring
+  it) only `autonomous` exists: pass `--sandbox --permission-mode autonomous`
+  and expect `edit`/`write` to prompt. If the sandbox cannot start, the CLI
+  refuses to run. Follow **Rework** in **Rules for every CLI**. Organization
+  deny/ask rules apply in every mode, including dangerous; set a timeout and
+  treat a stall as failure.
+- **Speed selection**: for an accelerated tier, choose the exact catalog
+  variant, labelled with that tier, of the UID that Devin's **Model and effort**
+  selects, and for Standard its exact standard counterpart. Suffixes are not the
   contract: a catalog can label either a `-fast` or `-priority` variant Fast.
-  Copy the current catalog's exact UID and label instead of deriving or rejecting
-  a UID from its suffix. An unlabelled speed variant, including
-  an unverified `-ultrafast` UID, is unconfirmed. If no Fast counterpart exists,
-  use standard. Treat rejection or fallback from the requested Fast UID as
-  failure to carry that assignment, rather than assuming its tier.
+  Copy the current catalog's exact UID and label instead of deriving or
+  rejecting a UID from its suffix. An unlabelled speed variant is unconfirmed.
+  If the catalog labels no variant with the selected tier, apply **Matching and
+  availability** in `dispatch.md`. Treat rejection or fallback from the
+  requested UID as failure to carry that assignment, rather than assuming its
+  tier.
 - **Output and verification**: print mode outputs the response, with no JSON
   response mode. `--export <path>` writes ATIF conversation data after each
   turn. Record `session_id` for resume and match the turn's `steps[].tool_calls`
-  to `observation.results`. Check stderr for `warning: rejected a tool call
-  that requires confirmation`: even `accept-edits` can return a nonempty
-  response and exit 0 after rejecting a command under an `ask` rule.
-  Whether the export establishes served-model identity remains unconfirmed.
-  Treat an output-limit warning or truncated response as incomplete and check
-  exit status; no full exit-code contract is documented. Catalog UID/label
-  establishes the offered variant, not actual serving; do not require a Fast
-  boolean when the catalog identifies Fast through its label. Print output has
-  no documented serving receipt.
-  `/session-stats` reports billed-turn models in interactive/ACP hosts, not a
-  documented print-mode receipt.
+  to `observation.results`. Check stderr for `warning: rejected a tool call that
+  requires confirmation`: even `accept-edits` can return a nonempty response and
+  exit 0 after rejecting a command under an `ask` rule. Whether the export
+  establishes served-model identity remains unconfirmed. Treat an output-limit
+  warning or truncated response as incomplete and check exit status; no full
+  exit-code contract is documented. Catalog UID/label establishes the offered
+  variant, not actual serving; do not require a separate speed field when the
+  catalog identifies the tier through its label. Print output has no documented
+  serving receipt. `/session-stats` reports billed-turn models in
+  interactive/ACP hosts, not a documented print-mode receipt.
 
 ## Antigravity: `agy -p`
 
@@ -573,39 +570,32 @@ saving it.
   with `< brief.md` or use `--input-format stream-json` with NDJSON input. Pass
   `--disable-slash-commands` so a brief starting with `/` does not trigger slash
   command or skill expansion. `--print-timeout` defaults to `0s` (no limit).
-- **Model**: query the live catalog with `agy models` or
-  `agy --output-format json models` (global `--output-format` must precede the
-  `models` subcommand) and find the selected version there, which matches
-  **Tiers.** in `dispatch.md`. Always pass `--model` explicitly so saved `settings.json`
+- **Model**: query the live catalog with `agy models` or `agy --output-format
+  json models` (global `--output-format` must precede the `models` subcommand)
+  and find the selected version there, which matches **Tiers.** in
+  `dispatch.md`. Always pass `--model` explicitly so saved `settings.json`
   defaults do not apply; an unknown model exits 1 rather than falling back.
-  For subscription sign-in, Google's top-tier line (Gemini Neon today) is
-  available on eligible Google AI Pro plans, Google AI Ultra and Gemini
-  Enterprise, and its too-expensive-edge model (Gemini Carbon today) requires
-  Ultra or Gemini Enterprise. For ADC, check model access for the effective
-  Gemini Enterprise project and region. With `modelProvider: "gemini"` and
-  `GEMINI_API_KEY` against Google's Gemini API, both models require an eligible
-  paid Gemini API project; for an authorized custom endpoint
-  (`GOOGLE_GEMINI_BASE_URL`), check that endpoint's model access; the model
-  list alone does not establish that the key can run the selected model. Claude top-tier models require an eligible OAuth or ADC
-  account and are absent under `GEMINI_API_KEY`; OpenAI's top-tier line is not
-  offered. Do not use `Orchestrator` multi-model entries or any model **Tiers.**
-  in `dispatch.md` forbids for delegated work, such as Gemini Hydrogen,
-  Gemini Flash, or Gemini Carbon outside an advisor consultation.
+  Access to a model depends on the sign-in method and on the plan, the project
+  and region, or the endpoint behind it, such as an authorized
+  `GOOGLE_GEMINI_BASE_URL`. Check the selected model's access for the effective
+  credentials against the models reference; the model list alone does not
+  establish that an API key can run it. Do not use `Orchestrator` multi-model
+  entries or any model **Tiers.** in `dispatch.md` forbids for the role.
 - **Effort**: `agy` accepts a suffixed catalog slug (`--model <model>-<level>`),
-  a base slug with `--effort <low|medium|high|xhigh|max>`, or matching slug and
-  `--effort`; a base slug without `--effort` uses the model's default level. A conflicting suffix and `--effort`, or an
-  effort level the selected model does not publish (check `agy models` — some
-  models cap below `xhigh`/`max`), exits 1 at startup. `--effort` applies to the
-  current session only and is never saved.
+  a base slug with `--effort <level>`, or matching slug and `--effort`; a base
+  slug without `--effort` uses the model's default level. A conflicting suffix
+  and `--effort`, or an effort level the selected model does not publish (check
+  `agy models`), exits 1 at startup. `--effort` applies to the current session
+  only and is never saved.
 - **Auth**: cached OAuth credentials in the OS keyring are the default; a
   headless `-p` run with no cached credentials and no controlling TTY fails fast
   with `authentication required`. Gemini API key mode requires both
-  `"modelProvider": "gemini"` (in settings or `--settings`) and `GEMINI_API_KEY`
-  (and does not expose Claude models); Google Cloud ADC uses `AGY_ADC_AUTH=true`.
-  Zero-quota `agy --output-format json models` or
-  `agy -p "/usage" --output-format json` checks catalog and account access
-  without spending tokens under OAuth/ADC (under `GEMINI_API_KEY`, `/usage`
-  exits 2 and `models` checks only that the key is non-empty, not valid).
+  `"modelProvider": "gemini"` (in settings or `--settings`) and
+  `GEMINI_API_KEY`; Google Cloud ADC uses `AGY_ADC_AUTH=true`. Zero-quota `agy
+  --output-format json models` or `agy -p "/usage" --output-format json` checks
+  catalog and account access without spending tokens under OAuth/ADC (under
+  `GEMINI_API_KEY`, `/usage` exits 2 and `models` checks only that the key is
+  non-empty, not valid).
 - **Permissions**: explicitly set `toolPermission` to `always-proceed` in
   `--settings` for every headless dispatch, including retries and resumes.
   Headless runs automatically deny requests that need confirmation. Neither
@@ -623,10 +613,9 @@ saving it.
   when the OS lacks support.
   Prohibit further delegation (`swarm`, `invoke_subagent`, `define_subagent`,
   `run_workflow`, and CLIs) in every leaf brief.
-- **Speed selection**: Antigravity exposes no Fast or Ultrafast flag, setting or
-  model variant (`runningLightSpeed` controls TUI progress animation only, and
-  the legacy `/fast` mode command was removed). Treat Fast and Ultrafast as
-  unavailable and run Standard per **Speed modes** in `dispatch.md`.
+- **Speed selection**: apply **Speed** in **Rules for every CLI**.
+  `runningLightSpeed` controls TUI progress animation only and requests no
+  serving tier.
 - **Output and verification**: verify `.init.permission_mode` against
   **Permissions**. Inspect `.step_update.tool_info` for the command or path,
   errors and output. Require exit 0 and, for each turn, a terminal `result`
@@ -675,41 +664,37 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   `-p`/`--profile` and `--add-dir` precede `resume`; `exec` rejects
   `--no-daemon` with exit 1; and the help of both the top level and `exec`
   lists `--shell-tool-timeout`.
-- **Model**: retrieve model IDs and account access with
-  `trae-cli models --json` from the dispatch directory using the same effective
-  provider, account, configuration and transport as the dispatch (reproducing
-  relevant settings through supported overrides, because `models` and
-  `debug models` reject `-p` in their own options, or using another verified
-  catalog interface). A listing
+- **Model**: retrieve model IDs and account access with `trae-cli models --json`
+  from the dispatch directory using the same effective provider, account,
+  configuration and transport as the dispatch (reproducing relevant settings
+  through supported overrides, because `models` and `debug models` reject `-p`
+  in their own options, or using another verified catalog interface). A listing
   alone does not establish access: where the output supplies an access
   assessment for the candidate, treat the candidate as runnable only when that
-  assessment confirms access. Read effort and speed metadata with
-  `trae-cli debug models --remote` under the same effective settings where the
-  build supports it, which forces a
-  provider fetch; plain `debug models` does not establish freshness, and
-  `debug models --bundled` prints compiled-in fallback metadata, not account
-  availability. When a matching fresh catalog or access check cannot be
-  established, apply **Skipped sources**
-  in `dispatch.md`. Pass `-m` on every run with the exact listed ID, its `name`
-  or `config_name`, of the version that **Model and effort** in **Rules for
-  every CLI** selects, because a run without `-m` uses a default that can be a
-  non-GPT model (`Seed-Code` on observed builds). For an advisor, pin the full
-  ID of the model that **Advisor model** in `advisor.md` selects. An ID the CLI
-  cannot resolve fails at startup with exit 1 and `code -32600`; **Model and
-  effort** governs that rejection.
+  assessment confirms access. Read effort and speed metadata with `trae-cli
+  debug models --remote` under the same effective settings where the build
+  supports it, which forces a provider fetch; plain `debug models` does not
+  establish freshness, and `debug models --bundled` prints compiled-in fallback
+  metadata, not account availability. When a matching fresh catalog or access
+  check cannot be established, apply **Skipped sources** in `dispatch.md`. Pass
+  `-m` on every run with the exact listed ID, its `name` or `config_name`, of
+  the version that **Model and effort** in **Rules for every CLI** selects,
+  because a run without `-m` uses a default that can be a model outside the
+  assigned family or tier. For an advisor, pin the full ID of the model that
+  **Advisor model** in `advisor.md` selects. An ID the CLI cannot resolve fails
+  at startup with exit 1 and `code -32600`; **Model and effort** governs that
+  rejection.
 - **Effort**: the CLI has no `--effort` flag, and passing one exits 1. When
-  **Selecting who runs a role** in `dispatch.md` sets effort, pass
-  `-c model_reasoning_effort=<level>` with the exact token that the effort
-  metadata from **Model** advertises for the selected model; the tokens differ
-  between model versions, and a level gap falls under step 6 of that
-  procedure. Check the token against that metadata before dispatch:
-  `--strict-config` rejects unknown configuration keys, but an observed run
-  accepted an invalid effort value and exited 0 without establishing what
-  effective effort ran. An
+  **Selecting who runs a role** in `dispatch.md` sets effort, pass `-c
+  model_reasoning_effort=<level>` with the exact token that the effort metadata
+  from **Model** advertises for the selected model; the tokens differ between
+  model versions, and a level gap falls under step 6 of that procedure. Check
+  the token against that metadata before dispatch: `--strict-config` rejects
+  unknown configuration keys, but an observed run accepted an invalid effort
+  value and exited 0 without establishing what effective effort ran. An
   effective effort setting can also come from configuration or a profile, so
-  check the effective configuration. When no effective effort setting applies,
-  a run falls back to the model's `default_reasoning_level` (`medium` in the
-  sampled catalog entries).
+  check the effective configuration. When no effective effort setting applies, a
+  run falls back to the model's `default_reasoning_level`.
 - **Auth**: check the credential, provider, transport and a fresh live catalog
   in the child's effective environment, as **Availability** in **Rules for
   every CLI** directs. `trae-cli login status` exits 0 for a saved login and 1
@@ -750,16 +735,11 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   `collaboration__interrupt_agent` and `collaboration__list_agents`. The
   leaf's brief prohibits every delegation route, including the collaboration
   tools, workflows, schedule tools, skills and external CLIs.
-- **Speed selection**: establish the authorized tier for the effective fresh or
-  resumed invocation before dispatch. Sampled live GPT models list no speed tier
-  in the metadata that **Model** retrieves (`service_tiers: []` and
-  `additional_speed_tiers: []`), and the CLI can accept a `-c service_tier=...`
-  override without a startup warning, so acceptance does not establish a tier.
-  After the run, verify applied settings against the per-turn records that
-  **Output and verification** names. Where no verified accelerated control
-  exists, treat Fast and Ultrafast as unavailable and run Standard per
-  **Matching and availability** in `dispatch.md`; when Standard cannot be
-  established either, apply **Carrying the request** there.
+- **Speed selection**: read the selected model's `service_tiers` and
+  `additional_speed_tiers` in the metadata that **Model** retrieves; empty lists
+  show no accelerated tier. A `-c service_tier=...` override can start without a
+  warning whether or not it takes effect, so after the run compare the requested
+  tier with the per-turn records that **Output and verification** names.
 - **Resume**: resume rework with `trae-cli -a never exec -C <dir> -s <mode>
   resume --json -o <file> -m <model-id> -c model_reasoning_effort=<level>
   <leaf-flags> <THREAD_ID> - < issues.md`. Repeat the original profile and
@@ -829,23 +809,21 @@ the run.
   child that `amp -x` starts from inside an Amp thread is a separate top-level
   thread, not linked to the parent thread.
 - **Model**: list models with `amp models --json` under the dispatch's account
-  and settings; each entry has `id`, `name`, `efforts`, `defaultEffort`,
-  `fast` and `available`. Pass `--model` when creating a new thread, with the
-  full `provider/name` `id` of the version that **Model and effort** in
-  **Rules for every CLI** selects, from an entry with `available: true`,
-  because a new thread without a model selection starts on the account's
-  effective New Threads Start On setting (`startModel` in the catalog output).
-  An ID without the provider prefix fails at startup
-  with exit 1. An unknown ID, or one whose entry has `available: false`,
-  creates a thread and then fails with a `result` event that has `is_error:
-  true`, and exit 1; **Model and effort** governs that rejection. The catalog
-  also lists other providers' model lines, such as xAI, Zhipu and Moonshot;
-  such a line fills a role only when a row of **Task types** in `dispatch.md`
-  names its family.
-  Select the model with `--model`. Never pass a named agent mode with
-  `--mode`, such as `low`, `medium`, `high`, `ultra`, `claude-code` or a
-  plugin mode, for any role: each named mode bundles a model that the caller
-  does not choose.
+  and settings; each entry has `id`, `name`, `efforts`, `defaultEffort`, `fast`
+  and `available`. Pass `--model` when creating a new thread, with the full
+  `provider/name` `id` of the version that **Model and effort** in **Rules for
+  every CLI** selects, from an entry with `available: true`, because a new
+  thread without a model selection starts on the account's effective New Threads
+  Start On setting (`startModel` in the catalog output). An ID without the
+  provider prefix fails at startup with exit 1. An unknown ID, or one whose
+  entry has `available: false`, creates a thread and then fails with a `result`
+  event that has `is_error: true`, and exit 1; **Model and effort** governs that
+  rejection. The catalog also lists other providers' model lines; such a line
+  fills a role only when a row of **Task types** in `dispatch.md` names its
+  family. Select the model with `--model`. Never pass a named agent mode with
+  `--mode`, such as `low`, `medium`, `high`, `ultra`, `claude-code` or a plugin
+  mode, for any role: each named mode bundles a model that the caller does not
+  choose.
 - **Effort**: when **Selecting who runs a role** in `dispatch.md` sets effort,
   pass `--effort <level>` with a token from the selected entry's `efforts`
   list, such as lowercase `xhigh`; a level gap falls under step 6 of that
@@ -896,44 +874,38 @@ the run.
   `amp.tools.enable` allowlist without them. The leaf's brief prohibits every
   delegation route, including `Task`, thread tools, plugin tools, skills and
   external CLIs.
-- **Speed selection**: before requesting an accelerated tier on any Amp
-  route, verify that the selected model, the inference connection and the
-  workspace support it, and apply **Matching and availability** in
-  `dispatch.md` when support cannot be established. Request Fast with `--fast`
-  (alias `--features fast`). `--features plaid` requests Ultrafast; observed
-  help documents it as Ultrafast only for GPT-6 Astra and as Fast on other
-  models, so request it only where the installed help and the effective
-  connection support Ultrafast for the selected model, and treat Ultrafast as
-  unavailable everywhere else. Request Standard by omitting both. A workspace
-  can set a model to start new threads at Fast, so a run without either flag
-  is Standard only when its export shows no accelerated feature; when it
-  shows one for a role assigned Standard, apply **Carrying the request** in
-  `dispatch.md`. Check the selected entry's `fast` field: on a model with
-  `fast: false`, as every model in the observed catalog had, `--fast` ran at
-  Standard without a warning, so treat Fast as unavailable there. After the run, check the
-  requested tier and the available serving evidence with `amp threads export
-  <thread-id>`: `meta.features` records the request, and an assistant message
-  whose `usage.features` holds `fast-not-served` ran without Fast. An absent
-  `fast-not-served` marker does not establish Fast or Ultrafast service. The
-  stream's `usage.service_tier` showed `standard` on
-  observed runs; whether it changes when Fast is served is unverified, so do
-  not use it as evidence of Fast.
-- **Resume**: resume rework with `amp threads continue <thread-id> -x
-  "<issues>" --stream-json < /dev/null`, or with the issues redirected to
-  stdin in place of the argument. Launch it from the original runtime and
-  workspace, reuse the original settings override, and apply **Permissions**
-  to the resumed invocation, including `--plugin-ready-timeout` where the
-  policy requires it. Take the thread ID from `session_id` in the original run's
-  `--stream-json` output, never `--last`, which continues the last thread in
-  the checkout. `threads continue` refuses an archived thread, and `amp -x`
-  archives its thread by default, so pass `--no-archive-after-execute` on any
-  run that may need rework, or unarchive the thread with `amp threads archive
-  <thread-id> --unarchive`. A continued thread keeps its saved model and
-  effort and rejects `--model` and `--effort`, so continue without them.
-  Before continuing, confirm with `amp threads export` that the saved model
-  and effort match the original dispatch, and establish that the resumed turn
-  will carry the authorized speed request; if any of these checks fails,
-  dispatch fresh as **Rework** directs. After the turn, check its assistant messages as **Speed
+- **Speed selection**: the live record of a model's speeds is the **Speed**
+  control in Amp's model selector, or the `speeds` list that Amp's external API
+  returns for each model to an authorized access token. The `fast` field of `amp
+  models --json` is not such a record: an observed catalog gave `fast: false`
+  for every model, including one whose thread recorded Fast turns. The inference
+  connection and workspace policy can also rule out an accelerated tier. Request
+  Fast with `--fast` (alias `--features fast`), and Ultrafast with the
+  `--features` value that Amp currently documents for it. Both apply only to new
+  threads. No flag requests Standard: a new thread without a speed flag takes
+  the start speed that Amp's current documentation and the workspace's settings
+  give. After the run, read `usage.features` on the turn's assistant messages in
+  `amp threads export <thread-id>`: it records an accelerated request, and
+  `fast-not-served` there shows that the message ran without Fast. The absence
+  of that marker does not establish accelerated service, and neither does the
+  stream's `usage.service_tier`.
+- **Resume**: resume rework with `amp threads continue <thread-id> -x "<issues>"
+  --stream-json < /dev/null`, or with the issues redirected to stdin in place of
+  the argument. Launch it from the original runtime and workspace, reuse the
+  original settings override, and apply **Permissions** to the resumed
+  invocation, including `--plugin-ready-timeout` where the policy requires it.
+  Take the thread ID from `session_id` in the original run's `--stream-json`
+  output, never `--last`, which continues the last thread in the checkout.
+  `threads continue` refuses an archived thread, and `amp -x` archives its
+  thread by default, so pass `--no-archive-after-execute` on any run that may
+  need rework, or unarchive the thread with `amp threads archive <thread-id>
+  --unarchive`. A continued thread keeps its saved model and effort and rejects
+  `--model` and `--effort`, so continue without them. Before continuing, confirm
+  with `amp threads export` that the saved model and effort match the original
+  dispatch, and that `meta.features`, the thread's saved features, holds the
+  authorized accelerated tier, or no accelerated tier for Standard. On a match,
+  the continued turn inherits that speed; on a mismatch, dispatch fresh as
+  **Rework** directs. After the turn, check its assistant messages as **Speed
   selection** directs. Verify model and effort from the export, because the
   observed resume's `init` `agent_mode` did not name the model.
 - **Output and verification**: `--stream-json` emits JSONL once the turn
@@ -964,3 +936,48 @@ the run.
   there, or step 5 of **Advisor model** in `advisor.md` for an advisor. Check
   a limit with no stated end again as **Skipped sources** in `dispatch.md`
   directs.
+
+## Factory Droid: `droid exec`
+
+Check the [headless reference](https://docs.factory.com/docs/droid-exec/overview)
+and `droid exec --help` for the installed build.
+
+- **Auth and catalog**: check `droid doctor --checks auth --json` and query
+  `droid.list_models` with empty params in a separate [JSON-RPC process](https://docs.factory.com/docs/droid-exec/stream-jsonrpc-reference)
+  (`droid exec --input-format stream-jsonrpc -o stream-jsonrpc`) under the
+  dispatch's account and settings. Use the response's `result.models`, not
+  the model list in help, which can omit available versions. Run the assignment
+  separately: JSON-RPC takes session settings from requests and can ignore
+  the dispatch flags below.
+- **Model, effort and speed**: pin the full `id` of an enabled, concrete entry
+  for the selected version, provider and speed. Match speed by the catalog
+  label, never by constructing an ID. Exclude `disabledReasoningEfforts` from
+  `supportedReasoningEfforts` before selecting `-r`. For a custom provider,
+  verify its model mapping and effort control separately; do not assume `-r`
+  applies.
+- **Invocation**: `droid exec --cwd <dir> -m <id> -r <level> -o stream-json
+  <access-options> "<prompt>" < /dev/null`. Omit `-r <level>` when effort
+  is unset. For a long brief, replace the prompt argument with `-f <file>`.
+- **Permissions**: for `<access-options>`, omit `--auto` for read-only work.
+  Use `--auto low` for ordinary file edits or `--auto medium` for authorized
+  builds and tests. Neither `--auto` nor `--cwd` isolates the workspace.
+  For **Reviewers running code**, enforce the shared-tree write restriction
+  outside Droid. An effective `ask` can stop even `--auto high`. On a tool
+  denial (`permission_denied`), follow **Rework**.
+- **Leaf**: omit `--mission` and include `--only-tools <ids>` for the tools
+  the assignment needs. Inspect `currentlyAllowed` with `--list-tools -o json`
+  using the dispatch's `--cwd`, settings, model, autonomy and `--only-tools`
+  list. The `init` tool list can include unavailable tools. Verify that no
+  delegation or workflow tool is available directly or through `Script`;
+  if you cannot establish this, use another eligible route. The brief must
+  still prohibit delegation through the shell.
+- **Resume**: add `-s <session_id>` from the original stream to the same
+  invocation under **Rework**. In `droid exec`, `-r` sets effort.
+- **Output and verification**: check `model`, `reasoning_effort` and `cwd` on
+  `system` `init`. Require a terminal `completion` with `completion_reason`
+  `completed` and the requested answer in `finalText`. An `error` event can
+  carry the only failure notice. Inspect `tool_result` and `tool_call_counts`
+  even on completion: a failed `Script` can leave the counts empty, and a
+  successful one can wrap a failed call. Check the required result itself.
+  Compare `usage.by_model` with the selected ID and check `child_usage` for
+  unexpected delegation. Usage records do not prove the serving speed.

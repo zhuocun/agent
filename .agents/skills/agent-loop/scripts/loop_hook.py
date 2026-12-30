@@ -13,8 +13,14 @@ prints one JSON object: {} lets the turn end; {"decision": ..., "reason": ...}
 starts another turn with the reason as its message. The agent commands exit 2
 on an error, with the reason on stderr.
 
+A host can report a folder other than the one that holds the session's queue,
+such as another checkout. So the agent commands record where each owner's queue
+is, in ~/.local/state/agent-loop ($XDG_STATE_HOME/agent-loop when set), and the
+hook looks there when the session owns no queue in the reported folders.
+
 Python 3.8 or later, standard library only.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -77,6 +83,43 @@ def save(path, data):
     except BaseException:
         os.unlink(temporary)
         raise
+
+
+def record(session):
+    """The file that says where the session's queue is."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    if not isinstance(session, str) or not os.path.isabs(base):
+        raise ValueError("no place for a record")
+    name = hashlib.sha256(session.encode()).hexdigest() + ".json"
+    return os.path.join(base, "agent-loop", name)
+
+
+def remember(session, path):
+    """Record where the session's queue is; without the record, the reported folder still works."""
+    try:
+        os.makedirs(os.path.dirname(record(session)), exist_ok=True)
+        save(record(session), {"queue": path})
+    except (OSError, ValueError):
+        pass
+
+
+def owns(session, path):
+    """Whether the session owns the queue, by the hook's last count if the file is broken."""
+    for source in (path, beside(path, COUNT)):
+        try:
+            return load(source).get("owner") == session
+        except ValueError:
+            pass
+    return False
+
+
+def recorded(session):
+    """The recorded queue of the session, None when it is gone or has another owner."""
+    try:
+        path = load(record(session)).get("queue")
+        return path if isinstance(path, str) and owns(session, path) else None
+    except (OSError, ValueError):
+        return None
 
 
 def results(path):
@@ -178,7 +221,11 @@ def decide(path, state):
         len(free), len(groups["waiting"]), len(groups["user"]))
     if free:
         return "work", ("%s. Do not end the turn. Do the first item now, with any others listed "
-                        "that are independent of it:%s" % (counts, listed(free[:SHOWN])))
+                        "that are independent of it:%s\nIf an item cannot go on, do not leave it as "
+                        "it is. Record why: `waiting` with a `check`, `user` with an `ask` and a "
+                        "`because`, or `after` with the ID it needs. If the user paused or stopped "
+                        "the loop, set `stop`. Then run `next` again."
+                        % (counts, listed(free[:SHOWN])))
     if held:
         return "idle", ("%s. Run each `check`, and set any item the user has already answered to "
                         "`ready`, with `tries` 0. If that changed the queue, run `next` again. If "
@@ -222,7 +269,9 @@ def turn_end(event):
     folders = [event.get("cwd"), event.get("workspaceRoot")] + list(event.get("workspacePaths") or [])
     folders = [folder for folder in folders if folder] or [os.getcwd()]
     folders += [os.environ[name] for name in ROOT_VARIABLES if os.environ.get(name)]
-    path = next(filter(None, map(find, folders)), None)
+    here = [path for path in map(find, folders) if path]
+    path = (next((path for path in here if owns(session, path)), None) or recorded(session)
+            or (here[0] if here else None))
     return (session, path, word) if path else None
 
 
@@ -286,6 +335,8 @@ def run(args):
     except ValueError as error:
         print("work: " + correct(path, error))
         return
+    if state.get("owner"):
+        remember(state["owner"], path)
     print("%s: %s" % decide(path, state))
 
 

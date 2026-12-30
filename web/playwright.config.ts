@@ -98,7 +98,7 @@ export default defineConfig({
       // reset immediately before startup. `uv` is invoked from the api
       // directory so the venv resolves correctly.
       command:
-        "uv run python -m app.scripts.init_test_db && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning",
+        "uv run python -m app.scripts.init_test_db && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning --timeout-keep-alive 65",
       cwd: path.resolve(__dirname, "..", "api"),
       url: `${BE_URL}/healthz`,
       reuseExistingServer: false,

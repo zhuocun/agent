@@ -114,6 +114,7 @@ export function ConfirmGlassContent({
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const actionRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
+  const bodyId = useId();
   const [popupNode, setPopupNode] = useState<HTMLDivElement | null>(null);
 
   const setRefs = (node: HTMLDivElement | null) => {
@@ -246,6 +247,7 @@ export function ConfirmGlassContent({
           role="alertdialog"
           aria-label={title}
           aria-labelledby={titleId}
+          aria-describedby={body ? bodyId : undefined}
         >
           <Glass
             level="thick"
@@ -254,7 +256,7 @@ export function ConfirmGlassContent({
           >
             <div className="g-conf">
               <h2 id={titleId}>{title}</h2>
-              {body ? <p>{body}</p> : <p className="g-conf-empty" />}
+              {body ? <p id={bodyId}>{body}</p> : <p className="g-conf-empty" />}
               {phone ? (
                 <>
                   {actionButton}

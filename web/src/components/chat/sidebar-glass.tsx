@@ -1,6 +1,8 @@
 "use client";
 
+import type { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import {
+  useId,
   useMemo,
   useRef,
   useState,
@@ -40,6 +42,10 @@ import type { ChatListSidebarProps } from "@/components/chat/chat-list-area";
 import { InstallAppRow } from "@/components/chat/install-app-row";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import {
+  ConfirmGlass,
+  ConfirmGlassContent,
+} from "@/components/ui/confirm-glass";
+import {
   ContextMenuGlass,
   ContextMenuGlassTrigger,
   MenuGlass,
@@ -58,6 +64,7 @@ import { FieldGlass } from "@/components/ui/field-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { useLayout } from "@/lib/use-layout";
+import { useOverlayHistory } from "@/lib/use-overlay-history";
 import { useSwipeActionsGlass } from "@/lib/use-swipe-actions-glass";
 import {
   isAnonymousAccount,
@@ -230,6 +237,52 @@ function ListSkeleton({ phone }: { phone: boolean }) {
   );
 }
 
+type Doomed = { anchor: HTMLElement | null } & (
+  | { kind: "chat"; chat: ConversationSummary }
+  | { kind: "chats"; ids: string[] }
+  | { kind: "project"; project: ProjectSummary }
+  | { kind: "tag"; tag: Tag }
+);
+
+function confirmWords(doomed: Doomed): {
+  title: string;
+  body: string;
+  actionTestId?: string;
+} {
+  switch (doomed.kind) {
+    case "chat":
+      return {
+        title: "Delete conversation?",
+        body: `This will delete "${doomed.chat.title}" permanently. This can't be undone.`,
+      };
+    case "chats":
+      return {
+        title:
+          doomed.ids.length === 1
+            ? "Delete conversation?"
+            : `Delete ${doomed.ids.length} conversations?`,
+        body: "This can't be undone.",
+        actionTestId: "sidebar-bulk-delete-confirm",
+      };
+    case "project":
+      return {
+        title: `Delete “${doomed.project.name}”?`,
+        body: "Its chats are kept and moved out of the project.",
+        actionTestId: "sidebar-project-delete-confirm",
+      };
+    case "tag":
+      return {
+        title: `Delete the tag “${doomed.tag.name}”?`,
+        body: "Chats with this tag are kept.",
+        actionTestId: "sidebar-tag-delete-confirm",
+      };
+    default: {
+      const exhaustive: never = doomed;
+      return exhaustive;
+    }
+  }
+}
+
 function RowMenuItems({
   conversation,
   bulkEnabled,
@@ -381,7 +434,8 @@ function ChatRow({
   onArchive?: (archived: boolean) => void;
   onCopy: () => void;
   onDownload: () => void;
-  onDelete: () => void;
+  // The control the confirmation hangs from.
+  onDelete: (anchor: HTMLElement | null) => void;
   onEnterSelection?: () => void;
   onAssignProject?: (projectId: string | null) => void;
   onAssignTags?: (tagIds: string[]) => void;
@@ -390,13 +444,14 @@ function ChatRow({
 }) {
   const swipe = useSwipeActionsGlass({
     actionsWidth: 146,
-    onFullSwipe: onDelete,
+    onFullSwipe: () => onDelete(rowRef.current),
     disabled: selecting || renaming,
   });
   const [draft, setDraft] = useState(conversation.title);
   const [draftSource, setDraftSource] = useState(conversation.title);
   const [organizeOpen, setOrganizeOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const rowRef = useRef<HTMLButtonElement | null>(null);
   const renameRef = useRef<HTMLInputElement | null>(null);
   // A closing menu gives focus back to its trigger. After Rename it belongs in
   // the field, which the phone menu would otherwise keep it from.
@@ -439,7 +494,7 @@ function ChatRow({
             aria-label="Delete"
             tabIndex={-1}
             onClick={() => {
-              onDelete();
+              onDelete(rowRef.current);
               swipe.close();
             }}
           >
@@ -477,6 +532,7 @@ function ChatRow({
           />
         ) : null}
         <button
+          ref={rowRef}
           type="button"
           className="g-row"
           data-testid="sidebar-conversation-link"
@@ -553,7 +609,7 @@ function ChatRow({
               onArchive={onArchive}
               onCopy={onCopy}
               onDownload={onDownload}
-              onDelete={onDelete}
+              onDelete={() => onDelete(menuTriggerRef.current)}
               onEnterSelection={onEnterSelection}
               onOrganize={() => setOrganizeOpen(true)}
             />
@@ -578,7 +634,7 @@ function ChatRow({
           onArchive={onArchive}
           onCopy={onCopy}
           onDownload={onDownload}
-          onDelete={onDelete}
+          onDelete={() => onDelete(rowRef.current)}
           onEnterSelection={onEnterSelection}
           onOrganize={() => setOrganizeOpen(true)}
         />
@@ -795,24 +851,28 @@ export function SidebarGlass({
   );
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] =
-    useState<ConversationSummary | null>(null);
-  const [pendingBulkDelete, setPendingBulkDelete] = useState<string[] | null>(
-    null,
-  );
-  // Kept while the dialog closes, when nothing is pending any more.
-  const [bulkDeleteCount, setBulkDeleteCount] = useState(0);
+  // Kept after the confirmation closes, so its words stay as it leaves.
+  const [doomed, setDoomed] = useState<Doomed | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  // The browser's Back closes the confirmation, not the list under it.
+  const confirmActionsRef = useRef<MenuPrimitive.Root.Actions | null>(null);
+  useOverlayHistory({
+    id: useId(),
+    open: confirming,
+    enabled: true,
+    setOpen: (next) => {
+      if (next) setConfirming(true);
+      else confirmActionsRef.current?.close();
+    },
+  });
   const [projectDialog, setProjectDialog] = useState<
     { mode: "create" } | { mode: "rename"; id: string; name: string } | null
   >(null);
   const [projectDraft, setProjectDraft] = useState("");
-  const [pendingProjectDelete, setPendingProjectDelete] =
-    useState<ProjectSummary | null>(null);
   const [tagDialog, setTagDialog] = useState<
     { mode: "create" } | { mode: "rename"; id: string; name: string } | null
   >(null);
   const [tagDraft, setTagDraft] = useState("");
-  const [pendingTagDelete, setPendingTagDelete] = useState<Tag | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const moreRef = useRef<HTMLButtonElement | null>(null);
@@ -913,6 +973,44 @@ export function SidebarGlass({
     });
     moreRef.current?.focus();
   };
+  const askDelete = (next: Doomed) => {
+    setDoomed(next);
+    setConfirming(true);
+  };
+
+  const confirmDelete = () => {
+    if (!doomed) return;
+    switch (doomed.kind) {
+      case "chat":
+        onDeleteConversation(doomed.chat.id);
+        return;
+      case "chats":
+        void onBulkDelete?.(doomed.ids);
+        endSelecting();
+        return;
+      case "project":
+        onDeleteProject?.(doomed.project.id);
+        return;
+      case "tag":
+        onDeleteTag?.(doomed.tag.id);
+        return;
+      default: {
+        const exhaustive: never = doomed;
+        return exhaustive;
+      }
+    }
+  };
+
+  // Back to the control that asked; once it is gone, to More.
+  const focusAfterConfirm = () => {
+    const anchor = doomed?.anchor?.isConnected ? doomed.anchor : null;
+    return (
+      (doomed?.kind === "chats" ? (moreRef.current ?? anchor) : anchor) ??
+      moreRef.current ??
+      true
+    );
+  };
+
   const bulkEnabled = Boolean(onBulkArchive || onBulkDelete || onBulkAddTag);
 
   const onListKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -1012,7 +1110,9 @@ export function SidebarGlass({
         }
         onCopy={() => onCopyConversation(conversation.id)}
         onDownload={() => onDownloadConversation(conversation.id)}
-        onDelete={() => setPendingDelete(conversation)}
+        onDelete={(anchor) =>
+          askDelete({ kind: "chat", chat: conversation, anchor })
+        }
         onEnterSelection={
           bulkEnabled
             ? () => {
@@ -1124,10 +1224,13 @@ export function SidebarGlass({
           aria-label="Delete selected"
           data-testid="sidebar-bulk-delete"
           disabled={selectedList.length === 0}
-          onClick={() => {
-            setBulkDeleteCount(selectedList.length);
-            setPendingBulkDelete(selectedList);
-          }}
+          onClick={(event) =>
+            askDelete({
+              kind: "chats",
+              ids: selectedList,
+              anchor: event.currentTarget,
+            })
+          }
         >
           <Trash2 aria-hidden className="size-5" />
           Delete
@@ -1420,7 +1523,13 @@ export function SidebarGlass({
                 {onDeleteProject ? (
                   <button
                     type="button"
-                    onClick={() => setPendingProjectDelete(project)}
+                    onClick={(event) =>
+                      askDelete({
+                        kind: "project",
+                        project,
+                        anchor: event.currentTarget,
+                      })
+                    }
                   >
                     Delete
                   </button>
@@ -1458,7 +1567,13 @@ export function SidebarGlass({
                   <button
                     type="button"
                     data-testid="sidebar-tag-delete"
-                    onClick={() => setPendingTagDelete(tag)}
+                    onClick={(event) =>
+                      askDelete({
+                        kind: "tag",
+                        tag,
+                        anchor: event.currentTarget,
+                      })
+                    }
                   >
                     Delete
                   </button>
@@ -1619,77 +1734,21 @@ export function SidebarGlass({
         </div>
       )}
 
-      <DialogGlass
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingDelete(null);
-        }}
+      <ConfirmGlass
+        open={confirming}
+        onOpenChange={setConfirming}
+        actionsRef={confirmActionsRef}
       >
-        <DialogGlassContent>
-          <DialogGlassTitle>Delete conversation?</DialogGlassTitle>
-          <DialogGlassDescription>
-            {pendingDelete
-              ? `This will delete "${pendingDelete.title}" permanently. This can't be undone.`
-              : null}
-          </DialogGlassDescription>
-          <div className="g-dlg-actions">
-            <ButtonGlass onClick={() => setPendingDelete(null)}>
-              Cancel
-            </ButtonGlass>
-            <ButtonGlass
-              variant="destructive"
-              onClick={() => {
-                if (pendingDelete) onDeleteConversation(pendingDelete.id);
-                setPendingDelete(null);
-              }}
-            >
-              Delete
-            </ButtonGlass>
-          </div>
-        </DialogGlassContent>
-      </DialogGlass>
-
-      <DialogGlass
-        open={pendingBulkDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingBulkDelete(null);
-        }}
-      >
-        {/* More is back once the chats are deleted; on Cancel it is not
-            there and focus returns to Delete. */}
-        <DialogGlassContent finalFocus={() => moreRef.current ?? true}>
-          <DialogGlassTitle>
-            {bulkDeleteCount === 1
-              ? "Delete conversation?"
-              : `Delete ${bulkDeleteCount} conversations?`}
-          </DialogGlassTitle>
-          <DialogGlassDescription>
-            This can&apos;t be undone.
-          </DialogGlassDescription>
-          <div className="g-dlg-actions">
-            <ButtonGlass
-              data-testid="sidebar-bulk-delete-cancel"
-              onClick={() => setPendingBulkDelete(null)}
-            >
-              Cancel
-            </ButtonGlass>
-            <ButtonGlass
-              variant="destructive"
-              data-testid="sidebar-bulk-delete-confirm"
-              onClick={() => {
-                if (pendingBulkDelete && onBulkDelete) {
-                  void onBulkDelete(pendingBulkDelete);
-                }
-                setPendingBulkDelete(null);
-                setSelecting(false);
-                setSelectedIds(new Set());
-              }}
-            >
-              Delete
-            </ButtonGlass>
-          </div>
-        </DialogGlassContent>
-      </DialogGlass>
+        {doomed ? (
+          <ConfirmGlassContent
+            anchor={doomed.anchor}
+            {...confirmWords(doomed)}
+            action="Delete"
+            onConfirm={confirmDelete}
+            finalFocus={focusAfterConfirm}
+          />
+        ) : null}
+      </ConfirmGlass>
 
       <DialogGlass
         open={projectDialog !== null}
@@ -1722,34 +1781,6 @@ export function SidebarGlass({
               }}
             >
               Save
-            </ButtonGlass>
-          </div>
-        </DialogGlassContent>
-      </DialogGlass>
-
-      <DialogGlass
-        open={pendingProjectDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingProjectDelete(null);
-        }}
-      >
-        <DialogGlassContent>
-          <DialogGlassTitle>Delete project?</DialogGlassTitle>
-          <div className="g-dlg-actions">
-            <ButtonGlass onClick={() => setPendingProjectDelete(null)}>
-              Cancel
-            </ButtonGlass>
-            <ButtonGlass
-              variant="destructive"
-              data-testid="sidebar-project-delete-confirm"
-              onClick={() => {
-                if (pendingProjectDelete) {
-                  onDeleteProject?.(pendingProjectDelete.id);
-                }
-                setPendingProjectDelete(null);
-              }}
-            >
-              Delete
             </ButtonGlass>
           </div>
         </DialogGlassContent>
@@ -1789,31 +1820,6 @@ export function SidebarGlass({
         </DialogGlassContent>
       </DialogGlass>
 
-      <DialogGlass
-        open={pendingTagDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingTagDelete(null);
-        }}
-      >
-        <DialogGlassContent>
-          <DialogGlassTitle>Delete tag?</DialogGlassTitle>
-          <div className="g-dlg-actions">
-            <ButtonGlass onClick={() => setPendingTagDelete(null)}>
-              Cancel
-            </ButtonGlass>
-            <ButtonGlass
-              variant="destructive"
-              data-testid="sidebar-tag-delete-confirm"
-              onClick={() => {
-                if (pendingTagDelete) onDeleteTag?.(pendingTagDelete.id);
-                setPendingTagDelete(null);
-              }}
-            >
-              Delete
-            </ButtonGlass>
-          </div>
-        </DialogGlassContent>
-      </DialogGlass>
     </nav>
   );
 }

@@ -1584,7 +1584,7 @@ test.describe("phone chat list heading, dock and large text", () => {
       await expect(
         page.getByTestId("sidebar-bulk-delete-confirm"),
       ).toBeVisible();
-      await page.getByTestId("sidebar-bulk-delete-cancel").click();
+      await page.getByRole("button", { name: "Cancel" }).click();
       const more = page.getByRole("button", { name: "More", exact: true });
       await page.getByTestId("sidebar-bulk-cancel").click();
       await expect(more).toBeFocused();
@@ -1678,7 +1678,7 @@ test.describe("phone chat list heading, dock and large text", () => {
       await row("Trip plan").click();
       await page.getByTestId("sidebar-bulk-delete").click();
       await expect(
-        page.getByRole("dialog", { name: "Delete conversation?" }),
+        page.getByRole("alertdialog", { name: "Delete conversation?" }),
       ).toBeVisible();
       const sent = page.waitForRequest("**/api/conversations/bulk");
       await page.getByTestId("sidebar-bulk-delete-confirm").click();
@@ -1707,19 +1707,19 @@ test.describe("phone chat list heading, dock and large text", () => {
     );
     await page.locator(".g-rowwrap", { hasText: "Loose note" }).click();
     await expect(
-      page.getByRole("dialog", { name: "Delete conversations?" }),
+      page.getByRole("alertdialog", { name: "Delete conversations?" }),
     ).toHaveCount(0);
     await remove.click();
     await expect(
-      page.getByRole("dialog", { name: "Delete conversation?" }),
+      page.getByRole("alertdialog", { name: "Delete conversation?" }),
     ).toBeVisible();
-    await page.getByTestId("sidebar-bulk-delete-cancel").click();
+    await page.getByRole("button", { name: "Cancel" }).click();
     await page.locator(".g-rowwrap", { hasText: "Trip plan" }).click();
     await remove.click();
     await expect(
-      page.getByRole("dialog", { name: "Delete 2 conversations?" }),
+      page.getByRole("alertdialog", { name: "Delete 2 conversations?" }),
     ).toBeVisible();
-    await page.getByTestId("sidebar-bulk-delete-cancel").click();
+    await page.getByRole("button", { name: "Cancel" }).click();
 
     const bar = (await page.getByTestId("sidebar-bulk-bar").boundingBox())!;
     await page.getByTestId("sidebar-bulk-tag").click();
@@ -1860,7 +1860,7 @@ test.describe("phone chat list heading, dock and large text", () => {
     await page.locator(".g-rowwrap", { hasText: "Trip plan" }).click();
     const remove = page.getByTestId("sidebar-bulk-delete");
     const name = "Delete 2 conversations?";
-    const dialog = page.getByRole("dialog", { name });
+    const dialog = page.getByRole("alertdialog", { name });
     await remove.click();
     await expect(dialog).toHaveAccessibleDescription("This can't be undone.");
 
@@ -1871,7 +1871,7 @@ test.describe("phone chat list heading, dock and large text", () => {
           const seen: string[] = [];
           const read = () => {
             const title = document.querySelector(
-              '[data-slot="dialog-content"] [data-slot="dialog-title"]',
+              '[data-slot="confirm-content"] h2',
             );
             if (!title) return resolve(seen);
             seen.push(title.textContent ?? "");
@@ -1887,7 +1887,7 @@ test.describe("phone chat list heading, dock and large text", () => {
     await expect(remove).toBeFocused();
 
     await remove.click();
-    await page.getByTestId("sidebar-bulk-delete-cancel").click();
+    await page.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(remove).toBeFocused();
 
@@ -1898,6 +1898,104 @@ test.describe("phone chat list heading, dock and large text", () => {
       page.getByRole("button", { name: "More", exact: true }),
     ).toBeFocused();
   });
+
+  for (const { what, name, path, anchor, body, open } of [
+    {
+      what: "a chat",
+      name: "Delete conversation?",
+      path: "conversations/00000000-0000-4000-8000-000000000002",
+      anchor: (page: Page) =>
+        page.locator(".g-rowwrap", { hasText: "Loose note" }).locator(".g-row"),
+      body: 'This will delete "Loose note" permanently. This can\'t be undone.',
+      open: async (page: Page) => {
+        await page
+          .locator(".g-rowwrap", { hasText: "Loose note" })
+          .click({ button: "right" });
+        await page.getByRole("menuitem", { name: "Delete" }).click();
+      },
+    },
+    {
+      what: "a project",
+      name: "Delete “Atlas”?",
+      path: "projects/10000000-0000-4000-8000-000000000000",
+      anchor: (page: Page) =>
+        page
+          .getByTestId("sidebar-collections")
+          .getByRole("button", { name: "Delete" })
+          .first(),
+      body: "Its chats are kept and moved out of the project.",
+      open: async (page: Page) => {
+        await page.getByRole("button", { name: "More", exact: true }).click();
+        await page.getByTestId("sidebar-collections-toggle").click();
+        await page
+          .getByTestId("sidebar-collections")
+          .getByRole("button", { name: "Delete" })
+          .first()
+          .click();
+      },
+    },
+    {
+      what: "a tag",
+      name: "Delete the tag “Travel”?",
+      path: "tags/20000000-0000-4000-8000-000000000000",
+      anchor: (page: Page) => page.getByTestId("sidebar-tag-delete"),
+      body: "Chats with this tag are kept.",
+      open: async (page: Page) => {
+        await page.getByRole("button", { name: "More", exact: true }).click();
+        await page.getByTestId("sidebar-collections-toggle").click();
+        await page.getByTestId("sidebar-tag-delete").click();
+      },
+    },
+  ]) {
+    test(`confirming to delete ${what} says what and keeps it while closing`, async ({
+      page,
+    }) => {
+      await listOrganizedChats(page);
+      await page.route(`**/api/${path}`, (route) =>
+        route.fulfill({ status: 204 }),
+      );
+      await openList(page);
+      await open(page);
+      const plate = page.getByRole("alertdialog", { name });
+      await expect(plate).toHaveAccessibleDescription(body);
+      // The words on every frame until the plate has gone.
+      const words = page.evaluate(
+        () =>
+          new Promise<string[]>((resolve) => {
+            const seen: string[] = [];
+            const read = () => {
+              const node = document.querySelector(
+                '[data-slot="confirm-content"] .g-conf',
+              );
+              if (!node) return resolve(seen);
+              seen.push(node.textContent ?? "");
+              requestAnimationFrame(read);
+            };
+            read();
+          }),
+      );
+      // Back closes the confirmation and leaves the list open.
+      await page.goBack();
+      const seen = await words;
+      expect(seen.length).toBeGreaterThan(2);
+      expect([...new Set(seen)]).toEqual([`${name}${body}DeleteCancel`]);
+      await expect(page.locator(".g-shell-list-screen")).toHaveCount(1);
+      await expect(anchor(page)).toBeFocused();
+
+      // Asking again, from the control that now has focus.
+      if (what === "a chat") await open(page);
+      else await anchor(page).click();
+      const sent = page.waitForRequest(
+        (request) =>
+          request.method() === "DELETE" && request.url().endsWith(path),
+      );
+      await plate.getByRole("button", { name: "Delete", exact: true }).click();
+      await sent;
+      await expect(
+        page.getByRole("button", { name: "More", exact: true }),
+      ).toBeFocused();
+    });
+  }
 
   test("forced colors tick only the chosen chats", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });

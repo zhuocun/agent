@@ -26,11 +26,22 @@ import type {
   MessagePart,
   ModelOption,
   ModelTierId,
+  Project,
 } from "@/lib/types";
 
 // Set when a guest signs in to use V4 Pro. It outlives the reload that signing
 // in to another account makes.
 const WANTS_PRO_KEY = "olune.signInForV4Pro";
+
+function projectDefault(project: Project): StoredChoice | null {
+  if (project.defaultModelId) {
+    return {
+      modelId: project.defaultModelId,
+      heldEffort: project.heldEffort ?? null,
+    };
+  }
+  return project.defaultTierId ? choiceForTier(project.defaultTierId) : null;
+}
 
 interface RequestOverride {
   modelId: string;
@@ -53,6 +64,7 @@ export function useModelChoice({
   guest,
   conversationId,
   isTemporary,
+  project,
   composerRef,
   onTier,
   onDefaultPro,
@@ -62,6 +74,8 @@ export function useModelChoice({
   guest: boolean;
   conversationId: string | null;
   isTemporary: boolean;
+  // The project a new chat will join, whose default model it follows.
+  project: Project | undefined;
   composerRef: { current: ComposerHandle | null };
   // Keeps the tier that Compare still starts from in step with the model.
   onTier: (tier: ModelTierId) => void;
@@ -90,14 +104,10 @@ export function useModelChoice({
 
   const models = bootstrap?.models ?? [];
   const preferences = bootstrap?.preferences;
-  const stored =
-    chat ??
-    (preferences
-      ? choiceForTier(
-          preferences.defaultTierId,
-          preferences.defaultModelId,
-        )
-      : null);
+  const settings = preferences
+    ? choiceForTier(preferences.defaultTierId, preferences.defaultModelId)
+    : null;
+  const stored = chat ?? (project && projectDefault(project)) ?? settings;
   const find = (id: string) => models.find((model) => model.id === id);
   const held = stored ? find(stored.modelId) : undefined;
   const flash = find(FLASH_MODEL_ID);
@@ -120,9 +130,18 @@ export function useModelChoice({
         }
       : null;
 
-  const latest = useRef({ view, stored, noteKey, conversationId, isTemporary });
+  const current = {
+    view,
+    stored,
+    settings,
+    models,
+    noteKey,
+    conversationId,
+    isTemporary,
+  };
+  const latest = useRef(current);
   useLayoutEffect(() => {
-    latest.current = { view, stored, noteKey, conversationId, isTemporary };
+    latest.current = current;
   });
 
   // Called by every send. Null keeps the request on tiers.
@@ -221,6 +240,26 @@ export function useModelChoice({
       return current.refused !== null;
     },
     [save],
+  );
+
+  // Joining or leaving a project never costs a file: a new chat whose model
+  // would change to one that can't read them keeps a model that can.
+  const keepFiles = useCallback(
+    (
+      next: Project | undefined,
+      files: readonly AttachmentPart[],
+      // Temporary Chat switches without joining or leaving, so it keeps the
+      // model in use either way.
+      keepCurrent = false,
+    ) => {
+      const { settings: fallback, stored: from, models: all } = latest.current;
+      const to = (next && projectDefault(next)) ?? fallback;
+      const target = all.find((item) => item.id === to?.modelId);
+      if (target && files.some((file) => !canRead(target, file.mediaType))) {
+        setOpenChat(next && !keepCurrent ? fallback : from);
+      }
+    },
+    [],
   );
 
   // Called when the chat on screen is left.
@@ -375,6 +414,7 @@ export function useModelChoice({
     setChat,
     leaveChat,
     selectModel,
+    keepFiles,
     takeRequest,
     sent,
     blocksRetry,

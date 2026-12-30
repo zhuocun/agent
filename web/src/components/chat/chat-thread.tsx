@@ -714,6 +714,37 @@ function pairOwner(account: AccountInfo | null | undefined): string {
   return account ? `${account.id}:${isAnonymousAccount(account)}` : "";
 }
 
+const NEW_CHAT_PROJECT_KEY = "olune.newChatProject";
+
+function readNewChatProject(userId: string | undefined): string | null {
+  try {
+    const stored = JSON.parse(
+      window.localStorage.getItem(NEW_CHAT_PROJECT_KEY) ?? "null",
+    ) as { userId?: string; projectId?: string } | null;
+    return stored && stored.userId === userId
+      ? (stored.projectId ?? null)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeNewChatProject(
+  userId: string | undefined,
+  projectId: string | null,
+): void {
+  try {
+    if (userId && projectId) {
+      window.localStorage.setItem(
+        NEW_CHAT_PROJECT_KEY,
+        JSON.stringify({ userId, projectId }),
+      );
+    } else window.localStorage.removeItem(NEW_CHAT_PROJECT_KEY);
+  } catch {
+    // Blocked storage: a reload forgets the project.
+  }
+}
+
 export function ChatThread() {
   // Bootstrap-derived state. `null` until `fetchBootstrap()` resolves.
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
@@ -817,6 +848,8 @@ export function ChatThread() {
   // `useCallback` reads the current value without re-creating on every list
   // change. Synced in an effect once `activeProjectId` is derived below.
   const activeProjectIdRef = useRef<string | null>(null);
+  // The new UI's project for the message being sent.
+  const projectAtSendRef = useRef<Project | undefined>(undefined);
   // The optimistic id of the user message we just sent — set on send, cleared
   // on terminal (after we replace it with the server-issued uuid). Reconciling
   // user + assistant ids happens together on the `terminal` callback so the
@@ -1248,6 +1281,35 @@ export function ChatThread() {
     effectiveTierForProvider(tier, effectiveProviderId),
   );
   const selectedModelTier = modelTiers.find((t) => t.id === selectedTierId);
+  // Projects/Spaces. Same hydrate-once-then-own-locally discipline as the
+  // conversation list. `Project` (the full shape) is a superset of the bootstrap
+  // `ProjectSummary`, so the summaries hydrate this list directly.
+  const [projects, setProjects] = useState<Project[]>([]);
+  const projectsHydratedRef = useRef(false);
+  useEffect(() => {
+    if (bootstrap && !projectsHydratedRef.current) {
+      projectsHydratedRef.current = true;
+      setProjects(
+        (bootstrap.projects ?? []).map((p) => ({
+          ...p,
+          // ProjectSummary omits timestamps; fill placeholders so the FE `Project`
+          // shape is satisfied. They are only used by the export view, never the
+          // sidebar/settings, so the empty string is inert here.
+          createdAt: "",
+          updatedAt: "",
+        })),
+      );
+    }
+  }, [bootstrap]);
+
+  // The new UI's New Chat joins the project the list is filtered by. The id is
+  // held until the first message creates the chat.
+  const [projectFilterId, setProjectFilterId] = useState<string | null>(null);
+  const [newChatProjectId, setNewChatProjectId] = useState<string | null>(null);
+  const newChatProject =
+    glass && !activeConversationId && !isTemporary
+      ? projects.find((p) => p.id === newChatProjectId)
+      : undefined;
   // The new UI picks a model and an effort. Null with the flag off.
   const modelPick = useModelChoice({
     glass,
@@ -1255,6 +1317,7 @@ export function ChatThread() {
     guest: !!account && isAnonymousAccount(account),
     conversationId: activeConversationId,
     isTemporary,
+    project: newChatProject,
     composerRef,
     onTier: setSelectedTierId,
     onDefaultPro: (projectId) => {
@@ -1268,6 +1331,30 @@ export function ChatThread() {
     },
   });
   const picked = modelPick.view;
+  const { keepFiles } = modelPick;
+
+  // A reload restores the project with the unsent draft it belongs to.
+  const projectRestoredRef = useRef(false);
+  useEffect(() => {
+    if (!glass || !bootstrap || projectRestoredRef.current) return;
+    projectRestoredRef.current = true;
+    const draft = readNewChatDraft();
+    if (!draft || !draftHasContent(draft)) return;
+    const id = readNewChatProject(bootstrap.account.id);
+    const project = bootstrap.projects?.find((p) => p.id === id);
+    if (!project) return;
+    queueMicrotask(() => {
+      setNewChatProjectId(project.id);
+      keepFiles(
+        { ...project, createdAt: "", updatedAt: "" },
+        draft.attachments,
+      );
+    });
+  }, [bootstrap, glass, keepFiles]);
+  useEffect(() => {
+    if (!glass || !projectRestoredRef.current) return;
+    writeNewChatProject(bootstrap?.account.id, newChatProjectId);
+  }, [bootstrap?.account.id, glass, newChatProjectId]);
   // What the composer's capability gates and cost warning read.
   const composerTier = picked ? modelAsTier(picked.model) : selectedModelTier;
   const { takeRequest, sent: acceptSent, overrideRef } = modelPick;
@@ -1404,27 +1491,6 @@ export function ChatThread() {
       accountName: account.name,
     });
   }, [bootstrap, account, preferences, conversations.length]);
-
-  // Projects/Spaces. Same hydrate-once-then-own-locally discipline as the
-  // conversation list. `Project` (the full shape) is a superset of the bootstrap
-  // `ProjectSummary`, so the summaries hydrate this list directly.
-  const [projects, setProjects] = useState<Project[]>([]);
-  const projectsHydratedRef = useRef(false);
-  useEffect(() => {
-    if (bootstrap && !projectsHydratedRef.current) {
-      projectsHydratedRef.current = true;
-      setProjects(
-        (bootstrap.projects ?? []).map((p) => ({
-          ...p,
-          // ProjectSummary omits timestamps; fill placeholders so the FE `Project`
-          // shape is satisfied. They are only used by the export view, never the
-          // sidebar/settings, so the empty string is inert here.
-          createdAt: "",
-          updatedAt: "",
-        })),
-      );
-    }
-  }, [bootstrap]);
 
   // Tags (Conversation Org v2). Same hydrate-once-then-own-locally discipline as
   // the projects list. `activeTagId` is the current sidebar filter (null = all).
@@ -2197,11 +2263,14 @@ export function ChatThread() {
       let conversationId = activeConversationId;
       let createdWith: string | undefined;
       if (!conversationId) {
+        const joining =
+          glass && !isTemporary ? projectAtSendRef.current : undefined;
         try {
           // File a fresh (non-temporary) chat under the active project context
           // when one exists; temp chats can't carry a project.
-          const projectIdForCreate =
-            !isTemporary && activeProjectIdRef.current
+          const projectIdForCreate = glass
+            ? joining?.id
+            : !isTemporary && activeProjectIdRef.current
               ? activeProjectIdRef.current
               : undefined;
           const created = await createConversation({
@@ -2226,6 +2295,7 @@ export function ChatThread() {
           }
           conversationId = created.id;
           createdWith = request?.create.selectedModelId;
+          if (!isTemporary) setNewChatProjectId(null);
           setCarryDraftToKey(true);
           setActiveConversationId(conversationId);
           if (glass) {
@@ -2270,9 +2340,23 @@ export function ChatThread() {
           }
         } catch (cause) {
           if (turnAbandoned()) return;
-          const title =
-            cause instanceof ApiError ? cause.title : "Couldn't start chat";
+          // The project was deleted elsewhere. Sending outside it is the
+          // person's choice, so nothing is sent again on its own.
+          const gone =
+            cause instanceof ApiError && cause.status === 404
+              ? joining
+              : undefined;
+          const title = gone
+            ? `${gone.name} no longer exists`
+            : cause instanceof ApiError
+              ? cause.title
+              : "Couldn't start chat";
           setLiveMessage(title);
+          if (gone) {
+            keepFiles(undefined, args.attachments ?? []);
+            setProjects((prev) => prev.filter((p) => p.id !== gone.id));
+            setProjectFilterId((id) => (id === gone.id ? null : id));
+          }
           // Roll back the optimistic user bubble we may have just appended.
           const optimisticUserId = pendingUserIdRef.current;
           if (optimisticUserId) {
@@ -2303,10 +2387,14 @@ export function ChatThread() {
               : undefined;
           showToast({
             severity: "error",
-            title:
-              cause instanceof ApiError ? cause.title : "Couldn't create conversation",
-            body:
-              cause instanceof ApiError
+            title: gone
+              ? title
+              : cause instanceof ApiError
+                ? cause.title
+                : "Couldn't create conversation",
+            body: gone
+              ? "Your message wasn't sent. Send it again to start a chat outside a project."
+              : cause instanceof ApiError
                 ? cause.body
                 : cause instanceof Error
                   ? cause.message
@@ -2324,7 +2412,7 @@ export function ChatThread() {
               ? {
                   actions: [
                     {
-                      label: "Send again",
+                      label: gone ? "Send Again" : "Send again",
                       onClick: () => {
                         const composer = composerRef.current;
                         if (restored) {
@@ -2412,6 +2500,7 @@ export function ChatThread() {
     [
       acceptSent,
       activeConversationId,
+      keepFiles,
       glass,
       guestSearchBlocked,
       isTemporary,
@@ -2470,6 +2559,7 @@ export function ChatThread() {
     }));
     tierAtSendRef.current = selectedTierId;
     providerAtSendRef.current = effectiveProviderId;
+    projectAtSendRef.current = newChatProject;
     // Only ride web search along when the selected tier actually supports it —
     // the effect already keeps `searchEnabled` false off-tier, but gate here too
     // so a same-tick tier switch can't leak a stale flag.
@@ -3406,8 +3496,28 @@ export function ChatThread() {
     go?.();
   };
 
-  const handleNewChat = () => {
+  const startNewChat = (joinFilter: boolean) => {
     requestLeaveTemporary(() => {
+    let joining: { project: Project; files: AttachmentPart[] } | undefined;
+    if (glass) {
+      const draft = readNewChatDraft();
+      const kept = draft && draftHasContent(draft) ? draft : null;
+      const joined = joinFilter
+        ? projects.find(
+            (p) =>
+              p.id === projectFilterId && !p.id.startsWith("temp-project-"),
+          )
+        : undefined;
+      const project =
+        joined ??
+        (kept ? projects.find((p) => p.id === newChatProjectId) : undefined);
+      setNewChatProjectId(joined?.id ?? (kept ? newChatProjectId : null));
+      const files =
+        activeConversationId === null && !isTemporary
+          ? composerRef.current?.getAttachments()
+          : kept?.attachments;
+      joining = project ? { project, files: files ?? [] } : undefined;
+    }
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;
     // Cancel any in-flight welcome→thread seam (see handleSelectConversation
@@ -3468,9 +3578,16 @@ export function ChatThread() {
         if (storedSearch !== null) setSearchEnabled(storedSearch);
       }
     }
+    // After the reset above, which forgets the chat's own model.
+    if (joining) keepFiles(joining.project, joining.files);
     setMobileNavOpen(false);
     });
   };
+
+  // What the app opens itself, and the draft row: no project is joined.
+  const handleNewChat = () => startNewChat(false);
+  // What the person presses: the list, the toolbar, the shortcut, the palette.
+  const handlePressNewChat = () => startNewChat(true);
 
   // Header Ghost / banner toggle. Turning Temporary ON starts a FRESH temporary
   // chat (clears like New chat) so the "won't be saved" promise is always true.
@@ -3484,6 +3601,13 @@ export function ChatThread() {
         // Leave the welcome-exit timer running. Cancelling it here drops the
         // draft the composer already cleared. The timer restores that draft
         // when the generation no longer matches.
+        // The saved draft's files come back under the project's model.
+        const project = !activeConversationId
+          ? projects.find((p) => p.id === newChatProjectId)
+          : undefined;
+        if (project) {
+          keepFiles(project, readNewChatDraft()?.attachments ?? [], true);
+        }
         setIsTemporary(false);
       });
       return;
@@ -3522,6 +3646,10 @@ export function ChatThread() {
             readStoredPreferredProviderId(),
         )?.providerId,
       );
+      // The draft's files stay readable until it is saved.
+      if (newChatProject) {
+        keepFiles(undefined, composerRef.current?.getAttachments() ?? []);
+      }
       // Same saved-default reset as handleNewChat — starting a temporary chat
       // reopens the popup in the user's persisted state, not hardcoded off.
       setSelectedReasoningEffortId(preferences.defaultReasoningEffortId ?? "auto");
@@ -3546,6 +3674,8 @@ export function ChatThread() {
     void preloadMarkdownRenderer();
     markAiDisclosureShownIfDisplayed();
     modelPick.leaveChat();
+    const draft = readNewChatDraft();
+    if (!draft || !draftHasContent(draft)) setNewChatProjectId(null);
     turnGenerationRef.current += 1;
     cutSnapshotRef.current = null;
     // Cancel any in-flight welcome→thread seam. Without this, an exit timer
@@ -3941,6 +4071,10 @@ export function ChatThread() {
   const handleDeleteProject = (id: string): Promise<boolean> => {
     const previousProjects = projects;
     const previousConversations = conversations;
+    setProjectFilterId((current) => (current === id ? null : current));
+    if (newChatProject?.id === id) {
+      keepFiles(undefined, composerRef.current?.getAttachments() ?? []);
+    }
     setProjects((prev) => prev.filter((p) => p.id !== id));
     setConversations((prev) =>
       prev.map((c) => (c.projectId === id ? { ...c, projectId: null } : c)),
@@ -4643,6 +4777,7 @@ export function ChatThread() {
         composerRef.current?.clearComposer();
         writePrebootDraft("");
         writePrebootSession("");
+        writeNewChatProject(undefined, null);
         setLiveMessage("Signed out");
         reloadAfterIdentityChange();
       })
@@ -4705,6 +4840,7 @@ export function ChatThread() {
         composerRef.current?.clearComposer();
         writePrebootDraft("");
         writePrebootSession("");
+        writeNewChatProject(undefined, null);
         await deleteOwnerDrafts(emailOwner ? [emailOwner] : []);
         setLiveMessage("Account deleted");
         reloadAfterIdentityChange();
@@ -5376,7 +5512,7 @@ export function ChatThread() {
         setPaletteOpen((v) => !v || !onScreen);
         return;
       case "new-chat":
-        handleNewChat();
+        handlePressNewChat();
         return;
       case "search-history":
         // Search history opens the palette straight into filter mode (the
@@ -5630,10 +5766,10 @@ export function ChatThread() {
   >([]);
   const openSettingsRef = useRef(openSettings);
   const handleToggleTemporaryRef = useRef(handleToggleTemporary);
-  const handleNewChatRef = useRef(handleNewChat);
+  const handleNewChatRef = useRef(handlePressNewChat);
   openSettingsRef.current = openSettings;
   handleToggleTemporaryRef.current = handleToggleTemporary;
-  handleNewChatRef.current = handleNewChat;
+  handleNewChatRef.current = handlePressNewChat;
   const shellReady = Boolean(bootstrap && account && preferences && usage);
   useEffect(() => {
     document.documentElement.setAttribute("data-preboot-hydrated", "");
@@ -5898,7 +6034,9 @@ export function ChatThread() {
               setPaletteOpen(true);
             }}
             onSelect={handleSelectConversation}
-            onNewChat={handleNewChat}
+            onNewChat={handlePressNewChat}
+            projectFilterId={projectFilterId}
+            onSetProjectFilter={setProjectFilterId}
             showNewChatDraft={!isTemporary && !compareMode}
             newChatDraftActive={activeConversationId === null && !isTemporary}
             onOpenNewChatDraft={handleNewChat}
@@ -6024,7 +6162,7 @@ export function ChatThread() {
                 sidebarOpen={sidebarOpen}
                 onOpenMobileNav={() => setMobileNavOpen(true)}
                 onOpenSidebar={() => setSidebarOpen(true)}
-                onNewChat={handleNewChat}
+                onNewChat={handlePressNewChat}
                 // Visible palette trigger — same open path as the Cmd/Ctrl+K
                 // shortcut, so the palette is discoverable without knowing the
                 // keystroke. The hint keycaps track the effective (remappable)
@@ -6347,6 +6485,21 @@ export function ChatThread() {
                 supportsVision={selectedTierSupportsVision}
                 estimateTier={compareMode ? undefined : composerTier}
                 compare={compareMode}
+                newChatProject={
+                  showWelcome && !welcomeExiting && !compareMode && appReady
+                    ? (newChatProject ??
+                      (glass && !isTemporary && newChatProjectId
+                        ? "deleted"
+                        : null))
+                    : null
+                }
+                onRemoveProject={() => {
+                  keepFiles(
+                    undefined,
+                    composerRef.current?.getAttachments() ?? [],
+                  );
+                  setNewChatProjectId(null);
+                }}
                 heroGlow={showWelcome && !welcomeExiting}
                 tiers={picked && composerTier ? [composerTier] : modelTiers}
                 selectedTierId={

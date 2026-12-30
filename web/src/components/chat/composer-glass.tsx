@@ -5,6 +5,7 @@ import "./composer-glass.css";
 import {
   forwardRef,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -18,6 +19,7 @@ import {
   Camera,
   Check,
   FileText,
+  Folder,
   Globe,
   GlobeOff,
   Image as ImageIcon,
@@ -60,7 +62,7 @@ import {
 } from "@/lib/model-choice";
 import { sideName } from "@/components/chat/compare-side";
 import { useLayout } from "@/lib/use-layout";
-import type { ModelTier } from "@/lib/types";
+import type { ModelTier, Project } from "@/lib/types";
 
 const FIELD_NAME = "Message Glassbell";
 
@@ -70,6 +72,9 @@ export type ComposerGlassProps = Omit<ComponentProps<typeof Composer>, "ref"> & 
   compare?: boolean;
   usualCostUsd?: number | null;
   webSearchDefault?: boolean;
+  // The project the next new chat joins, or "deleted" once it is gone.
+  newChatProject?: Project | "deleted" | null;
+  onRemoveProject?: () => void;
   // The conversation that goes out with the next message.
   history?: ReadonlyArray<{
     parts: ReadonlyArray<{ type: string; text?: string; subagentId?: string }>;
@@ -110,6 +115,10 @@ interface ComposerGlassLive {
   deepResearchUnavailableReason: "guest" | null;
   onRequestSignIn: (() => void) | undefined;
   welcomeHome: boolean;
+  project: ComposerGlassProps["newChatProject"];
+  // Published with `project`, so one change shows both.
+  model: ModelChoice["model"] | undefined;
+  onRemoveProject: (() => void) | undefined;
 }
 
 const DEFAULT_LIVE: ComposerGlassLive = {
@@ -130,6 +139,9 @@ const DEFAULT_LIVE: ComposerGlassLive = {
   expanded: true,
   searchUnavailableReason: null,
   deepResearchUnavailableReason: null,
+  project: null,
+  model: undefined,
+  onRemoveProject: undefined,
   onRequestSignIn: undefined,
   welcomeHome: false,
 };
@@ -472,7 +484,9 @@ function syncComposerChrome(): void {
     field.value.length > 0 ||
     document.activeElement === field ||
     composerHasAttachments() ||
-    card.querySelector('[data-testid="model-note"]') !== null ||
+    card.querySelector(
+      '[data-testid="model-note"], [data-testid="composer-project"]',
+    ) !== null ||
     card.dataset.slash === "true" ||
     toolsAreOn(liveState);
   const wasRest = card.dataset.expanded === "false";
@@ -997,10 +1011,85 @@ function ComposerGlassDictation({
   );
 }
 
+// The first line of a new chat that will join a project.
+function ComposerGlassProject() {
+  const { project, model, onRemoveProject } = useComposerGlassLive();
+  const shown = project && project !== "deleted" ? project : null;
+  const days = shown?.retentionDays;
+  const kept = days ? `Kept for ${days} ${days === 1 ? "day" : "days"}` : "";
+  const before = useRef<{ name?: string; modelId?: string }>({});
+  const removed = useRef(false);
+  const [said, setSaid] = useState("");
+
+  useEffect(() => {
+    const last = before.current;
+    before.current = { name: shown?.name, modelId: model?.id };
+    const wasRemoved = removed.current;
+    removed.current = false;
+    if (shown?.name === last.name) return;
+    let text = "";
+    if (shown) text = `New chat in ${shown.name}.${kept ? ` ${kept}.` : ""}`;
+    else if (project === "deleted" && last.name) {
+      text = `${last.name} was deleted. This chat isn't in a project.`;
+    } else if (wasRemoved) text = `Not in ${last.name}.`;
+    if (text && model && last.modelId && model.id !== last.modelId) {
+      text += ` Uses ${model.shortName}.`;
+    }
+    setSaid(text);
+  }, [shown, project, model, kept]);
+
+  // The field's height limit changes with the line.
+  useLayoutEffect(() => {
+    const field = liveField();
+    if (field) fitTextareaHeight(field);
+  }, [shown?.id]);
+
+  return (
+    <>
+      {shown ? (
+        <div className="g-composer-project" data-testid="composer-project">
+          <Folder size={17} aria-hidden="true" />
+          <span>
+            <span className="nm">
+              New chat in <b>{shown.name}</b>
+            </span>
+            {kept ? <span className="keep">{kept}</span> : null}
+          </span>
+          <button
+            type="button"
+            data-testid="composer-project-remove"
+            aria-label={`Remove from ${shown.name}`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              const held = document.activeElement === event.currentTarget;
+              removed.current = true;
+              onRemoveProject?.();
+              if (!held) return;
+              // The phone goes to plus, so that no keyboard opens.
+              const target = phoneLayout
+                ? liveCard()?.querySelector<HTMLElement>(
+                    '[data-testid="composer-more-actions"]',
+                  )
+                : liveField();
+              target?.focus();
+            }}
+          >
+            <X size={17} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+      <span className="g-composer-live" aria-live="polite">
+        {said}
+      </span>
+    </>
+  );
+}
+
 function ComposerGlassInCard(draft: ComposerSkinDraft) {
   return (
     <>
       <ComposerGlassMaterial attached={draft.attachments.length > 0} />
+      <ComposerGlassProject />
       <ComposerGlassTray draft={draft} />
       <ComposerGlassNote />
       <ComposerGlassCost draft={draft} />
@@ -1195,6 +1284,8 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       usualCostUsd = null,
       webSearchDefault,
       history,
+      newChatProject = null,
+      onRemoveProject,
       composerSearch,
       searchEnabled = false,
       onToggleSearch,
@@ -1235,6 +1326,8 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       [counted],
     );
 
+    const model = useContext(ModelChoiceContext)?.model;
+
     useLayoutEffect(() => {
       publishLive({
         composerSearch,
@@ -1257,6 +1350,9 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
         deepResearchUnavailableReason,
         onRequestSignIn,
         welcomeHome: heroGlow,
+        project: newChatProject,
+        model,
+        onRemoveProject,
       });
       syncComposerChrome();
     }, [
@@ -1279,6 +1375,9 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       deepResearchUnavailableReason,
       onRequestSignIn,
       heroGlow,
+      newChatProject,
+      model,
+      onRemoveProject,
     ]);
 
     const layout = useLayout();

@@ -118,6 +118,8 @@ export interface ComposerAreaProps {
   // conversation that goes out with the next message.
   webSearchDefault?: boolean;
   history?: ComposerGlassProps["history"];
+  newChatProject?: ComposerGlassProps["newChatProject"];
+  onRemoveProject?: () => void;
   appReady?: boolean;
 }
 
@@ -148,6 +150,8 @@ export function ComposerArea({
   usualCostUsd = null,
   webSearchDefault,
   history,
+  newChatProject,
+  onRemoveProject,
   appReady = true,
   ...composerProps
 }: ComposerAreaProps) {
@@ -248,6 +252,8 @@ export function ComposerArea({
                   usualCostUsd={usualCostUsd}
                   webSearchDefault={webSearchDefault}
                   history={history}
+                  newChatProject={newChatProject}
+                  onRemoveProject={onRemoveProject}
                   tiers={tiers}
                   composerSearch={composerSearch}
                   searchEnabled={searchEnabled}

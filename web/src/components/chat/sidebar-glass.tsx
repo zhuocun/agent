@@ -762,6 +762,8 @@ export function SidebarGlass({
   tags = [],
   activeTagId = null,
   onSetTagFilter,
+  projectFilterId = null,
+  onSetProjectFilter,
   onCreateTag,
   onRenameTag,
   onDeleteTag,
@@ -790,8 +792,12 @@ export function SidebarGlass({
   const [localFilter, setLocalFilter] = useState<ListFilter>({ type: "all" });
   const filter: ListFilter = useMemo(
     () =>
-      activeTagId ? { type: "tag", id: activeTagId } : localFilter,
-    [activeTagId, localFilter],
+      activeTagId
+        ? { type: "tag", id: activeTagId }
+        : projectFilterId
+          ? { type: "proj", id: projectFilterId }
+          : localFilter,
+    [activeTagId, projectFilterId, localFilter],
   );
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -882,7 +888,8 @@ export function SidebarGlass({
   );
 
   const applyFilter = (next: ListFilter) => {
-    setLocalFilter(next);
+    setLocalFilter(next.type === "proj" ? { type: "all" } : next);
+    onSetProjectFilter?.(next.type === "proj" ? next.id : null);
     if (next.type === "tag") onSetTagFilter?.(next.id);
     else onSetTagFilter?.(null);
   };

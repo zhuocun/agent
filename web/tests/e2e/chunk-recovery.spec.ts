@@ -4,6 +4,7 @@
 
 import { expect, test, type Page, type Route } from "./coverage-fixture";
 
+import { printGlassRecord, recordGlassLoading } from "./glass-load-record";
 import { BE_URL, waitForBootstrap } from "./helpers";
 
 const FE_ORIGIN = "http://localhost:3000";
@@ -171,6 +172,7 @@ async function chooseSignIn(page: Page): Promise<void> {
 
 test.describe("on-demand script recovery", () => {
   test.describe.configure({ timeout: 60_000 });
+  test.afterEach(async ({ page }, testInfo) => printGlassRecord(page, testInfo));
 
   test("chat menu exposes popup semantics before the menu script loads", async ({
     page,
@@ -331,6 +333,7 @@ test.describe("on-demand script recovery", () => {
     test(`glass: on the phone Chats screen with the ${sidebar} sidebar the banner covers no control`, async ({
       page,
     }) => {
+      recordGlassLoading(page);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.addInitScript(() => localStorage.setItem("olune.glass", "1"));
       // The first sidebar stays when the glass one fails to load.

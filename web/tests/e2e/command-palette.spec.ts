@@ -69,6 +69,12 @@ async function openWith(page: Page, code: string): Promise<void> {
   await expect.poll(() => scripts.served).toBeGreaterThan(0);
 }
 
+// `watchCode` fetches every script itself, and the app preloads code in the
+// background. A fetch still under way when a test ends must not fail it.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test.describe("command palette", () => {
   test("arrow-key navigation moves the active option, Enter dispatches an action", async ({
     page,

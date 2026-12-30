@@ -483,23 +483,30 @@ async function watchFade(page: Page): Promise<() => Promise<number>> {
   await page.evaluate(() => {
     const seen = window as unknown as { bare: number };
     seen.bare = 0;
-    // Read after the frame's own writes, as the painted frame has them.
-    const sample = () =>
-      requestAnimationFrame(() =>
-        setTimeout(() => {
-          const dialog = document.querySelector('[data-slot="dialog-content"]');
-          const edge = dialog?.querySelector<HTMLElement>(".g-shedge");
-          const under = [
-            ...(dialog?.querySelectorAll<HTMLElement>(".g-pane") ?? []),
-          ].some(
-            (pane) =>
-              pane.style.visibility !== "hidden" && pane.scrollTop >= 20,
-          );
-          if (under && Number(edge?.style.opacity) < 0.99) seen.bare += 1;
-          sample();
-        }),
+    // A ResizeObserver runs after the frame's callbacks and scroll events and
+    // right before its paint. A later task can see a scroll that the fade has
+    // not been told about yet.
+    const tick = document.createElement("div");
+    tick.style.cssText = "position:fixed;height:1px;visibility:hidden";
+    document.body.append(tick);
+    new ResizeObserver(() => {
+      const dialog = document.querySelector('[data-slot="dialog-content"]');
+      const edge = dialog?.querySelector<HTMLElement>(".g-shedge");
+      const under = [
+        ...(dialog?.querySelectorAll<HTMLElement>(".g-pane") ?? []),
+      ].some(
+        (pane) => pane.style.visibility !== "hidden" && pane.scrollTop >= 20,
       );
-    sample();
+      if (under && Number(edge?.style.opacity) < 0.99) seen.bare += 1;
+    }).observe(tick);
+    // A new width each frame makes the observer run in that frame.
+    let wide = false;
+    const resize = () => {
+      wide = !wide;
+      tick.style.width = wide ? "2px" : "1px";
+      requestAnimationFrame(resize);
+    };
+    resize();
   });
   return () =>
     page.evaluate(() => (window as unknown as { bare: number }).bare);

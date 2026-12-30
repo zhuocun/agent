@@ -92,7 +92,13 @@ test("flag on keeps the shell when the chat list fails to load", async ({
   );
   await expect(page.getByTestId("composer-textarea")).toHaveValue("");
 
+  // Seeing the message does not show that the retry has run, so wait for its
+  // request to fail before letting the next one through.
+  const retryFailed = page.waitForEvent("requestfailed", (request) =>
+    request.url().includes("/api/bootstrap"),
+  );
   await page.getByRole("button", { name: "Try Again" }).click();
+  await retryFailed;
   await expect(page.getByText("Couldn't Load Your Chats")).toBeVisible({
     timeout: 15_000,
   });

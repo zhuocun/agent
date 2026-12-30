@@ -221,6 +221,10 @@ test.describe("glass chat list and search", () => {
     await gotoWithGlass(page);
     await waitForBootstrap(page);
     await seedChat(page, "Rename this glass chat");
+    // A menu opened on the current sidebar keeps it until the rename ends.
+    await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+      timeout: 15_000,
+    });
     const row = page.locator("[data-conversation-id]").first();
     await row.hover();
     await row.getByRole("button", { name: "Conversation actions" }).click();

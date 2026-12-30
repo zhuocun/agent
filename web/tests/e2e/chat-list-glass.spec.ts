@@ -202,6 +202,9 @@ test.describe("glass chat list and search", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+      timeout: 15_000,
+    });
     await seedChat(page, "Organize this glass chat");
     const row = page.locator("[data-conversation-id]").first();
     await row.hover();
@@ -317,6 +320,11 @@ test.describe("glass chat list and search", () => {
     const { id } = (await created.json()) as { id: string };
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
+    // On the coverage server a press made while the sidebar swap waits to be
+    // committed loses its focus, which the checks below need. The build does not.
+    await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+      timeout: 15_000,
+    });
     const row = page
       .locator(`[data-conversation-id="${id}"]`)
       .getByTestId("sidebar-conversation-link");

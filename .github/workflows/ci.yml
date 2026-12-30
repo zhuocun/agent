@@ -198,7 +198,7 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             specs=""
-            for name in chunk-recovery first-turn-typing glass-mounts markdown-highlight preboot-shell service-worker shared-glass-requests; do
+            for name in chunk-recovery first-turn-typing glass-mounts markdown-highlight preboot-shell service-worker shared-glass-requests sidebar-swap-menu; do
               test -f "tests/e2e/$name.spec.ts" || { echo "Missing spec: $name"; exit 1; }
               specs="$specs tests/e2e/$name.spec.ts"
             done
@@ -225,12 +225,15 @@ jobs:
           path: web/playwright-report
           retention-days: 14
 
+      # A test that passes on retry leaves the job green, so this cannot wait
+      # for failure(). Only a failed or retried test writes a visible file here.
       - name: Upload Playwright traces
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-${{ matrix.shard }}
-          path: web/test-results
+          name: playwright-traces-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: web/test-results/output
+          if-no-files-found: ignore
           retention-days: 14
 
   web-e2e:
@@ -356,12 +359,15 @@ jobs:
           path: web/playwright-report
           retention-days: 14
 
+      # A test that passes on retry leaves the job green, so this cannot wait
+      # for failure(). Only a failed or retried test writes a visible file here.
       - name: Upload Playwright traces
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces-coverage-${{ matrix.shard }}
-          path: web/test-results
+          name: playwright-traces-coverage-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: web/test-results/output
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Merge shard coverage

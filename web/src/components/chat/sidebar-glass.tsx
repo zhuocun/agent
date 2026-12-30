@@ -857,7 +857,7 @@ export function SidebarGlass({
       case "all":
         return null;
       case "arch":
-        return "Archive";
+        return "Archived";
       case "proj":
         return projects.find((project) => project.id === filter.id)?.name ?? "Project";
       case "tag":
@@ -870,9 +870,7 @@ export function SidebarGlass({
   })();
 
   // A search looks through every chat, whatever the filter.
-  useListTitle(
-    searching ? "" : filter.type === "arch" ? "Archived" : (filterName ?? ""),
-  );
+  useListTitle(searching ? "" : (filterName ?? ""));
 
   const applyFilter = (next: ListFilter) => {
     setLocalFilter(next);
@@ -1077,7 +1075,7 @@ export function SidebarGlass({
                   All Chats
                 </MenuGlassItem>
                 <MenuGlassItem onClick={() => applyFilter({ type: "arch" })}>
-                  Archive
+                  Archived
                 </MenuGlassItem>
                 {projects.map((project) => (
                   <MenuGlassItem

@@ -145,6 +145,9 @@ export function AccountFace({ account }: { account: AccountInfo }) {
 
 // The words of a row: title and second line (time, project, tags, expiry).
 // `query` is the search in progress, or "".
+// Stays with the words before it when a row wraps.
+const DOT = "\u00a0· ";
+
 export function ChatRowText({
   conversation,
   query,
@@ -188,7 +191,7 @@ export function ChatRowText({
               {query && snippet ? (
                 <>
                   {shortWhen(conversation.updatedAt)}
-                  {" · "}
+                  {DOT}
                   {highlightMatch(snippet, query)}
                 </>
               ) : snippet ? (
@@ -196,12 +199,12 @@ export function ChatRowText({
               ) : (
                 <>
                   {shortWhen(conversation.updatedAt)}
-                  {project ? ` · ${project.name}` : ""}
+                  {project ? `${DOT}${project.name}` : ""}
                   {assignedTags.length > 0 ? (
                     <span data-testid="sidebar-conversation-tags">
                       {assignedTags.map((tag) => (
                         <Fragment key={tag.id}>
-                          {" · "}
+                          {DOT}
                           <span data-testid="sidebar-conversation-tag-chip">
                             {tag.name}
                           </span>
@@ -209,7 +212,7 @@ export function ChatRowText({
                       ))}
                     </span>
                   ) : null}
-                  {hint ? ` · ${hint}` : ""}
+                  {hint ? `${DOT}${hint}` : ""}
                 </>
               )}
             </span>

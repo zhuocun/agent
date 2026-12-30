@@ -321,6 +321,15 @@ test.describe("glass chat list and search", () => {
     await expect(
       page.getByRole("button", { name: "Trip plan" }).locator(".meta"),
     ).toHaveText("1 Jun · Atlas · Travel · Expires in 16 days");
+    // A wrapped line never starts with a dot.
+    expect(
+      await page
+        .getByRole("button", { name: "Trip plan" })
+        .locator(".meta")
+        .textContent(),
+    ).toBe(
+      "1 Jun\u00a0· Atlas\u00a0· Travel\u00a0· Expires in 16 days",
+    );
   });
 
   test("at the largest text sizes the second line wraps in full", async ({
@@ -1544,7 +1553,7 @@ test.describe("phone chat list heading, dock and large text", () => {
     for (const [item, name] of [
       ["Atlas", "Atlas"],
       ["Travel", "Travel"],
-      ["Archive", "Archived"],
+      ["Archived", "Archived"],
       ["All Chats", "Chats"],
       ["Atlas", "Atlas"],
     ]) {

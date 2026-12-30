@@ -8,6 +8,11 @@ import {
   waitForGlassAreas,
 } from "./glass-helpers";
 import {
+  noteGlass,
+  printGlassRecord,
+  recordGlassLoading,
+} from "./glass-load-record";
+import {
   BE_URL,
   createAccount,
   waitForBootstrap,
@@ -19,6 +24,12 @@ async function openSettings(page: Page): Promise<void> {
     await openSidebar.click();
   }
   await waitForGlassAreas(page);
+  // The areas do not include the sidebar. The coverage build can hold its
+  // swap for a stylesheet, and a press made meanwhile leaves with the old one.
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+    timeout: 15_000,
+  });
+  noteGlass(page, "glass sidebar in, pressing Account menu");
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(
@@ -26,6 +37,10 @@ async function openSettings(page: Page): Promise<void> {
   ).toBeAttached();
   await expect(page.getByRole("dialog")).toBeVisible();
 }
+
+// Temporary: says when the glass sidebar arrived if a test fails.
+test.beforeEach(({ page }) => recordGlassLoading(page));
+test.afterEach(async ({ page }, testInfo) => printGlassRecord(page, testInfo));
 
 // A pushed page is inert while it slides in, so click before typing.
 async function typeInto(field: Locator, value: string): Promise<void> {

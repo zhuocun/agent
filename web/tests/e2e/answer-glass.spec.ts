@@ -104,6 +104,9 @@ test.describe("glass answer content", () => {
     await rewriteAnswer(page, "FOLLOW_CJK", "这是答案。\n要不要看一个例子？");
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
+    // Until the glass answer is in, the old one offers its two general
+    // follow-ups, which do not read a Chinese question mark.
+    await waitForGlassAreas(page);
     const assistant = await sendAndSettle(page, "FOLLOW_CJK: chinese ask");
     await expect(assistant.getByTestId("follow-up-chip")).toHaveText(
       "要不要看一个例子？",

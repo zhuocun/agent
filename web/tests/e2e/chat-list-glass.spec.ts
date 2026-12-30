@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
 import { expect, test, type Page } from "./coverage-fixture";
 
 import {
@@ -1480,6 +1483,38 @@ test("phone Search sits on glass that hides the rows under it", async ({
   await expect(fill).toHaveCSS("background-color", /^rgb\(/);
 });
 
+// How far descenders and accents reach into the lines around them depends on
+// the font, and machines differ. These screenshots use one that ships with
+// Next, placed in the line box by the metrics given here.
+async function useTestFont(
+  page: Page,
+  ascent: string,
+  descent: string,
+): Promise<void> {
+  const file = join(
+    dirname(require.resolve("next/package.json")),
+    "dist/next-devtools/server/font/geist-latin.woff2",
+  );
+  const source = readFileSync(file).toString("base64");
+  await page.addStyleTag({
+    content: `@font-face {
+        font-family: "List Test";
+        src: url(data:font/woff2;base64,${source}) format("woff2");
+        font-weight: 100 900;
+        ascent-override: ${ascent};
+        descent-override: ${descent};
+        line-gap-override: 0%;
+      }
+      html[data-glass] { --font: "List Test" !important; }`,
+  });
+  const loaded = await page.evaluate(async () =>
+    (await document.fonts.load('34px "List Test"', "ÄMg")).map(
+      (face) => face.status,
+    ),
+  );
+  expect(loaded).toEqual(["loaded"]);
+}
+
 test.describe("phone chat list heading, dock and large text", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -1557,13 +1592,17 @@ test.describe("phone chat list heading, dock and large text", () => {
   }) => {
     await listOrganizedChats(page);
     await openList(page, "/?text=AX3");
+    // A low baseline, so descenders end below the line box.
+    await useTestFont(page, "124%", "24%");
     const row = page.locator(".g-rowwrap", { hasText: "Trip plan" });
     await expect(row).toContainText("days");
     await page.evaluate(() => document.fonts.ready);
     const shown = await row.screenshot({ animations: "disabled" });
     // Cropping nothing looks the same as not cropping at all.
+    // Only up and down: a letter's soft edge can reach left of its box.
     await page.addStyleTag({
-      content: ".g-row .t-bd, .g-row .g-clip { overflow: visible !important; }",
+      content:
+        ".g-row .t-bd, .g-row .g-clip { overflow-x: clip !important; overflow-y: visible !important; }",
     });
     const uncropped = await row.screenshot({ animations: "disabled" });
     expect(shown.equals(uncropped)).toBe(true);
@@ -1645,6 +1684,8 @@ test.describe("phone chat list heading, dock and large text", () => {
         await route.fulfill({ response, json: body });
       });
       await openList(page, path);
+      // The metrics of Noto Sans CJK, which the font list names.
+      await useTestFont(page, "116%", "28.8%");
       let text = page.getByTestId("sidebar-conversation-title");
       if (where === "heading") {
         await page.getByRole("button", { name: "Filter chats" }).click();

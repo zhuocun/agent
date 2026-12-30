@@ -245,12 +245,18 @@ export function useModelChoice({
   // Joining or leaving a project never costs a file: a new chat whose model
   // would change to one that can't read them keeps a model that can.
   const keepFiles = useCallback(
-    (next: Project | undefined, files: readonly AttachmentPart[]) => {
+    (
+      next: Project | undefined,
+      files: readonly AttachmentPart[],
+      // Temporary Chat switches without joining or leaving, so it keeps the
+      // model in use either way.
+      keepCurrent = false,
+    ) => {
       const { settings: fallback, stored: from, models: all } = latest.current;
       const to = (next && projectDefault(next)) ?? fallback;
       const target = all.find((item) => item.id === to?.modelId);
       if (target && files.some((file) => !canRead(target, file.mediaType))) {
-        setOpenChat(next ? fallback : from);
+        setOpenChat(next && !keepCurrent ? fallback : from);
       }
     },
     [],

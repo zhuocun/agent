@@ -699,6 +699,17 @@ html[data-glass] .g-composer-project button {
 }
 html[data-glass] .g-composer-card .g-composer-project button:focus-visible { outline-offset: -3px; }
 html[data-glass] .g-composer-card[data-slash="true"] .g-composer-project { display: none; }
+/* A keyboard leaves dvh as it was, so a long draft could push the X away. */
+@media (max-width: 767px) {
+  html[data-glass] .g-composer-card:has(.g-composer-project) .g-composer-field {
+    max-height: min(40dvh, calc(var(--cbd-l) * 6 + 14px));
+  }
+}
+@media (max-width: 767px) and (max-height: 760px) {
+  html[data-glass] .g-composer-card:has(.g-composer-project) .g-composer-field {
+    max-height: min(40dvh, calc(var(--cbd-l) * 4 + 14px));
+  }
+}
 
 html[data-glass] .g-composer-live {
   position: absolute;

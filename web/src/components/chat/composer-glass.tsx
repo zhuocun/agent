@@ -1038,6 +1038,12 @@ function ComposerGlassProject() {
     setSaid(text);
   }, [shown, project, model, kept]);
 
+  // The field's height limit changes with the line.
+  useLayoutEffect(() => {
+    const field = liveField();
+    if (field) fitTextareaHeight(field);
+  }, [shown?.id]);
+
   return (
     <>
       {shown ? (
@@ -1320,6 +1326,8 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       [counted],
     );
 
+    const model = useContext(ModelChoiceContext)?.model;
+
     useLayoutEffect(() => {
       publishLive({
         composerSearch,
@@ -1342,9 +1350,9 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
         deepResearchUnavailableReason,
         onRequestSignIn,
         welcomeHome: heroGlow,
-        project: liveState.project,
-        model: liveState.model,
-        onRemoveProject: liveState.onRemoveProject,
+        project: newChatProject,
+        model,
+        onRemoveProject,
       });
       syncComposerChrome();
     }, [
@@ -1367,18 +1375,10 @@ export const ComposerGlass = forwardRef<ComposerHandle, ComposerGlassProps>(
       deepResearchUnavailableReason,
       onRequestSignIn,
       heroGlow,
+      newChatProject,
+      model,
+      onRemoveProject,
     ]);
-
-    const model = useContext(ModelChoiceContext)?.model;
-    useLayoutEffect(() => {
-      publishLive({
-        ...liveState,
-        project: newChatProject,
-        model,
-        onRemoveProject,
-      });
-      syncComposerChrome();
-    }, [newChatProject, model, onRemoveProject]);
 
     const layout = useLayout();
 

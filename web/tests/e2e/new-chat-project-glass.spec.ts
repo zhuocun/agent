@@ -74,6 +74,16 @@ async function start(page: Page, path = "/"): Promise<void> {
   await ready(page);
 }
 
+async function saveDefaultModel(page: Page, modelId: string, tierId: string) {
+  const { preferences } = await (
+    await page.request.get(`${BE_URL}/api/bootstrap`)
+  ).json();
+  const saved = await page.request.put(`${BE_URL}/api/preferences`, {
+    data: { ...preferences, defaultTierId: tierId, defaultModelId: modelId },
+  });
+  expect(saved.ok()).toBe(true);
+}
+
 // An account with one project, "Atlas", on the page.
 async function withAtlas(
   page: Page,
@@ -508,13 +518,7 @@ test.describe("new chat in a project", () => {
     await makeProject(page, "Atlas", { defaultModelId: FLASH });
     await start(page);
     // Settings says V4 Pro.
-    const { preferences } = await (
-      await page.request.get(`${BE_URL}/api/bootstrap`)
-    ).json();
-    const saved = await page.request.put(`${BE_URL}/api/preferences`, {
-      data: { ...preferences, defaultTierId: "pro", defaultModelId: V4_PRO },
-    });
-    expect(saved.ok()).toBe(true);
+    await saveDefaultModel(page, V4_PRO, "pro");
     await page.reload();
     await ready(page);
     await filterBy(page, "Atlas");
@@ -544,6 +548,71 @@ test.describe("new chat in a project", () => {
     await page.getByRole("button", { name: "Close Compare" }).click();
     await expect(row(page)).toBeVisible();
     expect((await sendFirst(page)).projectId).toBe(atlas.id);
+  });
+
+  // Temporary Chat follows Settings and the project has its own default, so
+  // either switch can move to a model that takes no files.
+  const notice = (page: Page) =>
+    page.getByText("Attachments were removed", { exact: false });
+
+  test("turning Temporary Chat on never costs an attached file", async ({
+    page,
+  }) => {
+    await proTakesNoFiles(page);
+    await createAccount(page);
+    await makeProject(page, "Atlas", { defaultModelId: FLASH });
+    await saveDefaultModel(page, V4_PRO, "pro");
+    await start(page);
+    await filterBy(page, "Atlas");
+    await listNewChat(page);
+    await attach(page);
+    const temporary = page.getByRole("button", { name: "Temporary chat" });
+    await temporary.click();
+    await expect(temporary).toHaveAttribute("aria-pressed", "true");
+    // Long enough for the composer to have dropped a file it can't send.
+    await page.waitForTimeout(1000);
+    await expect(notice(page)).toHaveCount(0);
+    await temporary.click();
+    await expect(row(page)).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.locator(".g-composer-chip")).toHaveCount(1);
+    await expect(modelModeTrigger(page)).toContainText("V4.1 Flash");
+  });
+
+  test("turning Temporary Chat off never costs an attached file", async ({
+    page,
+  }) => {
+    await proTakesNoFiles(page);
+    await createAccount(page);
+    await makeProject(page, "Atlas", { defaultModelId: V4_PRO });
+    await start(page);
+    await filterBy(page, "Atlas");
+    await listNewChat(page);
+    // A model picked by hand, for a file the project's model can't read.
+    await modelModeTrigger(page).click();
+    await page.getByTestId(`model-option-${FLASH}`).click();
+    await page.keyboard.press("Escape");
+    await attach(page);
+    const temporary = page.getByRole("button", { name: "Temporary chat" });
+    await temporary.click();
+    await expect(temporary).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".g-composer-chip")).toHaveCount(0);
+    await temporary.click();
+    await expect(row(page)).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.locator(".g-composer-chip")).toHaveCount(1);
+    await expect(modelModeTrigger(page)).toContainText("V4.1 Flash");
+  });
+
+  test("a temporary chat is sent outside the project", async ({ page }) => {
+    await withAtlas(page);
+    await filterBy(page, "Atlas");
+    await listNewChat(page);
+    await page.getByRole("button", { name: "Temporary chat" }).click();
+    await expect(row(page)).toHaveCount(0);
+    const body = await sendFirst(page);
+    expect(body.isTemporary).toBe(true);
+    expect(body.projectId).toBeUndefined();
   });
 
   test("a reload keeps the project only with its draft", async ({ page }) => {
@@ -695,7 +764,7 @@ test.describe("new chat in a project", () => {
       await start(page, `/${size}`);
       await filterBy(page, name);
       await listNewChat(page);
-      await field(page).focus();
+      await field(page).fill("a long draft\n".repeat(20));
       await expect(row(page)).toContainText("Kept for 1 day");
       const view = page.viewportSize()!;
       for (const part of [removeButton(page), field(page)]) {
@@ -710,6 +779,23 @@ test.describe("new chat in a project", () => {
       ).toBeLessThanOrEqual(view.width);
     });
   }
+
+  test("a long draft leaves the X above an iPhone keyboard", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await createAccount(page);
+    const name =
+      "Quarterly planning for the Northern Coast support and onboarding team";
+    await makeProject(page, name, { retentionDays: 30 });
+    await start(page, "/?text=AX5");
+    await filterBy(page, name);
+    await listNewChat(page);
+    await field(page).fill("a long draft\n".repeat(20));
+    // An iPhone keyboard covers the page without resizing it, and leaves about
+    // 406px above the bottom of a 640px window for the line's X to be in.
+    await expect
+      .poll(async () => 640 - (await removeButton(page).boundingBox())!.y)
+      .toBeLessThanOrEqual(406);
+  });
 
   test("the current UI sends what it sent before", async ({ page }) => {
     await createAccount(page);

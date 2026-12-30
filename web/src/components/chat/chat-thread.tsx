@@ -3597,6 +3597,13 @@ export function ChatThread() {
         // Leave the welcome-exit timer running. Cancelling it here drops the
         // draft the composer already cleared. The timer restores that draft
         // when the generation no longer matches.
+        // The saved draft's files come back under the project's model.
+        const project = !activeConversationId
+          ? projects.find((p) => p.id === newChatProjectId)
+          : undefined;
+        if (project) {
+          keepFiles(project, readNewChatDraft()?.attachments ?? [], true);
+        }
         setIsTemporary(false);
       });
       return;
@@ -3635,6 +3642,10 @@ export function ChatThread() {
             readStoredPreferredProviderId(),
         )?.providerId,
       );
+      // The draft's files stay readable until it is saved.
+      if (newChatProject) {
+        keepFiles(undefined, composerRef.current?.getAttachments() ?? []);
+      }
       // Same saved-default reset as handleNewChat — starting a temporary chat
       // reopens the popup in the user's persisted state, not hardcoded off.
       setSelectedReasoningEffortId(preferences.defaultReasoningEffortId ?? "auto");

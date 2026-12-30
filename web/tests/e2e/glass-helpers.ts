@@ -297,3 +297,13 @@ export async function holdScript(
     await page.waitForTimeout(1000);
   };
 }
+
+// A dialog opened before its glass code arrives stays in the current version.
+// Call this before opening one that the test needs in glass, but not in a test
+// that holds a glass script back: the attribute waits for every one.
+export async function waitForGlassAreas(page: Page): Promise<void> {
+  if ((await page.locator("html").getAttribute("data-glass")) === null) return;
+  await expect(page.locator("html")).toHaveAttribute("data-glass-areas", "", {
+    timeout: 15_000,
+  });
+}

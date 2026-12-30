@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 
 import { AuthDialog } from "@/components/chat/auth-dialog";
 import { ShareDialog } from "@/components/chat/share-dialog";
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
-  useGlassArea,
+  useGlassDialog,
 } from "@/lib/glass-published-areas";
 import type { AccountInfo } from "@/lib/types";
 
@@ -31,18 +31,11 @@ export type SettingsAccountAuthProps = {
 };
 
 export function SettingsAccountAuth(props: SettingsAccountAuthProps) {
-  const Glass = (useGlassArea("auth-dialog") as ComponentType<
+  const Glass = (useGlassDialog("auth-dialog", props.open) as ComponentType<
         SettingsAccountAuthProps & { current: typeof AuthDialog }
       > | null);
-  const [holdCurrent, setHoldCurrent] = useState(false);
-  const [wasOpen, setWasOpen] = useState(false);
 
-  if (props.open !== wasOpen) {
-    setWasOpen(props.open);
-    setHoldCurrent(props.open && Glass === null);
-  }
-
-  if (Glass && props.open && !holdCurrent) {
+  if (Glass) {
     const View = Glass;
     return <View current={AuthDialog} {...props} />;
   }
@@ -59,11 +52,11 @@ export type SettingsAccountShareProps = {
 };
 
 export function SettingsAccountShare(props: SettingsAccountShareProps) {
-  const Glass = (useGlassArea("share-dialog") as ComponentType<
+  const Glass = (useGlassDialog("share-dialog", props.open) as ComponentType<
         SettingsAccountShareProps & { current: typeof ShareDialog }
       > | null);
 
-  if (Glass && props.open) {
+  if (Glass) {
     const View = Glass;
     return <View current={ShareDialog} {...props} />;
   }

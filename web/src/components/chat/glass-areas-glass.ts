@@ -121,5 +121,9 @@ export function publishGlassAreas(): Promise<void> {
       () => import("@/components/chat/research-area-glass"),
       (mod) => (mod as { ResearchAreaGlass: unknown }).ResearchAreaGlass,
     ),
-  ]).then(() => undefined);
+  ]).then(() => {
+    // Every area is now published or has failed. Tests wait on this before
+    // they open a dialog, which keeps the version it opened in.
+    document.documentElement.setAttribute("data-glass-areas", "");
+  });
 }

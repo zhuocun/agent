@@ -125,6 +125,12 @@ async function scrollUp(page: Page, by: number): Promise<void> {
     scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - distance;
   }, by);
   await page.waitForTimeout(400);
+  // The list did not take the reader back.
+  const below = await page.evaluate(() => {
+    const { scroller } = (window as unknown as Reader).readPlace();
+    return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  });
+  expect(Math.abs(below - by)).toBeLessThanOrEqual(1);
 }
 
 // Records what each frame painted.
@@ -193,6 +199,29 @@ for (const kind of ["ios", "android"] as const) {
     await keepsTheEnd(page, kind);
   });
 }
+
+// A chat sent here rests on its question. A reopened one follows its end.
+test("the keyboard keeps the end of a reopened glass chat in view", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await open(page);
+  await fill(page, 1);
+  await page.setViewportSize({ width: 1280, height: FULL });
+  await page.reload();
+  await waitForBootstrap(page);
+  await page
+    .locator("[data-conversation-id]")
+    .first()
+    .getByTestId("sidebar-conversation-link")
+    .locator("visible=true")
+    .click();
+  await expect(page.locator('[data-testid="assistant-message"]')).toHaveCount(3);
+  await expect(page.locator("[data-markdown-pending]")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: FULL });
+  await page.waitForTimeout(1000);
+  await keepsTheEnd(page, "ios");
+});
 
 test("the keyboard keeps the end of a phone Compare answer in view", async ({
   page,

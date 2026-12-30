@@ -1,6 +1,6 @@
 // Glass message list past 80 messages, where rows mount only near the screen.
 
-import { expect, test, type Page } from "./coverage-fixture";
+import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
 import { gotoWithGlass, holdScript } from "./glass-helpers";
 import { BE_URL, reloadIntoConversation, waitForBootstrap } from "./helpers";
@@ -473,4 +473,86 @@ test("editing an old question warns while later questions are unmounted", async 
   await first.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   await expect(page.getByText(NOTE)).toBeVisible();
+});
+
+// Where a row in the middle of the view is, to tell how far the text moves.
+async function markText(list: Locator): Promise<() => Promise<number>> {
+  const row = await list.evaluateHandle((el) => {
+    const box = el.getBoundingClientRect();
+    return [...el.querySelectorAll('[data-testid="message-list-row"]')].find(
+      (node) => node.getBoundingClientRect().bottom > box.top + box.height / 2,
+    )!;
+  });
+  const from = await row.evaluate((node) => node.getBoundingClientRect().top);
+  return () => row.evaluate((node, top) => node.getBoundingClientRect().top - top, from);
+}
+
+// Each step is shorter than the distance at which the list still follows the
+// end, so a list that goes back after a step never leaves it. Rows of a chat
+// with more than 80 mount as the reader goes, which changes the height.
+// 30 px is the longest step that the list could still take back.
+for (const [name, width, height, turns, step] of [
+  ["wide", 1280, 800, 10, 10],
+  ["phone", 390, 844, 10, 10],
+  ["wide", 1280, 800, 60, 10],
+  ["phone", 390, 844, 60, 10],
+  ["wide", 1280, 800, 60, 30],
+] as const) {
+  test(`a ${step} px wheel leaves the end of a ${turns}-turn glass chat on ${name}`, async ({
+    page,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openLongChat(page, { turns, codeLines: 30, width, height });
+    const list = page.getByRole("region", { name: "Messages" });
+    await stopped(page);
+    expect((await place(page)).below).toBeLessThan(2);
+    const moved = await markText(list);
+    await list.hover();
+    for (let done = 0; done < 120; done += step) {
+      await page.mouse.wheel(0, -step);
+      await page.waitForTimeout(60);
+    }
+    await page.waitForTimeout(500);
+    // WebKit moved 90 to 120 px over ten runs of each 60-turn case, with no
+    // scroll from the app: its scroll anchoring can swallow a wheel notch
+    // while rows mount.
+    const left = await moved();
+    expect(left).toBeGreaterThanOrEqual(browserName === "webkit" ? 90 : 118);
+    // Left alone, the reader stays off the end.
+    await page.waitForTimeout(1000);
+    expect(Math.abs((await moved()) - left)).toBeLessThanOrEqual(1);
+    expect((await place(page)).below).toBeGreaterThan(48);
+  });
+}
+
+test.describe("with touch", () => {
+  test.use({ hasTouch: true });
+
+  test("a slow drag leaves the end of a glass chat", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "touch events are sent over CDP");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openLongChat(page, { turns: 60, codeLines: 30, width: 390, height: 844 });
+    await stopped(page);
+    expect((await place(page)).below).toBeLessThan(2);
+    const box = (await page.getByRole("region", { name: "Messages" }).boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    const x = box.x + box.width / 2;
+    let y = box.y + box.height / 3;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd") =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    await touch("touchStart");
+    for (let step = 0; step < 40; step += 1) {
+      y += 3;
+      await touch("touchMove");
+      await page.waitForTimeout(50);
+    }
+    await touch("touchEnd");
+    await page.waitForTimeout(500);
+    // The browser takes some of the 120 px to tell a drag from a tap.
+    expect((await place(page)).below).toBeGreaterThanOrEqual(80);
+  });
 });

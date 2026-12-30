@@ -908,9 +908,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(
     // Template picker is opened from the toolbar button (not a text token), so it
     // lists the full library (empty query). `filterTemplates` is still applied so
     // the pure filter stays the single source of truth for both render + keynav.
+    // The list stays while closed: the popover is still on screen as it fades.
     const filteredTemplates = useMemo(
-      () => (templatePickerOpen ? filterTemplates(templates, "") : []),
-      [templatePickerOpen, templates],
+      () => filterTemplates(templates, ""),
+      [templates],
     );
     const templateHighlightIndex =
       filteredTemplates.length === 0

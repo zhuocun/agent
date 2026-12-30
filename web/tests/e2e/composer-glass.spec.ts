@@ -6,6 +6,7 @@ import {
   waitForGlassAreas,
 } from "./glass-helpers";
 import {
+  BE_URL,
   modelModeTrigger,
   createAccount,
   signInAsNewAccount,
@@ -34,6 +35,45 @@ async function composerParts(page: Page) {
       cardRight: card?.getBoundingClientRect().right ?? 0,
     };
   });
+}
+
+type Frame = { empty: boolean; height: number; look: string };
+
+// What each frame painted of the overlay `selector` finds.
+async function recordFrames(page: Page, selector: string): Promise<void> {
+  await page.evaluate((selector) => {
+    const frames: Frame[] = [];
+    Object.assign(window, { paintedFrames: frames });
+    // A ResizeObserver runs after every animation frame callback and before
+    // the paint, so it reads what the frame shows however slow the machine is.
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;visibility:hidden;width:1px;height:1px";
+    document.body.append(probe);
+    new ResizeObserver(() => {
+      const node = document.querySelector<HTMLElement>(selector);
+      if (!node) return;
+      const { opacity } = getComputedStyle(node);
+      frames.push({
+        empty: node.textContent!.includes("No Templates"),
+        height: node.offsetHeight,
+        look: `${opacity} ${Math.round(node.getBoundingClientRect().top)}`,
+      });
+    }).observe(probe);
+    const tick = () => {
+      probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, selector);
+  await expect
+    .poll(async () => (await recordedFrames(page)).length)
+    .toBeGreaterThan(0);
+}
+
+function recordedFrames(page: Page): Promise<Frame[]> {
+  return page.evaluate(
+    () => (window as unknown as { paintedFrames: Frame[] }).paintedFrames,
+  );
 }
 
 async function addStandupTemplate(page: Page) {
@@ -374,6 +414,39 @@ test.describe("glass composer", () => {
     await expect(list).toHaveCount(0);
     await expect(field).toHaveValue("/code-review");
   });
+
+  for (const { screen, width, popup } of [
+    { screen: "wide", width: 1280, popup: ".g-pop-popup" },
+    { screen: "phone", width: 390, popup: ".g-sheet" },
+  ]) {
+    test(`${screen}: the template list stays while the picker closes`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await gotoWithGlass(page, "/");
+      await waitForBootstrap(page);
+      await signInAsNewAccount(page);
+      for (const title of ["Standup update", "Release notes"]) {
+        const made = await page.request.post(
+          `${BE_URL}/api/account/prompt-templates`,
+          { data: { title, body: "Summarise." } },
+        );
+        expect(made.ok()).toBe(true);
+      }
+      await waitForGlassAreas(page);
+      await page.getByTestId("composer-more-actions").click();
+      await page.getByTestId("composer-templates").click();
+      await expect(page.getByTestId("template-picker-option")).toHaveCount(2);
+      await recordFrames(page, popup);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(popup)).toHaveCount(0);
+      const frames = await recordedFrames(page);
+      // At least one frame was painted after the close began.
+      expect(new Set(frames.map((frame) => frame.look)).size).toBeGreaterThan(1);
+      expect(frames.filter((frame) => frame.empty)).toEqual([]);
+      expect(new Set(frames.map((frame) => frame.height)).size).toBe(1);
+    });
+  }
 
   test("choosing a template inserts its body", async ({ page }) => {
     await gotoWithGlass(page, "/");

@@ -6,6 +6,7 @@ import {
   enableGlass,
   gotoWithGlass,
   hideNextDevOverlay,
+  holdScript,
   setGlassToolToggle,
 } from "./glass-helpers";
 import {
@@ -302,6 +303,10 @@ test.describe("glass compare", () => {
     await createAccount(page);
     await gotoWithGlass(page, "/?text=AX5");
     await waitForBootstrap(page);
+    // The old picker is shown until the new one arrives, and stays once open.
+    await expect(
+      page.locator("[data-glass-mount='model-mode-picker-glass']"),
+    ).toBeAttached();
     await modelModeTrigger(page).click();
     await page.getByTestId("effort-option-off").click();
     await page.keyboard.press("Escape");
@@ -1241,4 +1246,121 @@ test.describe("glass compare follows the design", () => {
       ).toBeVisible();
     });
   }
+});
+
+// Compare opened while its own glass view, and so the new picker, may be late.
+async function openLateCompare(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: 844 });
+  await enableGlass(page);
+  await hideNextDevOverlay(page);
+  await createAccount(page);
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await expect(page.locator("[data-glass-mount='composer-glass']")).toBeAttached();
+  if (width < 768) {
+    await page.getByRole("button", { name: "Chat menu" }).click();
+    await page.getByRole("menuitem", { name: "Compare Models" }).click();
+  } else {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByPlaceholder("Search actions & chats…").fill("Compare");
+    await page.getByRole("option", { name: "Compare models" }).click();
+  }
+  await expect(page.getByTestId("compare-view")).toBeVisible();
+}
+
+const PICKER_SCRIPT = "model-mode-picker-glass";
+const newPicker = (page: Page) =>
+  page.locator("[data-glass-mount='model-mode-picker-glass']");
+
+function comparePanel(page: Page): Locator {
+  return page.getByRole("dialog", { name: "Compare Models" });
+}
+
+test.describe("glass compare with a late picker", () => {
+  for (const how of ["is held", "fails"] as const) {
+    test(`both ways in open the two-side panel when the picker script ${how}`, async ({
+      page,
+    }) => {
+      if (how === "fails") {
+        await page.route(
+          (url) => url.href.includes(PICKER_SCRIPT) && !url.href.includes(".css"),
+          (route) => route.abort(),
+        );
+      } else {
+        await holdScript(page, PICKER_SCRIPT);
+      }
+      await openLateCompare(page, 390);
+      await page.getByRole("button", { name: "Change Models" }).click();
+      await expect(comparePanel(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(comparePanel(page)).toHaveCount(0);
+      await modelModeTrigger(page).click();
+      await expect(comparePanel(page)).toBeVisible();
+    });
+  }
+
+  test("a picker script that lands later leaves the open panel alone", async ({
+    page,
+  }) => {
+    const release = await holdScript(page, PICKER_SCRIPT);
+    await openLateCompare(page, 390);
+    await page.getByRole("button", { name: "Change Models" }).click();
+    await comparePanel(page).evaluate((node) => {
+      (node as HTMLElement).dataset.kept = "1";
+    });
+    await release();
+    await expect(comparePanel(page)).toHaveAttribute("data-kept", "1");
+  });
+
+  for (const width of [390, 1280]) {
+    test(`an open old picker gives way cleanly at ${width}`, async ({ page }) => {
+      await holdScript(page, PICKER_SCRIPT);
+      const release = await holdScript(page, "compare-view-glass");
+      await openLateCompare(page, width);
+      const left = () =>
+        page.evaluate(() => ({
+          // Entries that Back would still close an overlay from.
+          overlays: (history.state?.oluneOverlays ?? []) as string[],
+          html: getComputedStyle(document.documentElement).overflow,
+          body: getComputedStyle(document.body).overflow,
+        }));
+      const before = await left();
+      await modelModeTrigger(page).click();
+      const old = page.getByText("Web search", { exact: true });
+      await expect(old).toBeVisible();
+      await release();
+
+      await expect(newPicker(page)).toBeAttached();
+      await expect(old).toHaveCount(0);
+      await expect(modelModeTrigger(page)).toBeFocused();
+      await expect.poll(left).toEqual(before);
+      // Nothing left over the page takes the press.
+      await modelModeTrigger(page).click();
+      await expect(comparePanel(page)).toBeVisible();
+    });
+  }
+
+  test("focus on the old picker's button moves to the new one", async ({
+    page,
+  }) => {
+    await holdScript(page, PICKER_SCRIPT);
+    const release = await holdScript(page, "compare-view-glass");
+    await openLateCompare(page, 390);
+    await modelModeTrigger(page).focus();
+    await release();
+    await expect(newPicker(page)).toBeAttached();
+    await expect(modelModeTrigger(page)).toBeFocused();
+  });
+
+  test("the picker is not replaced under a press", async ({ page }) => {
+    await holdScript(page, PICKER_SCRIPT);
+    const release = await holdScript(page, "compare-view-glass");
+    await openLateCompare(page, 390);
+    await modelModeTrigger(page).hover();
+    await page.mouse.down();
+    await release();
+    await expect(newPicker(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expect(newPicker(page)).toBeAttached();
+  });
 });

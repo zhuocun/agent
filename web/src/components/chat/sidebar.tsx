@@ -132,6 +132,9 @@ export interface SidebarProps {
   tags?: Tag[];
   activeTagId?: string | null;
   onSetTagFilter?: (tagId: string | null) => void;
+  // The new UI's project filter lives with the parent, which New Chat reads.
+  projectFilterId?: string | null;
+  onSetProjectFilter?: (projectId: string | null) => void;
   onCreateTag?: (name: string) => void;
   onRenameTag?: (id: string, name: string) => void;
   onDeleteTag?: (id: string) => void;

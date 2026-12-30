@@ -591,7 +591,7 @@ html[data-glass] .g-composer-card:has(.g-composer-dict) {
   min-height: 0;
 }
 
-html[data-glass] .g-composer-card:has(.g-composer-dict) > :is(.g-composer-field, .g-composer-row, .g-composer-tray, .g-composer-notice, .g-composer-cost) {
+html[data-glass] .g-composer-card:has(.g-composer-dict) > :is(.g-composer-field, .g-composer-row, .g-composer-tray, .g-composer-notice, .g-composer-cost, .g-composer-project) {
   position: absolute;
   visibility: hidden;
 }
@@ -674,6 +674,31 @@ html[data-glass] .g-composer-wave i:nth-child(3n) {
     transform: scaleY(1);
   }
 }
+
+html[data-glass] .g-composer-project {
+  display: flex; align-items: flex-start; gap: 7px;
+  padding: 12px 4px 0 18px;
+  font-size: min(var(--fn), 23px); line-height: 1.38;
+  color: var(--label2);
+}
+html[data-glass] .g-composer-project > svg { flex: none; margin-top: calc(.69em - 8.5px); }
+html[data-glass] .g-composer-project > span { flex: 1; min-width: 0; }
+html[data-glass] .g-composer-project .nm {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere;
+}
+html[data-glass].ax .g-composer-project .nm { -webkit-line-clamp: 3; }
+html[data-glass] .g-composer-project .keep { display: block; }
+html[data-glass] .g-composer-project b { color: var(--label); font-weight: 600; }
+html[data-glass] .g-composer-project button {
+  flex: none; display: grid; place-items: center;
+  width: var(--ct); height: var(--ct); padding: 0;
+  margin: calc(.69em - var(--ct) / 2) 0;
+  border: 0; border-radius: 999px; background: transparent; color: inherit;
+  position: relative; z-index: 1;
+}
+html[data-glass] .g-composer-card .g-composer-project button:focus-visible { outline-offset: -3px; }
+html[data-glass] .g-composer-card[data-slash="true"] .g-composer-project { display: none; }
 
 html[data-glass] .g-composer-live {
   position: absolute;

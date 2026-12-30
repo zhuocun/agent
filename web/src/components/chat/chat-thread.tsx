@@ -75,6 +75,8 @@ import {
   takePrebootActions,
   takePrebootSearch,
   type PrebootAction,
+  findPrebootWaitButton,
+  takeLatePrebootActions,
 } from "@/lib/preboot-boot";
 import {
   loadCommandPalette,
@@ -84,6 +86,7 @@ import {
   loadPopoverImpl,
   loadSettingsDialog,
   peekLoaderFailure,
+  requestOverlays,
   subscribeLazyModules,
 } from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
@@ -158,6 +161,8 @@ import {
   modelAsTier,
   ModelChoiceContext,
   openModelPicker,
+  V4_PRO_MODEL_ID,
+  withDefaultModel,
   withChosenEffort,
   type ModelChoice,
 } from "@/lib/model-choice";
@@ -482,6 +487,14 @@ type ConversationSearchState = {
 // Default tier when bootstrap is still pending — only used to seed the picker
 // for the brief loading frame; replaced by `preferences.defaultTierId` once
 // bootstrap resolves.
+// Queued taps that still work when the load has failed: they need no account.
+const PREBOOT_ACTIONS_WITHOUT_ACCOUNT: ReadonlySet<PrebootAction> = new Set([
+  "sidebar",
+  "palette",
+  "advanced",
+  "collapse",
+]);
+
 const DEFAULT_TIER_ID: ModelTierId = "auto";
 const PREFERRED_PROVIDER_STORAGE_KEY = "olune.preferredProviderId";
 
@@ -829,6 +842,7 @@ export function ChatThread() {
   const preferencesSearchChoiceRef = useRef<"on" | "off" | null>(null);
   // Likewise the effort, set only when the reader just chose one.
   const preferencesEffortRef = useRef<EffortId | null>(null);
+  const preferencesModelRef = useRef<string | null>(null);
   // Latest in-flight `fetchConversation` request id; the load callback drops
   // its response if a faster selection has since superseded it.
   const selectConversationTokenRef = useRef<string | null>(null);
@@ -911,6 +925,8 @@ export function ChatThread() {
   const lastPaletteCreateRef = useRef<"project" | "tag" | null>(null);
   const [paletteCreateDraft, setPaletteCreateDraft] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
+  // The default a guest picked V4 Pro for, until they sign in or give up.
+  const [signInForDefault, setSignInForDefault] = useState<string | null>(null);
   // Why the sign-in sheet opened, when a guest asked for V4 Pro.
   const [signInForPro, setSignInForPro] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -1224,6 +1240,15 @@ export function ChatThread() {
     isTemporary,
     composerRef,
     onTier: setSelectedTierId,
+    onDefaultPro: (projectId) => {
+      if (projectId) {
+        void handleUpdateProject(projectId, {
+          defaultModelId: V4_PRO_MODEL_ID,
+        });
+      } else {
+        handlePickDefaultModel(V4_PRO_MODEL_ID);
+      }
+    },
   });
   const picked = modelPick.view;
   // What the composer's capability gates and cost warning read.
@@ -2351,7 +2376,11 @@ export function ChatThread() {
           prev && !isTemporary && prev.preferences.defaultTierId === "smart"
             ? {
                 ...prev,
-                preferences: { ...prev.preferences, defaultTierId: "auto" },
+                preferences: {
+                  ...prev.preferences,
+                  defaultTierId: "auto",
+                  defaultModelId: FLASH_MODEL_ID,
+                },
               }
             : prev,
         );
@@ -4133,10 +4162,12 @@ export function ChatThread() {
         try {
           const explicitChoice = preferencesSearchChoiceRef.current;
           const explicitEffort = preferencesEffortRef.current;
+          const explicitModel = preferencesModelRef.current;
           const result = await putPreferences(snapshot, {
             ...(base !== undefined ? { baseUpdatedAt: base } : {}),
             ...(explicitChoice ? { webSearchChoice: explicitChoice } : {}),
             ...(explicitEffort ? { defaultEffort: explicitEffort } : {}),
+            ...(explicitModel ? { defaultModelId: explicitModel } : {}),
             signal: controller.signal,
           });
           if (preferencesSearchChoiceRef.current === explicitChoice) {
@@ -4144,6 +4175,25 @@ export function ChatThread() {
           }
           if (preferencesEffortRef.current === explicitEffort) {
             preferencesEffortRef.current = null;
+          }
+          if (preferencesModelRef.current === explicitModel) {
+            preferencesModelRef.current = null;
+          }
+          if (explicitModel || explicitEffort) {
+            setBootstrap((prev) =>
+              prev?.modelDefaults
+                ? {
+                    ...prev,
+                    modelDefaults: {
+                      ...prev.modelDefaults,
+                      defaultModelId:
+                        explicitModel ?? prev.modelDefaults.defaultModelId,
+                      defaultEffort:
+                        explicitEffort ?? prev.modelDefaults.defaultEffort,
+                    },
+                  }
+                : prev,
+            );
           }
           preferencesConfirmedRef.current = result.updatedAt
             ? { ...snapshot, updatedAt: result.updatedAt }
@@ -4177,7 +4227,7 @@ export function ChatThread() {
               try {
                 const fresh = withChosenEffort(await fetchBootstrap());
                 const confirmed = preferencesConfirmedRef.current;
-                const retry: UserPreferences = { ...fresh.preferences };
+                let retry: UserPreferences = { ...fresh.preferences };
                 if (confirmed) {
                   (Object.keys(snapshot) as Array<keyof UserPreferences>).forEach(
                     (key) => {
@@ -4188,6 +4238,15 @@ export function ChatThread() {
                     },
                   );
                 }
+                // The tier follows the picked model, over what is stored now.
+                const model = preferencesModelRef.current;
+                if (model) {
+                  retry = {
+                    ...retry,
+                    defaultTierId: withDefaultModel(fresh.preferences, model)
+                      .defaultTierId,
+                  };
+                }
                 preferencesConfirmedRef.current = fresh.preferences;
                 preferencesBaseRef.current = fresh.preferences.updatedAt ?? null;
                 preferencesPendingRef.current = retry;
@@ -4197,15 +4256,20 @@ export function ChatThread() {
               } catch {
                 preferencesPendingRef.current = snapshot;
               }
-            } else {
-              staleRetries = 0;
+              continue;
             }
-            continue;
+            staleRetries = 0;
+            // A second conflict in the new UI falls through, so the screen
+            // shows what the server holds.
+            if (!glass || preferencesPendingRef.current) continue;
           }
           if (preferencesPendingRef.current) {
             staleRetries = 0;
             continue;
           }
+          // A choice that wasn't saved must not ride on the next save.
+          preferencesEffortRef.current = null;
+          preferencesModelRef.current = null;
           const confirmed = preferencesConfirmedRef.current;
           if (confirmed) {
             setBootstrap((prev) =>
@@ -4249,6 +4313,7 @@ export function ChatThread() {
     next: UserPreferences,
     searchChoice?: "on" | "off",
     effortChoice?: EffortId,
+    modelChoice?: string,
   ) => {
     if (!bootstrap) return;
     if (preferencesConfirmedRef.current === null) {
@@ -4256,6 +4321,7 @@ export function ChatThread() {
     }
     if (searchChoice) preferencesSearchChoiceRef.current = searchChoice;
     if (effortChoice) preferencesEffortRef.current = effortChoice;
+    if (modelChoice) preferencesModelRef.current = modelChoice;
     setBootstrap({ ...bootstrap, preferences: next });
     preferencesPendingRef.current = next;
     if (preferencesFlightRef.current || preferencesLoopRef.current) {
@@ -4327,6 +4393,20 @@ export function ChatThread() {
       undefined,
       effort,
     );
+  };
+
+  const handlePickDefaultModel = (modelId: string) => {
+    if (!bootstrap) return;
+    const previous = bootstrap.preferences;
+    const next = withDefaultModel(previous, modelId);
+    if (next.defaultTierId !== previous.defaultTierId) {
+      reportTelemetry(previous, "tier.changed", {
+        fromTierId: previous.defaultTierId,
+        toTierId: next.defaultTierId,
+        surface: "settings",
+      });
+    }
+    commitPreferences(next, undefined, undefined, modelId);
   };
 
   // One answer from another model. `beginTurn` reads the override as it starts,
@@ -4601,6 +4681,12 @@ export function ChatThread() {
   const handleAuthSuccess = (next: AccountInfo) => {
     setLiveMessage("Signed in");
     if (signInForPro) modelPick.wantPro();
+    if (signInForDefault !== null) {
+      modelPick.wantPro(`default:${signInForDefault}`);
+    }
+    // The guest's last saved copy is not what the next save builds on.
+    preferencesConfirmedRef.current = null;
+    preferencesBaseRef.current = undefined;
     if (account?.id === next.id) {
       void fetchBootstrap()
         .then(withChosenEffort)
@@ -5198,7 +5284,15 @@ export function ChatThread() {
           return;
         }
         setPaletteFilterMode(false);
-        setPaletteOpen((v) => !v);
+        // Until its code arrives nothing is on screen, so a second press must
+        // not take the request back. Either version has one of these.
+        const onScreen =
+          document.querySelector(
+            '[data-testid^="palette-filter"], [data-testid="search-dialog"]',
+          ) !== null;
+        // Asks again for code that failed to load; otherwise it does nothing.
+        if (!onScreen) requestOverlays();
+        setPaletteOpen((v) => !v || !onScreen);
         return;
       case "new-chat":
         handleNewChat();
@@ -5469,16 +5563,21 @@ export function ChatThread() {
     typeof window === "undefined"
       ? null
       : (window as Window & { __olunePrebootApplied?: boolean });
+  // The glass shell stays up when the load fails, so taps that only change
+  // what is on screen still apply. The rest need the account and are dropped.
+  const loadFailedInPlace = glass && bootstrapError != null;
   if (
     prebootHost &&
-    shellReady &&
-    !bootstrapError &&
+    (loadFailedInPlace || (shellReady && !bootstrapError)) &&
     !prebootActionsAppliedRef.current &&
     !prebootHost.__olunePrebootApplied
   ) {
     prebootActionsAppliedRef.current = true;
     prebootHost.__olunePrebootApplied = true;
-    const actions = takePrebootActions();
+    const actions = takePrebootActions().filter(
+      (action) =>
+        !loadFailedInPlace || PREBOOT_ACTIONS_WITHOUT_ACCOUNT.has(action),
+    );
     const prebootSearch = takePrebootSearch();
     const domActions: Array<"menu" | "select" | "collections"> = [];
     if (prebootSearch) setConversationSearch(prebootSearch);
@@ -5548,30 +5647,12 @@ export function ChatThread() {
     // Mark ready before the synthetic menu clicks. The boot script still
     // captures clicks until that mark, and would swallow the queued action.
     markAppReady();
-    for (const action of pendingPrebootDomActionsRef.current) {
-      switch (action) {
-        case "menu":
-          document
-            .querySelector<HTMLElement>('[aria-label="Chat menu"]')
-            ?.click();
-          break;
-        case "select":
-          document
-            .querySelector<HTMLElement>('[data-testid="sidebar-select-toggle"]')
-            ?.click();
-          break;
-        case "collections":
-          document
-            .querySelector<HTMLElement>(
-              '[data-testid="sidebar-collections-toggle"]',
-            )
-            ?.click();
-          break;
-        default: {
-          const exhaustive: never = action;
-          throw new Error(exhaustive);
-        }
-      }
+    // A tap made since the queue was taken is pressed again, like the others.
+    for (const action of [
+      ...pendingPrebootDomActionsRef.current,
+      ...takeLatePrebootActions(),
+    ]) {
+      findPrebootWaitButton(action)?.click();
     }
     pendingPrebootDomActionsRef.current = [];
     clearPrebootActions();
@@ -6233,6 +6314,14 @@ export function ChatThread() {
         initialFocus={settingsInitialFocus}
         preferences={preferences}
         onPreferencesChange={handlePreferencesChange}
+        models={bootstrap?.models}
+        onPickDefaultModel={handlePickDefaultModel}
+        onPickDefaultEffort={handleSelectModelEffort}
+        onSignInForDefault={(projectId) => {
+          setSettingsOpen(false);
+          setSignInForDefault(projectId);
+          setAuthOpen(true);
+        }}
         account={account}
         onAccountChange={handleAccountChange}
         usage={usage}
@@ -6313,11 +6402,14 @@ export function ChatThread() {
         open={authOpen}
         onOpenChange={(open) => {
           setAuthOpen(open);
-          if (!open) setSignInForPro(false);
+          if (!open) {
+            setSignInForPro(false);
+            setSignInForDefault(null);
+          }
         }}
         onSuccess={handleAuthSuccess}
         guestSignInCopy={
-          signInForPro
+          signInForPro || signInForDefault !== null
             ? "Sign in to use V4 Pro. Any account works."
             : guestSearchBlocked || guestDeepResearchBlocked
             ? "Sign in to use Web Search and Deep Research."

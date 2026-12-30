@@ -2,12 +2,15 @@
 
 import { useEffect, useState, type ComponentProps, type JSX } from "react";
 
+import { EFFORTS } from "@/components/chat/effort-tag-glass";
 import type { ModelDirectoryBody } from "@/components/chat/model-directory-dialog";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { fetchModelDirectory } from "@/lib/apiClient";
+import { V4_PRO_MODEL_ID } from "@/lib/model-choice";
 import type {
   ModelDirectoryEntry,
-  ModelDirectoryTier,
+  ModelOption,
+  ModelTier,
   ProviderDataPolicy,
 } from "@/lib/types";
 
@@ -26,22 +29,46 @@ function trainingPhrase(policy: ProviderDataPolicy): string {
   return `May train (default ${policy.trainingDefault.replace("_", " ")})`;
 }
 
-function pricePhrase(tier: ModelDirectoryTier, providerId: string): string {
-  if (tier.listPriceInPerM <= 0) return "";
-  if (providerId === "deepseek") {
-    return `Off-peak $${tier.listPriceInPerM.toFixed(3)} in / $${tier.listPriceOutPerM.toFixed(2)} out · Peak $${(tier.listPriceInPerM * 2).toFixed(3)} / $${(tier.listPriceOutPerM * 2).toFixed(2)} per 1M`;
-  }
-  return `$${tier.listPriceInPerM} in / $${tier.listPriceOutPerM} out per 1M`;
+function rate(value: number): string {
+  return value.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 3,
+  });
 }
 
-function capabilityPhrase(tier: ModelDirectoryTier): string {
+// Off-peak prices: the card's footnote says when they double.
+function pricePhrase(model: ModelOption): string {
+  const price = (value: number) => rate(model.isPeakPrice ? value / 2 : value);
+  const cached =
+    model.cacheReadPerM == null ? "" : `, ${price(model.cacheReadPerM)} cached`;
+  return `${price(model.priceInPerM)} in, ${price(model.priceOutPerM)} out${cached}`;
+}
+
+function capabilityPhrase(model: ModelOption): string {
   return [
-    tier.supportsWebSearch ? "Web" : null,
-    tier.supportsAttachments ? "Files" : null,
-    tier.supportsVision ? "Images" : null,
+    model.supportsWebSearch ? "Web" : null,
+    model.supportsAttachments ? "Files" : null,
+    model.supportsVision ? "Images" : null,
   ]
     .filter((item): item is string => item !== null)
     .join(", ");
+}
+
+const FOOTNOTES: Record<string, string> = {
+  deepseek:
+    "Prices shown are off-peak, per million tokens. They double at peak hours: Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC, except Chinese public holidays. Effort can be Instant, Low, High or Max.",
+  anthropic: "With your own key. These models have no effort setting.",
+  openai: "With your own key.",
+};
+
+// OpenAI models differ in the efforts they take, so each row lists its own.
+function effortPhrase(model: ModelOption): string {
+  if (model.efforts.length === 0) return "No effort setting";
+  // en-GB leaves out the comma before "or".
+  const list = new Intl.ListFormat("en-GB", { type: "disjunction" });
+  return `Effort can be ${list.format(model.efforts.map((id) => EFFORTS[id].label))}`;
 }
 
 function statusPhrase(entry: ModelDirectoryEntry): string | null {
@@ -61,7 +88,12 @@ function statusPhrase(entry: ModelDirectoryEntry): string | null {
 
 export function ModelDirectoryBodyGlass({
   active,
-}: ComponentProps<typeof ModelDirectoryBody>): JSX.Element {
+  models = [],
+  tiers,
+}: ComponentProps<typeof ModelDirectoryBody> & {
+  models?: ModelOption[];
+  tiers: ModelTier[];
+}): JSX.Element {
   const [entries, setEntries] = useState<ModelDirectoryEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +145,9 @@ export function ModelDirectoryBodyGlass({
         {!loading && !error
           ? entries.map((entry) => {
               const status = statusPhrase(entry);
+              const ownModels = models.filter(
+                (model) => model.providerId === entry.providerId,
+              );
               return (
                 <section
                   key={entry.providerId}
@@ -168,40 +203,58 @@ export function ModelDirectoryBodyGlass({
                         </span>
                       </div>
                     )}
-                    {entry.tiers.length > 0 ? (
-                      entry.tiers.map((tier) => (
+                    {ownModels.map((model) => {
+                      // Only DeepSeek's models say who can use them.
+                      const platform = entry.providerId === "deepseek";
+                      const context = tiers.find(
+                        (tier) =>
+                          tier.id ===
+                          (model.id === V4_PRO_MODEL_ID ? "smart" : "fast"),
+                      )?.contextHint;
+                      // Beside the name these would wrap the prices on a phone.
+                      const reads = [
+                        platform && context ? `${context} context` : null,
+                        capabilityPhrase(model) || null,
+                      ]
+                        .filter((item): item is string => item !== null)
+                        .join(". ");
+                      return (
                         <div
-                          key={tier.tierId}
+                          key={model.id}
                           className="g-row"
-                          data-testid="directory-tier"
+                          data-testid="directory-model"
                         >
                           <span className="e2-row-main">
-                            <span className="capitalize">{tier.tierId}</span>
-                            {tier.modelLabel ? (
-                              <span className="e2-sub">{tier.modelLabel}</span>
+                            {model.name}
+                            <span className="e2-sub">{pricePhrase(model)}</span>
+                            {reads ? (
+                              <span className="e2-sub">{reads}</span>
                             ) : null}
-                            {pricePhrase(tier, entry.providerId) ? (
-                              <span
-                                className="e2-sub"
-                                data-testid="directory-tier-price"
-                              >
-                                {pricePhrase(tier, entry.providerId)}
+                            {platform ? (
+                              <span className="e2-sub">
+                                {model.requiresAccount
+                                  ? "Any account. It doesn't need the Pro plan"
+                                  : "Guests and every account"}
                               </span>
                             ) : null}
-                          </span>
-                          <span className="e2-row-value">
-                            {capabilityPhrase(tier)}
+                            {entry.providerId === "openai" ? (
+                              <span className="e2-sub">{effortPhrase(model)}</span>
+                            ) : null}
                           </span>
                         </div>
-                      ))
-                    ) : (
+                      );
+                    })}
+                    {ownModels.length === 0 ? (
                       <div className="g-row">
                         <span className="e2-row-main">
-                          No tiers available on this route yet.
+                          No models on this provider yet.
                         </span>
                       </div>
-                    )}
+                    ) : null}
                   </div>
+                  {ownModels.length > 0 && FOOTNOTES[entry.providerId] ? (
+                    <p className="e2-foot">{FOOTNOTES[entry.providerId]}</p>
+                  ) : null}
                 </section>
               );
             })

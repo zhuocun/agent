@@ -88,7 +88,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "uv run python -m app.scripts.init_test_db && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning",
+        "uv run python -m app.scripts.init_test_db && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning --timeout-keep-alive 65",
       cwd: path.resolve(WEB_DIR, "..", "api"),
       url: `${BE_URL}/healthz`,
       reuseExistingServer: false,

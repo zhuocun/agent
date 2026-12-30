@@ -34,4 +34,6 @@ EXPOSE 8000
 # `alembic upgrade head` against a cold cross-region DB before it can serve the
 # first request. `flyctl deploy` runs the release command on a temporary machine
 # and only rolls out the app machines once it succeeds.
-CMD ["sh", "-c", "uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# The keep-alive outlasts the proxy's idle timeout, so the proxy is not left
+# reusing a connection the server is closing (uvicorn's default is 5 s).
+CMD ["sh", "-c", "uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-keep-alive 65"]

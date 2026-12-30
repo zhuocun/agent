@@ -531,6 +531,8 @@ export interface PutPreferencesOptions {
   webSearchChoice?: "on" | "off";
   // Likewise the effort: sent only when the reader just chose it.
   defaultEffort?: EffortId;
+  // And the model, which then wins over `defaultTierId`.
+  defaultModelId?: string;
 }
 
 export interface PutPreferencesResult {
@@ -551,11 +553,13 @@ export async function putPreferences(
   delete fields.updatedAt;
   delete fields.webSearchChoice;
   delete fields.chosenEffort;
+  delete fields.defaultModelId;
   const body: Record<string, unknown> = { ...fields };
   if (options?.webSearchChoice) {
     body.webSearchChoice = options.webSearchChoice;
   }
   if (options?.defaultEffort) body.defaultEffort = options.defaultEffort;
+  if (options?.defaultModelId) body.defaultModelId = options.defaultModelId;
   if (options && options.baseUpdatedAt !== undefined) {
     body.baseUpdatedAt = options.baseUpdatedAt;
   }
@@ -767,6 +771,8 @@ export interface ProjectUpdateInput {
   name?: string;
   customInstructions?: string | null;
   defaultTierId?: ModelTierId | null;
+  // A model id, or null to inherit. Wins over `defaultTierId`.
+  defaultModelId?: string | null;
   retentionDays?: number | null;
   perConversationBudgetUsd?: number | null;
 }

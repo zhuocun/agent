@@ -52,6 +52,24 @@ export function tierForModel(modelId: string): ModelTierId {
   return modelId === V4_PRO_MODEL_ID ? "smart" : "auto";
 }
 
+// The preferences after picking a default model. The tier is the one the server
+// will report, so a later save of another setting doesn't undo the pick.
+export function withDefaultModel(
+  preferences: UserPreferences,
+  modelId: string,
+): UserPreferences {
+  const held = choiceForTier(
+    preferences.defaultTierId,
+    preferences.defaultModelId,
+  ).modelId;
+  return {
+    ...preferences,
+    defaultModelId: modelId,
+    defaultTierId:
+      modelId === held ? preferences.defaultTierId : tierForModel(modelId),
+  };
+}
+
 // The older id the API stores an effort under, so a later whole-object save of
 // preferences does not read as a different choice.
 export function legacyEffort(effort: EffortId): ReasoningEffortId {
@@ -165,6 +183,7 @@ export function withChosenEffort<
     preferences: {
       ...bootstrap.preferences,
       chosenEffort: bootstrap.modelDefaults?.defaultEffort ?? null,
+      defaultModelId: bootstrap.modelDefaults?.defaultModelId,
     },
   };
 }

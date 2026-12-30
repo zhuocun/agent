@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -19,12 +20,19 @@ import {
   type CompareColumnHandle,
   type CompareSearchState,
 } from "@/components/chat/compare-column-glass";
+import {
+  sideKey,
+  sideTier,
+  type SideTier,
+} from "@/components/chat/compare-side";
 import type { CompareView } from "@/components/chat/compare-view";
+import { EffortTagGlass } from "@/components/chat/effort-tag-glass";
 import {
   keepEnd,
   readEndPlace,
   type EndPlace,
 } from "@/components/chat/keep-end-glass";
+import { CompareSideButton } from "@/components/chat/model-mode-picker-glass";
 import { UserMessageArea } from "@/components/chat/user-message-area";
 import { Glass } from "@/components/glass/glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
@@ -42,6 +50,10 @@ import {
 } from "@/components/ui/menu-glass";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import { haptic } from "@/lib/use-haptic";
+import {
+  ModelChoiceContext,
+  openModelPicker,
+} from "@/lib/model-choice";
 import { useLayout } from "@/lib/use-layout";
 import { prefersReducedMotion } from "@/lib/motion";
 import type { ChatMessage, ModelTier, ModelTierId } from "@/lib/types";
@@ -55,7 +67,7 @@ interface CompareTurnRecord {
   clientMessageIds: string[];
   webSearch: boolean;
   userMessage: ChatMessage;
-  tiers: [ModelTier, ModelTier];
+  tiers: [SideTier, SideTier];
 }
 
 function optionNote(
@@ -233,12 +245,19 @@ export function CompareViewGlass({
     listFloated: shell?.listFloated ?? false,
   });
   const phone = layout.mode === "phone";
+  const choice = useContext(ModelChoiceContext);
+  const sides = choice?.compare?.sides;
+  const models = choice?.models;
   const firstTier = tiers[0] ?? tiers[1];
   const secondTier = tiers[1] ?? tiers[0];
-  const pair = useMemo<[ModelTier, ModelTier]>(
-    () => [firstTier, secondTier],
-    [firstTier, secondTier],
-  );
+  const pair = useMemo<[SideTier, SideTier]>(() => {
+    const toTier = (index: 0 | 1, fallback: ModelTier): SideTier => {
+      const side = sides?.[index];
+      const model = models?.find((item) => item.id === side?.modelId);
+      return side && model ? sideTier(model, side) : fallback;
+    };
+    return [toTier(0, firstTier), toTier(1, secondTier)];
+  }, [sides, models, firstTier, secondTier]);
   const slotIds: [ModelTierId, ModelTierId] = [pair[0].id, pair[1].id];
 
   const [history, setHistory] = useState<CompareTurnRecord[]>([]);
@@ -252,6 +271,8 @@ export function CompareViewGlass({
   const [searchByKey, setSearchByKey] = useState<
     Record<string, CompareSearchState>
   >({});
+
+  const [servedByKey, setServedByKey] = useState<Record<string, string>>({});
 
   const columnHandlesRef = useRef<Map<string, CompareColumnHandle | null>>(
     new Map(),
@@ -323,7 +344,8 @@ export function CompareViewGlass({
       const last = prev[prev.length - 1];
       const modelsChanged =
         last !== undefined &&
-        (last.tiers[0].id !== pair[0].id || last.tiers[1].id !== pair[1].id);
+        (sideKey(last.tiers[0]) !== sideKey(pair[0]) ||
+          sideKey(last.tiers[1]) !== sideKey(pair[1]));
       const next: CompareTurnRecord = {
         token: turn.token,
         text: turn.text,
@@ -403,7 +425,11 @@ export function CompareViewGlass({
   const lastTurn = history[history.length - 1];
   const stale =
     lastTurn !== undefined &&
-    (slotIds[0] !== lastTurn.tiers[0].id || slotIds[1] !== lastTurn.tiers[1].id);
+    (sideKey(pair[0]) !== sideKey(lastTurn.tiers[0]) ||
+      sideKey(pair[1]) !== sideKey(lastTurn.tiers[1]));
+
+  // Equal sides can't be sent, so there is no next comparison to announce.
+  const equal = !!sides && sideKey(pair[0]) === sideKey(pair[1]);
 
   const shownTiers = history[history.length - 1]?.tiers ?? pair;
   const shown = shownTiers[Number(activeSlot)] ?? shownTiers[0];
@@ -428,7 +454,29 @@ export function CompareViewGlass({
     [history.length, pair],
   );
 
-  const bar = (
+  const bar = sides ? (
+    <div
+      className="g-compare-tier-bar"
+      data-testid="compare-tier-bar"
+      data-compare-glass-bar=""
+    >
+      {([0, 1] as const).map((slot) => (
+        <Glass
+          key={slot}
+          level="control"
+          radius={layout.controlSize / 2}
+          className="g-compare-pill"
+        >
+          <div
+            data-testid={`compare-slot-${slot}`}
+            data-control-size={String(layout.controlSize)}
+          >
+            <CompareSideButton index={slot} />
+          </div>
+        </Glass>
+      ))}
+    </div>
+  ) : (
     <CompareTierBarGlass
       tiers={pair}
       compareTierIds={slotIds}
@@ -469,10 +517,15 @@ export function CompareViewGlass({
                 const checked = activeSlot === String(index);
                 return (
                   <button
-                    key={`${tier.id}-${index}`}
+                    key={`${sideKey(tier)}-${index}`}
                     type="button"
                     role="radio"
-                    id={`compare-tab-${tier.id}`}
+                    id={
+                      tier.side
+                        ? `compare-tab-${index}`
+                        : `compare-tab-${tier.id}`
+                    }
+                    aria-label={tier.side ? tier.label : undefined}
                     aria-checked={checked}
                     tabIndex={checked ? 0 : -1}
                     data-testid="compare-tab"
@@ -497,7 +550,16 @@ export function CompareViewGlass({
                         [next]?.focus();
                     }}
                   >
-                    {tier.label}
+                    {tier.side ? (
+                      <>
+                        {tier.side.shortName}{" "}
+                        {tier.side.effort ? (
+                          <EffortTagGlass effort={tier.side.effort} />
+                        ) : null}
+                      </>
+                    ) : (
+                      tier.label
+                    )}
                   </button>
                 );
               })}
@@ -506,14 +568,16 @@ export function CompareViewGlass({
           <div className="g-compare-phone-meta">
             <span className="g-compare-meta-tx t-fn">
               {shown?.modelLabel ? `${shown.modelLabel}. ` : ""}
-              {stale
+              {stale && !equal
                 ? `Next message: ${pair[0].label} and ${pair[1].label}.`
                 : "Comparisons aren't saved."}
             </span>
             <button
               type="button"
               className="g-mini"
-              onClick={() => setModelsOpen(true)}
+              onClick={() =>
+                sides ? openModelPicker() : setModelsOpen(true)
+              }
             >
               Change Models
             </button>
@@ -533,7 +597,7 @@ export function CompareViewGlass({
         </div>
       ) : (
         <>
-          {stale && !phone ? (
+          {stale && !equal && !phone ? (
             <p className="t-fn g-compare-stale">
               Next message: {pair[0].label} and {pair[1].label}. It starts a new
               comparison.
@@ -587,6 +651,14 @@ export function CompareViewGlass({
                         onSearchState={(_tierId, state) => {
                           recordSearch(key, state);
                         }}
+                        otherServed={servedByKey[otherKey]}
+                        onServed={(served) => {
+                          setServedByKey((prev) =>
+                            (prev[key] ?? "") === served
+                              ? prev
+                              : { ...prev, [key]: served },
+                          );
+                        }}
                         startToken={
                           armedTokens.includes(record.token)
                             ? record.token
@@ -616,7 +688,7 @@ export function CompareViewGlass({
         <div className="g-compare-pending-cols" aria-hidden="true">
           {pendingHandles.map((tier, index) => (
             <CompareColumnGlass
-              key={`pending-${tier.id}-${index}`}
+              key={`pending-${sideKey(tier)}-${index}`}
               tier={tier}
               position={index + 1}
               total={pendingHandles.length}

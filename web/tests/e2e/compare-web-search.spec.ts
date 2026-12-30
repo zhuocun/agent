@@ -33,25 +33,6 @@ async function exitCompare(page: Page): Promise<void> {
   await expect(page.getByTestId("compare-tier-bar")).toHaveCount(0);
 }
 
-async function pickCompareTier(
-  page: Page,
-  slot: 0 | 1,
-  tierLabel: string,
-): Promise<void> {
-  const slotPicker = page.getByTestId(`compare-slot-${slot}`);
-  await slotPicker.getByRole("button").click();
-  // Wait for one exact label. A sibling slot's menu can still be closing,
-  // and Pro's description also contains "Smart".
-  const option = page
-    .locator('[data-slot="dropdown-menu-item"]:visible')
-    .filter({ has: page.getByText(tierLabel, { exact: true }) });
-  await expect(option).toHaveCount(1);
-  await option.click();
-  await expect(
-    page.locator('[data-slot="dropdown-menu-item"]:visible'),
-  ).toHaveCount(0);
-}
-
 async function setWebSearch(page: Page, on: boolean): Promise<void> {
   await setGlassToolToggle(page, "web-search-toggle", on);
 }
@@ -224,26 +205,9 @@ test("each Compare side sends its own search flag and reports a distinct state",
 }) => {
   await page.route("**/api/bootstrap", async (route) => {
     const response = await route.fetch();
-    const body = (await response.json()) as {
-      modelTiers?: Array<{
-        id: string;
-        supportsWebSearch: boolean;
-        providerOptions?: Array<{ supportsWebSearch: boolean }>;
-      }>;
-    };
-    if (body.modelTiers) {
-      body.modelTiers = body.modelTiers.map((tier) =>
-        tier.id === "smart"
-          ? {
-              ...tier,
-              supportsWebSearch: false,
-              providerOptions: tier.providerOptions?.map((option) => ({
-                ...option,
-                supportsWebSearch: false,
-              })),
-            }
-          : tier,
-      );
+    const body = await response.json();
+    for (const model of body.models) {
+      if (model.id === "deepseek-v4-pro") model.supportsWebSearch = false;
     }
     await route.fulfill({ response, json: body });
   });
@@ -254,15 +218,13 @@ test("each Compare side sends its own search flag and reports a distinct state",
   await signInAsNewAccount(page);
   await setWebSearch(page, true);
   await enableCompare(page);
-  await pickCompareTier(page, 0, "Fast");
-  await pickCompareTier(page, 1, "Smart");
 
-  const bodies: Array<{ webSearch?: boolean; tierId?: string }> = [];
+  const bodies: Array<{ webSearch?: boolean; modelId?: string }> = [];
   page.on("request", (request) => {
     if (request.method() !== "POST") return;
     if (!/\/api\/conversations\/[^/]+\/messages$/.test(request.url())) return;
     bodies.push(
-      request.postDataJSON() as { webSearch?: boolean; tierId?: string },
+      request.postDataJSON() as { webSearch?: boolean; modelId?: string },
     );
   });
 
@@ -271,16 +233,16 @@ test("each Compare side sends its own search flag and reports a distinct state",
     .fill("Compare one side cannot search");
   await page.getByTestId("composer-send").click();
   await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(2);
-  const fast = bodies.find((body) => body.tierId === "fast");
-  const smart = bodies.find((body) => body.tierId === "smart");
+  const fast = bodies.find((body) => body.modelId === "deepseek-flash");
+  const smart = bodies.find((body) => body.modelId === "deepseek-v4-pro");
   expect(fast?.webSearch).toBe(true);
   expect(smart?.webSearch).not.toBe(true);
 
   const fastColumn = page.locator(
-    '[data-testid="compare-column"][data-tier="fast"]',
+    '[data-testid="compare-column"][data-model="deepseek-flash"]',
   );
   const smartColumn = page.locator(
-    '[data-testid="compare-column"][data-tier="smart"]',
+    '[data-testid="compare-column"][data-model="deepseek-v4-pro"]',
   );
   await expect(fastColumn.getByTestId("assistant-message")).toHaveAttribute(
     "data-status",

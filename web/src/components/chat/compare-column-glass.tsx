@@ -16,18 +16,19 @@ import {
   type CompareColumnHandle,
   type CompareSearchState,
 } from "@/components/chat/compare-column";
+import type { SideTier } from "@/components/chat/compare-side";
 import { AnswerSideContext } from "@/components/chat/sources-panel-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { useApiStream, type TerminalResult } from "@/lib/stream-client";
 import type { ApiStreamState } from "@/lib/stream-client";
-import type { ChatMessage, MessagePart, ModelTier } from "@/lib/types";
+import type { ChatMessage, MessagePart } from "@/lib/types";
 
 import "./compare-glass.css";
 
 export type { CompareColumnHandle, CompareSearchState };
 
 export interface CompareColumnGlassProps {
-  tier: ModelTier;
+  tier: SideTier;
   position: number;
   total: number;
   defaultReasoningOpen?: boolean;
@@ -37,6 +38,10 @@ export interface CompareColumnGlassProps {
   otherSideSearched?: boolean;
   onSearchAnnounce?: (message: string) => void;
   onSearchState?: (tierId: string, state: CompareSearchState) => void;
+  // The model and effort that wrote the other side's finished answer, and this
+  // side's report of the same.
+  otherServed?: string;
+  onServed?: (served: string) => void;
   startToken?: number;
   conversationId?: string;
   clientMessageId?: string;
@@ -152,6 +157,8 @@ export function CompareColumnGlass({
   otherSideSearched = false,
   onSearchAnnounce,
   onSearchState,
+  otherServed,
+  onServed,
   startToken,
   conversationId,
   clientMessageId,
@@ -198,14 +205,16 @@ export function CompareColumnGlass({
       start({
         conversationId: args.conversationId,
         clientMessageId: args.clientMessageId,
-        tierId: tier.id,
-        providerId: tier.providerId,
+        // A send names a tier or a model, not both.
+        ...(tier.side
+          ? { modelId: tier.side.modelId, effort: tier.side.asked }
+          : { tierId: tier.id, providerId: tier.providerId }),
         text: args.text,
         webSearch: nextWebSearch || undefined,
         isTemporary: true,
       });
     },
-    [start, tier.id, tier.providerId],
+    [start, tier.id, tier.providerId, tier.side],
   );
   useEffect(() => {
     startTurnRef.current = startTurn;
@@ -239,6 +248,12 @@ export function CompareColumnGlass({
     questionSearch,
     tier.supportsWebSearch,
   );
+  const by = message.attribution;
+  const served = by?.modelId ? `${by.modelId}:${by.effort ?? null}` : "";
+  const sameAsOther = !!by?.substitution && served === otherServed;
+  useEffect(() => {
+    onServed?.(served);
+  }, [onServed, served]);
   const showCantSearch =
     hasStarted &&
     !streaming &&
@@ -316,7 +331,9 @@ export function CompareColumnGlass({
       ref={rootRef}
       aria-label={`Compare column ${position} of ${total}: ${tier.label}`}
       data-testid="compare-column"
-      data-tier={tier.id}
+      data-tier={tier.side ? undefined : tier.id}
+      data-model={tier.side?.modelId}
+      data-effort={tier.side?.effort ?? undefined}
       data-search-state={searchState}
       data-status={hasStarted ? columnStatus : "idle"}
       tabIndex={-1}
@@ -354,9 +371,14 @@ export function CompareColumnGlass({
                         Try Again
                       </ButtonGlass>
                     ) : null}
+                    {sameAsOther ? (
+                      <p className="g-compare-note t-fn">
+                        Both answers now come from the same model and effort.
+                      </p>
+                    ) : null}
                     {showCantSearch ? (
                       <p className="g-compare-note t-fn">
-                        {`${tier.label} can't search the web.`}
+                        {`${tier.side?.shortName ?? tier.label} can't search the web.`}
                       </p>
                     ) : null}
                   </>

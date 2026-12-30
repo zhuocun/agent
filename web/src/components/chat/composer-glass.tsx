@@ -54,8 +54,10 @@ import { formatAttachmentSize } from "@/lib/format-attachment-size";
 import {
   FLASH_MODEL_ID,
   ModelChoiceContext,
+  sameSides,
   type ModelChoice,
 } from "@/lib/model-choice";
+import { sideName } from "@/components/chat/compare-side";
 import { useLayout } from "@/lib/use-layout";
 import type { ModelTier } from "@/lib/types";
 
@@ -768,10 +770,27 @@ function modelNote(choice: ModelChoice): ModelNote | null {
   };
 }
 
+// In Compare only one thing is said: two equal sides have nothing to compare.
+function compareNote(choice: ModelChoice): ModelNote | null {
+  const sides = choice.compare?.sides;
+  if (!sides || !sameSides(choice.models, sides)) return null;
+  const model = choice.models.find((item) => item.id === sides[0].modelId);
+  if (!model) return null;
+  return {
+    text: `Both sides are ${sideName(model, sides[0].effort)}. Change one to compare.`,
+    action: "change",
+    blocks: true,
+  };
+}
+
 function ComposerGlassNote() {
   const choice = useContext(ModelChoiceContext);
   const live = useComposerGlassLive();
-  const note = choice && !live.compare ? modelNote(choice) : null;
+  const note = choice
+    ? live.compare
+      ? compareNote(choice)
+      : modelNote(choice)
+    : null;
   // Announced once, when it appears or changes.
   return (
     <>
@@ -786,7 +805,7 @@ function ComposerGlassNote() {
           {note.action === "change" ? (
             <button
               type="button"
-              aria-label="Change model"
+              aria-label={live.compare ? "Change models" : "Change model"}
               onClick={() => {
                 const card = liveCard();
                 if (card) visiblePicker(card)?.click();

@@ -127,7 +127,48 @@ export function modelAsTier(model: ModelOption): ModelTier {
   };
 }
 
+// One side of Compare. Its effort is for the comparison only.
+export interface CompareSide {
+  modelId: string;
+  effort: EffortId;
+}
+
+export type CompareSides = [CompareSide, CompareSide];
+
+// Compare starts from the chat's model, against the other DeepSeek model. A
+// guest has only V4.1 Flash, so their two sides differ in effort.
+export function seedSides(choice: {
+  models: ModelOption[];
+  guest: boolean;
+  model: ModelOption;
+  effort: EffortId;
+}): CompareSides {
+  const { models, guest, model, effort } = choice;
+  const first = { modelId: model.id, effort };
+  const otherId =
+    model.id === V4_PRO_MODEL_ID ? FLASH_MODEL_ID : V4_PRO_MODEL_ID;
+  const other = models.find((item) => item.id === otherId);
+  return other?.available && canUseModel(other, guest)
+    ? [first, { modelId: otherId, effort }]
+    : [first, { modelId: model.id, effort: effort === "off" ? "high" : "off" }];
+}
+
+// True when both sides would run the same model the same way.
+export function sameSides(models: ModelOption[], [a, b]: CompareSides): boolean {
+  if (a.modelId !== b.modelId) return false;
+  const model = models.find((item) => item.id === a.modelId);
+  return !!model && appliedEffort(model, a.effort) === appliedEffort(model, b.effort);
+}
+
 export interface ModelChoice {
+  // Set while Compare is open: each side's own model and effort.
+  compare?: {
+    sides: CompareSides;
+    setSide: (index: 0 | 1, side: CompareSide) => void;
+    searchWanted: boolean;
+  };
+  // Set on the choice a single Compare side hands to the picker.
+  comparing?: { searchWanted: boolean };
   models: ModelOption[];
   guest: boolean;
   // The model this chat uses now. A guest whose chat holds another account's

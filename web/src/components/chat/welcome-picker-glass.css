@@ -157,6 +157,9 @@
 :root[data-glass] .g-model-pane .g-grp {
   margin: 0 0 28px;
 }
+:root[data-glass] .g-model-pane .g-compare-side {
+  margin-bottom: 24px;
+}
 :root[data-glass] .g-model-pane .g-grp:last-child {
   margin-bottom: 0;
 }

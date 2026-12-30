@@ -1890,4 +1890,25 @@ test.describe("Instant on a model that can't answer without thinking", () => {
     await expect(page.getByText(cannot, { exact: true })).toBeVisible();
     await expect(page.getByText("Thinks briefly first.")).toHaveCount(0);
   });
+
+  test("a saved Instant is explained for one side of Compare", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await addO1(page);
+    await start(page);
+    await choose(page, ["effort-option-off"]);
+    await page.getByRole("button", { name: "Compare models" }).click();
+    await page.getByRole("button", { name: /^First model/ }).click();
+    await page.getByTestId("picker-other-models").click();
+    await page.getByTestId("model-option-o1").click();
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByText(
+        "o1 can't answer without thinking. For this comparison only.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(cannot)).toHaveCount(0);
+  });
 });

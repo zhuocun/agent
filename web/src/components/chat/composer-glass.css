@@ -306,6 +306,12 @@ html[data-glass] .g-composer-card [data-testid="model-mode-trigger"] {
   color: var(--label);
 }
 
+/* Compare names two models. The fit levels, not an ellipsis, make it narrow. */
+html[data-glass] .g-composer-card .g-model-pill-pair[data-testid="model-mode-trigger"] {
+  max-width: none;
+  padding: 0 5px;
+}
+
 html[data-glass] .g-composer-slash-wrap {
   min-width: 0;
 }

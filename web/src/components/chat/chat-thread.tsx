@@ -164,6 +164,9 @@ import {
   V4_PRO_MODEL_ID,
   withDefaultModel,
   withChosenEffort,
+  sameSides,
+  seedSides,
+  type CompareSides,
   type ModelChoice,
 } from "@/lib/model-choice";
 import { answerCredit, switchedSentence } from "@/lib/answer-credit";
@@ -880,6 +883,8 @@ export function ChatThread() {
   const [compareTierIds, setCompareTierIds] = useState<
     [ModelTierId, ModelTierId]
   >(["fast", "pro"]);
+  // The new UI's Compare: a model and an effort for each side.
+  const [compareSides, setCompareSides] = useState<CompareSides | null>(null);
   // The active fan-out turn handed to CompareView, or null before the first
   // compare send. The `token` makes each send fire the fan-out exactly once.
   const [compareTurn, setCompareTurn] = useState<CompareTurn | null>(null);
@@ -1285,6 +1290,10 @@ export function ChatThread() {
   const compareTierB =
     compareModelTiers.find((t) => t.id === compareTierIds[1]) ??
     compareModelTiers[0];
+  const sides = compareMode ? compareSides : null;
+  const sideCanSearch = (index: 0 | 1) =>
+    picked?.models.find((model) => model.id === sides?.[index].modelId)
+      ?.supportsWebSearch === true;
   // The selected tier's web-search capability. Drives the picker's toggle
   // visibility and gates whether `webSearch` is ever sent. Defaults to false
   // while bootstrap is pending. Selection handlers clear it when moving to a
@@ -1313,7 +1322,9 @@ export function ChatThread() {
     guest: guestSearchBlocked,
     wantsSearch: searchEnabled,
     // In Compare either side searching is enough.
-    selectedSupportsSearch: compareMode
+    selectedSupportsSearch: sides
+      ? sideCanSearch(0) || sideCanSearch(1)
+      : compareMode
       ? compareTierA?.supportsWebSearch === true ||
         compareTierB?.supportsWebSearch === true
       : selectedTierSupportsSearch,
@@ -2597,6 +2608,7 @@ export function ChatThread() {
       : (baseModelTiers.find((t) => t.id !== first)?.id ??
         (first === "fast" ? "pro" : "fast"));
     setCompareTierIds([first, second]);
+    setCompareSides(picked ? seedSides(picked) : null);
     setCompareTurn(null);
     setCompareUserMessage(null);
     setCompareMode(true);
@@ -2625,11 +2637,15 @@ export function ChatThread() {
     const searchForCompare = glass && searchEnabled && !guestSearchBlocked;
     void (async () => {
       try {
-        const created = await createConversation({
-          selectedTierId: compareTierIds[0],
-          isTemporary: true,
-          providerId: effectiveProviderId,
-        });
+        const created = await createConversation(
+          sides
+            ? { selectedModelId: sides[0].modelId, isTemporary: true }
+            : {
+                selectedTierId: compareTierIds[0],
+                isTemporary: true,
+                providerId: effectiveProviderId,
+              },
+        );
         if (compareTokenRef.current !== token) return;
         setCompareTurn({
           token,
@@ -4721,6 +4737,21 @@ export function ChatThread() {
           setAuthOpen(true);
         },
         openKeys: () => openSettings("general", "keys"),
+        compare: sides
+          ? {
+              sides,
+              setSide: (index, side) => {
+                setCompareSides((prev) =>
+                  prev
+                    ? index === 0
+                      ? [side, prev[1]]
+                      : [prev[0], side]
+                    : prev,
+                );
+              },
+              searchWanted: searchEnabled && !guestSearchBlocked,
+            }
+          : undefined,
       }
     : null;
 
@@ -6251,9 +6282,13 @@ export function ChatThread() {
                 sendOnEnter={preferences?.sendOnEnter ?? true}
                 appReady={appReady}
                 sendBlockedReason={
-                  picked?.model.requiresOwnKey && !picked.model.available
-                    ? `${picked.model.shortName} needs your ${picked.model.providerLabel} key`
-                    : sendBlockedReason
+                  sides && picked
+                    ? sameSides(picked.models, sides)
+                      ? "Both sides are the same. Change one to compare."
+                      : sendBlockedReason
+                    : picked?.model.requiresOwnKey && !picked.model.available
+                      ? `${picked.model.shortName} needs your ${picked.model.providerLabel} key`
+                      : sendBlockedReason
                 }
                 supportsAttachments={
                   !compareMode && selectedTierSupportsAttachments

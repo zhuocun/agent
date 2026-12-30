@@ -352,6 +352,9 @@ function effortNote(choice: ModelChoice, shown: EffortId): string {
   if (openai && effort === "max") {
     return "OpenAI models stop at High. Max is kept for DeepSeek models.";
   }
+  if (openai && effort === "off" && shown !== "off") {
+    return `${model.shortName} can't answer without thinking. Instant is kept for your other chats.`;
+  }
   const does = `${EFFORTS[shown].description}${
     openai && shown === "low" ? " OpenAI calls this medium." : ""
   }`;

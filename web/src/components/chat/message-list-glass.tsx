@@ -38,6 +38,7 @@ import {
 } from "@/components/chat/use-approval-reveal-glass";
 import { useLayout } from "@/lib/use-layout";
 import { useSpring } from "@/lib/use-spring";
+import { useOwnAnchoring } from "@/lib/use-own-anchoring";
 import {
   useVirtualMessageWindow,
   type VirtualMessageItem,
@@ -57,6 +58,8 @@ const VIRTUAL_OVERSCAN_PX = 1100;
 const USER_MESSAGE_ESTIMATE_PX = 96;
 const ASSISTANT_MESSAGE_ESTIMATE_PX = 220;
 const JUMP_HIDE_MS = 2200;
+// Longer than a browser takes over a smooth scroll to the end.
+const SMOOTH_MS = 1200;
 const JUMP_FAR_PX = 48;
 // How long a restored position waits for the rows to reach their height. A time,
 // because a count of frames ends sooner on a faster screen.
@@ -517,10 +520,13 @@ export function MessageListGlass({
     return true;
   }, [dropHeldScroll, refreshVirtualViewport]);
 
+  // A write to scrollTop would stop a smooth scroll under way.
+  const smoothUntilRef = useRef(0);
   const scrollToLatest = useCallback(
     (smooth: boolean) => {
       const el = scrollRef.current;
       if (!el) return;
+      if (smooth) smoothUntilRef.current = performance.now() + SMOOTH_MS;
       el.scrollTo({
         top: latestScrollTop(el),
         behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
@@ -1025,6 +1031,18 @@ export function MessageListGlass({
     lastStatus: last?.role === "assistant" ? messageStatusOf(last.child) : null,
     onChange: () => syncJump(false),
     onReveal: dropHeldScroll,
+  });
+
+  useOwnAnchoring({
+    scroller: scrollerNode,
+    contentRef,
+    busy: (resized) =>
+      restoreRef.current !== null ||
+      openEndRef.current !== null ||
+      atAbsoluteBottomRef.current ||
+      // On a new size the list puts its end or question back itself.
+      (resized && heldPlaceRef.current !== null) ||
+      performance.now() < smoothUntilRef.current,
   });
 
   const showOpening = items.length === 0;

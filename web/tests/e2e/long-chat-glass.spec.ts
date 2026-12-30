@@ -556,3 +556,44 @@ test.describe("with touch", () => {
     expect((await place(page)).below).toBeGreaterThanOrEqual(80);
   });
 });
+
+// Safari before 27 has no scroll anchoring, so the list does it there.
+test("without scroll anchoring, late growth above does not move the text", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS) as (...args: string[]) => boolean;
+    CSS.supports = (...args: string[]) =>
+      args[0] === "overflow-anchor" ? false : supports(...args);
+    addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "* { overflow-anchor: none !important }";
+      document.head.append(style);
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openLongChat(page, { turns: 60 });
+  const list = page.getByRole("region", { name: "Messages" });
+  await stopped(page);
+  await list.evaluate((el) => {
+    el.scrollTop -= 3000;
+  });
+  await page.waitForTimeout(500);
+
+  // A mounted row wholly above the view grows, as a picture arriving would.
+  const moved = await list.evaluate(async (el) => {
+    const edge = el.getBoundingClientRect().top;
+    const rows = [
+      ...el.querySelectorAll<HTMLElement>('[data-testid="message-list-row"]'),
+    ];
+    const above = rows.findLast((row) => row.getBoundingClientRect().bottom < edge)!;
+    const seen = rows.find((row) => row.getBoundingClientRect().top >= edge)!;
+    const before = seen.getBoundingClientRect().top;
+    const block = document.createElement("div");
+    block.style.height = "300px";
+    above.prepend(block);
+    await new Promise((done) => setTimeout(done, 300));
+    return Math.round(seen.getBoundingClientRect().top - before);
+  });
+  expect(Math.abs(moved)).toBeLessThanOrEqual(1);
+});

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, Loader2, RotateCw, TriangleAlert } from "lucide-react";
 
 import { ThemeToggle } from "@/components/chat/theme-toggle";
+import { StatusWaitBars } from "@/components/status/platform-status-wait";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { fetchPlatformStatus } from "@/lib/apiClient";
@@ -195,26 +196,7 @@ function LoadingState({ waiting }: { waiting: boolean }) {
       <span className="sr-only">Loading platform status…</span>
       {waiting ? (
         <div className="glass-wait-bars hidden" aria-hidden="true">
-          {/* One child, so the column's gap does not push the card down. */}
-          <div>
-            <div className="glass-wait-hero status-wait-hero">
-              <span className="sk" style={{ width: 24, height: 24 }} />
-              <span className="sk" style={{ width: "calc(var(--t1) * 11.7)", height: 28 }} />
-              <div className="status-wait-lines">
-                <span className="sk" style={{ width: "100%", height: 16 }} />
-                <span className="sk" style={{ width: "92%", height: 16 }} />
-                <span className="sk" style={{ width: "60%", height: 16 }} />
-              </div>
-            </div>
-            <span
-              className="sk"
-              style={{
-                width: "100%",
-                height: "var(--status-card-h)",
-                borderRadius: "var(--status-card-r)",
-              }}
-            />
-          </div>
+          <StatusWaitBars heroClassName="glass-wait-hero" />
         </div>
       ) : null}
     </div>

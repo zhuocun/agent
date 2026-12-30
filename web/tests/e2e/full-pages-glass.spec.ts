@@ -721,8 +721,14 @@ test.describe("glass full pages", () => {
     );
   }
 
-  for (const { name, viewport, hasTouch } of [
+  for (const { name, viewport, hasTouch, path = "/status" } of [
     { name: "390 touch", viewport: { width: 390, height: 844 }, hasTouch: true },
+    {
+      name: "390 touch, large text",
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      path: "/status?text=AX3",
+    },
     {
       name: "1280 mouse",
       viewport: { width: 1280, height: 800 },
@@ -747,8 +753,10 @@ test.describe("glass full pages", () => {
           await route.fallback();
         });
         const reads = countReads(page, "/api/status");
-        await gotoWithGlass(page, "/status");
-        const bar = page.locator(".glass-wait-bars .status-wait-hero + .sk");
+        await gotoWithGlass(page, path);
+        // The runtime sets the text size, so measure once it has.
+        await expect(page.locator("html")).toHaveAttribute("data-glass-text", /./);
+        const bar = page.locator(".glass-wait-bars .status-wait-card");
         await expect(bar).toBeVisible();
         const waiting = (await bar.boundingBox())!;
         release();

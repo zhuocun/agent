@@ -1719,3 +1719,62 @@ test.describe("phone chat list heading, dock and large text", () => {
     });
   }
 });
+
+async function openPhoneFilters(page: Page, width: number, query: string) {
+  await page.setViewportSize({ width, height: 844 });
+  await gotoWithGlass(page, `/${query}`);
+  await waitForBootstrap(page);
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByTestId("sidebar-advanced-search-mobile").click();
+  await page.getByTestId("search-filter-date-from").fill("2026-12-28");
+  await page.getByTestId("search-filter-date-to").fill("2026-12-30");
+  await page.getByTestId("search-filter-cost-min").fill("0.0025");
+  await page.getByTestId("search-filter-cost-max").fill("0.0025");
+}
+
+// Each field's height, and each input's width. A date input's own parts are out
+// of reach, so whether a date shows in full is checked by eye.
+async function filterFields(page: Page) {
+  return page.getByTestId("search-dialog").evaluate((dialog) =>
+    [...dialog.querySelectorAll(".g-fld")].map((field) => {
+      const input = field.querySelector("input");
+      return {
+        height: field.getBoundingClientRect().height,
+        type: input?.type ?? "select",
+        width: Math.round(input?.getBoundingClientRect().width ?? 0),
+        clipped:
+          input?.type === "text" && input.scrollWidth > input.clientWidth,
+      };
+    }),
+  );
+}
+
+test.describe("phone search filters at large text sizes", () => {
+  for (const width of [320, 390]) {
+    for (const size of ["AX3", "AX5"]) {
+      test(`costs show in full at ${width}, ${size}`, async ({ page }) => {
+        await openPhoneFilters(page, width, `?text=${size}`);
+        const fields = await filterFields(page);
+        expect(fields.filter(({ clipped }) => clipped)).toEqual([]);
+        expect(fields.map(({ height }) => height)).toEqual(Array(6).fill(44));
+        await expect(page.getByTestId("search-query-input")).toHaveAttribute(
+          "placeholder",
+          "Search",
+        );
+      });
+    }
+  }
+
+  test("fields keep their widths at the default text size", async ({ page }) => {
+    await openPhoneFilters(page, 390, "");
+    const fields = await filterFields(page);
+    const inputs = fields.filter(({ type }) => type !== "select");
+    expect(inputs.map(({ type, width }) => [type, width])).toEqual([
+      ["date", 128],
+      ["date", 128],
+      ["text", 64],
+      ["text", 64],
+    ]);
+  });
+});

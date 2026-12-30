@@ -10,11 +10,17 @@ import {
   MenuGlassRadioItem,
   MenuGlassSeparator,
 } from "@/components/ui/menu-glass";
-import { appliedEffort, type ModelChoice } from "@/lib/model-choice";
+import {
+  appliedEffort,
+  canRead,
+  type ModelChoice,
+} from "@/lib/model-choice";
 import { haptic } from "@/lib/use-haptic";
 import type { EffortId, ModelOption } from "@/lib/types";
 
 export interface WrittenBy {
+  // The answer, to find the question it answered.
+  messageId?: string;
   modelId?: string;
   effort?: EffortId;
   researched: boolean;
@@ -37,6 +43,27 @@ export function regenerateModelItems(
   const checked = written.modelId && !written.researched
     ? `${written.modelId}:${written.effort ?? ""}`
     : "";
+  // A file in the question is read again by name only, and a model that can't
+  // read its kind can't take the question.
+  const at = choice.messages.findIndex((item) => item.id === written.messageId);
+  const question = choice.messages
+    .slice(0, Math.max(at, 0))
+    .findLast((item) => item.role === "user");
+  const unread = (model: ModelOption): string | null => {
+    const part = question?.parts.find(
+      (item) =>
+        item.type === "attachment" &&
+        !canRead(model, item.mediaType as "image" | "pdf" | "text"),
+    );
+    if (!part) return null;
+    return `Can't read the ${part.mediaType === "image" ? "image" : "file"}`;
+  };
+  const without = written.researched ? ", without research" : "";
+  const unusable = (model: ModelOption, reason: string) => (
+    <MenuGlassItem key={model.id} subtitle={reason} disabled>
+      {model.shortName}
+    </MenuGlassItem>
+  );
   const radio = (
     model: ModelOption,
     effort: EffortId,
@@ -81,11 +108,15 @@ export function regenerateModelItems(
           <Fragment key={model.id}>
             {index > 0 ? <MenuGlassSeparator /> : null}
             <MenuGlassGroup>
-              <MenuGlassLabel>
-                {written.researched
-                  ? `${model.shortName}, without research`
-                  : model.shortName}
-              </MenuGlassLabel>
+              {/* A row that stands for the whole model names it itself. */}
+              {(choice.guest && model.requiresAccount) ||
+              !model.available ||
+              unread(model) ? null : (
+                <MenuGlassLabel>
+                  {model.shortName}
+                  {without}
+                </MenuGlassLabel>
+              )}
               {choice.guest && model.requiresAccount ? (
                 <MenuGlassItem
                   subtitle={`Sign in to use ${model.shortName}.`}
@@ -94,32 +125,50 @@ export function regenerateModelItems(
                   {model.shortName}
                 </MenuGlassItem>
               ) : !model.available ? (
-                <MenuGlassItem subtitle="Not available right now" disabled>
-                  {model.shortName}
-                </MenuGlassItem>
+                unusable(model, "Not available right now")
+              ) : unread(model) ? (
+                unusable(model, unread(model)!)
               ) : (
                 model.efforts.map((effort) =>
                   radio(
                     model,
                     effort,
                     EFFORTS[effort].label,
-                    `${EFFORTS[effort].label}, ${model.shortName}`,
+                    `${EFFORTS[effort].label}, ${model.shortName}${without}`,
                   ),
                 )
               )}
             </MenuGlassGroup>
           </Fragment>
         ))}
-        {others.length > 0 ? (
-          <>
-            <MenuGlassSeparator />
-            <MenuGlassGroup>
-              {others.map((model) =>
-                radio(model, choice.effort, model.shortName, model.shortName),
-              )}
-            </MenuGlassGroup>
-          </>
-        ) : null}
+        {[...new Set(others.map((model) => model.providerId))].map(
+          (providerId) => {
+            const own = others.filter(
+              (model) => model.providerId === providerId,
+            );
+            return (
+              <Fragment key={providerId}>
+                <MenuGlassSeparator />
+                <MenuGlassGroup>
+                  <MenuGlassLabel>
+                    {own[0]!.providerLabel}
+                    {without}
+                  </MenuGlassLabel>
+                  {own.map((model) =>
+                    unread(model)
+                      ? unusable(model, unread(model)!)
+                      : radio(
+                          model,
+                          choice.effort,
+                          model.shortName,
+                          `${model.shortName}${without}`,
+                        ),
+                  )}
+                </MenuGlassGroup>
+              </Fragment>
+            );
+          },
+        )}
       </MenuGlassRadioGroup>
     </>
   );

@@ -391,7 +391,8 @@ function rowOverflows(card: HTMLElement): boolean {
 
 // When the phone's row is too narrow the effort stays. The rest gives way one
 // step at a time, as far as needed: 1 the long placeholder, 2 a chip's word and
-// the button's arrow, 3 the model's long name, 4 a long id, 5 the name itself.
+// the button's arrow, 3 the model's long name, 4 a long id, 5 the name itself,
+// 6 the globe's word and the plain globe, 7 the X on two chips.
 function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean) {
   // Only the phone's row gives up the button's arrow for a tool.
   card.dataset.tools = phoneLayout && toolsAreOn(liveState) ? "true" : "false";
@@ -422,14 +423,14 @@ function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean
     const fits = (text: string) => textWidth(field, text) + 6 <= field.clientWidth;
     if (window.innerWidth <= 390 || !fits(FIELD_NAME)) {
       placeholder = "Message";
-      for (let level = 1; level <= 5; level += 1) {
+      for (let level = 1; level <= 7; level += 1) {
         card.dataset.fit = String(level);
         setPillWidth(card);
         if (fits(placeholder)) break;
       }
     }
   } else if (phoneLayout) {
-    for (let level = 2; level <= 5 && rowOverflows(card); level += 1) {
+    for (let level = 2; level <= 7 && rowOverflows(card); level += 1) {
       card.dataset.fit = String(level);
       setPillWidth(card);
     }
@@ -734,7 +735,11 @@ function modelNote(choice: ModelChoice): ModelNote | null {
   }
   if (!model.available && !model.requiresOwnKey) {
     const last = messages[messages.length - 1];
-    if (last?.error?.code !== "MODEL_UNAVAILABLE") {
+    const said =
+      last?.error?.code === "MODEL_UNAVAILABLE" ||
+      (!!last?.attribution?.substitution &&
+        last.attribution.requestedModelId === model.id);
+    if (!said) {
       return { text: `${name} isn't available right now.`, action: change() };
     }
     return null;

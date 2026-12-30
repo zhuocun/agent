@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -25,7 +26,10 @@ import {
   assistantAnswerCurrents,
   type AssistantMessageProps,
 } from "@/components/chat/assistant-message-slotted";
-import { AttributionRowGlass } from "@/components/chat/attribution-row-glass";
+import {
+  AttributionRowGlass,
+  SwitchNoteGlass,
+} from "@/components/chat/attribution-row-glass";
 import { FollowUpChipsGlass } from "@/components/chat/follow-up-chips-glass";
 import { MarkdownRendererGlass } from "@/components/chat/markdown-renderer-glass";
 import { MessageActionsGlass } from "@/components/chat/message-actions-glass";
@@ -45,7 +49,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { ModelChoiceContext } from "@/lib/model-choice";
+import {
+  canUseModel,
+  ModelChoiceContext,
+  openModelPicker,
+} from "@/lib/model-choice";
 import { postModerationAppeal, type ApiError, type ErrorActionPayload } from "@/lib/apiClient";
 import type { RunCostState } from "@/lib/stream-client";
 import {
@@ -493,12 +501,16 @@ export function AssistantMessageGlass({
         }
         return null;
       }),
-      <ResearchAnswerParts.PartialNote
-        key="partial-note"
-        summary={partialSummary}
-        status={status}
-        hasResearch={subagentSections.length > 0}
-      />,
+      <Fragment key="notes">
+        <ResearchAnswerParts.PartialNote
+          summary={partialSummary}
+          status={status}
+          hasResearch={subagentSections.length > 0}
+        />
+        {message.attribution ? (
+          <SwitchNoteGlass attribution={message.attribution} />
+        ) : null}
+      </Fragment>,
       subagentRoleById)}
 
       {status === "streaming" && effectiveAnswerText.trim() ? (
@@ -544,6 +556,7 @@ export function AssistantMessageGlass({
           onOpenSettings={onOpenSettings}
           onDismissError={onDismissError}
           retryTestId={compare?.retryTestId}
+          inCompare={!!compare}
           messageId={message.id}
         />
       ) : null}
@@ -617,6 +630,7 @@ export function AssistantMessageGlass({
                 onRegenerateWith={onRegenerateWith}
                 regenerateOptions={regenerateOptions}
                 written={{
+                  messageId: message.id,
                   modelId: message.attribution?.modelId,
                   effort: message.attribution?.effort,
                   researched: subagentSections.length > 0,
@@ -846,7 +860,9 @@ function ErrorFooter({
   onDismissError,
   retryTestId = "assistant-error-retry",
   messageId,
+  inCompare = false,
 }: {
+  inCompare?: boolean;
   messageId: string;
   error?: ApiError;
   onRetry?: () => void;
@@ -856,7 +872,9 @@ function ErrorFooter({
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const isSafetyBlocked = error?.code === "SAFETY_BLOCKED";
-  const retryAfterMs = error?.retryAfterMs;
+  // A model that is down says so in the API's words, and asks for no wait.
+  const isModelDown = error?.code === "MODEL_UNAVAILABLE";
+  const retryAfterMs = isModelDown ? undefined : error?.retryAfterMs;
   const isRateLimited =
     error?.code === "RATE_LIMITED" || (retryAfterMs != null && retryAfterMs > 0);
   const isProviderError = error?.code === "PROVIDER_UPSTREAM";
@@ -954,6 +972,18 @@ function ErrorFooter({
     : undefined;
 
   const showRetry = Boolean(onRetry) && !isSafetyBlocked && !refused;
+  // Offered only with a model to change to, leaving out those that just failed.
+  const offerChange =
+    isModelDown &&
+    !inCompare &&
+    choice !== null &&
+    choice.models.some(
+      (model) =>
+        model.id !== error?.meta?.modelId &&
+        model.id !== error?.meta?.triedModelId &&
+        model.available &&
+        canUseModel(model, choice.guest),
+    );
 
   return (
     <div
@@ -962,7 +992,13 @@ function ErrorFooter({
       data-testid="assistant-error"
       data-safety={isSafetyBlocked ? "true" : undefined}
     >
-      <span className={isSafetyBlocked ? "g-note-warn" : "g-note-err"}>
+      <span
+        className={
+          isSafetyBlocked || isModelDown || refused
+            ? "g-note-warn"
+            : "g-note-err"
+        }
+      >
         <CircleAlert aria-hidden size={20} />
       </span>
       <div className="g-note-copy">
@@ -1015,6 +1051,16 @@ function ErrorFooter({
             >
               {retryAnnouncement}
             </span>
+          ) : null}
+          {offerChange ? (
+            <button
+              type="button"
+              className="g-note-btn"
+              data-testid="assistant-error-change-model"
+              onClick={openModelPicker}
+            >
+              Change Model
+            </button>
           ) : null}
           {refused ? (
             <>

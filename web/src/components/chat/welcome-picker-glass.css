@@ -256,34 +256,43 @@
   }
 }
 
+/* With a mouse, headings and footnotes start where the rows' text does. */
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp > h3,
+  :root[data-glass] .g-model-popup .g-model-pane .g-grp > .g-ft,
+  :root[data-glass] .g-model-popup .g-model-pane > .g-ft {
+    padding-inline: 14px;
+  }
+}
+
 /* The name gives way before the effort does. composer-glass sets data-fit. */
 :root[data-glass] .g-model-pill .g-model-pill-tiny {
   display: none;
 }
 :root[data-glass] .g-composer-card[data-tools="true"] .g-model-chev,
-:root[data-glass] .g-composer-card:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-chev {
+:root[data-glass] .g-composer-card:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"], [data-fit="7"]) .g-model-chev {
   display: none;
 }
-:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-pill-full {
+:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"], [data-fit="7"]) .g-model-pill-full {
   display: none;
 }
-:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) .g-model-pill-tiny {
+:root[data-glass] .g-composer-card:is([data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"], [data-fit="7"]) .g-model-pill-tiny {
   display: inline;
 }
 :root[data-glass] .g-composer-card[data-fit="4"] .g-model-pill-label {
   max-width: 9ch;
 }
-:root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill:has(.g-effort-tag) .g-model-pill-label {
+:root[data-glass] .g-composer-card:is([data-fit="5"], [data-fit="6"], [data-fit="7"]) .g-model-pill:has(.g-effort-tag) .g-model-pill-label {
   display: none;
 }
 
 /* The effort alone, at the narrowest: three tools and Instant just fit 320. */
-:root[data-glass] .g-composer-card[data-fit="5"] .g-model-pill {
+:root[data-glass] .g-composer-card:is([data-fit="5"], [data-fit="6"], [data-fit="7"]) .g-model-pill {
   min-width: var(--ct);
   justify-content: center;
   padding: 0 2px;
 }
-:root[data-glass] .g-composer-card[data-fit="5"][data-tight="true"] .g-model-pill {
+:root[data-glass] .g-composer-card[data-fit="7"][data-tight="true"] .g-model-pill {
   font-size: 12px;
 }
 

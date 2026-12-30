@@ -792,6 +792,31 @@ test.describe("phone list before the glass sidebar arrives", () => {
     await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
   });
 
+  // The shell shifts an open list by a few pixels, which would slide a row out
+  // from under a press on its edge.
+  for (const edge of ["top", "bottom"] as const) {
+    test(`a press on a row's ${edge} edge holds it still while the shell arrives`, async ({
+      page,
+    }) => {
+      const releaseShell = await openListBeforeShell(page);
+      const row = page.getByTestId("sidebar-conversation-link");
+      const before = (await row.boundingBox())!;
+      await page.mouse.move(
+        before.x + before.width / 2,
+        edge === "top" ? before.y + 2 : before.y + before.height - 2,
+      );
+      await page.mouse.down();
+      // Pressed, the row shrinks a little. Compare once that has settled.
+      await page.waitForTimeout(500);
+      const pressed = await row.boundingBox();
+      await releaseShell();
+      expect(await row.boundingBox()).toEqual(pressed);
+      await page.mouse.up();
+      await expect(page.getByTestId("assistant-message")).toBeVisible();
+      await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
+    });
+  }
+
   // On a phone the placeholder replaces the list as the shell arrives.
   test("a press holds the current list while the shell arrives", async ({
     page,

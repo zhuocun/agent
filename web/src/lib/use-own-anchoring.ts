@@ -18,6 +18,8 @@ interface Held {
 interface Options {
   scroller: HTMLElement | null;
   contentRef: RefObject<HTMLElement | null>;
+  // When a smooth scroll under way will be over, in performance.now() time.
+  glideUntilRef: RefObject<number>;
   // True while the list places the position itself. `resized` says the
   // scroller changed size since the last look.
   busy: (resized: boolean) => boolean;
@@ -25,13 +27,20 @@ interface Options {
 
 const anchorsItself = () => CSS.supports("overflow-anchor", "auto");
 
-export function useOwnAnchoring({ scroller, contentRef, busy }: Options): void {
+export function useOwnAnchoring({
+  scroller,
+  contentRef,
+  glideUntilRef,
+  busy,
+}: Options): void {
   // The element crossing the top edge and its ancestors up to the row, then the
   // first element that starts in view. The last one still on the page is used.
   const held = useRef<Held[]>([]);
   const size = useRef({ width: 0, height: 0 });
   const wrote = useRef(-1);
   const busyRef = useRef(busy);
+  const correctRef = useRef<() => void>(() => {});
+  const afterGlide = useRef(0);
   useLayoutEffect(() => {
     busyRef.current = busy;
   });
@@ -91,6 +100,19 @@ export function useOwnAnchoring({ scroller, contentRef, busy }: Options): void {
     const resized = turned || (before.height !== 0 && before.height !== height);
     size.current = { width, height };
 
+    // Keep what is held until a smooth scroll is over, then make up what moved
+    // meanwhile: its target was set before.
+    const left = glideUntilRef.current - performance.now();
+    if (left > 0) {
+      window.clearTimeout(afterGlide.current);
+      afterGlide.current = window.setTimeout(
+        () => correctRef.current(),
+        left + 20,
+      );
+      if (!held.current.some((entry) => entry.node.isConnected)) hold();
+      return;
+    }
+
     const last = held.current.findLast((entry) => entry.node.isConnected);
     if (last && !busyRef.current(resized)) {
       const moved = placeOf(last.node) - last.at;
@@ -109,7 +131,11 @@ export function useOwnAnchoring({ scroller, contentRef, busy }: Options): void {
     } else {
       hold();
     }
-  }, [contentRef, hold, placeOf, scroller]);
+  }, [contentRef, glideUntilRef, hold, placeOf, scroller]);
+  useLayoutEffect(() => {
+    correctRef.current = correct;
+  }, [correct]);
+  useEffect(() => () => window.clearTimeout(afterGlide.current), []);
 
   // Rows mounting and unmounting, before the change is painted.
   useLayoutEffect(correct);

@@ -133,7 +133,7 @@ export function useApprovalRevealGlass({
   lastStatus: string | null;
   onChange: () => void;
   // Called just before the list is scrolled to the buttons.
-  onReveal: () => void;
+  onReveal: (smooth: boolean) => void;
 }): { noteJump: () => void } {
   // Set only for a pause seen happening, never for one found on opening a chat.
   const armedRef = useRef(false);
@@ -199,7 +199,7 @@ export function useApprovalRevealGlass({
         if (distance <= 0.5) return;
         const smooth = !prefersReducedMotion();
         movingRef.current = smooth;
-        onRevealRef.current();
+        onRevealRef.current(smooth);
         scroller.scrollTo({
           top: scroller.scrollTop + distance,
           behavior: smooth ? "smooth" : "auto",

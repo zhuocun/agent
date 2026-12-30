@@ -520,20 +520,24 @@ export function MessageListGlass({
     return true;
   }, [dropHeldScroll, refreshVirtualViewport]);
 
-  // A write to scrollTop would stop a smooth scroll under way.
-  const smoothUntilRef = useRef(0);
+  // While a smooth scroll runs, a write to scrollTop would stop it.
+  const glideUntilRef = useRef(0);
+  const noteGlide = useCallback(() => {
+    glideUntilRef.current = performance.now() + SMOOTH_MS;
+  }, []);
   const scrollToLatest = useCallback(
     (smooth: boolean) => {
       const el = scrollRef.current;
       if (!el) return;
-      if (smooth) smoothUntilRef.current = performance.now() + SMOOTH_MS;
+      const glide = smooth && !prefersReducedMotion();
+      if (glide) noteGlide();
       el.scrollTo({
         top: latestScrollTop(el),
-        behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
+        behavior: glide ? "smooth" : "auto",
       });
       refreshVirtualViewport();
     },
-    [refreshVirtualViewport],
+    [noteGlide, refreshVirtualViewport],
   );
 
   // Keeps the last lead while the question's row is missing, as when it remounts
@@ -739,6 +743,8 @@ export function MessageListGlass({
     const node = scrollerNode;
     if (!node) return;
     const release = () => {
+      // The reader's own scroll ends a smooth one.
+      glideUntilRef.current = 0;
       if (!openEndRef.current) return;
       openEndRef.current = null;
       atAbsoluteBottomRef.current = absoluteGapPx(node) < 8;
@@ -1030,19 +1036,22 @@ export function MessageListGlass({
     lastIndex: items.length - 1,
     lastStatus: last?.role === "assistant" ? messageStatusOf(last.child) : null,
     onChange: () => syncJump(false),
-    onReveal: dropHeldScroll,
+    onReveal: (smooth) => {
+      dropHeldScroll();
+      if (smooth) noteGlide();
+    },
   });
 
   useOwnAnchoring({
     scroller: scrollerNode,
     contentRef,
+    glideUntilRef,
     busy: (resized) =>
       restoreRef.current !== null ||
       openEndRef.current !== null ||
       atAbsoluteBottomRef.current ||
       // On a new size the list puts its end or question back itself.
-      (resized && heldPlaceRef.current !== null) ||
-      performance.now() < smoothUntilRef.current,
+      (resized && heldPlaceRef.current !== null),
   });
 
   const showOpening = items.length === 0;

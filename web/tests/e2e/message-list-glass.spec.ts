@@ -865,6 +865,41 @@ test.describe("glass message list", () => {
     });
   }
 
+  // Safari before 27 has no scroll anchoring, so the list does it there. It
+  // must neither stop the reveal nor leave the buttons where growth put them.
+  test("without scroll anchoring, growth above during the reveal leaves the buttons clear", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS) as (...args: string[]) => boolean;
+      CSS.supports = (...args: string[]) =>
+        args[0] === "overflow-anchor" ? false : supports(...args);
+      addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = "* { overflow-anchor: none !important }";
+        document.head.append(style);
+      });
+      const scrollTo = Element.prototype.scrollTo as (to: ScrollToOptions) => void;
+      let grown = false;
+      Element.prototype.scrollTo = function (this: Element, to: ScrollToOptions) {
+        scrollTo.call(this, to);
+        if (grown || to.behavior !== "smooth") return;
+        grown = true;
+        setTimeout(() => {
+          const block = document.createElement("div");
+          block.style.height = "200px";
+          document.querySelector('[data-testid="message-list-row"]')!.prepend(block);
+          document.documentElement.dataset.grown = "";
+        }, 30);
+      } as typeof Element.prototype.scrollTo;
+    });
+    await askForApproval(page, { width: 390, height: 844 });
+    await expect(page.locator("html[data-grown]")).toBeAttached();
+    await expect
+      .poll(async () => Math.abs((await aboveComposer(page)) - 68))
+      .toBeLessThan(2);
+  });
+
   test("buttons that arrive while the composer is still moving down rest clear of it", async ({
     page,
   }) => {

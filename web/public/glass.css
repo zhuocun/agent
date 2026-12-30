@@ -1253,3 +1253,35 @@ html[data-glass] .g-steps {
   border-left: 2px solid var(--sep); margin: 0 0 12px 8px;
   padding: 2px 0 2px 16px; display: grid; gap: 12px; color: var(--label2);
 }
+
+/* The share page while the glass code is on its way. The server renders the old
+   page's loading state; these rules give it the glass header size and grey bars
+   from the first paint. */
+html[data-glass] [data-share-wait] > header {
+  height: calc(env(safe-area-inset-top, 0px) + var(--ct) + 13px);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 2px);
+  padding-bottom: 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--sep);
+}
+html[data-glass] [data-share-wait] > header > div:last-child { visibility: hidden; }
+html[data-glass] [data-share-wait] > main {
+  max-width: 680px;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--ct) + 37px) 20px 48px;
+}
+html[data-glass] [data-share-wait] .share-wait-status {
+  display: block; padding: 0;
+}
+html[data-glass] [data-share-wait] .share-wait-status svg { display: none; }
+html[data-glass] [data-share-wait] .share-wait-bars {
+  display: flex; flex-direction: column; gap: 13px;
+}
+html[data-glass] [data-share-wait] .share-wait-user {
+  display: flex; justify-content: flex-end; padding-top: 18px;
+}
+html[data-glass] [data-share-wait] .sk { background: var(--fill2); }
+html[data-glass] [data-share-wait] .share-wait-user .sk { border-radius: 22px; }
+/* Without motion the bars still wait 200 ms, then appear at once. */
+html[data-glass].rm [data-share-wait] .sk {
+  animation: glass-wait-in 0s .2s both !important;
+}

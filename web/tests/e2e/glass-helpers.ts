@@ -32,6 +32,51 @@ export async function hideNextDevOverlay(page: Page): Promise<void> {
   });
 }
 
+// Text that marks a chunk's content, since chunk names vary.
+export const GLASS_VIEW_CODE = "fp-page";
+export const MARKDOWN_RENDERER_CODE = "chat-md-mermaid-error";
+
+// Resolves once the page has received a script that contains `marker`. It only
+// listens, so the dev server's scripts reach the page untouched. Call it before
+// the page loads.
+export function scriptReceived(page: Page, marker: string): Promise<void> {
+  return page
+    .waitForResponse(
+      async (response) => {
+        const { pathname } = new URL(response.url());
+        if (!pathname.startsWith("/_next/static/") || !pathname.endsWith(".js")) {
+          return false;
+        }
+        const text = await response.text().catch(() => "");
+        return text.includes(marker);
+      },
+      { timeout: 0 },
+    )
+    .then(
+      () => undefined,
+      // The page closed first: the test is over and nothing is left to do.
+      () => new Promise<void>(() => {}),
+    );
+}
+
+// The glass share page waits for its own code and the markdown renderer, but
+// only 4 s once the chat is in. A dev server can be slower than that, so hold
+// the chat until both are in. Call it after stubbing the share request, which it
+// falls back to. `scriptsIn` resolves once the page has received both.
+export async function answerShareAfterGlassView(
+  page: Page,
+): Promise<{ scriptsIn: Promise<unknown> }> {
+  const scriptsIn = Promise.all([
+    scriptReceived(page, GLASS_VIEW_CODE),
+    scriptReceived(page, MARKDOWN_RENDERER_CODE),
+  ]);
+  await page.route("**/api/share/*", async (route) => {
+    await scriptsIn;
+    await route.fallback();
+  });
+  return { scriptsIn };
+}
+
 export async function gotoWithGlass(
   page: Page,
   path = "/",

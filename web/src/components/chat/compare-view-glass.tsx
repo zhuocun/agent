@@ -20,6 +20,11 @@ import {
   type CompareSearchState,
 } from "@/components/chat/compare-column-glass";
 import type { CompareView } from "@/components/chat/compare-view";
+import {
+  keepEnd,
+  readEndPlace,
+  type EndPlace,
+} from "@/components/chat/keep-end-glass";
 import { UserMessageArea } from "@/components/chat/user-message-area";
 import { Glass } from "@/components/glass/glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
@@ -363,6 +368,37 @@ export function CompareViewGlass({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [followsEarlier, newestToken]);
+
+  // The phone shows one answer at a time, which an opening keyboard must not cover.
+  useEffect(() => {
+    const root = rootRef.current;
+    const scroller = root?.parentElement;
+    if (!phone || !root || !scroller) return;
+    let before: EndPlace | null = null;
+    const note = () => {
+      const end = [...root.querySelectorAll(".g-compare-cols")].at(-1);
+      before = end
+        ? readEndPlace(scroller, scroller, end.getBoundingClientRect().bottom)
+        : null;
+    };
+    // A scroll event can come after a resize and before the observer.
+    const onScroll = () => {
+      if (before?.height === scroller.clientHeight) note();
+    };
+    const observer = new ResizeObserver(() => {
+      keepEnd(scroller, scroller, before);
+      note();
+    });
+    observer.observe(scroller);
+    for (const cols of root.querySelectorAll(".g-compare-cols")) {
+      observer.observe(cols);
+    }
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", onScroll);
+    };
+  }, [phone, activeSlot, history.length]);
 
   const lastTurn = history[history.length - 1];
   const stale =

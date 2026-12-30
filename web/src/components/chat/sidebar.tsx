@@ -183,9 +183,8 @@ function dayNumber(ms: number): number {
   );
 }
 
-// Bucket conversations by calendar-day distance from a reference "now". The
-// reference is the MAX updatedAt across the list so the demo groups sensibly
-// regardless of the wall clock. Pinned items are pulled out first.
+// Bucket conversations by calendar-day distance from today. Pinned items are
+// pulled out first.
 function groupConversations(
   conversations: ConversationSummary[]
 ): Map<RecencyKey, ConversationSummary[]> {
@@ -194,10 +193,7 @@ function groupConversations(
     return groups;
   }
 
-  const referenceMs = Math.max(
-    ...conversations.map((c) => Date.parse(c.updatedAt))
-  );
-  const referenceDay = dayNumber(referenceMs);
+  const today = dayNumber(Date.now());
 
   const push = (key: RecencyKey, item: ConversationSummary) => {
     const existing = groups.get(key);
@@ -214,7 +210,7 @@ function groupConversations(
       continue;
     }
 
-    const diff = referenceDay - dayNumber(Date.parse(conversation.updatedAt));
+    const diff = today - dayNumber(Date.parse(conversation.updatedAt));
     if (diff <= 0) {
       push("today", conversation);
     } else if (diff === 1) {

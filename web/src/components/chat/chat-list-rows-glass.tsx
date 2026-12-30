@@ -50,10 +50,7 @@ export function groupConversations(
 ): Map<RecencyKey, ConversationSummary[]> {
   const groups = new Map<RecencyKey, ConversationSummary[]>();
   if (conversations.length === 0) return groups;
-  const referenceMs = Math.max(
-    ...conversations.map((c) => Date.parse(c.updatedAt)),
-  );
-  const referenceDay = dayNumber(referenceMs);
+  const today = dayNumber(Date.now());
   const push = (key: RecencyKey, item: ConversationSummary) => {
     const existing = groups.get(key);
     if (existing) existing.push(item);
@@ -64,7 +61,7 @@ export function groupConversations(
       push("pinned", conversation);
       continue;
     }
-    const diff = referenceDay - dayNumber(Date.parse(conversation.updatedAt));
+    const diff = today - dayNumber(Date.parse(conversation.updatedAt));
     if (diff <= 0) push("today", conversation);
     else if (diff === 1) push("yesterday", conversation);
     else if (diff <= 7) push("week", conversation);

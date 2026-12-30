@@ -193,12 +193,13 @@ jobs:
         working-directory: web
         # The pull request list holds the specs that need the production
         # server (service-worker), assert a time limit that coverage runs skip
-        # (first-turn-typing), or fail a script load, whose recovery differs
+        # (first-turn-typing), hold a commit that only the coverage build holds
+        # (glass-header-swap), or fail a script load, whose recovery differs
         # between Turbopack and the instrumented webpack build (the rest).
         run: |
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             specs=""
-            for name in chunk-recovery first-turn-typing glass-mounts markdown-highlight preboot-shell service-worker shared-glass-requests sidebar-swap-menu; do
+            for name in chunk-recovery first-turn-typing glass-header-swap glass-mounts markdown-highlight preboot-shell service-worker shared-glass-requests sidebar-swap-menu; do
               test -f "tests/e2e/$name.spec.ts" || { echo "Missing spec: $name"; exit 1; }
               specs="$specs tests/e2e/$name.spec.ts"
             done

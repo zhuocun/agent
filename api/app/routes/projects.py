@@ -30,7 +30,7 @@ from app.db.models import User
 from app.db.repositories import audit_events
 from app.db.repositories import preferences as preferences_repo
 from app.db.repositories import projects as projects_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import not_found
 from app.middleware.ratelimit import limiter
 from app.providers.models import store_model
@@ -64,7 +64,7 @@ async def list_projects(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> list[Project]:
     """Return the caller's projects, newest-first. Scoped to `user.id`."""
     rows = await projects_repo.list_for_user(db, user.id)
@@ -79,7 +79,7 @@ async def create_project(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> Project:
     """Create a project for the caller and emit `project.created`."""
     default = body.default_tier_id
@@ -113,7 +113,7 @@ async def update_project(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> Project:
     """Update a project's name / settings and emit `project.updated`.
 
@@ -168,7 +168,7 @@ async def delete_project(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Delete a project and emit `project.deleted`. Not owned -> 404.
 

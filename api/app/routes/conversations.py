@@ -78,7 +78,7 @@ from app.db.repositories import streams as streams_repo
 from app.db.repositories import tags as tags_repo
 from app.db.repositories import usage as usage_repo
 from app.db.repositories.usage import _effective_quota_usd
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import (
     AppError,
     ErrorAction,
@@ -1418,7 +1418,7 @@ async def search_conversations(
     project_id: Annotated[UUID | None, Query(alias="projectId")] = None,
     tag_id: Annotated[UUID | None, Query(alias="tagId")] = None,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> list[ConversationSearchResult]:
     await _enforce_retention(db, user.id)
     return await conversations_repo.search_for_user(
@@ -1442,7 +1442,7 @@ async def search_model_names(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> list[str]:
     """The names the search model filter offers: those recorded on answers."""
     await _enforce_retention(db, user.id)
@@ -1456,7 +1456,7 @@ async def bulk_conversation_action(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> BulkActionResponse:
     """Apply a multi-select action over the caller's OWN conversations.
 
@@ -1541,7 +1541,7 @@ async def bulk_conversation_action(
 async def get_conversation(
     conversation_id: UUID,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> ConversationSchema:
     await _enforce_retention(db, user.id)
     convo = await conversations_repo.get_for_user(db, conversation_id, user.id)
@@ -1558,7 +1558,7 @@ async def get_conversation(
 async def create_conversation(
     body: CreateConversationRequest,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> ConversationSchema:
     settings = get_settings()
     if body.selected_model_id is not None:
@@ -1661,7 +1661,7 @@ async def branch_conversation(
     conversation_id: UUID,
     body: BranchConversationRequest,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> ConversationSchema:
     """Create a new owned conversation copied through `messageId`.
 
@@ -1690,7 +1690,7 @@ async def patch_conversation(
     conversation_id: UUID,
     body: PatchConversationRequest,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> ConversationSchema:
     """Rename / pin / archive / set retention / file under a Project / set tags.
     Returns the full updated body so the FE avoids a follow-up GET.
@@ -1809,7 +1809,7 @@ async def patch_conversation(
 async def delete_conversation(
     conversation_id: UUID,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Delete the conversation. Idempotent.
 
@@ -1834,7 +1834,7 @@ async def delete_conversation(
 async def create_share_link(
     conversation_id: UUID,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> ShareLinkResponse:
     """Mint (or return the existing) public-by-link share token for the convo.
 
@@ -1869,7 +1869,7 @@ async def create_share_link(
 async def delete_share_link(
     conversation_id: UUID,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Revoke the conversation's share token. Ownership-checked, idempotent.
 
@@ -2238,7 +2238,7 @@ async def send_message(
     body: SendMessageRequest,
     request: Request,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> EventSourceResponse:
     """Stream a turn. SSE response.
 
@@ -3812,7 +3812,7 @@ async def reconnect_stream(
     stream_id: UUID,
     request: Request,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> EventSourceResponse:
     """Re-attach to a live (or just-finished) resumable stream.
 
@@ -3907,7 +3907,7 @@ async def stop_stream(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Dedicated server-side stop for an in-flight streaming turn.
 

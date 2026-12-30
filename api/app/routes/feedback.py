@@ -26,7 +26,7 @@ from app.config import get_settings
 from app.db.models import User
 from app.db.repositories import analytics as analytics_repo
 from app.db.repositories import votes as votes_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import not_found
 from app.middleware.ratelimit import limiter
 from app.schemas.common import CamelModel, Feedback
@@ -51,7 +51,7 @@ async def post_feedback(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Set, replace, or clear feedback on a message owned by the caller."""
     message = await votes_repo.message_owned_by(db, message_id, user.id)

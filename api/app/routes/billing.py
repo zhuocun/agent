@@ -20,7 +20,7 @@ from app.config import Settings, get_settings
 from app.db.models import User
 from app.db.repositories import billing as billing_repo
 from app.db.repositories import usage as usage_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import AppError, ErrorAction, ErrorEnvelope
 from app.schemas.billing import (
     BillingCheckoutRequest,
@@ -151,7 +151,7 @@ def _fake_url(kind: str, user_id: UUID) -> str:
 async def create_checkout_session(
     body: BillingCheckoutRequest,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> BillingSessionResponse:
     _require_registered_user(user)
     settings = get_settings()
@@ -225,7 +225,7 @@ async def create_checkout_session(
 @router.post("/portal", response_model=BillingSessionResponse)
 async def create_customer_portal_session(
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> BillingSessionResponse:
     _require_registered_user(user)
     settings = get_settings()
@@ -502,7 +502,7 @@ async def _handle_subscription_event(
 async def billing_webhook(
     request: Request,
     stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> BillingWebhookResponse:
     settings = get_settings()
     provider = _require_backend(settings)
@@ -586,7 +586,6 @@ async def billing_webhook(
             obj=cast(dict[str, Any], obj),
         )
     # Commit the event row and any grant or entitlement before the response.
-    # FastAPI commits the dependency session only after it sends the body, and
     # Stripe treats 200 as final. A commit failure propagates so the response
     # is 5xx and Stripe retries. A duplicate delivery inserts nothing and
     # returns above, without this commit.

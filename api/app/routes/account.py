@@ -24,7 +24,7 @@ from app.auth.dependency import current_user
 from app.config import get_settings
 from app.db.models import User
 from app.db.repositories import api_keys, audit_events
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import AppError, ErrorEnvelope
 from app.middleware.ratelimit import limiter
 from app.schemas.account import AccountInfo
@@ -87,7 +87,7 @@ async def put_byok(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> AccountInfo:
     """Encrypt and store the user's BYOK key. 403 for anonymous users."""
     if user.is_anonymous:
@@ -117,7 +117,7 @@ async def delete_byok(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> AccountInfo:
     """Remove the user's BYOK key for `provider`. Idempotent.
 

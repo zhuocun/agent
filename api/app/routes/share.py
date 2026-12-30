@@ -17,11 +17,11 @@ leaking which tokens once existed.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.repositories import conversations as conversations_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import not_found
 from app.schemas.share import PublicConversation
 
@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api/share", tags=["share"])
 @router.get("/{share_token}", response_model=PublicConversation)
 async def get_shared_conversation(
     share_token: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> PublicConversation:
     """Return the cost-stripped public view for a share token, or 404.
 

@@ -28,7 +28,7 @@ from app.db.models import Tag as TagRow
 from app.db.models import User
 from app.db.repositories import audit_events
 from app.db.repositories import tags as tags_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import AppError, ErrorEnvelope, not_found
 from app.middleware.ratelimit import limiter
 from app.schemas.tag import Tag, TagCreateRequest, TagUpdateRequest
@@ -70,7 +70,7 @@ async def list_tags(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> list[Tag]:
     """Return the caller's tags, name-ordered. Scoped to `user.id`."""
     rows = await tags_repo.list_for_user(db, user.id)
@@ -84,7 +84,7 @@ async def create_tag(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> Tag:
     """Create a tag for the caller and emit `tag.created`. Duplicate name -> 409."""
     try:
@@ -114,7 +114,7 @@ async def update_tag(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> Tag:
     """Update a tag's name / color and emit `tag.updated`.
 
@@ -153,7 +153,7 @@ async def delete_tag(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Delete a tag and emit `tag.deleted`. Not owned -> 404.
 

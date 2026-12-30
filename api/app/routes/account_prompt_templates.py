@@ -30,7 +30,7 @@ from app.db.models import PromptTemplate as PromptTemplateRow
 from app.db.models import User
 from app.db.repositories import audit_events
 from app.db.repositories import prompt_templates as templates_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import not_found
 from app.middleware.ratelimit import limiter
 from app.schemas.prompt_template import (
@@ -67,7 +67,7 @@ async def list_templates(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> list[PromptTemplate]:
     """Return the caller's templates, newest-first. Scoped to `user.id`."""
     rows = await templates_repo.list_for_user(db, user.id)
@@ -83,7 +83,7 @@ async def create_template(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> PromptTemplate:
     """Create a template and emit `prompt_template.created`."""
     # The schema validators already rejected blank title/body; store trimmed.
@@ -111,7 +111,7 @@ async def edit_template(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> PromptTemplate:
     """Edit a template and emit `prompt_template.updated`. Not owned -> 404."""
     row = await templates_repo.update(
@@ -140,7 +140,7 @@ async def delete_template(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Delete a template and emit `prompt_template.deleted`. Not owned -> 404."""
     deleted = await templates_repo.delete(

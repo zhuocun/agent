@@ -6,6 +6,7 @@ Lazy construction keeps tests in control: until something actually calls
 that overrides `get_db` (or rebinds settings via `cache_clear`) cannot be
 poisoned by an import-time engine built off the dev DB. The dependency yields
 a transactional session: commit on clean exit, rollback on exception.
+Endpoints take `REQUEST_DB`, which also commits before the reply is sent.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from functools import lru_cache
 
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -67,3 +69,22 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
+
+
+async def _commit_before_reply(
+    db: AsyncSession = Depends(get_db),
+) -> AsyncGenerator[AsyncSession, None]:
+    """Commit the request's session before the reply leaves.
+
+    FastAPI runs a request-scoped dependency's exit after the response is sent,
+    so `get_db`'s own commit is too late to report a failure, and the client's
+    next request can overtake it. A function-scoped exit runs first. The session
+    is `get_db`'s, shared with the auth dependencies, and stays open while a
+    streamed response uses it.
+    """
+    yield db
+    await db.commit()
+
+
+# What every endpoint declares: `db: AsyncSession = REQUEST_DB`.
+REQUEST_DB = Depends(_commit_before_reply, scope="function")

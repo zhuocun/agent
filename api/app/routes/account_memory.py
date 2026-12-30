@@ -29,7 +29,7 @@ from app.db.models import MemoryFact as MemoryFactRow
 from app.db.models import User
 from app.db.repositories import audit_events
 from app.db.repositories import memory_facts as memory_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import not_found
 from app.middleware.ratelimit import limiter
 from app.schemas.memory import (
@@ -64,7 +64,7 @@ async def list_memory(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> list[MemoryFact]:
     """Return the caller's saved facts, newest-first. Scoped to `user.id`."""
     rows = await memory_repo.list_for_user(db, user.id)
@@ -78,7 +78,7 @@ async def add_memory(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> MemoryFact:
     """Add a fact to the caller's ledger and emit `memory.fact_added`."""
     # The schema validator already rejected blank content; store the trimmed form.
@@ -113,7 +113,7 @@ async def edit_memory(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> MemoryFact:
     """Edit a fact's content and emit `memory.fact_edited`. Not owned -> 404."""
     row = await memory_repo.update_content(
@@ -140,7 +140,7 @@ async def delete_memory(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Delete a fact and emit `memory.fact_deleted`. Not owned -> 404."""
     deleted = await memory_repo.delete(db, fact_id=fact_id, user_id=user.id)

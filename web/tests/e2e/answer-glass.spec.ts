@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass, setGlassToolToggle } from "./glass-helpers";
+import {
+  gotoWithGlass,
+  setGlassToolToggle,
+  waitForGlassAreas,
+} from "./glass-helpers";
 import {
   signInAsNewAccount,
   waitForBootstrap,
@@ -67,6 +71,7 @@ async function enableWebSearch(page: Page): Promise<void> {
 }
 
 async function openMemory(page: Page): Promise<void> {
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();

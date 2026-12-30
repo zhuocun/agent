@@ -32,11 +32,12 @@ import type {
 
 import "@/components/share/full-pages-glass.css";
 
-type LoadState =
-  | { kind: "loading" }
+export type ShareResult =
   | { kind: "ready"; conversation: PublicConversation }
   | { kind: "unavailable" }
   | { kind: "error" };
+
+type LoadState = { kind: "loading" } | ShareResult;
 
 function OwnChatButtonGlass(): JSX.Element {
   return (
@@ -55,16 +56,22 @@ function OwnChatButtonGlass(): JSX.Element {
 export function PublicConversationViewGlass({
   token,
   embedded = false,
+  initialResult,
 }: {
   token: string;
+  // The first load, when the caller has already made it.
+  initialResult?: ShareResult;
   // Shown inside the Share sheet, which has its own title and leaves the tab's
   // title alone.
   embedded?: boolean;
 }): JSX.Element {
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [state, setState] = useState<LoadState>(
+    initialResult ?? { kind: "loading" },
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (attempt === 0 && initialResult) return;
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (attempt > 0) setState({ kind: "loading" });
@@ -86,7 +93,7 @@ export function PublicConversationViewGlass({
       }
     })();
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token, attempt, initialResult]);
 
   useEffect(() => {
     if (!embedded && state.kind === "ready" && state.conversation.title) {

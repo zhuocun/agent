@@ -8,7 +8,11 @@ import {
   type Page,
 } from "./coverage-fixture";
 
-import { gotoWithGlass, setGlassToolToggle } from "./glass-helpers";
+import {
+  answerShareAfterGlassView,
+  gotoWithGlass,
+  setGlassToolToggle,
+} from "./glass-helpers";
 import {
   BE_URL,
   createAccount,
@@ -507,7 +511,10 @@ test.describe("area D glass research, tools and sources", () => {
     );
     expect(shareResp.ok()).toBe(true);
     const share = (await shareResp.json()) as { sharePath: string };
+    const { scriptsIn } = await answerShareAfterGlassView(page);
     await page.goto(`${share.sharePath}?glass=1`);
+    // The check below is for the page, so it starts once the scripts are in.
+    await scriptsIn;
 
     const citation = page.getByTestId("citation-marker").first();
     await expect(citation).toBeVisible();

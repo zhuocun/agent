@@ -6,6 +6,7 @@ import {
   expectGlassOff,
   gotoWithGlass,
   setGlassToolToggle,
+  waitForGlassAreas,
 } from "./glass-helpers";
 import {
   BE_URL,
@@ -110,16 +111,19 @@ async function openChatMenu(page: Page): Promise<void> {
 }
 
 async function openSettings(page: Page): Promise<void> {
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
 }
 
 async function openSignIn(page: Page): Promise<void> {
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign in" }).click();
 }
 
 async function openShare(page: Page): Promise<void> {
+  await waitForGlassAreas(page);
   const shareButton = page.getByRole("button", { name: "Share chat" });
   if (await shareButton.isVisible()) {
     await shareButton.click();
@@ -162,6 +166,7 @@ async function exerciseFlaggedSurfaces(page: Page): Promise<Set<string>> {
   await expectMount(page, "research-area-glass");
   await remember();
 
+  await waitForGlassAreas(page);
   await page.keyboard.press("Control+K");
   await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
   await expectMount(page, "command-palette-glass");

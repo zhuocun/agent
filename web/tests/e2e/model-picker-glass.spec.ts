@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass, hideNextDevOverlay } from "./glass-helpers";
+import {
+  gotoWithGlass,
+  hideNextDevOverlay,
+  waitForGlassAreas,
+} from "./glass-helpers";
 import {
   BE_URL,
   createAccount,
@@ -1561,6 +1565,7 @@ async function storeDefault(
 }
 
 async function openSettingsAt(page: Page, section: RegExp): Promise<void> {
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await page.getByRole("button", { name: section }).click();

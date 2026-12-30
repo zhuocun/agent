@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   useGlassArea,
+  useGlassDialog,
 } from "@/lib/glass-published-areas";
 import { useGlassShell } from "@/lib/glass-shell-context";
 import type { ConversationSummary, Project, Tag } from "@/lib/types";
@@ -184,11 +185,11 @@ export interface ChatListSearchProps {
 }
 
 export function ChatListSearch(props: ChatListSearchProps) {
-  const Glass = (useGlassArea("command-palette") as ComponentType<
+  const Glass = (useGlassDialog("command-palette", props.open) as ComponentType<
         ChatListSearchProps & { current: typeof CommandPalette }
       > | null);
 
-  if (Glass && props.open) {
+  if (Glass) {
     const View = Glass;
     return <View current={CommandPalette} {...props} />;
   }

@@ -5,6 +5,7 @@ import {
   glassToolToggleIsOn,
   gotoWithGlass,
   hideNextDevOverlay,
+  waitForGlassAreas,
 } from "./glass-helpers";
 import {
   BE_URL,
@@ -17,6 +18,7 @@ async function openSettings(page: Page): Promise<void> {
   if ((await openSidebar.count()) > 0) {
     await openSidebar.click();
   }
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(

@@ -49,8 +49,16 @@ export function PublicConversationView({
   token,
   AttributionComponent = PublicAttributionRow,
   AgenticPartsComponent = AgenticAssistantParts,
+  initialRequest,
+  waiting = false,
 }: {
   token: string;
+  // A request already in flight for the first load. Null means wait: another
+  // view may be about to take this page.
+  initialRequest?: Promise<PublicConversation> | null;
+  // The glass page may still replace this one. public/glass.css then draws the
+  // glass page's waiting state over these elements.
+  waiting?: boolean;
   AttributionComponent?: typeof PublicAttributionRow;
   AgenticPartsComponent?: typeof AgenticAssistantParts;
 }) {
@@ -59,6 +67,7 @@ export function PublicConversationView({
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (initialRequest === null) return;
     const controller = new AbortController();
     // Re-running via the retry button resets the view to the loading spinner;
     // the initial mount is already in `loading`, so only retries need this.
@@ -70,10 +79,8 @@ export function PublicConversationView({
     // forward from inside the async callback below.
     void (async () => {
       try {
-        const conversation = await fetchPublicConversation(
-          token,
-          controller.signal,
-        );
+        const conversation = await ((attempt === 0 && initialRequest) ||
+          fetchPublicConversation(token, controller.signal));
         if (controller.signal.aborted) return;
         setState({ kind: "ready", conversation });
       } catch (cause) {
@@ -87,7 +94,7 @@ export function PublicConversationView({
       }
     })();
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token, attempt, initialRequest]);
 
   // Reflect the conversation title in the tab once it loads. The server page
   // ships sensible static metadata; this is a low-churn enhancement that avoids
@@ -99,10 +106,13 @@ export function PublicConversationView({
   }, [state]);
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-background text-foreground">
+    <div
+      className="relative flex min-h-dvh flex-col bg-background text-foreground"
+      data-share-wait={waiting ? "" : undefined}
+    >
       <PublicHeader />
       <main className="chat-column mx-auto flex w-full flex-1 flex-col px-4 pt-[calc(env(safe-area-inset-top)+4rem)] pb-16 md:pt-[calc(env(safe-area-inset-top)+5.5rem)]">
-        {state.kind === "loading" ? <LoadingState /> : null}
+        {state.kind === "loading" ? <LoadingState waiting={waiting} /> : null}
         {state.kind === "unavailable" ? <UnavailableState /> : null}
         {state.kind === "error" ? (
           <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
@@ -322,14 +332,37 @@ function PublicMessageItem({
   );
 }
 
-function LoadingState() {
+// The grey bars of the glass share view's loading state: one question and two
+// paragraphs.
+const WAIT_BARS = [
+  ["94%", 12],
+  ["88%", 12],
+  ["97%", 12],
+  ["62%", 12],
+  ["42%", 16],
+  ["96%", 12],
+  ["90%", 12],
+  ["74%", 12],
+] as const;
+
+function LoadingState({ waiting }: { waiting: boolean }) {
   return (
     <div
-      className="flex flex-1 items-center justify-center py-24 text-muted-foreground"
+      className="share-wait-status flex flex-1 items-center justify-center py-24 text-muted-foreground"
       role="status"
     >
       <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden />
       <span className="sr-only">Loading shared conversation…</span>
+      {waiting ? (
+        <div className="share-wait-bars hidden" aria-hidden="true">
+          <div className="share-wait-user">
+            <span className="sk" style={{ width: "56%", height: 44 }} />
+          </div>
+          {WAIT_BARS.map(([width, height], index) => (
+            <span key={index} className="sk" style={{ width, height }} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

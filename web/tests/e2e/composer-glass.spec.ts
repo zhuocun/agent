@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "./coverage-fixture";
 import type { Locator } from "@playwright/test";
 
-import { gotoWithGlass } from "./glass-helpers";
+import {
+  gotoWithGlass,
+  waitForGlassAreas,
+} from "./glass-helpers";
 import {
   modelModeTrigger,
   createAccount,
@@ -34,6 +37,7 @@ async function composerParts(page: Page) {
 }
 
 async function addStandupTemplate(page: Page) {
+  await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await page.getByTestId("open-templates-button").click();

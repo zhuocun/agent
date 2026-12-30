@@ -266,9 +266,10 @@ test.describe("glass compare", () => {
     await enableCompare(page);
     await sendCompare(page, "First compare question");
     await expect(page.getByTestId("compare-column").first()).toBeVisible();
+    // Enter sends nothing while either side is still answering.
     await expect(
-      page.getByTestId("assistant-message").first(),
-    ).toHaveAttribute("data-status", "done", { timeout: 15_000 });
+      page.locator('[data-testid="assistant-message"][data-status="done"]'),
+    ).toHaveCount(2, { timeout: 15_000 });
 
     await sendCompare(page, "Second compare question");
     await expect(page.getByText("First compare question")).toBeVisible();

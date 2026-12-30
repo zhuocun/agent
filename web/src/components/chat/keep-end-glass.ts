@@ -1,5 +1,6 @@
 // An opening keyboard makes the list shorter and lifts the composer. An end of
-// the last answer that was in view, or nearly, stays as far above it.
+// the last answer that was in view, or nearly, stays as far above it, and a
+// closing one takes back what that moved.
 
 const NEAR_PX = 60;
 
@@ -32,8 +33,10 @@ export function readEndPlace(
 }
 
 /**
- * Call when the list may have resized. Returns true if it only got shorter, and
- * has then placed it: blank space under the end is used up first.
+ * Call when the list may have resized. Returns true if it has placed the list:
+ * after it got shorter, where blank space under the end is used up first, or
+ * taller while the reader was a little short of the end, which the browser
+ * would otherwise take them to.
  */
 export function keepEnd(
   scroller: HTMLElement,
@@ -43,15 +46,18 @@ export function keepEnd(
   if (
     !before ||
     before.width !== scroller.clientWidth ||
-    scroller.clientHeight >= before.height
+    scroller.clientHeight === before.height
   ) {
     return false;
   }
+  const taller = scroller.clientHeight > before.height;
   const behind = before.end - before.rest;
+  const near = before.end > 0 && behind <= NEAR_PX;
+  // At the end, the list itself stays there.
+  if (taller && !(near && behind > 1)) return false;
   const lost = before.rest - (scroller.clientHeight - paddingBottomPx(padded));
-  const move =
-    before.end > 0 && behind <= NEAR_PX ? lost + Math.min(behind, 0) : 0;
+  const move = near ? lost + Math.min(behind, 0) : 0;
   // From where it was, so a scroll the browser made itself does not add to it.
-  scroller.scrollTop = before.top + Math.max(0, move);
+  scroller.scrollTop = before.top + (taller ? move : Math.max(0, move));
   return true;
 }

@@ -127,7 +127,85 @@ export function modelAsTier(model: ModelOption): ModelTier {
   };
 }
 
+// One side of Compare. Its effort is for the comparison only.
+export interface CompareSide {
+  modelId: string;
+  effort: EffortId;
+}
+
+export type CompareSides = [CompareSide, CompareSide];
+
+// The sides Compare opens with: the pair the person left, else the chat's model
+// and effort against V4 Pro, or against V4.1 Flash for every model but Flash.
+// Never two equal sides.
+export function openingSides(
+  choice: {
+    models: ModelOption[];
+    guest: boolean;
+    model: ModelOption;
+    effort: EffortId;
+  },
+  left?: CompareSides,
+): CompareSides {
+  const { models, guest, model, effort } = choice;
+  const usable = (id: string) => {
+    const found = models.find((item) => item.id === id);
+    return !!found?.available && canUseModel(found, guest);
+  };
+  const against = (first: CompareSide): CompareSides => {
+    if (first.modelId !== FLASH_MODEL_ID) {
+      return [first, { modelId: FLASH_MODEL_ID, effort: first.effort }];
+    }
+    return usable(V4_PRO_MODEL_ID)
+      ? [first, { modelId: V4_PRO_MODEL_ID, effort: first.effort }]
+      : [
+          first,
+          {
+            modelId: FLASH_MODEL_ID,
+            effort: first.effort === "off" ? "high" : "off",
+          },
+        ];
+  };
+  if (!left) return against({ modelId: model.id, effort });
+  if (!left.every((side) => usable(side.modelId))) {
+    return against({ modelId: FLASH_MODEL_ID, effort: "high" });
+  }
+  return sameSides(models, left) ? against(left[0]) : left;
+}
+
+// Says which sides can't be sent for want of a key.
+export function missingKeys(
+  models: ModelOption[],
+  sides: CompareSides,
+): string | null {
+  const [a, b] = [...new Set(sides.map((side) => side.modelId))]
+    .map((id) => models.find((model) => model.id === id))
+    .filter((model) => model?.requiresOwnKey && !model.available);
+  if (!a) return null;
+  if (!b) return `${a.shortName} needs your ${a.providerLabel} key.`;
+  return a.providerId === b.providerId
+    ? `${a.shortName} and ${b.shortName} need your ${a.providerLabel} key.`
+    : `${a.shortName} needs your ${a.providerLabel} key, and ${b.shortName} needs your ${b.providerLabel} key.`;
+}
+
+// True when both sides would run the same model the same way.
+export function sameSides(models: ModelOption[], [a, b]: CompareSides): boolean {
+  if (a.modelId !== b.modelId) return false;
+  const model = models.find((item) => item.id === a.modelId);
+  return !!model && appliedEffort(model, a.effort) === appliedEffort(model, b.effort);
+}
+
 export interface ModelChoice {
+  // Set while Compare is open: each side's own model and effort.
+  compare?: {
+    sides: CompareSides;
+    setSide: (index: 0 | 1, side: CompareSide) => void;
+    // A guest picked V4 Pro for this side.
+    signIn: (index: 0 | 1) => void;
+    searchWanted: boolean;
+  };
+  // Set on the choice a single Compare side hands to the picker.
+  comparing?: { searchWanted: boolean };
   models: ModelOption[];
   guest: boolean;
   // The model this chat uses now. A guest whose chat holds another account's

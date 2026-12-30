@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import {
+  Fragment,
   useContext,
   useEffect,
   useRef,
@@ -13,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { sideName } from "@/components/chat/compare-side";
 import { EffortTagGlass, EFFORTS } from "@/components/chat/effort-tag-glass";
 import { unreadableInChat } from "@/components/chat/model-copy-glass";
 import type {
@@ -20,6 +22,7 @@ import type {
   ModelModePickerProps,
 } from "@/components/chat/model-mode-picker";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
+import { PickMenu, type PickOption } from "@/components/ui/pick-menu-glass";
 import {
   PopoverGlass,
   PopoverGlassContent,
@@ -30,6 +33,7 @@ import {
   appliedEffort,
   FLASH_MODEL_ID,
   ModelChoiceContext,
+  sameSides,
   V4_PRO_MODEL_ID,
   type ModelChoice,
 } from "@/lib/model-choice";
@@ -51,14 +55,23 @@ function tinyName(model: ModelOption): string {
   return found ? found[1] : model.shortName;
 }
 
-export function ModelModePickerGlass({
-  current: Current,
+// The model and effort panel behind a button: the composer's, and each side's
+// over a Compare column.
+function PickerPopover({
+  choice,
   disabled,
-}: ModelModePickerProps & {
-  current: ComponentType<ComponentProps<typeof ModelModePicker>>;
+  title = "Model",
+  body,
+  button,
+}: {
+  choice: ModelChoice | null;
+  disabled?: boolean;
+  title?: string;
+  // Replaces the model page.
+  body?: (close: () => void) => ReactNode;
+  // What the button is named and shows.
+  button: ComponentProps<"button"> & { "data-testid"?: string };
 }): JSX.Element {
-  void Current;
-  const choice = useContext(ModelChoiceContext);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<"model" | "other">("model");
   const [side, setSide] = useState<"top" | "bottom">("top");
@@ -81,17 +94,8 @@ export function ModelModePickerGlass({
           );
     target?.focus();
   }, [open, page]);
-  const model = choice?.model;
-  const effort = choice && model ? appliedEffort(model, choice.effort) : null;
-  const label = model
-    ? effort
-      ? `${model.name} · ${EFFORTS[effort].label}. Model and effort. Change.`
-      : `${model.name}. Model. Change.`
-    : "Model";
-
   return (
     <>
-      <span hidden data-glass-mount="model-mode-picker-glass" />
       <PopoverGlass
         sheet
         open={open}
@@ -119,33 +123,11 @@ export function ModelModePickerGlass({
         <PopoverGlassTrigger
           disabled={disabled || !choice}
           render={
-            <button
-              ref={triggerRef}
-              type="button"
-              dir="ltr"
-              aria-label={label}
-              data-testid="model-mode-trigger"
-              className="g-model-pill"
-            >
-              <span className="g-model-pill-label">
-                <span className="g-model-pill-full">
-                  {model?.shortName ?? "Model"}
-                </span>
-                {model ? (
-                  <span className="g-model-pill-tiny">{tinyName(model)}</span>
-                ) : null}
-              </span>
-              {effort ? <EffortTagGlass effort={effort} /> : null}
-              <ChevronDown
-                aria-hidden
-                className="g-model-chev rtl-flip"
-                size={17}
-              />
-            </button>
+            <button ref={triggerRef} type="button" dir="ltr" {...button} />
           }
         />
         <PopoverGlassContent
-          title={page === "other" ? "Other Models" : "Model"}
+          title={page === "other" ? "Other Models" : title}
           width={360}
           side={side}
           align="end"
@@ -154,7 +136,9 @@ export function ModelModePickerGlass({
         >
           {choice ? (
             <div className="g-model-pane" ref={paneRef}>
-              {page === "other" ? (
+              {body ? (
+                body(() => setOpen(false))
+              ) : page === "other" ? (
                 <OtherModels
                   choice={choice}
                   onAddKey={() => {
@@ -176,6 +160,298 @@ export function ModelModePickerGlass({
           ) : null}
         </PopoverGlassContent>
       </PopoverGlass>
+    </>
+  );
+}
+
+export function ModelModePickerGlass({
+  current: Current,
+  disabled,
+}: ModelModePickerProps & {
+  current: ComponentType<ComponentProps<typeof ModelModePicker>>;
+}): JSX.Element {
+  void Current;
+  const choice = useContext(ModelChoiceContext);
+  const model = choice?.model;
+  const effort = choice && model ? appliedEffort(model, choice.effort) : null;
+  const label = model
+    ? effort
+      ? `${model.name} · ${EFFORTS[effort].label}. Model and effort. Change.`
+      : `${model.name}. Model. Change.`
+    : "Model";
+
+  return (
+    <>
+      <span hidden data-glass-mount="model-mode-picker-glass" />
+      {choice?.compare ? (
+        <ComparePicker choice={choice} disabled={disabled} />
+      ) : (
+        <PickerPopover
+          choice={choice}
+          disabled={disabled}
+          button={{
+            "aria-label": label,
+            "data-testid": "model-mode-trigger",
+            className: "g-model-pill",
+            children: (
+              <>
+                <span className="g-model-pill-label">
+                  <span className="g-model-pill-full">
+                    {model?.shortName ?? "Model"}
+                  </span>
+                  {model ? (
+                    <span className="g-model-pill-tiny">{tinyName(model)}</span>
+                  ) : null}
+                </span>
+                {effort ? <EffortTagGlass effort={effort} /> : null}
+                <ChevronDown
+                  aria-hidden
+                  className="g-model-chev rtl-flip"
+                  size={17}
+                />
+              </>
+            ),
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// One Compare side as the panel reads a chat's choice. Nothing set here leaves
+// the comparison.
+function sideChoice(choice: ModelChoice, index: 0 | 1): ModelChoice | null {
+  const side = choice.compare?.sides[index];
+  const model = choice.models.find((item) => item.id === side?.modelId);
+  if (!choice.compare || !side || !model) return null;
+  const { setSide } = choice.compare;
+  return {
+    ...choice,
+    compare: undefined,
+    comparing: { searchWanted: choice.compare.searchWanted },
+    model,
+    refused: null,
+    effort: side.effort,
+    effortHeld: false,
+    noteAccepted: true,
+    deepResearch: false,
+    messages: [],
+    signIn: () => choice.compare?.signIn(index),
+    selectModel: (modelId) => setSide(index, { ...side, modelId }),
+    selectEffort: (effort) => setSide(index, { ...side, effort }),
+  };
+}
+
+const SIDE_NAMES = ["First", "Second"] as const;
+
+export function CompareSideButton({ index }: { index: 0 | 1 }): JSX.Element {
+  const context = useContext(ModelChoiceContext);
+  const choice = context ? sideChoice(context, index) : null;
+  const effort = choice ? appliedEffort(choice.model, choice.effort) : null;
+  const which = SIDE_NAMES[index];
+  return (
+    <PickerPopover
+      choice={choice}
+      title={`${which} Model`}
+      button={{
+        className: "g-model-pill g-compare-pill-btn",
+        "aria-label": choice
+          ? `${which} model: ${sideName(choice.model, choice.effort)}. Change.`
+          : `${which} model`,
+        children: (
+          <>
+            <span className="g-compare-clip">{choice?.model.shortName}</span>
+            {effort ? <EffortTagGlass effort={effort} /> : null}
+            <ChevronDown aria-hidden className="rtl-flip" size={17} />
+          </>
+        ),
+      }}
+    />
+  );
+}
+
+// The composer's button in Compare: both sides, changed in one panel.
+function ComparePicker({
+  choice,
+  disabled,
+}: {
+  choice: ModelChoice;
+  disabled?: boolean;
+}): JSX.Element {
+  const sides = [sideChoice(choice, 0), sideChoice(choice, 1)];
+  const [first, second] = sides;
+  const shown = sides.map((side) =>
+    side ? appliedEffort(side.model, side.effort) : null,
+  );
+  // One model at two efforts is named once.
+  const one = !!first && !!second && first.model.id === second.model.id;
+  const label =
+    first && second
+      ? `${sideName(first.model, first.effort)} + ${
+          one && shown[1]
+            ? EFFORTS[shown[1]].label
+            : sideName(second.model, second.effort)
+        }. Models being compared. Change.`
+      : "Models being compared";
+
+  return (
+    <PickerPopover
+      choice={choice}
+      disabled={disabled}
+      title="Compare Models"
+      body={(close) => <CompareModels choice={choice} close={close} />}
+      button={{
+        "aria-label": label,
+        "data-testid": "model-mode-trigger",
+        className: "g-model-pill g-model-pill-pair",
+        children: (
+          <>
+            {sides.map((side, index) => (
+              <Fragment key={index}>
+                {index ? <span aria-hidden>+</span> : null}
+                {side && !(index === 1 && one) ? (
+                  <span className="g-model-pill-label">
+                    <span className="g-model-pill-full">
+                      {side.model.shortName}
+                    </span>
+                    <span className="g-model-pill-tiny">
+                      {tinyName(side.model)}
+                    </span>
+                  </span>
+                ) : null}
+                {shown[index] ? <EffortTagGlass effort={shown[index]} /> : null}
+              </Fragment>
+            ))}
+            <ChevronDown aria-hidden className="g-model-chev rtl-flip" size={17} />
+          </>
+        ),
+      }}
+    />
+  );
+}
+
+// A side's menu: the DeepSeek models with their prices, then those the person
+// has a key for. A chosen model whose key is gone stays listed.
+function sideOptions(side: ModelChoice): PickOption[] {
+  const { models, model, guest } = side;
+  const canSearch = models.some(
+    (item) => item.available && item.supportsWebSearch,
+  );
+  return models
+    .filter(
+      (item) =>
+        item.providerId === "deepseek" ||
+        (!guest && (item.available || item.id === model.id)),
+    )
+    .map((item) => {
+      const deepseek = item.providerId === "deepseek";
+      const locked = guest && item.requiresAccount;
+      const note = locked
+        ? `Sign in to use ${item.shortName}.`
+        : !item.available
+          ? item.requiresOwnKey
+            ? `Needs your ${item.providerLabel} key`
+            : "Not available right now"
+          : deepseek
+            ? price(item)
+            : "";
+      const cantSearch =
+        !guest &&
+        side.comparing?.searchWanted &&
+        canSearch &&
+        !item.supportsWebSearch
+          ? "Can't search"
+          : "";
+      return {
+        value: item.id,
+        label: deepseek ? item.shortName : item.name,
+        head: deepseek ? undefined : item.providerLabel,
+        subtitle: [note, cantSearch].filter(Boolean).join(" · ") || undefined,
+        disabled: !locked && !item.available,
+        testId: `model-option-${item.id}`,
+      };
+    });
+}
+
+function CompareModels({
+  choice,
+  close,
+}: {
+  choice: ModelChoice;
+  close: () => void;
+}): JSX.Element {
+  const same =
+    !!choice.compare && sameSides(choice.models, choice.compare.sides);
+  return (
+    <>
+      {([0, 1] as const).map((index) => {
+        const side = sideChoice(choice, index);
+        if (!side) return null;
+        const which = SIDE_NAMES[index];
+        const { model, guest } = side;
+        const effort = appliedEffort(model, side.effort);
+        return (
+          <div
+            key={index}
+            role="group"
+            aria-label={which}
+            data-testid={`compare-side-${index}`}
+            className="g-compare-side"
+          >
+            <section className="g-grp">
+              <h3>{which}</h3>
+              <CardGlass>
+                <PickMenu
+                  label="Model"
+                  name={`${which} model, ${model.shortName}`}
+                  value={model.shortName}
+                  selected={model.id}
+                  width={280}
+                  options={sideOptions(side)}
+                  onPick={(id) => {
+                    haptic("selection");
+                    const picked = side.models.find((item) => item.id === id);
+                    if (guest && picked?.requiresAccount) {
+                      close();
+                      side.signIn();
+                    } else {
+                      side.selectModel(id);
+                    }
+                  }}
+                />
+              </CardGlass>
+            </section>
+            <section className="g-grp">
+              {effort ? (
+                <SegmentGlass
+                  label={`${which} effort`}
+                  value={effort}
+                  options={model.efforts.map((value) => ({
+                    value,
+                    label: EFFORTS[value].label,
+                    testId: `effort-option-${value}`,
+                  }))}
+                  onChange={(value) => {
+                    haptic("selection");
+                    side.selectEffort(value as EffortId);
+                  }}
+                />
+              ) : (
+                <p className="g-ft">{model.name} has no effort setting.</p>
+              )}
+            </section>
+          </div>
+        );
+      })}
+      <p className="g-ft g-compare-foot-line" role="status">
+        {same ? (
+          <span className="g-compare-same">
+            Both sides are the same. Change a model or an effort.
+          </span>
+        ) : (
+          "Effort here is for this comparison only."
+        )}
+      </p>
     </>
   );
 }
@@ -304,9 +580,16 @@ function ModelRadios({
           const unread = unreadableInChat(model, choice.messages);
           const notes = [
             line(model),
-            model.available ? "" : "Not available right now",
+            model.available
+              ? ""
+              : choice.comparing && model.requiresOwnKey
+                ? `Needs your ${model.providerLabel} key`
+                : "Not available right now",
             unread ? `Can't read the ${unread} in this chat` : "",
-            !choice.guest && canSearch && !model.supportsWebSearch
+            !choice.guest &&
+            choice.comparing?.searchWanted !== false &&
+            canSearch &&
+            !model.supportsWebSearch
               ? "Can't search"
               : "",
           ].filter(Boolean);
@@ -352,13 +635,22 @@ function effortNote(choice: ModelChoice, shown: EffortId): string {
   if (openai && effort === "max") {
     return "OpenAI models stop at High. Max is kept for DeepSeek models.";
   }
+  if (openai && effort === "off" && shown !== "off") {
+    return `${model.shortName} can't answer without thinking. ${
+      choice.comparing
+        ? "For this comparison only."
+        : "Instant is kept for your other chats."
+    }`;
+  }
   const does = `${EFFORTS[shown].description}${
     openai && shown === "low" ? " OpenAI calls this medium." : ""
   }`;
   if (effortHeld && effort !== "high") {
     return `${does} This chat keeps ${EFFORTS[effort].label} from before. A choice here applies to all your chats.`;
   }
-  return `${does} Applies to all your chats.`;
+  return `${does} ${
+    choice.comparing ? "For this comparison only." : "Applies to all your chats."
+  }`;
 }
 
 function ModelPage({
@@ -437,8 +729,10 @@ function ModelPage({
           </>
         ) : (
           <p className="g-ft">
-            {model.name} has no effort setting. {EFFORTS[choice.effort].label}{" "}
-            is kept for your other chats.
+            {model.name} has no effort setting.
+            {choice.comparing
+              ? null
+              : ` ${EFFORTS[choice.effort].label} is kept for your other chats.`}
           </p>
         )}
       </section>

@@ -9,39 +9,13 @@ import {
   setGlassToolToggle,
 } from "./glass-helpers";
 import {
+  createAccount,
   modelModeTrigger,
+  openFromSidebar,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
 import { BE_URL } from "./shared-config";
-
-async function withoutSmartSearch(page: Page): Promise<void> {
-  await page.route("**/api/bootstrap", async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as {
-      modelTiers?: Array<{
-        id: string;
-        supportsWebSearch: boolean;
-        providerOptions?: Array<{ supportsWebSearch: boolean }>;
-      }>;
-    };
-    if (body.modelTiers) {
-      body.modelTiers = body.modelTiers.map((tier) =>
-        tier.id === "smart"
-          ? {
-              ...tier,
-              supportsWebSearch: false,
-              providerOptions: tier.providerOptions?.map((option) => ({
-                ...option,
-                supportsWebSearch: false,
-              })),
-            }
-          : tier,
-      );
-    }
-    await route.fulfill({ response, json: body });
-  });
-}
 
 async function enableCompare(page: Page): Promise<void> {
   const phone = (page.viewportSize()?.width ?? 1280) < 768;
@@ -61,20 +35,116 @@ async function enableCompare(page: Page): Promise<void> {
   ).toBeAttached();
 }
 
-async function pickWideTier(
+const FLASH = "deepseek-flash";
+const V4_PRO = "deepseek-v4-pro";
+const SIDES = ["First", "Second"] as const;
+
+function sideButton(page: Page, slot: 0 | 1): Locator {
+  return page.getByRole("button", { name: new RegExp(`^${SIDES[slot]} model:`) });
+}
+
+async function pickSide(
   page: Page,
   slot: 0 | 1,
-  tierLabel: string,
+  testIds: string[],
 ): Promise<void> {
-  const menuName = slot === 0 ? "First model" : "Second model";
-  if ((await page.getByRole("menu").count()) > 0) {
-    await page.keyboard.press("Escape");
+  await sideButton(page, slot).click();
+  for (const id of testIds) await page.getByTestId(id).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId(testIds[0]!)).toHaveCount(0);
+}
+
+type Sent = { modelId?: string; effort?: string; webSearch?: boolean };
+
+function sentBodies(page: Page): Sent[] {
+  const bodies: Sent[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "POST") return;
+    if (!/\/api\/conversations\/[^/]+\/messages$/.test(request.url())) return;
+    bodies.push(request.postDataJSON() as Sent);
+  });
+  return bodies;
+}
+
+type StubModel = { id: string; available: boolean; supportsWebSearch: boolean };
+
+async function patchModels(
+  page: Page,
+  patch: (model: StubModel) => void,
+): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.models.forEach(patch);
+    await route.fulfill({ response, json: body });
+  });
+}
+
+const SONNET = "claude-sonnet-4-6";
+
+// A chat on Claude Sonnet, opened; `key` is whether its key is still there.
+async function openClaudeChat(page: Page, key: boolean): Promise<void> {
+  await enableGlass(page);
+  await hideNextDevOverlay(page);
+  await createAccount(page);
+  const added = await page.request.put(`${BE_URL}/api/account/byok`, {
+    data: { provider: "anthropic", apiKey: "sk-ant-test-0123456789" },
+  });
+  expect(added.ok()).toBe(true);
+  const created = await page.request.post(`${BE_URL}/api/conversations`, {
+    data: { selectedModelId: SONNET },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = (await created.json()) as { id: string };
+  const sent = await page.request.post(
+    `${BE_URL}/api/conversations/${id}/messages`,
+    {
+      data: {
+        clientMessageId: crypto.randomUUID(),
+        modelId: SONNET,
+        text: "a claude chat",
+      },
+    },
+  );
+  expect(sent.ok()).toBe(true);
+  if (!key) {
+    const removed = await page.request.delete(
+      `${BE_URL}/api/account/byok/anthropic`,
+    );
+    expect(removed.ok()).toBe(true);
   }
-  await page.getByRole("button", { name: menuName }).click();
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await openFromSidebar(page, id);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+}
+
+async function signUp(page: Page): Promise<void> {
+  await page.getByText("Create Account", { exact: true }).first().click();
+  await page.getByLabel("Email").fill(`compare-${Date.now()}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("supersecret");
   await page
-    .getByRole("menu", { name: menuName })
-    .getByRole("menuitemradio", { name: new RegExp(`^${tierLabel}\\b`) })
+    .getByRole("button", { name: "Create Account", exact: true })
+    .last()
     .click();
+  await expect(page.getByTestId("guest-sign-in-copy")).toHaveCount(0);
+}
+
+async function closeCompare(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Close Compare" }).click();
+  await expect(page.getByTestId("compare-view")).toHaveCount(0);
+}
+
+// A model that can't search, in the list Compare reads.
+async function withoutProSearch(page: Page): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const model of body.models) {
+      if (model.id === V4_PRO) model.supportsWebSearch = false;
+    }
+    await route.fulfill({ response, json: body });
+  });
 }
 
 async function sendCompare(page: Page, text: string): Promise<void> {
@@ -101,37 +171,6 @@ async function expectDone(page: Page, count: number): Promise<void> {
   await expect(
     page.locator('[data-testid="assistant-message"][data-status="done"]'),
   ).toHaveCount(count, { timeout: 15_000 });
-}
-
-async function grantPro(page: Page): Promise<void> {
-  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const upgrade = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
-    data: { email: `compare-pro-${unique}@example.com`, password: "pro-e2e-pass" },
-  });
-  expect(upgrade.ok()).toBe(true);
-  const checkout = await page.request.post(`${BE_URL}/api/billing/checkout`, {
-    data: { kind: "pro_subscription" },
-  });
-  expect(checkout.ok()).toBe(true);
-  const { url } = (await checkout.json()) as { url: string };
-  const userId = new URL(url, BE_URL).searchParams.get("user");
-  const webhook = await page.request.post(`${BE_URL}/api/billing/webhook`, {
-    data: {
-      id: `evt_compare_${unique}`,
-      type: "customer.subscription.created",
-      created: Math.floor(Date.now() / 1000),
-      data: {
-        object: {
-          id: `sub_compare_${unique}`,
-          customer: `cus_compare_${unique}`,
-          status: "active",
-          current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
-          metadata: { user_id: userId },
-        },
-      },
-    },
-  });
-  expect(webhook.ok()).toBe(true);
 }
 
 async function box(locator: Locator) {
@@ -173,20 +212,247 @@ test.describe("glass compare", () => {
     );
   });
 
-  test("wide menus list a tier that is not already selected", async ({
+  test("each side picks its own model and effort, for the comparison only", async ({
     page,
   }) => {
-    await enableGlass(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await enableCompare(page);
-    await page.getByRole("button", { name: "First model" }).click();
-    const menu = page.getByRole("menu", { name: "First model" });
-    await expect(menu.getByRole("menuitemradio", { name: /^Smart\b/ })).toBeVisible({
-      timeout: 10_000,
+    await openCompare(page, 1280, { signedIn: true });
+    const composer = modelModeTrigger(page);
+    await expect(composer).toHaveAccessibleName(
+      "V4.1 Flash · High + V4 Pro · High. Models being compared. Change.",
+    );
+    await pickSide(page, 1, [`model-option-${FLASH}`, "effort-option-max"]);
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · Max. Change.",
+    );
+    // One model at two efforts is named once.
+    await expect(composer).toHaveAccessibleName(
+      "V4.1 Flash · High + Max. Models being compared. Change.",
+    );
+    const bodies = sentBodies(page);
+    await sendCompare(page, "Two efforts");
+    await expectDone(page, 2);
+    expect(bodies.map((body) => [body.modelId, body.effort]).sort()).toEqual([
+      [FLASH, "high"],
+      [FLASH, "max"],
+    ]);
+    // Neither the person's effort nor their default model moved.
+    const stored = await page.request.get(`${BE_URL}/api/bootstrap`);
+    expect((await stored.json()).modelDefaults).toMatchObject({
+      defaultModelId: FLASH,
+      defaultEffort: null,
     });
-    await menu.getByRole("menuitemradio", { name: /^Smart\b/ }).click();
-    await expect(page.getByTestId("compare-slot-0")).toContainText("Smart");
+  });
+
+  test("equal sides can't be sent until one changes", async ({ page }) => {
+    await openCompare(page, 390, { signedIn: true });
+    const bodies = sentBodies(page);
+    await page.getByRole("button", { name: "Change Models" }).click();
+    const second = page.getByTestId("compare-side-1");
+    await second.getByRole("button", { name: "Second model, V4 Pro" }).click();
+    await page.getByTestId(`model-option-${FLASH}`).click();
+    await expect(
+      page.getByText("Both sides are the same. Change a model or an effort."),
+    ).toBeVisible();
+    // Both sides and the last line, without scrolling.
+    await expect
+      .poll(() =>
+        second.evaluate((node) => {
+          const pane = node.closest(".g-pane")!;
+          return pane.scrollHeight - pane.clientHeight;
+        }),
+      )
+      .toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("composer-textarea").fill("Nothing to compare");
+    await expect(page.getByTestId("model-note")).toContainText(
+      "Both sides are V4.1 Flash · High. Change one to compare.",
+    );
+    await expect(page.getByTestId("composer-send")).toBeDisabled();
+    await page.getByTestId("composer-textarea").press("Enter");
+    await page.getByRole("button", { name: "Change models", exact: true }).click();
+    await second.getByTestId("effort-option-low").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("model-note")).toHaveCount(0);
+    expect(bodies).toHaveLength(0);
+    await page.getByTestId("composer-send").click();
+    await expectDone(page, 2);
+  });
+
+  test("a side that switches to the other's model says so", async ({ page }) => {
+    await openCompare(page, 1280, { signedIn: true });
+    await sendCompare(page, "FORCE_V4_PRO_DOWN: same answer twice");
+    await expectDone(page, 2);
+    const note = "Both answers now come from the same model and effort.";
+    // In the switched answer's own note, after what happened.
+    await expect(
+      page
+        .getByTestId("compare-column")
+        .nth(1)
+        .getByTestId("attribution-substitution"),
+    ).toContainText(`which wasn't available. ${note}`);
+    await expect(page.getByTestId("compare-column").nth(0)).not.toContainText(note);
+  });
+
+  test("at 320 with the largest text, two Instant sides leave the placeholder whole", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await enableGlass(page);
+    await hideNextDevOverlay(page);
+    await createAccount(page);
+    await gotoWithGlass(page, "/?text=AX5");
+    await waitForBootstrap(page);
+    await modelModeTrigger(page).click();
+    await page.getByTestId("effort-option-off").click();
+    await page.keyboard.press("Escape");
+    await enableCompare(page);
+    await expect(modelModeTrigger(page)).toHaveAccessibleName(
+      "V4.1 Flash · Instant + V4 Pro · Instant. Models being compared. Change.",
+    );
+    const field = page.getByTestId("composer-textarea");
+    // Whole or gone, never cut off.
+    await expect
+      .poll(() =>
+        field.evaluate((node: HTMLTextAreaElement) => {
+          const style = getComputedStyle(node);
+          const canvas = document.createElement("canvas").getContext("2d")!;
+          canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          return canvas.measureText(node.placeholder).width - node.clientWidth;
+        }),
+      )
+      .toBeLessThanOrEqual(0);
+    await expect(field).toHaveAccessibleName("Message Glassbell");
+    const card = await box(page.locator(".g-composer-card"));
+    const pill = await box(modelModeTrigger(page));
+    expect(pill.height).toBeGreaterThanOrEqual(44);
+    expect(pill.x + pill.width).toBeLessThanOrEqual(card.x + card.width);
+  });
+
+  test("a side without its key can't be sent", async ({ page }) => {
+    await openClaudeChat(page, false);
+    const bodies = sentBodies(page);
+    await enableCompare(page);
+    const line = "Sonnet 4.6 needs your Anthropic key.";
+    await expect(page.getByTestId("model-note")).toContainText(line);
+    await page.getByTestId("composer-textarea").fill("No key");
+    await expect(page.getByTestId("composer-send")).toBeDisabled();
+    await page.getByTestId("composer-textarea").press("Enter");
+    await page.getByRole("button", { name: "Change models", exact: true }).click();
+    await page
+      .getByTestId("compare-side-0")
+      .getByRole("button", { name: "First model, Sonnet 4.6" })
+      .click();
+    const kept = page.getByTestId(`model-option-${SONNET}`);
+    await expect(kept).toHaveAttribute("aria-checked", "true");
+    await expect(kept).toHaveAttribute("aria-disabled", "true");
+    await expect(kept).toContainText("Needs your Anthropic key");
+    await page.keyboard.press("Escape");
+    await expect(kept).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("compare-side-0")).toHaveCount(0);
+    // The picker over its column keeps it too.
+    await sideButton(page, 0).click();
+    const row = page.getByTestId(`model-option-${SONNET}`);
+    await expect(row).toHaveAttribute("aria-checked", "true");
+    await expect(row).toHaveAttribute("aria-disabled", "true");
+    await expect(row).toContainText("Needs your Anthropic key");
+    expect(bodies).toHaveLength(0);
+  });
+
+  test("Claude compares with V4.1 Flash while V4 Pro is unavailable", async ({
+    page,
+  }) => {
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.available = false;
+    });
+    await openClaudeChat(page, true);
+    await enableCompare(page);
+    await expect(sideButton(page, 0)).toHaveAccessibleName(
+      "First model: Sonnet 4.6. Change.",
+    );
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · High. Change.",
+    );
+    await expect(page.getByTestId("model-note")).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  test("a changed pair stays for this account only", async ({ page }) => {
+    await openCompare(page, 1280);
+    await pickSide(page, 1, ["effort-option-low"]);
+    await closeCompare(page);
+    await enableCompare(page);
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · Low. Change.",
+    );
+    await closeCompare(page);
+
+    await modelModeTrigger(page).click();
+    await page.getByTestId("model-sign-in").click();
+    await signUp(page);
+    await enableCompare(page);
+    // The first opening again: the chat, now on V4 Pro, against V4.1 Flash,
+    // and not the Low the guest left.
+    await expect(sideButton(page, 0)).toHaveAccessibleName(
+      "First model: V4 Pro · High. Change.",
+    );
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · High. Change.",
+    );
+  });
+
+  test("signing in from a side leaves the chat's model alone", async ({
+    page,
+  }) => {
+    await openCompare(page, 1280);
+    await sideButton(page, 1).click();
+    await page.getByTestId("model-sign-in").click();
+    await signUp(page);
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4 Pro · Instant. Change.",
+    );
+    await expect(page.getByTestId("toast-glass")).toContainText("Signed in.");
+    await expect(page.getByText("This chat uses V4 Pro")).toHaveCount(0);
+    await closeCompare(page);
+    await expect(modelModeTrigger(page)).toHaveAccessibleName(
+      "DeepSeek V4.1 Flash · High. Model and effort. Change.",
+    );
+  });
+
+  test("when neither side can search, the globe says so for both", async ({
+    page,
+  }) => {
+    // Another model still can, so the globe stays.
+    await patchModels(page, (model) => {
+      if (model.id === FLASH || model.id === V4_PRO) {
+        model.supportsWebSearch = false;
+      } else if (model.id === SONNET) {
+        model.available = true;
+        model.supportsWebSearch = true;
+      }
+    });
+    await openCompare(page, 1280, { signedIn: true });
+    const globe = page.getByTestId("composer-search-toggle");
+    await expect(globe).toHaveAccessibleName(
+      "Can't Search with either model. Change models.",
+    );
+    await globe.click();
+    await expect(page.getByTestId("compare-side-0")).toBeVisible();
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  test("a guest compares V4.1 Flash at two efforts", async ({ page }) => {
+    await openCompare(page, 1280);
+    await expect(modelModeTrigger(page)).toHaveAccessibleName(
+      "V4.1 Flash · High + Instant. Models being compared. Change.",
+    );
+    const bodies = sentBodies(page);
+    await sendCompare(page, "As a guest");
+    await expectDone(page, 2);
+    expect(bodies.map((body) => [body.modelId, body.effort]).sort()).toEqual([
+      [FLASH, "high"],
+      [FLASH, "off"],
+    ]);
   });
 
   test("mouse model pills are 36 px tall", async ({ page }) => {
@@ -196,7 +462,7 @@ test.describe("glass compare", () => {
     for (const width of [1440, 820]) {
       await page.setViewportSize({ width, height: 900 });
       await enableCompare(page);
-      const pill = page.getByRole("button", { name: "First model" });
+      const pill = sideButton(page, 0);
       await expect(pill).toBeVisible();
       const box = await pill.boundingBox();
       expect(Math.round(box?.height ?? 0)).toBe(36);
@@ -205,39 +471,14 @@ test.describe("glass compare", () => {
     }
   });
 
-  test("choosing the other side's model swaps the two", async ({ page }) => {
-    await enableGlass(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await enableCompare(page);
-    await expect(page.getByTestId("compare-tier-bar")).toBeVisible();
-
-    const first = page.getByTestId("compare-slot-0");
-    const second = page.getByTestId("compare-slot-1");
-    const firstBefore = (await first.innerText()).trim();
-    const secondBefore = (await second.innerText()).trim();
-    expect(firstBefore).not.toEqual(secondBefore);
-
-    await first.getByRole("button").click();
-    const secondLabel = secondBefore.split(/\s+/)[0] ?? secondBefore;
-    const firstLabel = firstBefore.split(/\s+/)[0] ?? firstBefore;
-    await page
-      .getByRole("menuitemradio", { name: new RegExp(`^${secondLabel}\\b`) })
-      .click();
-
-    await expect(first).toContainText(secondLabel);
-    await expect(second).toContainText(firstLabel);
-  });
-
   test("changing models keeps answers until the next send", async ({
     page,
   }) => {
     await enableGlass(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await signInAsNewAccount(page);
     await enableCompare(page);
-    await pickWideTier(page, 0, "Fast");
-    await pickWideTier(page, 1, "Smart");
     await sendCompare(page, "Keep these answers");
     const columns = page.getByTestId("compare-column");
     await expect(columns.nth(0).getByTestId("assistant-message")).toHaveAttribute(
@@ -254,7 +495,7 @@ test.describe("glass compare", () => {
       .textContent();
     expect(kept).not.toBeNull();
 
-    await pickWideTier(page, 0, "Smart");
+    await pickSide(page, 0, ["effort-option-low"]);
     await expect(page.getByText("It starts a new comparison.")).toBeVisible();
     await expect(columns.nth(0).getByTestId("assistant-answer")).toHaveText(kept!);
   });
@@ -278,53 +519,20 @@ test.describe("glass compare", () => {
   });
 
   test("each side searches on its own", async ({ page }) => {
-    await withoutSmartSearch(page);
-
-    await enableGlass(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await signInAsNewAccount(page);
-    await enableCompare(page);
-    await pickWideTier(page, 0, "Fast");
-    await pickWideTier(page, 1, "Smart");
-
-    const bodies: Array<{ webSearch?: boolean; tierId?: string }> = [];
-    page.on("request", (request) => {
-      if (request.method() !== "POST") return;
-      if (!/\/api\/conversations\/[^/]+\/messages$/.test(request.url())) return;
-      bodies.push(
-        request.postDataJSON() as { webSearch?: boolean; tierId?: string },
-      );
-    });
-
+    await withoutProSearch(page);
+    await openCompare(page, 1280, { signedIn: true });
+    const bodies = sentBodies(page);
     await sendCompare(page, "Compare one side cannot search");
     await expect.poll(() => bodies.length, { timeout: 15_000 }).toBe(2);
-    expect(bodies.find((body) => body.tierId === "fast")?.webSearch).toBe(true);
-    expect(bodies.find((body) => body.tierId === "smart")?.webSearch).not.toBe(
-      true,
-    );
+    expect(bodies.find((body) => body.modelId === FLASH)?.webSearch).toBe(true);
+    expect(bodies.find((body) => body.modelId === V4_PRO)?.webSearch).not.toBe(true);
 
-    const fastColumn = page.locator(
-      '[data-testid="compare-column"][data-tier="fast"]',
-    );
-    const smartColumn = page.locator(
-      '[data-testid="compare-column"][data-tier="smart"]',
-    );
-    await expect(fastColumn.getByTestId("assistant-message")).toHaveAttribute(
-      "data-status",
-      "done",
-      { timeout: 15_000 },
-    );
-    await expect(smartColumn.getByTestId("assistant-message")).toHaveAttribute(
-      "data-status",
-      "done",
-      { timeout: 15_000 },
-    );
-    await expect(fastColumn).toHaveAttribute("data-search-state", "requested");
-    await expect(smartColumn).toHaveAttribute("data-search-state", "unsupported");
-    await expect(smartColumn.getByText("Smart can't search the web.")).toBeVisible({
-      timeout: 15_000,
-    });
+    const flash = page.locator(`[data-testid="compare-column"][data-model="${FLASH}"]`);
+    const pro = page.locator(`[data-testid="compare-column"][data-model="${V4_PRO}"]`);
+    await expectDone(page, 2);
+    await expect(flash).toHaveAttribute("data-search-state", "requested");
+    await expect(pro).toHaveAttribute("data-search-state", "unsupported");
+    await expect(pro.getByText("V4 Pro can't search the web.")).toBeVisible();
     // A bootstrap request may still be in the route when the test ends.
     await page.unrouteAll({ behavior: "wait" });
   });
@@ -597,7 +805,7 @@ test.describe("glass compare follows the design", () => {
   test("a model button fills its frame and rounds with it", async ({ page }) => {
     await openCompare(page, 1280);
     const frame = page.locator(".g-compare-pill").first();
-    const button = page.getByRole("button", { name: "First model" });
+    const button = sideButton(page, 0);
     const outer = await box(frame);
     const inner = await box(button);
     expect(Math.round(inner.width)).toBe(Math.round(outer.width));
@@ -607,7 +815,7 @@ test.describe("glass compare follows the design", () => {
       ),
     ).toBeGreaterThanOrEqual(inner.height / 2);
     await page.mouse.click(outer.x + outer.width - 4, outer.y + outer.height / 2);
-    await expect(page.getByRole("menu", { name: "First model" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeVisible();
   });
 
   for (const width of [390, 1280]) {
@@ -676,41 +884,29 @@ test.describe("glass compare follows the design", () => {
     await expect(column.locator(".g-compare-foot .g-attr")).toHaveText(/\S/);
   });
 
-  test("Auto is not offered, and an Auto chat compares Fast first", async ({
-    page,
-  }) => {
-    await openCompare(page, 1280);
-    await expect(page.getByTestId("compare-slot-0")).toContainText("Fast");
-    await expect(page.getByTestId("compare-slot-1")).toContainText("Smart");
-    await page.getByRole("button", { name: "First model" }).click();
-    const options = page
-      .getByRole("menu", { name: "First model" })
-      .getByRole("menuitemradio");
-    await expect(options).toHaveCount(2);
-    await expect(options.filter({ hasText: "Auto" })).toHaveCount(0);
-  });
-
-  test("a chosen model goes first, against the best other one", async ({
-    page,
-  }) => {
+  test("a chosen model goes first, against the other one", async ({ page }) => {
     await enableGlass(page);
-    await grantPro(page);
     await gotoWithGlass(page);
     await waitForBootstrap(page);
-    // The current picker's menu, once open, is not swapped for the glass one.
+    await signInAsNewAccount(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
     await expect(
       page.locator('[data-glass-mount="model-mode-picker-glass"]'),
     ).toBeAttached({ timeout: 15_000 });
     await modelModeTrigger(page).click();
-    // V4 Pro is what Compare's "Smart" side runs.
-    const v4Pro = page.getByTestId("model-option-deepseek-v4-pro");
+    const v4Pro = page.getByTestId(`model-option-${V4_PRO}`);
     await v4Pro.click();
     await expect(v4Pro).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("radiogroup", { name: "Model" })).toHaveCount(0);
     await enableCompare(page);
-    await expect(page.getByTestId("compare-slot-0")).toContainText("Smart");
-    await expect(page.getByTestId("compare-slot-1")).toContainText("Pro");
+    await expect(sideButton(page, 0)).toHaveAccessibleName(
+      "First model: V4 Pro · High. Change.",
+    );
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · High. Change.",
+    );
   });
 
   test("arrow keys move the phone switch and its focus", async ({ page }) => {
@@ -725,33 +921,39 @@ test.describe("glass compare follows the design", () => {
     await expect(tabs.nth(0)).toHaveAttribute("aria-checked", "true");
   });
 
-  test("Can't search follows this chat's Web Search setting", async ({
-    page,
-  }) => {
-    await withoutSmartSearch(page);
-    await enableGlass(page);
-    await gotoWithGlass(page);
-    await waitForBootstrap(page);
-    await signInAsNewAccount(page);
-    await setGlassToolToggle(page, "web-search-toggle", false);
-    await enableCompare(page);
-    await page.getByRole("button", { name: "First model" }).click();
-    const smart = page.getByRole("menuitemradio", { name: /^Smart/ });
-    await expect(smart).toBeVisible();
-    await expect(smart).not.toContainText("Can't search");
-    // A bootstrap request may still be in the route when the test ends.
-    await page.unrouteAll({ behavior: "wait" });
-  });
+  for (const on of [true, false]) {
+    test(`with Web Search ${on ? "on" : "off"}, a model that can't search ${on ? "says so" : "says nothing"}`, async ({
+      page,
+    }) => {
+      await withoutProSearch(page);
+      await enableGlass(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await signInAsNewAccount(page);
+      await setGlassToolToggle(page, "web-search-toggle", on);
+      await enableCompare(page);
+      await sideButton(page, 0).click();
+      const pro = page.getByTestId(`model-option-${V4_PRO}`);
+      await expect(pro).toBeVisible();
+      await expect(pro).toContainText("$");
+      await expect(pro.getByText("Can't search")).toHaveCount(on ? 1 : 0);
+      await expect(
+        page.getByTestId(`model-option-${FLASH}`).getByText("Can't search"),
+      ).toHaveCount(0);
+      // A bootstrap request may still be in the route when the test ends.
+      await page.unrouteAll({ behavior: "wait" });
+    });
+  }
 
   test("a side that can't search says so above its model name", async ({
     page,
   }) => {
-    await withoutSmartSearch(page);
+    await withoutProSearch(page);
     await openCompare(page, 1280, { signedIn: true });
     await sendCompare(page, "One side without search");
     await expectDone(page, 2);
-    const column = page.locator('[data-testid="compare-column"][data-tier="smart"]');
-    const note = column.getByText("Smart can't search the web.");
+    const column = page.locator(`[data-testid="compare-column"][data-model="${V4_PRO}"]`);
+    const note = column.getByText("V4 Pro can't search the web.");
     // Footnote size, the same as the model name under it.
     await expect(note).toHaveCSS(
       "font-size",
@@ -785,10 +987,10 @@ test.describe("glass compare follows the design", () => {
     await expectDone(page, 4);
 
     const columns = page.getByTestId("compare-column");
-    // Columns in order: first question Fast, Smart, then the second's.
+    // Columns in order: first question's two sides, then the second's.
     for (const [index, side, asked] of [
-      [0, "Fast", /first question/],
-      [3, "Smart", /for Second question/],
+      [0, "V4.1 Flash · High", /first question/],
+      [3, "V4 Pro · High", /for Second question/],
     ] as const) {
       const button = columns
         .nth(index)
@@ -803,7 +1005,7 @@ test.describe("glass compare follows the design", () => {
       await expect(button).toHaveAttribute("aria-expanded", "true");
       await expect(
         columns.locator(
-          '[aria-expanded="true"]:is([aria-label="3 sources, Fast"], [aria-label="3 sources, Smart"])',
+          '[aria-expanded="true"]:is([aria-label="3 sources, V4.1 Flash · High"], [aria-label="3 sources, V4 Pro · High"])',
         ),
       ).toHaveCount(1);
       await expect(
@@ -815,12 +1017,12 @@ test.describe("glass compare follows the design", () => {
   test("a failed side has one Try Again, in the error box, for itself", async ({
     page,
   }) => {
-    await openCompare(page, 1280);
+    await openCompare(page, 1280, { signedIn: true });
     const tiers: (string | undefined)[] = [];
     page.on("request", (request) => {
       if (request.method() !== "POST") return;
       if (!/\/api\/conversations\/[^/]+\/messages$/.test(request.url())) return;
-      tiers.push((request.postDataJSON() as { tierId?: string }).tierId);
+      tiers.push((request.postDataJSON() as Sent).modelId);
     });
     await sendCompare(page, "FORCE_ERROR: both sides fail");
 
@@ -840,7 +1042,7 @@ test.describe("glass compare follows the design", () => {
     expect(tiers).toHaveLength(2);
     await columns.nth(1).getByTestId("compare-column-retry").click();
     await expect.poll(() => tiers.length).toBe(3);
-    expect(tiers[2]).toBe("smart");
+    expect(tiers[2]).toBe(V4_PRO);
     // The rerun fails the same way. The other side was never resent.
     await expect(columns.nth(1).getByTestId("assistant-error")).toBeVisible({
       timeout: 15_000,
@@ -852,12 +1054,12 @@ test.describe("glass compare follows the design", () => {
     test(`at ${width} px a blocked side offers editing and review, not Try Again`, async ({
       page,
     }) => {
-      await openCompare(page, width);
+      await openCompare(page, width, { signedIn: true });
       await page.route("**/api/conversations/*/messages", async (route) => {
         const request = route.request();
         if (
           request.method() !== "POST" ||
-          (request.postDataJSON() as { tierId?: string }).tierId !== "fast"
+          (request.postDataJSON() as Sent).modelId !== FLASH
         ) {
           await route.continue();
           return;
@@ -916,24 +1118,6 @@ test.describe("glass compare follows the design", () => {
     test(`at ${width} px the composer's globe, in place of plus, switches this chat`, async ({
       page,
     }) => {
-      // The chat's own model, Auto, can't search; both sides can.
-      await page.route("**/api/bootstrap", async (route) => {
-        const response = await route.fetch();
-        const body = (await response.json()) as {
-          modelTiers: Array<{
-            id: string;
-            supportsWebSearch: boolean;
-            providerOptions?: Array<{ supportsWebSearch: boolean }>;
-          }>;
-        };
-        for (const tier of body.modelTiers.filter((t) => t.id === "auto")) {
-          tier.supportsWebSearch = false;
-          for (const option of tier.providerOptions ?? []) {
-            option.supportsWebSearch = false;
-          }
-        }
-        await route.fulfill({ response, json: body });
-      });
       await openCompare(page, width, { signedIn: true });
       const bodies: Array<{ webSearch?: boolean }> = [];
       const saved: string[] = [];
@@ -981,55 +1165,8 @@ test.describe("glass compare follows the design", () => {
       await expect(page.getByTestId("composer-more-actions")).toBeVisible();
       await field.focus();
       await expect(globe).toHaveAttribute("aria-label", /Search Off|Can't Search/);
-      await page.unrouteAll({ behavior: "wait" });
     });
   }
-
-  test("Can't search follows the provider this chat uses", async ({ page }) => {
-    // A second provider, chosen by this account, whose Smart can't search.
-    await page.route("**/api/bootstrap", async (route) => {
-      const response = await route.fetch();
-      const body = (await response.json()) as {
-        preferences: { defaultProviderId?: string };
-        modelTiers: Array<{
-          id: string;
-          providerOptions?: Array<{
-            providerId: string;
-            label: string;
-            status?: string;
-            supportsWebSearch: boolean;
-          }>;
-        }>;
-      };
-      for (const tier of body.modelTiers) {
-        const options = tier.providerOptions ?? [];
-        if (options[0]) {
-          options.push({
-            ...options[0],
-            providerId: "alt",
-            label: "Alt",
-            // Without a platform key the copied route says "unavailable",
-            // and a chat never starts on such a provider.
-            status: "available",
-            supportsWebSearch: tier.id !== "smart",
-          });
-        }
-      }
-      body.preferences.defaultProviderId = "alt";
-      await route.fulfill({ response, json: body });
-    });
-    await openCompare(page, 1280, { signedIn: true });
-    // The model button names a model, not a provider. Only Alt's Smart can't
-    // search, so the line on Smart alone shows this chat uses Alt.
-    await page.getByRole("button", { name: "First model" }).click();
-    await expect(
-      page.getByRole("menuitemradio", { name: /^Smart/ }),
-    ).toContainText("Can't search");
-    await expect(
-      page.getByRole("menuitemradio", { name: /^Fast/ }),
-    ).not.toContainText("Can't search");
-    await page.unrouteAll({ behavior: "wait" });
-  });
 
   for (const width of [390, 1280]) {
     test(`at ${width} px Compare hides the tools it doesn't send, and keeps them for the chat`, async ({

@@ -508,7 +508,10 @@ export function AssistantMessageGlass({
           hasResearch={subagentSections.length > 0}
         />
         {message.attribution ? (
-          <SwitchNoteGlass attribution={message.attribution} />
+          <SwitchNoteGlass
+            attribution={message.attribution}
+            also={compare?.also}
+          />
         ) : null}
       </Fragment>,
       subagentRoleById)}

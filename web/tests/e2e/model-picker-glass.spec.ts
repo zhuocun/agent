@@ -1846,3 +1846,69 @@ test.describe("default model and effort in Settings", () => {
     });
   }
 });
+
+// o1 takes Low and High only. Stub it as a model the person has a key for.
+async function addO1(page: Page): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const flash = body.models.find((model: { id: string }) => model.id === FLASH);
+    body.models = body.models.filter((model: { id: string }) => model.id !== "o1");
+    body.models.push({
+      ...flash,
+      id: "o1",
+      name: "o1",
+      shortName: "o1",
+      providerId: "openai",
+      providerLabel: "OpenAI",
+      requiresAccount: true,
+      requiresOwnKey: true,
+      available: true,
+      efforts: ["low", "high"],
+    });
+    await route.fulfill({ response, json: body });
+  });
+}
+
+test.describe("Instant on a model that can't answer without thinking", () => {
+  const cannot =
+    "o1 can't answer without thinking. Instant is kept for your other chats.";
+
+  test("a saved Instant is explained", async ({ page }) => {
+    await createAccount(page);
+    await addO1(page);
+    await start(page);
+    await choose(page, ["effort-option-off"]);
+    await trigger(page).click();
+    await page.getByTestId("picker-other-models").click();
+    await page.getByTestId("model-option-o1").click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("effort-option-low")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(page.getByText(cannot, { exact: true })).toBeVisible();
+    await expect(page.getByText("Thinks briefly first.")).toHaveCount(0);
+  });
+
+  test("a saved Instant is explained for one side of Compare", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await addO1(page);
+    await start(page);
+    await choose(page, ["effort-option-off"]);
+    await page.getByRole("button", { name: "Compare models" }).click();
+    await page.getByRole("button", { name: /^First model/ }).click();
+    await page.getByTestId("picker-other-models").click();
+    await page.getByTestId("model-option-o1").click();
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByText(
+        "o1 can't answer without thinking. For this comparison only.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(cannot)).toHaveCount(0);
+  });
+});

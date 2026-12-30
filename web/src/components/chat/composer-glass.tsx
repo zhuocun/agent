@@ -54,8 +54,11 @@ import { formatAttachmentSize } from "@/lib/format-attachment-size";
 import {
   FLASH_MODEL_ID,
   ModelChoiceContext,
+  missingKeys,
+  sameSides,
   type ModelChoice,
 } from "@/lib/model-choice";
+import { sideName } from "@/components/chat/compare-side";
 import { useLayout } from "@/lib/use-layout";
 import type { ModelTier } from "@/lib/types";
 
@@ -428,6 +431,13 @@ function fitRow(card: HTMLElement, field: HTMLTextAreaElement, expanded: boolean
         setPillWidth(card);
         if (fits(placeholder)) break;
       }
+      // Two efforts can leave no room even so: the text shrinks, then the
+      // placeholder goes. The field keeps its name.
+      if (liveState.compare && !fits(placeholder)) {
+        card.dataset.tight = "true";
+        setPillWidth(card);
+        if (!fits(placeholder)) placeholder = "";
+      }
     }
   } else if (phoneLayout) {
     for (let level = 2; level <= 7 && rowOverflows(card); level += 1) {
@@ -503,7 +513,9 @@ function searchView(
       return {
         on: false,
         word: roomForWord ? "Can't Search" : "",
-        name: `Can't Search with ${search.providerName}. Change model.`,
+        name: live.compare
+          ? "Can't Search with either model. Change models."
+          : `Can't Search with ${search.providerName}. Change model.`,
         kind: "provider",
       };
     case "on":
@@ -768,10 +780,31 @@ function modelNote(choice: ModelChoice): ModelNote | null {
   };
 }
 
+// In Compare only two things are said: a side has no key, or both sides are
+// equal.
+function compareNote(choice: ModelChoice): ModelNote | null {
+  const sides = choice.compare?.sides;
+  if (!sides) return null;
+  const keyless = missingKeys(choice.models, sides);
+  if (keyless) return { text: keyless, action: "change", blocks: true };
+  if (!sameSides(choice.models, sides)) return null;
+  const model = choice.models.find((item) => item.id === sides[0].modelId);
+  if (!model) return null;
+  return {
+    text: `Both sides are ${sideName(model, sides[0].effort)}. Change one to compare.`,
+    action: "change",
+    blocks: true,
+  };
+}
+
 function ComposerGlassNote() {
   const choice = useContext(ModelChoiceContext);
   const live = useComposerGlassLive();
-  const note = choice && !live.compare ? modelNote(choice) : null;
+  const note = choice
+    ? live.compare
+      ? compareNote(choice)
+      : modelNote(choice)
+    : null;
   // Announced once, when it appears or changes.
   return (
     <>
@@ -786,7 +819,7 @@ function ComposerGlassNote() {
           {note.action === "change" ? (
             <button
               type="button"
-              aria-label="Change model"
+              aria-label={live.compare ? "Change models" : "Change model"}
               onClick={() => {
                 const card = liveCard();
                 if (card) visiblePicker(card)?.click();

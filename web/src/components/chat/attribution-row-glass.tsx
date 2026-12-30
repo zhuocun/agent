@@ -16,8 +16,11 @@ import "./answer-glass.css";
 export function SwitchNoteGlass({
   attribution,
   shared = false,
+  also,
 }: {
   attribution: PublicAttribution;
+  // Compare's line about its two sides.
+  also?: string;
   // A shared page says nothing about whose money paid.
   shared?: boolean;
 }) {
@@ -36,7 +39,7 @@ export function SwitchNoteGlass({
             ?.providerLabel ?? "own"
         } key.`
       : "";
-  const more = [detail, platformPaid].filter(Boolean).join(" ");
+  const more = [also, detail, platformPaid].filter(Boolean).join(" ");
   return (
     <div className="g-note" data-testid="attribution-substitution">
       <span className="g-note-sec">

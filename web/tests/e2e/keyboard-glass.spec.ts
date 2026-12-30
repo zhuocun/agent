@@ -177,7 +177,7 @@ async function keepsTheEnd(page: Page, kind: Keyboard): Promise<void> {
   await setVisibleHeight(page, kind, UP);
   expect(Math.abs((await place(page)).gap - near.gap)).toBeLessThanOrEqual(2);
   await setVisibleHeight(page, kind, FULL);
-  expect(Math.abs((await place(page)).top - near.top)).toBeLessThanOrEqual(60);
+  expect(Math.abs((await place(page)).top - near.top)).toBeLessThanOrEqual(1);
 
   // Reading further up: the page does not move.
   await scrollUp(page, 300);

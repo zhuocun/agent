@@ -198,7 +198,7 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             specs=""
-            for name in chunk-recovery first-turn-typing glass-mounts markdown-highlight preboot-shell service-worker shared-glass-requests; do
+            for name in chunk-recovery first-turn-typing glass-mounts markdown-highlight preboot-shell service-worker shared-glass-requests sidebar-swap-menu; do
               test -f "tests/e2e/$name.spec.ts" || { echo "Missing spec: $name"; exit 1; }
               specs="$specs tests/e2e/$name.spec.ts"
             done

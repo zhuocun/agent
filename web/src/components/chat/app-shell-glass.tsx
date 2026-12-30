@@ -42,18 +42,12 @@ import { whenNoPress } from "@/lib/when-no-press";
 import { SidebarWaitGlass } from "@/components/chat/sidebar-wait-glass";
 import { prefersReducedMotion } from "@/lib/motion";
 
-// The placeholder's styles load on their own. A stylesheet imported by this file
-// would be one more thing a stalled shell download holds the app on.
-void import("@/components/chat/chat-list-glass.css").then(
-  // Publishing replaces the list's controls, so it waits out a press.
-  () => {
-    // The development gallery also evaluates this file on the server.
-    if (typeof window === "undefined") return;
-    whenNoPress(() => publishGlassArea("sidebar-wait", SidebarWaitGlass));
-  },
-  // Without them the current sidebar stays until the glass one arrives.
-  () => {},
-);
+// Publishing replaces the list's controls, so it waits out a press. The
+// placeholder's styles are in glass.css. The development gallery also evaluates
+// this file on the server.
+if (typeof window !== "undefined") {
+  whenNoPress(() => publishGlassArea("sidebar-wait", SidebarWaitGlass));
+}
 
 const EDGE_ZONE_PX = 20;
 const EDGE_OPEN_THRESHOLD_PX = 32;

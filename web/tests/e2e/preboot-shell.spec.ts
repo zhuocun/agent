@@ -4,7 +4,12 @@ import { promisify } from "node:util";
 import { expect, test, type Page, type Route } from "./coverage-fixture";
 
 import { BE_URL, signInAsNewAccount, waitForBootstrap } from "./helpers";
-import { disableGlass, enableGlass, gotoWithGlass } from "./glass-helpers";
+import {
+  disableGlass,
+  enableGlass,
+  gotoWithGlass,
+  routeListStyles,
+} from "./glass-helpers";
 import { DB_PATH } from "./shared-config";
 
 const execFileAsync = promisify(execFile);
@@ -1828,10 +1833,8 @@ test.describe("preboot welcome shell", () => {
     const asked = new Promise<void>((resolve) => {
       ask = resolve;
     });
-    await page.route(
-      (url) =>
-        url.pathname.includes("chat-list-glass") &&
-        url.pathname.endsWith(".css"),
+    await routeListStyles(
+      page,
       async (route) => {
         ask();
         await held;

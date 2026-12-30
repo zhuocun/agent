@@ -549,7 +549,11 @@ export function CommandPaletteGlass({
                 }}
                 onKeyDown={onInputKeyDown}
                 placeholder={
-                  filtersOpen ? "Search conversations…" : "Search actions & chats…"
+                  phone
+                    ? "Search"
+                    : filtersOpen
+                      ? "Search conversations…"
+                      : "Search actions & chats…"
                 }
                 autoComplete="off"
                 spellCheck={false}

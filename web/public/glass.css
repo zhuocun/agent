@@ -165,7 +165,7 @@ html[data-glass].ic input:not([type="checkbox"]):not([type="radio"]):focus-visib
 }
 html[data-glass] .g-fld {
   display: inline-flex; align-items: center; gap: 7px;
-  font-size: var(--sh); color: var(--label2);
+  font-size: min(var(--sh), 23px); color: var(--label2);
   height: var(--ct); padding: 0 4px 0 12px;
   background: var(--lg-fill); border-radius: calc(var(--ct) / 2);
   outline: none;
@@ -178,10 +178,10 @@ html[data-glass] .g-fld:focus-within {
 html[data-glass] .g-fld input {
   caret-color: currentColor;
   color: var(--label);
-  width: 64px;
+  width: max(64px, 4.26em);
   height: 100%;
 }
-html[data-glass] .g-fld input[type="date"] { width: 128px; }
+html[data-glass] .g-fld input[type="date"] { width: max(128px, 8.53em); }
 html[data-glass] .g-fld input:focus-visible {
   outline: none;
 }

@@ -6,7 +6,7 @@ import {
   type JSX,
   type ReactNode,
 } from "react";
-import { CloudOff, MessageSquare, Search, SquarePen, X } from "lucide-react";
+import { CloudOff, MessageSquare } from "lucide-react";
 
 import type { ChatListSidebarProps } from "@/components/chat/chat-list-area";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@/components/chat/chat-list-rows-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
+import { PhoneDockGlass } from "@/components/chat/phone-dock-glass";
 
 import type { ConversationSummary } from "@/lib/types";
 
@@ -89,6 +90,8 @@ export function SidebarWaitGlass({
   conversations,
   activeId,
   tags = [],
+  activeTagId,
+  projects = [],
   onSelect,
   showNewChatDraft,
   newChatDraftActive,
@@ -115,7 +118,11 @@ export function SidebarWaitGlass({
     ? null
     : query
       ? searchChats(conversations, searchResults, query)
-      : conversations.filter((chat) => chat.archived !== true);
+      : conversations.filter(
+          (chat) =>
+            chat.archived !== true &&
+            (!activeTagId || (chat.tagIds ?? []).includes(activeTagId)),
+        );
   const groups = groupConversations(listed ?? []);
   const loading = late && !failed && listed === null;
   const rows = (chats: ConversationSummary[]) =>
@@ -134,6 +141,7 @@ export function SidebarWaitGlass({
           showMeta
           draftPreview={null}
           tags={tags}
+          projects={projects}
         />
       </Row>
     ));
@@ -148,6 +156,7 @@ export function SidebarWaitGlass({
           <IconButtonGlass
             label="Settings"
             className="g-acct-phone"
+            data-testid="sidebar-account"
             onClick={onOpenSettings}
           >
             <AccountFace account={account} />
@@ -199,8 +208,14 @@ export function SidebarWaitGlass({
                 preview ? null : (
                   <div className="g-empty">
                     <MessageSquare aria-hidden className="size-6" />
-                    <p className="g-empty-title">No Chats Yet</p>
-                    <p>Your saved conversations will appear here.</p>
+                    <p className="g-empty-title">
+                      {activeTagId ? "No Chats Here" : "No Chats Yet"}
+                    </p>
+                    <p>
+                      {activeTagId
+                        ? "Add a chat from its menu, or start a new one here."
+                        : "Your saved conversations will appear here."}
+                    </p>
                   </div>
                 )
               ) : (
@@ -221,42 +236,11 @@ export function SidebarWaitGlass({
           )}
         </div>
       </div>
-      <div className="g-phone-dock">
-        <label className="g-lsearch g-phone-search">
-          <Search aria-hidden className="size-5" />
-          <span className="sr-only">Search chats</span>
-          <input
-            type="search"
-            value={search}
-            aria-label="Search conversations"
-            placeholder="Search"
-            autoComplete="off"
-            onChange={(event) => onSearchChange(event.target.value)}
-            onCompositionStart={(event) => {
-              event.currentTarget.dataset.composing = "";
-            }}
-            onCompositionEnd={(event) => {
-              delete event.currentTarget.dataset.composing;
-            }}
-          />
-          {search.length > 0 ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => onSearchChange("")}
-            >
-              <X aria-hidden className="size-4" />
-            </button>
-          ) : null}
-        </label>
-        <IconButtonGlass
-          label="New chat"
-          data-testid="sidebar-new-chat"
-          onClick={onNewChat}
-        >
-          <SquarePen aria-hidden className="size-5" />
-        </IconButtonGlass>
-      </div>
+      <PhoneDockGlass
+        search={search}
+        onSearchChange={onSearchChange}
+        onNewChat={onNewChat}
+      />
     </nav>
   );
 }

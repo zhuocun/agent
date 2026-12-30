@@ -4,7 +4,7 @@
 // sidebar and the placeholder that stands in for it on a phone, so that a row
 // does not change when the sidebar arrives.
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useSyncExternalStore, type ReactNode } from "react";
 import { Search, User } from "lucide-react";
 
 import {
@@ -15,6 +15,7 @@ import {
   isAnonymousAccount,
   type AccountInfo,
   type ConversationSummary,
+  type ProjectSummary,
   type Tag,
 } from "@/lib/types";
 
@@ -40,9 +41,8 @@ export const GROUP_ORDER: RecencyKey[] = [
 
 function dayNumber(ms: number): number {
   const d = new Date(ms);
-  return Math.floor(
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000,
-  );
+  // As UTC, every calendar day is 24 hours, also across a clock change.
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
 }
 
 export function groupConversations(
@@ -50,10 +50,7 @@ export function groupConversations(
 ): Map<RecencyKey, ConversationSummary[]> {
   const groups = new Map<RecencyKey, ConversationSummary[]>();
   if (conversations.length === 0) return groups;
-  const referenceMs = Math.max(
-    ...conversations.map((c) => Date.parse(c.updatedAt)),
-  );
-  const referenceDay = dayNumber(referenceMs);
+  const today = dayNumber(Date.now());
   const push = (key: RecencyKey, item: ConversationSummary) => {
     const existing = groups.get(key);
     if (existing) existing.push(item);
@@ -64,7 +61,7 @@ export function groupConversations(
       push("pinned", conversation);
       continue;
     }
-    const diff = referenceDay - dayNumber(Date.parse(conversation.updatedAt));
+    const diff = today - dayNumber(Date.parse(conversation.updatedAt));
     if (diff <= 0) push("today", conversation);
     else if (diff === 1) push("yesterday", conversation);
     else if (diff <= 7) push("week", conversation);
@@ -83,9 +80,9 @@ export function expiresHint(
   if (Number.isNaN(updatedMs)) return null;
   const expiresMs = updatedMs + retentionDays * 86_400_000;
   const dayDiff = Math.ceil((expiresMs - Date.now()) / 86_400_000);
-  if (dayDiff <= 0) return "expires soon";
-  if (dayDiff === 1) return "expires in ~1 day";
-  return `expires in ~${dayDiff} days`;
+  if (dayDiff <= 0) return "Expires soon";
+  if (dayDiff === 1) return "Expires in 1 day";
+  return `Expires in ${dayDiff} days`;
 }
 
 export function shortWhen(iso: string): string {
@@ -146,14 +143,15 @@ export function AccountFace({ account }: { account: AccountInfo }) {
   );
 }
 
-// The words of a row: title, second line and tag names. `query` is the search
-// in progress, or "".
+// The words of a row: title and second line (time, project, tags, expiry).
+// `query` is the search in progress, or "".
 export function ChatRowText({
   conversation,
   query,
   showMeta,
   draftPreview,
   tags,
+  projects,
   children,
 }: {
   conversation: ConversationSummary;
@@ -161,6 +159,8 @@ export function ChatRowText({
   showMeta: boolean;
   draftPreview: string | null;
   tags: Tag[];
+  // Left out while the list shows a single project.
+  projects: ProjectSummary[];
   children?: ReactNode;
 }) {
   const hint = expiresHint(conversation.retentionDays, conversation.updatedAt);
@@ -170,6 +170,7 @@ export function ChatRowText({
   const assignedTags = (conversation.tagIds ?? [])
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is Tag => tag !== undefined);
+  const project = projects.find((p) => p.id === conversation.projectId);
   return (
     <span className="m">
       <span className="t-bd g-clip" data-testid="sidebar-conversation-title">
@@ -193,20 +194,26 @@ export function ChatRowText({
               ) : snippet ? (
                 highlightMatch(snippet, query)
               ) : (
-                shortWhen(conversation.updatedAt)
+                <>
+                  {shortWhen(conversation.updatedAt)}
+                  {project ? ` · ${project.name}` : ""}
+                  {assignedTags.length > 0 ? (
+                    <span data-testid="sidebar-conversation-tags">
+                      {assignedTags.map((tag) => (
+                        <Fragment key={tag.id}>
+                          {" · "}
+                          <span data-testid="sidebar-conversation-tag-chip">
+                            {tag.name}
+                          </span>
+                        </Fragment>
+                      ))}
+                    </span>
+                  ) : null}
+                  {hint ? ` · ${hint}` : ""}
+                </>
               )}
-              {hint && !snippet ? ` · ${hint}` : ""}
             </span>
           )}
-        </span>
-      ) : null}
-      {assignedTags.length > 0 ? (
-        <span data-testid="sidebar-conversation-tags">
-          {assignedTags.map((tag) => (
-            <span key={tag.id} data-testid="sidebar-conversation-tag-chip">
-              {tag.name}
-            </span>
-          ))}
         </span>
       ) : null}
       {children}
@@ -233,7 +240,12 @@ export function searchChats(
 export function SearchFilters({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="g-toks">
-      <button type="button" className="g-tok" onClick={onOpen}>
+      <button
+        type="button"
+        className="g-tok"
+        data-testid="sidebar-search-filters"
+        onClick={onOpen}
+      >
         Filters
       </button>
     </div>

@@ -21,6 +21,33 @@ async function seedChat(page: Page, prompt: string): Promise<void> {
   ).toBeVisible({ timeout: 15_000 });
 }
 
+// Two chats, the first with a project, a tag and a retention period.
+async function listOrganizedChats(page: Page): Promise<void> {
+  await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const chat = (n: number, title: string) => ({
+      id: `00000000-0000-4000-8000-00000000000${n}`,
+      title,
+      updatedAt: "2026-06-01T12:00:00Z",
+      isTemporary: false,
+    });
+    body.projects = [{ id: "10000000-0000-4000-8000-000000000000", name: "Atlas" }];
+    body.tags = [{ id: "20000000-0000-4000-8000-000000000000", name: "Travel" }];
+    body.conversations = [
+      {
+        ...chat(1, "Trip plan"),
+        projectId: body.projects[0].id,
+        tagIds: [body.tags[0].id],
+        retentionDays: 30,
+      },
+      chat(2, "Loose note"),
+    ];
+    await route.fulfill({ response, json: body });
+  });
+}
+
 test.describe("glass chat list and search", () => {
   test("list loading bars appear while bootstrap is held", async ({ page }) => {
     let release: (() => void) | undefined;
@@ -272,6 +299,57 @@ test.describe("glass chat list and search", () => {
     await expect(row.getByTestId("sidebar-conversation-title")).toHaveText(
       "Renamed by keyboard",
     );
+  });
+
+  test("a row's second line holds time, project, tags and expiry", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await listOrganizedChats(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    await expect(
+      page.getByRole("button", { name: "Trip plan" }).locator(".meta"),
+    ).toHaveText("1 Jun · Atlas · Travel · Expires in 16 days");
+  });
+
+  test("at the largest text sizes the second line wraps in full", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await listOrganizedChats(page);
+    await gotoWithGlass(page, "/?text=AX3");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    const line = page
+      .getByRole("button", { name: "Trip plan" })
+      .locator(".meta .g-clip");
+    await expect(line).toContainText("Expires in 16 days");
+    expect(
+      await line.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(0);
+  });
+
+  test("a wide row marks a chat that expires", async ({ page }) => {
+    await listOrganizedChats(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    await expect(
+      page
+        .getByRole("button", { name: "Trip plan" })
+        .getByTitle("Expires in 16 days")
+        .locator("svg"),
+    ).toBeVisible();
   });
 
   test("Filters empty prompt and one hit stay fully visible", async ({
@@ -749,6 +827,31 @@ test.describe("phone list before the glass sidebar arrives", () => {
     await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
   });
 
+  // The shell shifts an open list by a few pixels, which would slide a row out
+  // from under a press on its edge.
+  for (const edge of ["top", "bottom"] as const) {
+    test(`a press on a row's ${edge} edge holds it still while the shell arrives`, async ({
+      page,
+    }) => {
+      const releaseShell = await openListBeforeShell(page);
+      const row = page.getByTestId("sidebar-conversation-link");
+      const before = (await row.boundingBox())!;
+      await page.mouse.move(
+        before.x + before.width / 2,
+        edge === "top" ? before.y + 2 : before.y + before.height - 2,
+      );
+      await page.mouse.down();
+      // Pressed, the row shrinks a little. Compare once that has settled.
+      await page.waitForTimeout(500);
+      const pressed = await row.boundingBox();
+      await releaseShell();
+      expect(await row.boundingBox()).toEqual(pressed);
+      await page.mouse.up();
+      await expect(page.getByTestId("assistant-message")).toBeVisible();
+      await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
+    });
+  }
+
   // On a phone the placeholder replaces the list as the shell arrives.
   test("a press holds the current list while the shell arrives", async ({
     page,
@@ -764,6 +867,48 @@ test.describe("phone list before the glass sidebar arrives", () => {
     await row.dispatchEvent("pointerup", touch);
     await expect(placeholder(page)).toBeVisible();
   });
+
+  test("a tag chosen before the shell arrives still filters the placeholder", async ({
+    page,
+  }) => {
+    await listOrganizedChats(page);
+    await holdScript(page, "sidebar-glass");
+    const releaseShell = await holdScript(page, "app-shell-glass");
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await page.getByRole("button", { name: "Collections" }).click();
+    await page.getByTestId("sidebar-tag-filter").click();
+    await releaseShell();
+    await expect(placeholder(page)).toBeVisible();
+    await expect(
+      placeholder(page).getByTestId("sidebar-conversation-title"),
+    ).toHaveText(["Trip plan"]);
+  });
+
+  for (const control of ["Account menu", "Filters"] as const) {
+    test(`focus stays on ${control} when the sidebar replaces the placeholder`, async ({
+      page,
+    }) => {
+      const release = await holdScript(page, "sidebar-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await shellReady(page);
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+      await expect(placeholder(page)).toBeVisible();
+      if (control === "Filters") await field(page).fill("a");
+      // The placeholder's account button is named for where it leads.
+      const before = placeholder(page).getByRole("button", {
+        name: control === "Filters" ? "Filters" : "Settings",
+      });
+      await before.focus();
+      await release();
+      await expect(glassList(page)).toBeAttached();
+      await expect(
+        page.getByRole("button", { name: new RegExp(`${control}$`) }),
+      ).toBeFocused();
+    });
+  }
 
   const inUse: {
     name: string;
@@ -1309,4 +1454,24 @@ test("the install row leaves the account its own line", async ({ page }) => {
     await name.evaluate((node) => node.scrollWidth <= node.clientWidth),
   ).toBe(true);
   expect((await name.boundingBox())!.width).toBeGreaterThan(30);
+});
+
+test("phone Search sits on glass that hides the rows under it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+  });
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached();
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  // Under Reduce Transparency the surface is opaque: an rgb() with no alpha.
+  const fill = page
+    .locator("[data-glass-surface]")
+    .filter({ has: page.getByRole("searchbox") })
+    .locator(".fx .a");
+  await expect(fill).toHaveCSS("background-color", /^rgb\(/);
 });

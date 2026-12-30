@@ -1497,6 +1497,15 @@ html[data-glass] :where(.g-rowwrap) .g-row .meta .g-clip {
   font-size: inherit;
   line-height: inherit;
 }
+/* At the accessibility text sizes a touch row wraps instead of cutting off. */
+html[data-glass].ax .g-list-touch .g-rowwrap .g-row { align-items: flex-start; }
+html[data-glass].ax .g-list-touch .g-rowwrap .g-row .t-bd {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+html[data-glass].ax .g-list-touch .g-rowwrap .g-row .meta .g-clip { white-space: normal; }
 html[data-glass] :where(.g-rowwrap) .g-row:focus-visible { outline-offset: -3px; }
 html[data-glass] .g-drf { font-weight: 600; color: var(--label); margin-right: 6px; }
 html[data-glass] mark.g-hit {
@@ -1566,10 +1575,16 @@ html[data-glass] .g-phone-dock {
   pointer-events: none;
 }
 html[data-glass] .g-phone-dock > * { pointer-events: auto; }
-html[data-glass] .g-phone-search {
+html[data-glass] .g-dock-field {
   flex: 1;
   min-width: 0;
 }
+/* The glass under each control is its only fill. */
+html[data-glass] .g-phone-dock .g-lsearch {
+  border: 0;
+  background: transparent;
+}
+html[data-glass] .g-phone-dock .g-ibtn { color: inherit; }
 html[data-glass] .g-toks {
   display: flex;
   gap: 8px;
@@ -1606,9 +1621,6 @@ html[data-glass] .g-list-top .g-ibtn {
   place-items: center;
   background: transparent;
   color: inherit;
-}
-html[data-glass] .g-list-phone .g-phone-dock .g-ibtn {
-  background: var(--lg-fill);
 }
 @media (forced-colors: active) {
   html[data-glass] .g-lsearch,

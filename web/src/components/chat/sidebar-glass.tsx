@@ -79,6 +79,7 @@ import {
   shortWhen,
   useDraftPreview,
 } from "@/components/chat/chat-list-rows-glass";
+import { useListTitle } from "@/lib/glass-shell-context";
 import { PhoneDockGlass } from "@/components/chat/phone-dock-glass";
 
 import "./chat-list-glass.css";
@@ -867,6 +868,11 @@ export function SidebarGlass({
       }
     }
   })();
+
+  // A search looks through every chat, whatever the filter.
+  useListTitle(
+    searching ? "" : filter.type === "arch" ? "Archived" : (filterName ?? ""),
+  );
 
   const applyFilter = (next: ListFilter) => {
     setLocalFilter(next);

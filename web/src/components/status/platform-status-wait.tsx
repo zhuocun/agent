@@ -35,7 +35,11 @@ export function StatusWaitBars({ heroClassName }: { heroClassName: string }) {
         <WaitText
           className="t-bd"
           text={OPERATIONAL_BODY}
-          lines={["100%", "92%", "96%", "90%", "94%", "92%"]}
+          // Enough for the narrowest screen at the largest text size.
+          lines={[
+            ...["100%", "92%", "96%", "90%", "94%", "92%"],
+            ...["100%", "90%", "96%", "92%", "94%"],
+          ]}
           lastLine="60%"
           style={{ "--line": "var(--bd-l)", "--bar": "16px", maxWidth: 380 }}
         />

@@ -1,9 +1,11 @@
 "use client";
 
 import type { JSX } from "react";
-import { Info, Key } from "lucide-react";
+import { Key } from "lucide-react";
 
+import { EffortTagGlass } from "@/components/chat/effort-tag-glass";
 import type { PublicAttributionRowProps } from "@/components/share/public-attribution-row";
+import { SPOKEN_EFFORT } from "@/lib/answer-credit";
 import { MODEL_TIERS_BY_ID } from "@/lib/model-tiers";
 import type { ModelTierId } from "@/lib/types";
 
@@ -20,8 +22,12 @@ function assertServedTier(id: ModelTierId): ServedTierId {
 
 export function PublicAttributionRowGlass({
   attribution,
-}: PublicAttributionRowProps): JSX.Element {
-  const { isByok, servedModelLabel, substitution } = attribution;
+  researched = false,
+}: PublicAttributionRowProps & {
+  // The answer ran as Deep Research.
+  researched?: boolean;
+}): JSX.Element {
+  const { isByok, servedModelLabel, effort } = attribution;
   const servedTierId = assertServedTier(attribution.servedTierId);
   const tierLabel = MODEL_TIERS_BY_ID[servedTierId].label;
   const providerLabel = attribution.providerLabel?.trim() || undefined;
@@ -29,10 +35,13 @@ export function PublicAttributionRowGlass({
     ? `Your ${providerLabel} key`
     : "Your API key";
   const answerLabel = servedModelLabel.trim() || tierLabel;
-  const answerLine = `Answered with ${answerLabel}`;
+  const research = researched && !!attribution.modelId;
+  const answerLine = research
+    ? `Answered by Deep Research on ${answerLabel}`
+    : `Answered with ${answerLabel}`;
   const ariaLabel = [
-    substitution ? `Rerouted: ${substitution.reasonText}` : null,
     answerLine,
+    effort && !research ? SPOKEN_EFFORT[effort] : null,
     providerLabel ? `provider ${providerLabel}` : null,
     isByok ? byokLabel : null,
   ]
@@ -46,16 +55,15 @@ export function PublicAttributionRowGlass({
       data-glass-mount="public-attribution-row-glass"
       aria-label={ariaLabel}
     >
-      {substitution ? (
-        <span
-          className="fp-chip"
-          data-testid="public-attribution-substitution"
-        >
-          <Info aria-hidden className="fp-icon-xs-lead" />
-          <span>{substitution.reasonText}</span>
-        </span>
-      ) : null}
-      <span>{answerLine}</span>
+      <span>
+        {answerLine}
+        {effort && !research ? (
+          <>
+            {" "}
+            <EffortTagGlass effort={effort} />
+          </>
+        ) : null}
+      </span>
       {isByok ? (
         <span className="fp-chip">
           <Key aria-hidden className="fp-icon-xs" />

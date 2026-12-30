@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ComponentProps } from "react";
+import { useMemo, type ComponentProps, Fragment, type ReactNode } from "react";
 
 import { AgenticAssistantParts } from "@/components/chat/agentic-assistant-parts";
 import { answerThenSources } from "@/components/chat/answer-order-glass";
@@ -38,7 +38,10 @@ import { shouldShowUngroundedMarker } from "@/lib/ungrounded-marker";
 import "@/styles/glass-area-d.css";
 
 export function AgenticAssistantPartsGlass(
-  props: ComponentProps<typeof AgenticAssistantParts>,
+  props: ComponentProps<typeof AgenticAssistantParts> & {
+    // Shown after the text and before its sources.
+    note?: ReactNode;
+  },
 ) {
   const {
     parts,
@@ -167,12 +170,14 @@ export function AgenticAssistantPartsGlass(
         }
         return null;
       }),
-      <ResearchPartialNote
-        key="partial-note"
-        summary={partialSummary}
-        status={status}
-        hasResearch={subagentSections.length > 0}
-      />,
+      <Fragment key="notes">
+        <ResearchPartialNote
+          summary={partialSummary}
+          status={status}
+          hasResearch={subagentSections.length > 0}
+        />
+        {props.note}
+      </Fragment>,
       subagentRoleById)}
       {showEmptyReplyFallback ? (
         <p

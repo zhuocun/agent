@@ -16,6 +16,7 @@ import { useSourcesFromParts } from "@/components/chat/agentic-assistant-parts";
 // The current share view imports ThemeToggle. Keeping that module in this
 // async graph stops Turbopack from splitting one extra flag-off first-load script.
 import "@/components/chat/theme-toggle";
+import { SwitchNoteGlass } from "@/components/chat/attribution-row-glass";
 import { PublicAttributionRowGlass } from "@/components/share/public-attribution-row-glass";
 import { PublicPageHeaderGlass } from "@/components/share/public-page-header-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
@@ -240,6 +241,11 @@ function PublicMessageGlass({
           answerTestId="public-assistant-answer"
           showEmptyFallback={message.status === "done"}
           status={message.status}
+          note={
+            message.attribution ? (
+              <SwitchNoteGlass attribution={message.attribution} shared />
+            ) : null
+          }
         />
         {message.status === "error" ? (
           <p className="fp-failed" data-testid="public-failed-state">
@@ -247,7 +253,10 @@ function PublicMessageGlass({
           </p>
         ) : null}
         {message.attribution ? (
-          <PublicAttributionRowGlass attribution={message.attribution} />
+          <PublicAttributionRowGlass
+            attribution={message.attribution}
+            researched={message.parts.some((part) => part.type === "subagent")}
+          />
         ) : null}
       </div>
     );

@@ -322,10 +322,43 @@ test.describe("glass answer content", () => {
     await expect(note.locator(".g-note-btn").first()).toBeVisible();
   });
 
-  test("a rate limit puts the wait on Try Again", async ({ page }) => {
+  test("a busy model is named, with no wait on Try Again", async ({ page }) => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     const assistant = await sendAndFail(page, "FORCE_RATE_LIMIT: wait");
+    const note = assistant.getByTestId("assistant-error");
+    await expect(
+      note.getByText("V4.1 Flash isn't available right now"),
+    ).toBeVisible();
+    await expect(note.getByText("Rate limited")).toHaveCount(0);
+    await expect(note.getByTestId("assistant-error-retry")).toHaveText(
+      "Try Again",
+    );
+    await expect(note.getByTestId("assistant-error-retry")).toBeEnabled();
+  });
+
+  test("a rate limit puts the wait on Try Again", async ({ page }) => {
+    // The app's own limiter still answers with a wait.
+    await page.route(`${BE_URL}/api/conversations/*/messages`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "RATE_LIMITED",
+          severity: "warning",
+          title: "Rate limited",
+          body: "Too many requests.",
+          retryAfterMs: 4200,
+        }),
+      });
+    });
+    await gotoWithGlass(page, "/");
+    await waitForBootstrap(page);
+    const assistant = await sendAndFail(page, "wait");
     const note = assistant.getByTestId("assistant-error");
     await expect(note.getByText("Rate limited")).toBeVisible();
     await expect(

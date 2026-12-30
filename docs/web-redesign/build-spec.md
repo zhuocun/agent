@@ -1172,7 +1172,7 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | Memory and Prompt Templates | A list, and a page to add or edit one item. Delete is on that page and asks first. All current `memory-*` and `template-*` ids move with their function |
 | Keyboard Shortcuts | A row in Settings on both layouts. Press a shortcut to change it. Each changed row has Reset, and the page has Reset All. Keep the default keys, the refusals and their messages, and `shortcut-rebind-`, `shortcut-reset-`, `shortcut-error-<id>` and `shortcut-reset-all` |
 | Activity | As drawn, and keep what the drawing leaves out: counts by provider and key, re-routed answers, and Load More (`activity-load-more`). Change Model keeps `activity-switch-route` |
-| Models and Data | As drawn, and keep the policy label and the text when a policy is unavailable. One row for each model: price in, out and cached, context, what it can read, who can use it, and for DeepSeek the version served. Peak hours are under the DeepSeek card |
+| Models and Data | As drawn, and keep the policy label and the text when a policy is unavailable. One row for each model: price in, out and cached, context, what it can read and who can use it. Peak hours are under the DeepSeek card |
 
 ### F. Compare
 

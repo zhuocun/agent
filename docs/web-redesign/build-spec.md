@@ -783,7 +783,8 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 
 - Never offer `medium` or `xhigh`: DeepSeek treats both as `high`.
 - **Claude models have no effort setting.** The control gives way to "Claude Sonnet 4.6 has no effort setting. High is kept for your other chats."
-- **OpenAI models show Instant, Low and High.** Low sends `medium`, and the text adds "OpenAI calls this medium." With Max saved they use High, and the text says "OpenAI models stop at High. Max is kept for DeepSeek models."
+- **An OpenAI model shows only the efforts it really takes,** the `efforts` the API reports for it: o1 has Low and High. With none, as for gpt-4o, the control gives way to the same words as for Claude: "gpt-4o has no effort setting. High is kept for your other chats."
+- For an OpenAI model that has the effort: Low sends `medium`, and the text adds "OpenAI calls this medium." With Max saved it runs at High, and the text says "OpenAI models stop at High. Max is kept for DeepSeek models." With Instant saved, a model without Instant runs at Low (`applied_effort` in `api/app/providers/models.py`).
 
 **What is remembered**
 
@@ -922,7 +923,7 @@ Sending accepts the guest and image lines; they do not come back in that chat un
 | V4 Pro | V4.1 Flash, on the same key and at the same effort. There is no second switch: if V4.1 Flash fails too, a saved Anthropic or OpenAI key is not tried |
 | V4.1 Flash | Claude Haiku, then the OpenAI model of that size, if the platform or the reader has a key |
 | Claude and OpenAI models | DeepSeek first: V4 Pro for Sonnet and the OpenAI model of that size, V4.1 Flash for the others. Then the other provider |
-| Effort | The chosen one, or the nearest the model has. Claude has none, so `effort` is absent |
+| Effort | The chosen one, or the nearest the model has. Claude and some OpenAI models have none, so `effort` is absent |
 | From the reader's own key to the platform's | Allowed while the monthly limit has room. The note says so |
 | Files | A model that can't read what this message brought doesn't take over |
 | The chat | Keeps its model. The next message, Try Again and Regenerate ask that model first |
@@ -977,7 +978,7 @@ The API sends these texts in `MODEL_UNAVAILABLE`, and "Try again, or let V4.1 Fl
 
 **File content is not stored,** so no model, Claude included, sees an earlier image again: a new message, Regenerate and Continue have only the text and the file's name.
 
-**Regenerate With.** A heading for each DeepSeek model, then one item for each effort, with a check on the model and effort that really wrote this answer. After a switch that is the model that stood in, never the one asked for; if it has no row here, nothing is checked. Providers with a key follow, one item for each model, at the person's effort. It applies to this answer only. Items are named `Max, V4 Pro`; ids are `regenerate-with-<model>-<effort>`. A model that can't be used is one disabled row with the reason, and for a guest V4 Pro is one row that signs in. Under a researched answer the first item is "Research Again", with "Runs on V4.1 Flash"; the headings read "V4 Pro, without research".
+**Regenerate With.** A heading for each DeepSeek model, then one item for each effort, with a check on the model and effort that really wrote this answer. After a switch that is the model that stood in, never the one asked for; if it has no row here, nothing is checked. Providers with a key follow, one item for each model, at the person's effort or the one that model runs it at. It applies to this answer only. Items are named `Max, V4 Pro`; ids are `regenerate-with-<model>-<effort>`. A model that can't be used is one disabled row with the reason, and for a guest V4 Pro is one row that signs in. Under a researched answer the first item is "Research Again", with "Runs on V4.1 Flash"; the headings read "V4 Pro, without research".
 
 **Deep Research always runs on V4.1 Flash.** With V4 Pro a run is estimated at $2.38 to $4.75, above the $2 limit for one run, so every run would be refused. With another model chosen, three places say so: the plus menu, "Next message only. Runs on V4.1 Flash, not V4 Pro. You approve a plan first"; the line above the text; and the plan, "Runs on V4.1 Flash, not V4 Pro. Estimated …". It can't read files, so its row is disabled while files are attached, and attaching is disabled while it is on.
 

@@ -205,7 +205,7 @@ function priceFoot(models: ModelOption[], current: ModelOption): string {
       })
     : null;
   const when = until
-    ? `Peak until ${until}, double price.`
+    ? `Peak until ${until}, double.`
     : current.providerId === "deepseek"
       ? "Double at peak hours."
       : "DeepSeek is double at peak hours.";

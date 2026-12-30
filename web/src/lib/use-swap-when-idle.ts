@@ -53,16 +53,18 @@ function focusedControl(host: HTMLElement): string | null {
   return chat ? `[data-conversation-id="${CSS.escape(chat)}"] ${own}` : own;
 }
 
-// Returns a function that puts focus and the caret back on the matching control
-// once the panel in `host` has been replaced.
-export function holdFocus(host: HTMLElement): () => void {
+// Returns a function that puts the list's scroll position, and focus and the
+// caret on the matching control, back once the panel in `host` is replaced.
+function holdPlace(host: HTMLElement): () => void {
+  const scrolled = host.querySelector(".g-list-scroll")?.scrollTop;
   const control = focusedControl(host);
-  if (!control) return () => {};
-  const { selectionStart, selectionEnd } =
-    document.activeElement as HTMLInputElement;
+  const { selectionStart, selectionEnd } = (document.activeElement ??
+    {}) as HTMLInputElement;
   return () => {
+    const list = host.querySelector(".g-list-scroll");
+    if (list && scrolled) list.scrollTop = scrolled;
     // The swap replaces every control, which drops focus to the page.
-    if (document.activeElement !== document.body) return;
+    if (!control || document.activeElement !== document.body) return;
     const target =
       host.querySelector<HTMLElement>(control) ??
       host.querySelector<HTMLElement>("button");
@@ -100,7 +102,7 @@ export function useSwapWhenIdle(
         idleChecks += 1;
       }
       if (idleChecks === neededChecks) {
-        focusRef.current = holdFocus(host);
+        focusRef.current = holdPlace(host);
         // In this task: a render left for later lets a press land on the panel
         // that is about to be replaced.
         flushSync(() => setShown(() => loaded));

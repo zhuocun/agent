@@ -242,6 +242,26 @@ test.describe("on-demand script recovery", () => {
     await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
   });
 
+  test("Cmd/Ctrl+K asks again for a palette that failed to load", async ({
+    page,
+  }) => {
+    await gateScript(page, /command-palette/, "abort");
+    await page.goto("/");
+    await waitForBootstrap(page);
+    const palette = page.getByPlaceholder("Search actions & chats…");
+
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(
+      page.getByRole("button", { name: "Retry" }).first(),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(palette).toHaveCount(0);
+
+    // The connection is back, and the person presses the shortcut again.
+    await page.unrouteAll();
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette).toBeVisible({ timeout: 15_000 });
+  });
+
   test("Retry after a dropped script opens the chat menu without reloading", async ({
     page,
   }) => {

@@ -1813,6 +1813,87 @@ test.describe("preboot welcome shell", () => {
     await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible();
   });
 
+  // A webpack build (dev and coverage) holds the app's first commit on this
+  // stylesheet, so the tap lands after the app has read its queue.
+  test("a tap made while the list's stylesheet stalls still opens the list", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let ask: () => void = () => {};
+    const asked = new Promise<void>((resolve) => {
+      ask = resolve;
+    });
+    await page.route(
+      (url) =>
+        url.pathname.includes("chat-list-glass") &&
+        url.pathname.endsWith(".css"),
+      async (route) => {
+        ask();
+        await held;
+        await route.continue();
+      },
+    );
+    // Answered once the stylesheet is on its way, so that the render it causes
+    // is the one the stylesheet holds.
+    await page.route("**/api/bootstrap", async (route) => {
+      await asked;
+      await route.continue();
+    });
+    const answered = page.waitForResponse("**/api/bootstrap");
+    await page.goto("/?glass=1", { waitUntil: "commit" });
+    // The app renders what the bootstrap answered while the stylesheet is away.
+    await (await answered).finished();
+    await page.waitForTimeout(2_000);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    release();
+    await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator("html")).not.toHaveAttribute("data-preboot-wait");
+  });
+
+  test("a tap made before the load fails still opens the list", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enableGlass(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/bootstrap", async (route) => {
+      await held;
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "INTERNAL",
+            severity: "error",
+            title: "Server error",
+            body: "boom",
+          },
+        }),
+      });
+    });
+    await page.goto("/?glass=1", { waitUntil: "commit" });
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-preboot-wait",
+      /sidebar/,
+    );
+    release();
+    await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator("html")).not.toHaveAttribute("data-preboot-wait");
+  });
+
   test("a press whose lift never arrives does not hold back the glass header", async ({
     page,
   }) => {

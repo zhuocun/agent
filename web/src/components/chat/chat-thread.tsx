@@ -75,6 +75,8 @@ import {
   takePrebootActions,
   takePrebootSearch,
   type PrebootAction,
+  findPrebootWaitButton,
+  takeLatePrebootActions,
 } from "@/lib/preboot-boot";
 import {
   loadCommandPalette,
@@ -84,6 +86,7 @@ import {
   loadPopoverImpl,
   loadSettingsDialog,
   peekLoaderFailure,
+  requestOverlays,
   subscribeLazyModules,
 } from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
@@ -484,6 +487,14 @@ type ConversationSearchState = {
 // Default tier when bootstrap is still pending — only used to seed the picker
 // for the brief loading frame; replaced by `preferences.defaultTierId` once
 // bootstrap resolves.
+// Queued taps that still work when the load has failed: they need no account.
+const PREBOOT_ACTIONS_WITHOUT_ACCOUNT: ReadonlySet<PrebootAction> = new Set([
+  "sidebar",
+  "palette",
+  "advanced",
+  "collapse",
+]);
+
 const DEFAULT_TIER_ID: ModelTierId = "auto";
 const PREFERRED_PROVIDER_STORAGE_KEY = "olune.preferredProviderId";
 
@@ -5273,7 +5284,15 @@ export function ChatThread() {
           return;
         }
         setPaletteFilterMode(false);
-        setPaletteOpen((v) => !v);
+        // Until its code arrives nothing is on screen, so a second press must
+        // not take the request back. Either version has one of these.
+        const onScreen =
+          document.querySelector(
+            '[data-testid^="palette-filter"], [data-testid="search-dialog"]',
+          ) !== null;
+        // Asks again for code that failed to load; otherwise it does nothing.
+        if (!onScreen) requestOverlays();
+        setPaletteOpen((v) => !v || !onScreen);
         return;
       case "new-chat":
         handleNewChat();
@@ -5544,16 +5563,21 @@ export function ChatThread() {
     typeof window === "undefined"
       ? null
       : (window as Window & { __olunePrebootApplied?: boolean });
+  // The glass shell stays up when the load fails, so taps that only change
+  // what is on screen still apply. The rest need the account and are dropped.
+  const loadFailedInPlace = glass && bootstrapError != null;
   if (
     prebootHost &&
-    shellReady &&
-    !bootstrapError &&
+    (loadFailedInPlace || (shellReady && !bootstrapError)) &&
     !prebootActionsAppliedRef.current &&
     !prebootHost.__olunePrebootApplied
   ) {
     prebootActionsAppliedRef.current = true;
     prebootHost.__olunePrebootApplied = true;
-    const actions = takePrebootActions();
+    const actions = takePrebootActions().filter(
+      (action) =>
+        !loadFailedInPlace || PREBOOT_ACTIONS_WITHOUT_ACCOUNT.has(action),
+    );
     const prebootSearch = takePrebootSearch();
     const domActions: Array<"menu" | "select" | "collections"> = [];
     if (prebootSearch) setConversationSearch(prebootSearch);
@@ -5623,30 +5647,12 @@ export function ChatThread() {
     // Mark ready before the synthetic menu clicks. The boot script still
     // captures clicks until that mark, and would swallow the queued action.
     markAppReady();
-    for (const action of pendingPrebootDomActionsRef.current) {
-      switch (action) {
-        case "menu":
-          document
-            .querySelector<HTMLElement>('[aria-label="Chat menu"]')
-            ?.click();
-          break;
-        case "select":
-          document
-            .querySelector<HTMLElement>('[data-testid="sidebar-select-toggle"]')
-            ?.click();
-          break;
-        case "collections":
-          document
-            .querySelector<HTMLElement>(
-              '[data-testid="sidebar-collections-toggle"]',
-            )
-            ?.click();
-          break;
-        default: {
-          const exhaustive: never = action;
-          throw new Error(exhaustive);
-        }
-      }
+    // A tap made since the queue was taken is pressed again, like the others.
+    for (const action of [
+      ...pendingPrebootDomActionsRef.current,
+      ...takeLatePrebootActions(),
+    ]) {
+      findPrebootWaitButton(action)?.click();
     }
     pendingPrebootDomActionsRef.current = [];
     clearPrebootActions();

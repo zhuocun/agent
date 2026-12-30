@@ -333,6 +333,7 @@ function ChatRow({
   draftPreview,
   tags,
   projects,
+  showProject,
   bulkEnabled,
   onOpen,
   onToggleSelect,
@@ -363,6 +364,8 @@ function ChatRow({
   draftPreview: string | null;
   tags: Tag[];
   projects: ProjectSummary[];
+  // Off while the list shows one project, which every row is in.
+  showProject: boolean;
   bulkEnabled: boolean;
   onOpen: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onToggleSelect: () => void;
@@ -500,6 +503,7 @@ function ChatRow({
             showMeta={phone || !mouse}
             draftPreview={draftPreview}
             tags={tags}
+            projects={showProject ? projects : []}
           >
             {hint && mouse && !phone ? (
               <span
@@ -947,6 +951,7 @@ export function SidebarGlass({
         draftPreview={null}
         tags={tags}
         projects={projects}
+        showProject={searching || filter.type !== "proj"}
         bulkEnabled={bulkEnabled}
         onOpen={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey) {
@@ -1153,6 +1158,7 @@ export function SidebarGlass({
               <MenuGlass>
                 <MenuGlassTrigger
                   className="g-ibtn g-acct-phone"
+                  data-testid="sidebar-account"
                   aria-label={`${account.name}, ${account.planLabel}, Account menu`}
                 >
                   <AccountFace account={account} />

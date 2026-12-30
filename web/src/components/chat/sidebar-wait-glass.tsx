@@ -89,6 +89,8 @@ export function SidebarWaitGlass({
   conversations,
   activeId,
   tags = [],
+  activeTagId,
+  projects = [],
   onSelect,
   showNewChatDraft,
   newChatDraftActive,
@@ -115,7 +117,11 @@ export function SidebarWaitGlass({
     ? null
     : query
       ? searchChats(conversations, searchResults, query)
-      : conversations.filter((chat) => chat.archived !== true);
+      : conversations.filter(
+          (chat) =>
+            chat.archived !== true &&
+            (!activeTagId || (chat.tagIds ?? []).includes(activeTagId)),
+        );
   const groups = groupConversations(listed ?? []);
   const loading = late && !failed && listed === null;
   const rows = (chats: ConversationSummary[]) =>
@@ -134,6 +140,7 @@ export function SidebarWaitGlass({
           showMeta
           draftPreview={null}
           tags={tags}
+          projects={projects}
         />
       </Row>
     ));
@@ -148,6 +155,7 @@ export function SidebarWaitGlass({
           <IconButtonGlass
             label="Settings"
             className="g-acct-phone"
+            data-testid="sidebar-account"
             onClick={onOpenSettings}
           >
             <AccountFace account={account} />
@@ -199,8 +207,14 @@ export function SidebarWaitGlass({
                 preview ? null : (
                   <div className="g-empty">
                     <MessageSquare aria-hidden className="size-6" />
-                    <p className="g-empty-title">No Chats Yet</p>
-                    <p>Your saved conversations will appear here.</p>
+                    <p className="g-empty-title">
+                      {activeTagId ? "No Chats Here" : "No Chats Yet"}
+                    </p>
+                    <p>
+                      {activeTagId
+                        ? "Add a chat from its menu, or start a new one here."
+                        : "Your saved conversations will appear here."}
+                    </p>
                   </div>
                 )
               ) : (

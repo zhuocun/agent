@@ -1578,6 +1578,9 @@ function defaultModel(page: Page) {
 async function pickFrom(page: Page, row: string, name: RegExp): Promise<void> {
   await page.getByTestId(row).click();
   await page.getByRole("menuitemradio", { name }).click();
+  // The closing menu can still be read. A check made on it would let the next
+  // key arrive before a new menu is up, and Escape would close Settings.
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 // Change a setting that has nothing to do with the model, and wait for it.
@@ -1798,6 +1801,7 @@ test.describe("default model and effort in Settings", () => {
       page.getByRole("menuitemradio", { name: /^Inherit/ }),
     ).toContainText("V4.1 Flash, from Settings");
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await pickFrom(page, "project-default-model", /^Inherit/);
     await expect(row).toHaveText("Inherit (V4.1 Flash)");
     await expect.poll(projectModel).toBeNull();

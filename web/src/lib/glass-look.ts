@@ -1,38 +1,24 @@
 "use client";
 
-import { applyGlassType, isTypeStep, readIosBodyTextStep, type TypeStep } from "@/lib/glass-type";
 import { isGlassEnabled } from "@/lib/glass-flag";
+import type { TypeStep } from "@/lib/glass-type";
 
 function media(query: string): boolean {
   return typeof window !== "undefined" && window.matchMedia(query).matches;
 }
 
-export function applyGlassLook(options: {
-  text?: TypeStep;
-  pointer?: boolean;
-} = {}): void {
+// `text` switches the text size step the boot script chose.
+export function applyGlassLook(options: { text?: TypeStep } = {}): void {
   if (typeof document === "undefined" || !isGlassEnabled()) return;
   const root = document.documentElement;
   const dark = root.classList.contains("dark");
   root.classList.toggle("rt", media("(prefers-reduced-transparency: reduce)"));
   root.classList.toggle("ic", media("(prefers-contrast: more)"));
   root.classList.toggle("rm", media("(prefers-reduced-motion: reduce)"));
-  const params = new URLSearchParams(window.location.search);
-  const queryText = params.get("text");
-  const kept = root.dataset.glassText ?? null;
-  const step =
-    options.text ??
-    (isTypeStep(queryText) ? queryText : null) ??
-    (isTypeStep(kept) ? kept : null) ??
-    readIosBodyTextStep() ??
-    "L";
-  root.dataset.glassText = step;
-  const pointer =
-    options.pointer ??
-    (window.innerWidth >= 768 &&
-      window.innerHeight >= 480 &&
-      !media("(hover: none), (pointer: coarse)"));
-  applyGlassType(step, pointer);
+  if (options.text) {
+    root.dataset.glassText = options.text;
+    root.classList.toggle("ax", options.text.startsWith("AX"));
+  }
   const theme = document.querySelector('meta[name="theme-color"]:not([media])');
   if (theme) theme.setAttribute("content", dark ? "#000000" : "#f3f4f8");
 }

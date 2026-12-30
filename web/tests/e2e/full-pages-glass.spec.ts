@@ -854,6 +854,65 @@ test.describe("glass full pages", () => {
     ).toHaveCount(0);
   });
 
+  // The boot script and glass.css size the text, so the runtime is never needed
+  // for the first paint.
+  const holdGlassRuntime = (page: Page) =>
+    page.route("**/glass-runtime.js", () => new Promise(() => {}));
+
+  test.describe("text size at the first paint", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("the not-found and status pages start at AX3", async ({ page }) => {
+      await holdGlassRuntime(page);
+      await page.route("**/api/status", () => new Promise(() => {}));
+      await page.goto("/this-page-does-not-exist?glass=1&text=AX3", {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(page.locator("main h1")).toHaveCSS("font-size", "44px");
+      await page.goto("/status?glass=1&text=AX3", {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(page.locator(".status-wait-hero .t-t1")).toHaveCSS(
+        "font-size",
+        "48px",
+      );
+      await expect(page.locator("html")).toHaveClass(/(^| )ax( |$)/);
+    });
+
+    test.describe("on an iPhone", () => {
+      test.use({
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+      });
+
+      test("the body size picks the step", async ({ page }) => {
+        // Only an iPhone knows `-apple-system-body`, so answer for the probe.
+        await page.addInitScript(() => {
+          const size = new URLSearchParams(location.search).get("probe");
+          const real = window.getComputedStyle;
+          window.getComputedStyle = (el, pseudo) =>
+            el.tagName === "SPAN" && el.parentNode === document.documentElement
+              ? ({ fontSize: `${size}px` } as CSSStyleDeclaration)
+              : real.call(window, el, pseudo);
+        });
+        await holdGlassRuntime(page);
+        // 17 is L and 40 is AX3. The rest are the other accessibility sizes,
+        // and 23, the largest below them.
+        for (const size of [17, 40, 23, 28, 33, 47, 53]) {
+          await page.goto(
+            `/this-page-does-not-exist?glass=1&probe=${size}`,
+            { waitUntil: "domcontentloaded" },
+          );
+          const root = page.locator("html");
+          await expect(root).toHaveCSS("--bd", `${size}px`);
+          await expect(root).toHaveClass(
+            size >= 28 ? /(^| )ax( |$)/ : /^(?!.*(^| )ax( |$))/,
+          );
+        }
+      });
+    });
+  });
+
   test("tablet keeps the shared-chat header label and wide action", async ({
     page,
   }) => {

@@ -1,7 +1,7 @@
 // Flagged-UI helpers for area specs. Import from a *-glass.spec.ts file.
 // Do not change the unflagged suite.
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
 import { modelModeTrigger } from "./helpers";
 
@@ -306,4 +306,20 @@ export async function waitForGlassAreas(page: Page): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("data-glass-areas", "", {
     timeout: 15_000,
   });
+}
+
+// Each bundler names the chat list's stylesheets differently, so they are told
+// apart by a rule only the chat list has.
+export async function routeListStyles(
+  page: Page,
+  handle: (route: Route) => unknown,
+): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith(".css"),
+    async (route) => {
+      const response = await route.fetch();
+      if ((await response.text()).includes(".g-rowacts")) return handle(route);
+      await route.fulfill({ response });
+    },
+  );
 }

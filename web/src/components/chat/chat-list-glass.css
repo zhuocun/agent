@@ -3,35 +3,6 @@
 :root[data-glass] {
   --glass-area-chat-list: 1;
 }
-
-html[data-glass] .g-list {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  color: var(--label);
-  background: transparent;
-}
-html[data-glass] .g-list-phone {
-  background: var(--bg);
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-html[data-glass] .g-list-top {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  min-height: calc(var(--ct) + 8px);
-  padding: 6px 6px 2px;
-}
-html[data-glass] .g-list-phone .g-list-top {
-  min-height: 44px;
-  padding: 0 16px 0;
-  justify-content: space-between;
-}
-html[data-glass] .g-list-phone .g-acct-phone { order: -1; }
 html[data-glass] .g-list-top b,
 html[data-glass] .g-list-select-title {
   padding-left: 12px;
@@ -53,40 +24,11 @@ html[data-glass] .g-list-search-wrap {
 html[data-glass] .g-list-phone .g-list-search-wrap {
   padding: 0;
 }
-html[data-glass] .g-lsearch {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  height: var(--ct);
-  padding: 0 11px;
-  border: 0;
-  border-radius: calc(var(--ct) / 2);
-  background: var(--lg-fill);
-  color: var(--label2);
-  font-size: min(var(--co), 23px);
-  text-align: left;
-}
-html[data-glass] .g-lsearch span { flex: 1; }
 html[data-glass] .g-lsearch kbd.g-lcaps {
   flex: none;
   font: inherit;
   font-size: 12px;
   color: var(--label3);
-}
-html[data-glass] .g-lsearch input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--label);
-  font-size: max(16px, var(--bd));
-  outline: none;
-}
-html[data-glass] .g-lsearch input::placeholder { color: var(--label2); }
-@media (hover: hover) and (pointer: fine) {
-  html[data-glass] .g-lsearch:hover { background: var(--lg-fill2); }
 }
 html[data-glass] .g-lfil {
   display: flex;
@@ -94,44 +36,6 @@ html[data-glass] .g-lfil {
   padding: 8px 0 0 10px;
 }
 html[data-glass] .g-lfil b { flex: 1; font-size: var(--hl); }
-html[data-glass] .g-list-scroll {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-html[data-glass] .g-list-body { padding: 0 0 10px; }
-html[data-glass] .g-list-phone .g-list-body { padding-bottom: 96px; }
-html[data-glass] .g-gh {
-  margin: 0;
-  padding: 22px 20px 6px;
-  font-size: var(--hl);
-  line-height: var(--hl-l);
-  font-weight: 600;
-}
-html[data-glass] .g-list:not(.g-list-phone) .g-gh {
-  padding: 16px 20px 5px;
-  font-size: var(--fn);
-  line-height: var(--fn-l);
-  color: var(--label2);
-  font-weight: 600;
-}
-html[data-glass] .g-rowwrap {
-  position: relative;
-  overflow: hidden;
-  overflow: clip;
-}
-html[data-glass] .g-list-phone .g-rowwrap:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  left: 20px;
-  right: 0;
-  bottom: 0;
-  height: var(--hair);
-  background: var(--sep);
-}
-html[data-glass] .g-list-phone .g-selecting .g-rowwrap::after { left: 58px; }
 html[data-glass] .g-rowacts {
   position: absolute;
   right: 0;
@@ -151,49 +55,6 @@ html[data-glass] .g-rowacts button {
   display: grid;
   place-items: center;
   color: #fff;
-}
-/* .g-row is also the dialog card row in glass.css. These rules are for the chat
-   list alone; :where() leaves their specificity as it was. */
-html[data-glass] :where(.g-rowwrap) .g-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 62px;
-  padding: 10px 20px;
-  border: 0;
-  background: var(--bg);
-  text-align: left;
-  color: inherit;
-}
-html[data-glass] :where(.g-rowwrap) .g-row:active,
-html[data-glass] :where(.g-rowwrap) .g-row.held {
-  background: color-mix(in srgb, var(--label) 7%, var(--bg));
-}
-html[data-glass] :where(.g-rowwrap) .g-row .m { flex: 1; min-width: 0; }
-html[data-glass] :where(.g-rowwrap) .g-row .meta {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-top: 2px;
-  color: var(--label2);
-  font-size: var(--fn);
-  line-height: var(--fn-l);
-}
-html[data-glass] :where(.g-rowwrap) .g-row .t-bd,
-html[data-glass] .g-clip {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--bd);
-  line-height: var(--bd-l);
-}
-/* The second line of a row keeps its own smaller type. */
-html[data-glass] :where(.g-rowwrap) .g-row .meta .g-clip {
-  font-size: inherit;
-  line-height: inherit;
 }
 html[data-glass] .g-list:not(.g-list-phone) .g-rowwrap { border-radius: 10px; margin: 0 8px; }
 html[data-glass] .g-list:not(.g-list-phone) .g-row {
@@ -217,7 +78,6 @@ html[data-glass] .g-list:not(.g-list-phone) .g-row:active { background: var(--lg
 html[data-glass] .g-list:not(.g-list-phone) .g-row[aria-current="page"] {
   background: var(--lg-fill2);
 }
-html[data-glass] :where(.g-rowwrap) .g-row:focus-visible { outline-offset: -3px; }
 html[data-glass] .g-aux {
   color: var(--label2);
   display: flex;
@@ -274,51 +134,6 @@ html[data-glass] .g-ck.on {
   border-color: var(--tint);
   color: var(--on-tint);
 }
-html[data-glass] .g-drf { font-weight: 600; color: var(--label); margin-right: 6px; }
-html[data-glass] mark.g-hit {
-  background: none;
-  color: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--tint);
-}
-html[data-glass] .g-empty,
-html[data-glass] .g-list .g-empty {
-  padding: 18vh 40px 0;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-/* The failed state keeps its own centred padding. */
-html[data-glass] .g-list:not(.g-list-phone) .g-empty:not(.g-list-fail) { padding: 56px 20px 0; }
-/* No Matches sits under the Filters row while searching. */
-html[data-glass] .g-list-phone .g-toks ~ .g-list-scroll .g-empty:not(.g-list-fail) { padding-top: 64px; }
-html[data-glass] .g-empty p { max-width: 300px; color: var(--label2); }
-html[data-glass] .g-empty .g-empty-title {
-  margin: 0;
-  max-width: none;
-  color: var(--label);
-  font-size: var(--hl);
-  line-height: var(--hl-l);
-  font-weight: 600;
-}
-html[data-glass] .g-empty.g-list-fail {
-  justify-content: center;
-  min-height: 300px;
-  padding: 0 20px;
-}
-html[data-glass] .g-list-phone .g-empty.g-list-fail {
-  min-height: 420px;
-  padding: 0 40px;
-}
-html[data-glass] .g-empty.g-list-fail .g-btn {
-  margin-top: 12px;
-  min-width: 180px;
-}
 html[data-glass] .g-list-foot {
   padding: 8px;
   display: flex;
@@ -360,17 +175,6 @@ html[data-glass] .g-acct {
   text-align: left;
 }
 html[data-glass] .g-acct .m { flex: 1; min-width: 0; }
-html[data-glass] .g-ava {
-  width: 32px;
-  height: 32px;
-  border-radius: 16px;
-  display: grid;
-  place-items: center;
-  background: var(--lg-fill);
-  font-size: 13px;
-  font-weight: 600;
-  flex: none;
-}
 html[data-glass] .g-selw { display: flex; width: 100%; }
 html[data-glass] .g-selw button {
   flex: 1;
@@ -389,53 +193,11 @@ html[data-glass] .g-selw button {
 }
 html[data-glass] .g-selw button:disabled { color: var(--label3); }
 html[data-glass] .g-selw button.red { color: var(--red); }
-html[data-glass] .g-phone-dock {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
-  pointer-events: none;
-}
-html[data-glass] .g-phone-dock > * { pointer-events: auto; }
-html[data-glass] .g-phone-search {
-  flex: 1;
-  min-width: 0;
-}
-html[data-glass] .g-toks {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 6px 20px 10px;
-  scrollbar-width: none;
-}
-html[data-glass] .g-tok {
-  height: 44px;
-  border: 0;
-  border-radius: 22px;
-  padding: 0 14px;
-  background: var(--fill);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  flex: none;
-  font-size: 15px;
-  color: inherit;
-}
 html[data-glass] .g-tok.on {
   background: var(--tint-soft);
   color: var(--tint);
   font-weight: 600;
 }
-html[data-glass] .g-skr { padding: 14px 20px; min-height: 62px; }
-/* Each bar sits where the text it stands for will. */
-html[data-glass] .g-list-phone .g-gh .sk { margin: calc((var(--hl-l) - 10px) / 2) 0; }
-html[data-glass] .g-list-phone .g-skr { padding: 15px 20px 14px; }
-html[data-glass] .g-list:not(.g-list-phone) .g-skr { padding: 13px 20px; min-height: 58px; }
 html[data-glass] .g-ren {
   position: absolute;
   inset: 2px 0;
@@ -650,35 +412,17 @@ html[data-glass] .g-dlg-actions {
   gap: 8px;
   margin-top: 16px;
 }
-html[data-glass] .g-list .g-ibtn,
-html[data-glass] .g-list-top .g-ibtn {
-  width: var(--ct);
-  height: var(--ct);
-  border: 0;
-  border-radius: calc(var(--ct) / 2);
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: inherit;
-}
-html[data-glass] .g-list-phone .g-phone-dock .g-ibtn {
-  background: var(--lg-fill);
-}
 /* The current phone drawer sits at z-50 until the glass shell loads. */
 html[data-glass]:not(:has([data-testid="app-shell-glass"])) .g-menu-phone-host {
   z-index: 60 !important;
 }
 
 @media (forced-colors: active) {
-  html[data-glass] .g-lsearch,
-  html[data-glass] :where(.g-rowwrap) .g-row,
-  html[data-glass] .g-tok,
   html[data-glass] .g-palp,
   html[data-glass] .g-pi {
     border: 1px solid CanvasText;
     background: Canvas;
   }
-  html[data-glass] :where(.g-rowwrap) .g-row[aria-current="page"],
   html[data-glass] .g-pi[aria-selected="true"] {
     background: Highlight;
     color: HighlightText;
@@ -692,7 +436,6 @@ html[data-glass]:not(:has([data-testid="app-shell-glass"])) .g-menu-phone-host {
     background: Highlight;
     color: HighlightText;
   }
-  html[data-glass] .g-row[aria-current="page"] * { color: HighlightText; }
   /* The actions button lies over the open row. */
   html[data-glass] .g-rowwrap:has(.g-row[aria-current="page"]) .g-rm {
     color: HighlightText;

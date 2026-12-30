@@ -2098,7 +2098,7 @@ function ProjectPage({ id }: { id: string }) {
             selected={own ?? "inherit"}
             width={280}
             options={[
-              { value: "inherit", label: "Inherit", subtitle: inherited },
+              { value: "inherit", label: "Inherit", subtitle: `${inherited}, from Settings` },
               ...modelOptions(models, own, args.anonymous),
             ]}
             onPick={(value) => {

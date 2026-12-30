@@ -1728,6 +1728,46 @@ test.describe("default model and effort in Settings", () => {
     await expect(
       page.getByTestId("directory-model").filter({ hasText: "V4.1 Flash" }),
     ).toContainText("$0.15 in, $0.60 out, $0.003 cached");
+    await expect(page.getByTestId("model-directory-dialog")).toContainText(
+      "Prices shown are off-peak. They double at peak hours: Monday to Friday",
+    );
+  });
+
+  test("each OpenAI model lists the efforts it takes", async ({ page }) => {
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const flash = body.models.find((model: { id: string }) => model.id === FLASH);
+      body.models = body.models.filter(
+        (model: { providerId: string }) => model.providerId !== "openai",
+      );
+      for (const [name, efforts] of [
+        ["o1", ["low", "high"]],
+        ["gpt-5.1", ["off", "low", "high"]],
+        ["gpt-4o", []],
+      ] as const) {
+        body.models.push({
+          ...flash,
+          id: name,
+          name,
+          shortName: name,
+          providerId: "openai",
+          providerLabel: "OpenAI",
+          efforts,
+        });
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await start(page);
+    await openSettingsAt(page, /^Models and Data/);
+    const row = (name: string) =>
+      page.getByTestId("directory-model").filter({ hasText: name });
+    await expect(row("o1")).toContainText("Effort can be Low or High");
+    await expect(row("gpt-5.1")).toContainText(
+      "Effort can be Instant, Low or High",
+    );
+    await expect(row("gpt-4o")).toContainText("No effort setting");
+    await expect(row("gpt-4o")).not.toContainText("Effort can be");
   });
 
   test("a project takes a model and then inherits again", async ({ page }) => {
@@ -1748,6 +1788,11 @@ test.describe("default model and effort in Settings", () => {
     await pickFrom(page, "project-default-model", /^V4 Pro/);
     await expect(row).toHaveText("V4 Pro");
     await expect.poll(projectModel).toBe(V4_PRO);
+    await page.getByTestId("project-default-model").click();
+    await expect(
+      page.getByRole("menuitemradio", { name: /^Inherit/ }),
+    ).toContainText("V4.1 Flash, from Settings");
+    await page.keyboard.press("Escape");
     await pickFrom(page, "project-default-model", /^Inherit/);
     await expect(row).toHaveText("Inherit (V4.1 Flash)");
     await expect.poll(projectModel).toBeNull();

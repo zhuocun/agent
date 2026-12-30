@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ComponentProps, type JSX } from "react";
 
+import { EFFORTS } from "@/components/chat/effort-tag-glass";
 import type { ModelDirectoryBody } from "@/components/chat/model-directory-dialog";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { fetchModelDirectory } from "@/lib/apiClient";
@@ -57,10 +58,18 @@ function capabilityPhrase(model: ModelOption): string {
 
 const FOOTNOTES: Record<string, string> = {
   deepseek:
-    "Prices double at peak hours: Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC, except Chinese public holidays. Effort can be Instant, Low, High or Max.",
+    "Prices shown are off-peak. They double at peak hours: Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC, except Chinese public holidays. Effort can be Instant, Low, High or Max.",
   anthropic: "With your own key. These models have no effort setting.",
-  openai: "With your own key. Effort can be Instant, Low or High.",
+  openai: "With your own key.",
 };
+
+// OpenAI models differ in the efforts they take, so each row lists its own.
+function effortPhrase(model: ModelOption): string {
+  if (model.efforts.length === 0) return "No effort setting";
+  // en-GB leaves out the comma before "or".
+  const list = new Intl.ListFormat("en-GB", { type: "disjunction" });
+  return `Effort can be ${list.format(model.efforts.map((id) => EFFORTS[id].label))}`;
+}
 
 function statusPhrase(entry: ModelDirectoryEntry): string | null {
   switch (entry.status) {
@@ -202,6 +211,13 @@ export function ModelDirectoryBodyGlass({
                           tier.id ===
                           (model.id === V4_PRO_MODEL_ID ? "smart" : "fast"),
                       )?.contextHint;
+                      // Beside the name these would wrap the prices on a phone.
+                      const reads = [
+                        platform && context ? `${context} context` : null,
+                        capabilityPhrase(model) || null,
+                      ]
+                        .filter((item): item is string => item !== null)
+                        .join(". ");
                       return (
                         <div
                           key={model.id}
@@ -211,8 +227,8 @@ export function ModelDirectoryBodyGlass({
                           <span className="e2-row-main">
                             {model.name}
                             <span className="e2-sub">{pricePhrase(model)}</span>
-                            {platform && context ? (
-                              <span className="e2-sub">{context} context</span>
+                            {reads ? (
+                              <span className="e2-sub">{reads}</span>
                             ) : null}
                             {platform ? (
                               <span className="e2-sub">
@@ -221,9 +237,9 @@ export function ModelDirectoryBodyGlass({
                                   : "Guests and every account"}
                               </span>
                             ) : null}
-                          </span>
-                          <span className="e2-row-value">
-                            {capabilityPhrase(model)}
+                            {entry.providerId === "openai" ? (
+                              <span className="e2-sub">{effortPhrase(model)}</span>
+                            ) : null}
                           </span>
                         </div>
                       );

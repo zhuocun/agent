@@ -41,9 +41,8 @@ export const GROUP_ORDER: RecencyKey[] = [
 
 function dayNumber(ms: number): number {
   const d = new Date(ms);
-  return Math.floor(
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000,
-  );
+  // As UTC, every calendar day is 24 hours, also across a clock change.
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
 }
 
 export function groupConversations(

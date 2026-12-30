@@ -17,12 +17,16 @@ const CHATS = [
   ["31 days ago", "2026-05-15T23:50:00Z", "Older"],
 ] as const;
 
-async function listChats(page: Page): Promise<void> {
-  await page.clock.setFixedTime(new Date(NOW));
+async function listChats(
+  page: Page,
+  now: string = NOW,
+  chats: ReadonlyArray<readonly [string, string, string]> = CHATS,
+): Promise<void> {
+  await page.clock.setFixedTime(new Date(now));
   await page.route("**/api/bootstrap", async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    body.conversations = CHATS.map(([title, updatedAt], i) => ({
+    body.conversations = chats.map(([title, updatedAt], i) => ({
       id: `00000000-0000-4000-8000-00000000000${i}`,
       title,
       updatedAt,
@@ -54,4 +58,30 @@ test("the glass sidebar groups chats by today's date", async ({ page }) => {
     page.locator('[data-glass-mount="sidebar-glass"]'),
   ).toBeAttached();
   await expectGroups(page);
+});
+
+// The clocks in London went forward on 29 March 2026, so that day had 23 hours.
+test.describe("across a clock change", () => {
+  test.use({ timezoneId: "Europe/London" });
+
+  for (const ui of ["current", "glass"] as const) {
+    test(`the ${ui} sidebar calls the day before yesterday's`, async ({
+      page,
+    }) => {
+      await listChats(page, "2026-03-30T12:00:00Z", [
+        ["Clock change day", "2026-03-29T12:00:00Z", "Yesterday"],
+      ]);
+      if (ui === "glass") await gotoWithGlass(page);
+      else await page.goto("/");
+      await waitForBootstrap(page);
+      if (ui === "glass") {
+        await expect(
+          page.locator('[data-glass-mount="sidebar-glass"]'),
+        ).toBeAttached();
+      }
+      await expect(page.getByRole("list", { name: "Yesterday" })).toContainText(
+        "Clock change day",
+      );
+    });
+  }
 });

@@ -178,9 +178,8 @@ const GROUP_ORDER: RecencyKey[] = [
 // difference between two timestamps reflects whole calendar days, not 24h spans.
 function dayNumber(ms: number): number {
   const d = new Date(ms);
-  return Math.floor(
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000
-  );
+  // As UTC, every calendar day is 24 hours, also across a clock change.
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
 }
 
 // Bucket conversations by calendar-day distance from today. Pinned items are

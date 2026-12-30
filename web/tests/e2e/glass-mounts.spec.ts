@@ -61,7 +61,6 @@ const AREA_MOUNTS = [
   "public-conversation-view-glass",
   "public-attribution-row-glass",
   "platform-status-view-glass",
-  "not-found-glass",
 ] as const;
 
 async function expectMount(page: Page, name: string): Promise<void> {
@@ -323,8 +322,12 @@ async function exerciseFlaggedSurfaces(page: Page): Promise<Set<string>> {
 
   await page.goto("/glass-mount-missing-route?glass=1");
   await expect(page.locator("html")).toHaveAttribute("data-glass", "");
-  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  await expectMount(page, "not-found-glass");
+  await expect(
+    page.getByRole("heading", { name: "Page Not Found", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change theme" })).toBeVisible({
+    timeout: 15_000,
+  });
   await remember();
 
   return seen;

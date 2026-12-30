@@ -1355,3 +1355,134 @@ html[data-glass] [data-glass-wait] .glass-wait-user .sk { border-radius: 22px; }
 html[data-glass].rm [data-glass-wait] .sk {
   animation: glass-wait-in 0s .2s both !important;
 }
+
+/* Full pages: the page, its header and its centred message. The not-found page
+   needs these at first paint; the other full pages' rules are in
+   full-pages-glass.css. */
+:root[data-glass]:has(.fp-page) .chrome-frost {
+  display: none;
+}
+
+/* Menus opened from a full page must sit above the page layer. */
+:root[data-glass]:has(.fp-page) {
+  --z-menu: 51;
+}
+
+:root[data-glass] .fp-page {
+  position: relative;
+  z-index: var(--z-full);
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--label);
+  font-family: var(--font);
+}
+
+:root[data-glass] .fp-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 2px) 16px 10px 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--sep);
+}
+
+:root[data-glass] .fp-lock {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 24px;
+  /* The image's width, so the link can be hit before the image arrives. */
+  min-width: 114px;
+  max-width: 132px;
+  border-radius: 4px;
+}
+
+:root[data-glass] .fp-lock img {
+  height: 24px;
+  width: auto;
+  max-width: 132px;
+  object-fit: contain;
+  object-position: left;
+}
+
+:root[data-glass] .fp-lock-dark {
+  display: none;
+}
+
+:root[data-glass].dark .fp-lock-light {
+  display: none;
+}
+
+:root[data-glass].dark .fp-lock-dark {
+  display: block;
+}
+
+:root[data-glass] .fp-head-gap {
+  flex: 1;
+}
+
+:root[data-glass] .fp-msg {
+  min-height: calc(100dvh - 160px);
+  padding: 0 40px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+:root[data-glass] .fp-msg p {
+  max-width: 380px;
+  margin: 0;
+  letter-spacing: normal;
+}
+
+:root[data-glass] .fp-msg h1 {
+  max-width: 460px;
+  margin: 0;
+  letter-spacing: normal;
+}
+
+:root[data-glass] .fp-msg .g-btn {
+  margin-top: 12px;
+  height: auto;
+  box-shadow: none;
+}
+
+/* The not-found page is one set of elements for both looks. */
+html[data-glass] .nf-cur { display: none; }
+html[data-glass] .nf-glass { display: inline; }
+html[data-glass] .nf-theme { display: grid; min-width: 44px; min-height: 44px; }
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .nf-theme { min-width: 36px; min-height: 36px; }
+}
+
+@media (forced-colors: active) {
+  :root[data-glass] .fp-head {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+@media print {
+  :root[data-glass] .fp-head {
+    display: none !important;
+  }
+
+  :root[data-glass] .fp-page {
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+}

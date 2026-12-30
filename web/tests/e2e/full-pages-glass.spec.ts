@@ -276,15 +276,48 @@ test.describe("glass full pages", () => {
   }) => {
     await enableGlass(page);
     await gotoWithGlass(page, "/this-page-does-not-exist");
-    await expect(page.locator('[data-glass-mount="not-found-glass"]')).toBeVisible({
+    await expect(
+      page.getByRole("heading", { name: "Page Not Found", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("404")).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: "Glassbell home" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change theme" })).toBeVisible({
       timeout: 15_000,
     });
     await expect(
-      page.getByRole("heading", { name: "Page Not Found" }),
+      page.getByRole("link", { name: "Back to Chat", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("404")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Change theme" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Back to Chat" })).toBeVisible();
+  });
+
+  test("not found is the glass page before its scripts run and keeps focus", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/_next/static/**/*.js*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/this-page-does-not-exist?glass=1", {
+      waitUntil: "commit",
+    });
+    await expect(
+      page.getByRole("heading", { name: "Page Not Found", exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
+    const back = page.getByRole("link", { name: "Back to Chat", exact: true });
+    await back.focus();
+    const node = (await back.elementHandle())!;
+    release();
+    // The button needs scripts, so by now the page has run them.
+    await expect(page.getByRole("button", { name: "Change theme" })).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(await node.evaluate((el) => el === document.activeElement)).toBe(true);
   });
 
   test("print keeps the shared title and messages and hides the header", async ({

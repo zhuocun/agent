@@ -1,67 +1,10 @@
-/* Area G full pages. Imported only by the glass full-page views. */
-
-:root[data-glass]:has(.fp-page) .chrome-frost {
-  display: none;
-}
-
-/* Menus opened from a full page must sit above the page layer. */
-:root[data-glass]:has(.fp-page) {
-  --z-menu: 51;
-}
-
-:root[data-glass] .fp-page {
-  position: relative;
-  z-index: var(--z-full);
-  min-height: 100dvh;
-  background: var(--bg);
-  color: var(--label);
-  font-family: var(--font);
-}
+/* Area G full pages: the share and status views. The rules for the page, its
+   header and its centred message are in public/glass.css, because the
+   not-found page needs them at first paint. */
 
 :root[data-glass] .fp-scroll {
   min-height: 100dvh;
   scroll-padding-block: 84px 24px;
-}
-
-:root[data-glass] .fp-head {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: calc(env(safe-area-inset-top, 0px) + 2px) 16px 10px 20px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--sep);
-}
-
-:root[data-glass] .fp-lock {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 24px;
-  max-width: 132px;
-  border-radius: 4px;
-}
-
-:root[data-glass] .fp-lock img {
-  height: 24px;
-  width: auto;
-  max-width: 132px;
-  object-fit: contain;
-  object-position: left;
-}
-
-:root[data-glass] .fp-lock-dark {
-  display: none;
-}
-
-:root[data-glass].dark .fp-lock-light {
-  display: none;
-}
-
-:root[data-glass].dark .fp-lock-dark {
-  display: block;
 }
 
 :root[data-glass] .fp-head-label {
@@ -70,10 +13,6 @@
   font-weight: 600;
   color: var(--label2);
   white-space: nowrap;
-}
-
-:root[data-glass] .fp-head-gap {
-  flex: 1;
 }
 
 :root[data-glass] .fp-theme-slot {
@@ -140,29 +79,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-:root[data-glass] .fp-msg {
-  min-height: calc(100dvh - 160px);
-  padding: 0 40px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-:root[data-glass] .fp-msg p {
-  max-width: 380px;
-}
-
-:root[data-glass] .fp-msg h1 {
-  max-width: 460px;
-}
-
-:root[data-glass] .fp-msg .g-btn {
-  margin-top: 12px;
 }
 
 :root[data-glass] .fp-user {
@@ -340,7 +256,6 @@
 }
 
 @media (forced-colors: active) {
-  :root[data-glass] .fp-head,
   :root[data-glass] .fp-bubble,
   :root[data-glass] .fp-chip,
   :root[data-glass] .fp-attach-chip,
@@ -352,13 +267,11 @@
 }
 
 @media print {
-  :root[data-glass] .fp-head,
   :root[data-glass] .fp-status-back,
   :root[data-glass] .chrome-frost {
     display: none !important;
   }
 
-  :root[data-glass] .fp-page,
   :root[data-glass] .fp-scroll,
   :root[data-glass] .fp-col {
     background: #fff !important;

@@ -1494,21 +1494,52 @@ test.describe("model picker: the effort alone on a touch phone", () => {
   }
 });
 
-test("the whole signed-in picker is in view at 1280x800", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  // A short name: the greeting stays on one line, which places the composer.
-  const upgraded = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
-    data: { email: `yue@r${Date.now()}.example.com`, password: "supersecret" },
+// DeepSeek's prices and the footnote follow the time of day, so a test that
+// depends on either fixes them. 10:30 AM is as long as a time gets here.
+async function pinPrices(page: Page, peak: boolean): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const model of body.models) {
+      if (model.providerId !== "deepseek") continue;
+      const factor = (peak ? 2 : 1) / (model.isPeakPrice ? 2 : 1);
+      model.priceInPerM *= factor;
+      model.priceOutPerM *= factor;
+      model.isPeakPrice = peak;
+      model.priceChangesAt = "2026-01-05T10:30:00Z";
+    }
+    await route.fulfill({ response, json: body });
   });
-  expect(upgraded.ok()).toBe(true);
-  await start(page);
-  await trigger(page).click();
-  await expect(page.getByTestId(`model-option-${V4_PRO}`)).toBeVisible();
-  await expect
-    .poll(() =>
-      page
-        .locator(".g-model-popup .g-pane")
-        .evaluate((node) => node.scrollHeight - node.clientHeight),
-    )
-    .toBeLessThanOrEqual(0);
+}
+
+test.describe("the whole signed-in picker is in view at 1280x800", () => {
+  test.use({ locale: "en-US", timezoneId: "UTC" });
+
+  for (const { when, peak, foot } of [
+    { when: "off peak", peak: false, foot: "Double at peak hours." },
+    { when: "at peak", peak: true, foot: "Peak until 10:30 AM, double." },
+  ]) {
+    test(`${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await pinPrices(page, peak);
+      // A short name: the greeting stays on one line, which places the composer.
+      const upgraded = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
+        data: { email: `yue@r${Date.now()}.example.com`, password: "supersecret" },
+      });
+      expect(upgraded.ok()).toBe(true);
+      await start(page);
+      await trigger(page).click();
+      await expect(page.getByTestId(`model-option-${V4_PRO}`)).toBeVisible();
+      await expect(page.locator(".g-model-popup")).toContainText(
+        `Per million tokens. ${foot}`,
+      );
+      await expect
+        .poll(() =>
+          page
+            .locator(".g-model-popup .g-pane")
+            .evaluate((node) => node.scrollHeight - node.clientHeight),
+        )
+        .toBeLessThanOrEqual(0);
+    });
+  }
 });

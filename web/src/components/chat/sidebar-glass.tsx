@@ -13,6 +13,7 @@ import {
   Check,
   CircleCheck,
   ClipboardCopy,
+  Clock,
   CloudOff,
   Download,
   Ellipsis,
@@ -520,6 +521,7 @@ function ChatRow({
               {draftPreview ? <b className="g-drf">Draft</b> : null}
               {hint && !draftPreview ? (
                 <span title={hint}>
+                  <Clock aria-hidden size={14} />
                   <span className="sr-only">{hint}</span>
                 </span>
               ) : null}

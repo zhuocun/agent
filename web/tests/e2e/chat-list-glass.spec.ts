@@ -317,6 +317,41 @@ test.describe("glass chat list and search", () => {
     ).toHaveText("1 Jun · Atlas · Travel · Expires in 16 days");
   });
 
+  test("at the largest text sizes the second line wraps in full", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await listOrganizedChats(page);
+    await gotoWithGlass(page, "/?text=AX3");
+    await waitForBootstrap(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    const line = page
+      .getByRole("button", { name: "Trip plan" })
+      .locator(".meta .g-clip");
+    await expect(line).toContainText("Expires in 16 days");
+    expect(
+      await line.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(0);
+  });
+
+  test("a wide row marks a chat that expires", async ({ page }) => {
+    await listOrganizedChats(page);
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    await expect(
+      page
+        .getByRole("button", { name: "Trip plan" })
+        .getByTitle("Expires in 16 days")
+        .locator("svg"),
+    ).toBeVisible();
+  });
+
   test("Filters empty prompt and one hit stay fully visible", async ({
     page,
   }) => {

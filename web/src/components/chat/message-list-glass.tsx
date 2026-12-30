@@ -355,6 +355,8 @@ export function MessageListGlass({
   // Set while an opened chat is held at its end: where we last put it. Rows are
   // measured after that jump, so the end moves away from it.
   const openEndRef = useRef<{ top: number; height: number } | null>(null);
+  // While an answer is being written, an opened chat has nothing to settle.
+  const liveRef = useRef(false);
   // Where the reader was at the last size the list saw, for a resize to keep.
   const sizeRef = useRef("");
   const heldPlaceRef = useRef<"question" | "end" | null>(null);
@@ -411,6 +413,7 @@ export function MessageListGlass({
   }, [items]);
   // Before the observer sees the answer grow.
   useLayoutEffect(() => {
+    liveRef.current = liveKey !== null;
     if (liveKey !== null) openEndRef.current = null;
   }, [liveKey]);
   const prevIdsRef = useRef<string[] | null>(null);
@@ -570,7 +573,9 @@ export function MessageListGlass({
     if (holdRestoreRef.current) {
       if (!pinQuestion && atAbsoluteBottomRef.current) {
         el.scrollTop = el.scrollHeight;
-        openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
+        if (!liveRef.current) {
+          openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
+        }
         atBottomRef.current = true;
         refreshVirtualViewport();
       }
@@ -581,11 +586,15 @@ export function MessageListGlass({
     const overflows = el.scrollHeight > el.clientHeight + 1;
     if (overflows) {
       scrollToLatest(false);
-      openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
+      if (!liveRef.current) {
+        openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
+      }
       return;
     }
     el.scrollTop = 0;
-    openEndRef.current = { top: 0, height: el.scrollHeight };
+    if (!liveRef.current) {
+      openEndRef.current = { top: 0, height: el.scrollHeight };
+    }
     atBottomRef.current = true;
     refreshVirtualViewport();
   }, [

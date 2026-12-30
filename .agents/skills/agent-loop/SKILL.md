@@ -30,7 +30,7 @@ Keep `.agent-loop.json` at the workspace root, out of version control: in a Git 
 {
   "goal": "<outcome>",
   "done_when": "<evidence>",
-  "owner": "",
+  "owner": "<your session ID, or empty>",
   "stop": "",
   "budget": 50,
   "queue": [
@@ -48,7 +48,7 @@ Keep `.agent-loop.json` at the workspace root, out of version control: in a Git 
 - **`tries`** counts failed attempts. At the limit, `next` has you ask the user. Set it back to 0 when they answer.
 - **`stop`** is empty while the loop runs. Set `done` once the goal's evidence holds. Set `paused: <their words>` when the user pauses or stops the loop, and clear it only when they resume. A new task clears `done`, never a pause.
 - **`budget`** limits the turns the hook may start for one goal. Only the user raises it.
-- **`owner`** is the session the hook continues. Leave it empty when you start a loop: the hook tells the session its ID, and you write it then. When the user asks a different session to run the loop, clear it there. Not knowing your ID never makes the queue read-only.
+- **`owner`** is the ID of the session the hook continues; a host may call it a session, thread or conversation ID. When you start a loop, or the user asks you to take one over, find your own in the environment text the host gave you and write the bare ID, taken out of any link or label. That text is enough evidence. If it does not state yours, whatever other IDs it states, make `owner` empty; the hook then tells the session its ID, and you write it. Not knowing your ID never makes the queue read-only.
 
 ## Commands
 

@@ -38,6 +38,7 @@ class Base(unittest.TestCase):
 
     def run_script(self, *args, stdin="", cwd=None, env=()):
         environment = {key: value for key, value in os.environ.items() if key not in ROOTS}
+        environment["XDG_STATE_HOME"] = os.path.join(self.root, "state")
         environment.update(env)
         return subprocess.run([sys.executable, "-B", SCRIPT] + list(args), input=stdin,
                               cwd=cwd or self.work, env=environment, stdout=subprocess.PIPE,
@@ -71,6 +72,13 @@ class NextTest(Base):
         self.assertTrue(output.startswith("work: 2 can run, 1 waiting, 0 for the user."), output)
         self.assertLess(output.index('"T3"'), output.index('"T2"'))
         self.assertNotIn('"id": "T1"', output)
+
+    def test_work_says_how_to_record_an_item_that_cannot_go_on_and_a_pause(self):
+        self.write(item("T1", "doing"))
+        for text in (self.next(), self.end_turn()["reason"]):
+            for part in ("`waiting` with a `check`", "`user` with an `ask` and a `because`",
+                         "`after`", "set `stop`", "run `next` again"):
+                self.assertIn(part, text)
 
     def test_only_waiting_and_user_items_let_the_turn_end(self):
         self.write(item("T1", "waiting", check="test -f a; test -f b"),
@@ -295,6 +303,105 @@ class HookTest(Base):
             with self.subTest(stdin):
                 result = self.run_script("hook", stdin=stdin)
                 self.assertEqual((result.returncode, result.stdout), (0, "{}\n"))
+
+
+class OtherCheckoutTest(Base):
+    """The host reports one checkout; the session keeps its queue in another."""
+
+    def queue(self, folder, *queue, **header):
+        self.path = os.path.join(folder, ".agent-loop.json")
+        self.write(*queue, **header)
+        self.assertEqual(self.run_script("next", cwd=folder).returncode, 0)
+        return self.path
+
+    def records(self):
+        folder = os.path.join(self.root, "state", "agent-loop")
+        return [os.path.join(folder, name) for name in os.listdir(folder)]
+
+    def end_in(self, folder, session, env=()):
+        event = json.dumps({"session_id": session, "cwd": folder})
+        result = self.run_script("hook", stdin=event, cwd=self.root, env=env)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        return json.loads(result.stdout).get("reason", "")
+
+    def test_each_owner_continues_its_own_queue_whichever_checkout_is_reported(self):
+        first = self.queue(self.elsewhere, item("T1"), owner="s1")
+        for owner in ("s2", "../../s/2", "é" * 300):
+            second = self.queue(self.work, item("T1"), owner=owner)
+            for folder in (self.elsewhere, self.work, self.root):
+                with self.subTest(folder=folder, owner=owner):
+                    self.assertIn(first, self.end_in(folder, "s1"))
+                    self.assertIn(second, self.end_in(folder, owner))
+                    self.assertEqual(self.end_in(folder, "s3"), "")
+        self.assertEqual(sorted(os.listdir(self.root)), ["elsewhere", "state", "work"])
+        self.assertEqual(len(self.records()), 4)
+
+    def test_the_reported_folder_wins_over_the_record_and_an_unowned_queue_does_not(self):
+        reported = self.queue(self.elsewhere, item("T1"), owner="s1")
+        other = self.queue(self.work, item("T1"), owner="s1")
+        self.assertIn(reported, self.end_in(self.elsewhere, "s1"))
+        self.queue(self.elsewhere, item("T1"), owner="")
+        self.assertIn(other, self.end_in(self.elsewhere, "s1"))
+        self.assertIn("has no owner", self.end_in(self.elsewhere, "s2"))
+
+    def test_an_owned_queue_in_any_reported_folder_wins_over_an_unowned_one(self):
+        self.queue(self.elsewhere, item("T1"), owner="")
+        self.path = os.path.join(self.work, ".agent-loop.json")
+        self.write(item("T1"))
+        self.assertIn("automatic turn",
+                      self.end_in(self.elsewhere, "s1", env={"CLAUDE_PROJECT_DIR": self.work}))
+
+    def test_a_record_ends_with_the_ownership_the_queue_or_the_loop(self):
+        self.queue(self.work, item("T1"), owner="s1")
+        self.assertIn("automatic turn", self.end_in(self.elsewhere, "s1"))
+        self.write(item("T1"), owner="s1", stop="paused: wait")
+        self.assertEqual(self.end_in(self.elsewhere, "s1"), "")
+        for owner in ("s2", ""):
+            self.write(item("T1"), owner=owner)
+            self.assertEqual(self.end_in(self.elsewhere, "s1"), "")
+        os.remove(self.path)
+        self.queue(self.elsewhere, item("T1"), owner="")
+        self.assertIn("has no owner", self.end_in(self.elsewhere, "s1"))
+
+    def test_a_queue_broken_in_another_checkout_goes_back_to_its_last_owner(self):
+        self.queue(self.work, item("T1"), owner="s1")
+        self.end_in(self.elsewhere, "s1")
+        with open(self.path, "w", encoding="utf-8") as handle:
+            handle.write("{")
+        self.assertIn("not valid JSON", self.end_in(self.elsewhere, "s1"))
+        self.assertEqual(self.end_in(self.elsewhere, "s2"), "")
+
+    def test_a_damaged_record_leaves_the_reported_folder_in_charge(self):
+        for content in ("", "{", "[]", '{"queue": 1}', '{"queue": ["x"]}',
+                        json.dumps({"queue": self.root})):
+            with self.subTest(content):
+                self.queue(self.work, item("T1"), owner="s1")
+                for record in self.records():
+                    with open(record, "w", encoding="utf-8") as handle:
+                        handle.write(content)
+                self.assertIn("automatic turn", self.end_in(self.work, "s1"))
+                self.queue(self.elsewhere, item("T1"), owner="", goal=content)
+                self.assertIn("has no owner", self.end_in(self.elsewhere, "s1"))
+
+    def test_the_commands_and_the_hook_work_where_nothing_can_be_recorded(self):
+        blocked = os.path.join(self.root, "a file")
+        with open(blocked, "w"):
+            pass
+        for number, env in enumerate(({"XDG_STATE_HOME": blocked}, {"XDG_STATE_HOME": "here"},
+                                      {"XDG_STATE_HOME": "", "HOME": "there"})):
+            with self.subTest(env):
+                self.write(item("A%d" % number), item("B%d" % number), item("T3"))
+                for args in (("next",), ("close", self.read()["queue"][0]["id"], "seen"),
+                             ("cancel", self.read()["queue"][1]["id"], "dropped")):
+                    self.assertEqual(self.run_script(*args, env=env).returncode, 0)
+                self.assertIn("automatic turn", self.end_in(self.work, "s1", env=env))
+                self.assertFalse({"here", "there"} & set(os.listdir(self.work)))
+        self.write(item("T3"), owner="")
+        self.assertEqual(self.run_script("next").returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "state")))
+        self.write(item("T3"), owner=5)
+        self.assertEqual(self.run_script("next").returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "state")))
 
 
 if __name__ == "__main__":

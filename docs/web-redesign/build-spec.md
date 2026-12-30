@@ -138,7 +138,7 @@ System font: `-apple-system, "SF Pro Text", Inter, system-ui`. Code: `ui-monospa
 | Callout, subhead | 16/21, 15/20 | 14/20, 13/18 |
 | Footnote, caption | 13/18, 12/16 | 12/16, 11/14 |
 
-Touch follows Apple's Dynamic Type table from XS to AX5; the mouse scale grows in the same ratio. **Text you read has no upper limit. Text inside a control stops where the control still works:**
+Touch follows Apple's Dynamic Type table from XS to AX5; the mouse scale grows in the same ratio. **Text you read has no upper limit.** The Status title is capped so its longest word fits the screen. **Text inside a control stops where the control still works:**
 
 | Text | Stops at |
 | --- | --- |
@@ -887,7 +887,7 @@ Accessible names never change with the width. Scenes: the "Composer button" grou
 | Other Models | A row, `picker-other-models`, with "Claude and OpenAI, with your own key". It opens a page of the same popover or sheet. A provider with a key lists its models and "Billed to your Anthropic key." One without a key has one row, "Add an OpenAI Key", which opens the key page. Hidden for guests |
 | Provider | **There is no Provider control.** Choosing a model chooses its provider. The last line of the picker gives that provider's data policy and whether it reads files and images. `olune.preferredProviderId` is no longer written |
 | Choosing | Applies at once and leaves the picker open, so the effort can follow. Files the new model can't read are removed, with Undo, as today |
-| Signed out | V4 Pro has its own card, not dimmed and not a radio: "Sign in to use V4 Pro. Any account works.", with Sign In. Id `model-sign-in`. It opens the Account sheet with the same sentence. After signing in, this chat uses V4 Pro and the toast says "Signed in. This chat uses V4 Pro." |
+| Signed out | V4 Pro has its own card, not dimmed and not a radio: "Sign in to use V4 Pro. Any account works.", with Sign In. Id `model-sign-in`. It opens the Account sheet with the same sentence. After signing in, this chat uses V4 Pro and the toast says "Signed in. This chat uses V4 Pro." From a side of Compare, see Compare below |
 | Not available | The row is disabled and says "Not available right now". If it is the chat's model, it stays checked |
 | Can't read the chat | The row says "Can't read the image in this chat" and can still be chosen |
 | Keyboard | One Tab stop for the models and one for effort. Arrows move and choose. Esc goes back a page, then closes; focus returns to the button |
@@ -909,6 +909,9 @@ Accessible names never change with the width. Scenes: the "Composer button" grou
 | The key was removed | Sonnet 4.6 needs your Anthropic key. Send is disabled | Change |
 | A guest's chat held V4 Pro or Smart | V4 Pro needs an account, so this chat uses V4.1 Flash. | Sign In |
 | The chat has an image or file the model can't read | V4 Pro can't read the image in this chat. It answers from the text only. | Change |
+| Compare, one side's model has no key, or both sides use that model | Sonnet 4.6 needs your Anthropic key. Send is disabled | Change |
+| Compare, two models without a key, one provider | Sonnet 4.6 and Opus 4.7 need your Anthropic key. Send is disabled | Change |
+| Compare, two models without a key, two providers | Sonnet 4.6 needs your Anthropic key, and gpt-4o needs your OpenAI key. Send is disabled | Change |
 | Compare, both sides equal | Both sides are V4.1 Flash · High. Change one to compare. Send is disabled | Change |
 
 Sending accepts the guest and image lines; they do not come back in that chat until the model changes. Change is named `Change model`, or `Change models` in Compare.
@@ -1003,9 +1006,14 @@ Never work out an old answer's model from its tier: old Smart answers came from 
 | Question | Decision |
 | --- | --- |
 | Model and effort | Each side has both. They are for the comparison only and never change the chat's model or the person's effort |
-| First pair | V4.1 Flash · High and V4 Pro · High. A guest: V4.1 Flash · High and V4.1 Flash · Instant |
+| First pair | The chat's model and effort, against the other DeepSeek model at the same effort. On the defaults that is V4.1 Flash · High and V4 Pro · High. If the chat uses a Claude or OpenAI model, the other side is V4.1 Flash. A guest: V4.1 Flash · High and V4.1 Flash · Instant |
+| Remembering the pair | Once the person changes it, it is kept in memory while the app is open and never written to the device. It does not carry over to another account |
+| A remembered side can't be used when Compare opens | Start again from V4.1 Flash · High and V4 Pro · High, or the guest pair |
+| Opening with equal sides | Never. If they would be equal, the other side is V4.1 Flash. If both are V4.1 Flash already, it is V4 Pro, or for a guest V4.1 Flash · Instant, or High if the first side is Instant |
 | Phone | Change Models opens one sheet: First and Second, each with a Model menu and an effort control, named `First model`, `First effort` and so on |
-| 768 and up | The button over each column opens the picker for that side. It is titled First Model or Second Model, and its effort line ends "For this comparison only." |
+| 768 and up | The composer's button opens one panel with both sides, titled Compare Models, in the same menu layout as the phone sheet. The button over each column opens the full picker for that side. It is titled First Model or Second Model, and its effort line ends "For this comparison only." |
+| A side's model has no key | It stays listed in the menu and in that side's picker, checked and disabled, with "Needs your Anthropic key". The line above the text says it, and Send waits |
+| Signing in from a side | Never changes the chat's model. If Compare is still open afterwards, that side becomes V4 Pro. The toast leaves out "This chat uses V4 Pro." |
 | Both sides equal | Allowed while choosing, so any pair can be reached in any order. The line above the text says it, and Send waits |
 
 **Search and usage.** The model filter lists the names recorded on answers, old names included. A switched answer counts for the model that wrote it. Effort is not a filter, and answers with no recorded model match no name. Usage groups spend the same way, at any effort, and puts what has no name under "Model not recorded".
@@ -1185,7 +1193,7 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | Model and effort | Each side has its own of both. See "Model and effort" |
 | Web search | Yes, each side on its own. See "Web Search", Compare, above |
 | What an answer keeps | Reasoning, tools, citations, sources, the model line and Copy. No ratings and no Regenerate, because the answers are not saved. Try Again reruns one side |
-| Phone switch | A radio group named `Model to show`; each option shows the model and its effort, in its type and solid colour, and is named as in `V4.1 Flash · High`. It keeps the model asked for after a switch. Each keeps `compare-tab` and its current element id |
+| Phone switch | A radio group named `Model to show`; each option shows the model and its effort, in its type and solid colour, and is named as in `V4.1 Flash · High`. It keeps the model asked for after a switch. Each keeps `compare-tab`; its element id is `compare-tab-<index>`, because one model can be on both sides |
 | Unsent text | Kept in memory while the app is open, separate from the chat's draft. Not written to the device |
 | Testing one side failing | Intercept one of the two requests in the spec. The fake provider does not change |
 | Model buttons over the columns | F's component, in a slot the header provides. They keep `compare-slot-0` and `compare-slot-1`, inside `compare-tier-bar` |

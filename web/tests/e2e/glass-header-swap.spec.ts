@@ -1,14 +1,16 @@
 // The glass header arrives in its own chunk and replaces the current header.
-// A Chat menu opened before that must not vanish with the old header.
+// A Chat menu opened before that must not vanish with the old header, and focus
+// on one of its buttons must not drop to the page.
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { enableGlass } from "./glass-helpers";
+import { enableGlass, routeListStyles } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
 
 async function gotoWithHeaderHeld(
   page: Page,
   width = 390,
+  ready: (page: Page) => Promise<unknown> = waitForBootstrap,
 ): Promise<() => void> {
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => {
@@ -16,12 +18,12 @@ async function gotoWithHeaderHeld(
   });
   await page.route("**/*", async (route) => {
     if (route.request().url().includes("app-header-glass")) await held;
-    await route.continue();
+    await route.fallback();
   });
   await page.setViewportSize({ width, height: 844 });
   await enableGlass(page);
   await page.goto("/?glass=1");
-  await waitForBootstrap(page);
+  await ready(page);
   await expect(page.locator("header.g-toolbar")).toHaveCount(0);
   return release;
 }
@@ -108,3 +110,87 @@ for (const open of [true, false]) {
   });
 }
 
+
+test("Open sidebar keeps focus when the header is replaced after Escape", async ({
+  page,
+}) => {
+  // Without the glass shell the list is the current one, which returns focus
+  // to the header's button.
+  await page.route(
+    (url) =>
+      url.href.includes("app-shell-glass") && !url.href.includes(".css"),
+    (route) => route.abort(),
+  );
+  const release = await gotoWithHeaderHeld(page);
+  const opener = page.getByRole("button", { name: "Open sidebar" });
+  const list = page.locator("[data-shell-frame] > aside");
+  await opener.click();
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  release();
+  await expect(page.locator("header.g-toolbar")).toBeVisible();
+  await expect(opener).toBeFocused();
+});
+
+test("focus stays on the header's New chat, not the list's", async ({
+  page,
+}) => {
+  const release = await gotoWithHeaderHeld(page, 1280);
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  const header = page.locator('header[aria-label="Chat toolbar"]');
+  await header.getByRole("button", { name: "New chat" }).focus();
+
+  release();
+  await expect(page.locator("header.g-toolbar")).toBeVisible();
+  await expect(header.getByRole("button", { name: "New chat" })).toBeFocused();
+});
+
+// The coverage run's webpack server holds React's commit for a lazy stylesheet,
+// so there the old header stays after its replacement's script is in.
+test("focus is kept when a stylesheet holds the header swap", async ({
+  page,
+}) => {
+  let releaseStyles = () => {};
+  const styles = new Promise<void>((resolve) => (releaseStyles = resolve));
+  await routeListStyles(page, async (route) => {
+    await styles;
+    await route.continue();
+  });
+  // The held stylesheet keeps the app short of ready, so wait for hydration only.
+  const release = await gotoWithHeaderHeld(page, 390, () =>
+    expect(page.locator("html[data-preboot-hydrated]")).toBeAttached(),
+  );
+  // Not Chat menu, whose focus the header already carries across by itself.
+  const search = page.getByRole("button", { name: "Search and commands" });
+  await page.getByRole("button", { name: "Open sidebar" }).focus();
+
+  const script = page.waitForResponse((response) =>
+    response.url().includes("app-header-glass"),
+  );
+  release();
+  await (await script).finished();
+  await page.waitForTimeout(1_000);
+  if (process.env.COVERAGE === "1") {
+    await expect(page.locator("header.g-toolbar")).toHaveCount(0);
+  }
+  // Focus moves on while the commit waits.
+  await search.focus();
+  releaseStyles();
+  await expect(page.locator("header.g-toolbar")).toBeVisible();
+  await expect(search).toBeFocused();
+});
+
+test("the composer keeps focus when the header is replaced", async ({
+  page,
+}) => {
+  const release = await gotoWithHeaderHeld(page);
+  const field = page.getByTestId("composer-textarea");
+  await field.click();
+
+  release();
+  await expect(page.locator("header.g-toolbar")).toBeVisible();
+  await expect(field).toBeFocused();
+});

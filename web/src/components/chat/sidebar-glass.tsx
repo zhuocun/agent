@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   Archive,
   ArchiveRestore,
@@ -811,6 +812,7 @@ export function SidebarGlass({
   const [pendingTagDelete, setPendingTagDelete] = useState<Tag | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
 
   const trimmedSearch = search.trim();
   const searching = trimmedSearch.length > 0;
@@ -1044,8 +1046,13 @@ export function SidebarGlass({
               size="sm"
               data-testid="sidebar-bulk-cancel"
               onClick={() => {
-                setSelecting(false);
-                setSelectedIds(new Set());
+                // Done goes with the selection; focus returns to the menu
+                // that started it.
+                flushSync(() => {
+                  setSelecting(false);
+                  setSelectedIds(new Set());
+                });
+                moreRef.current?.focus();
               }}
             >
               Done
@@ -1100,7 +1107,11 @@ export function SidebarGlass({
               </MenuGlassContent>
             </MenuGlass>
             <MenuGlass>
-              <MenuGlassTrigger className="g-ibtn" aria-label="More">
+              <MenuGlassTrigger
+                ref={moreRef}
+                className="g-ibtn"
+                aria-label="More"
+              >
                 <MoreHorizontal aria-hidden className="size-5" />
               </MenuGlassTrigger>
               <MenuGlassContent>
@@ -1425,12 +1436,15 @@ export function SidebarGlass({
       </div>
 
       {phone ? (
-        <PhoneDockGlass
-          search={search}
-          onSearchChange={onSearchChange}
-          onNewChat={onNewChat}
-          searchRef={searchRef}
-        />
+        // While selecting, the toolbar below takes its place.
+        selecting ? null : (
+          <PhoneDockGlass
+            search={search}
+            onSearchChange={onSearchChange}
+            onNewChat={onNewChat}
+            searchRef={searchRef}
+          />
+        )
       ) : (
         <div className="g-list-foot">
           {selecting ? (

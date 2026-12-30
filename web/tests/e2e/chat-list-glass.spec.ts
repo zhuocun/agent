@@ -1535,6 +1535,69 @@ test.describe("phone chat list heading, dock and large text", () => {
       .toBe(0);
   }
 
+  for (const [width, path] of [
+    [390, "/"],
+    [320, "/?text=AX5"],
+  ] as const) {
+    test(`the selection toolbar can be pressed at ${width}${path}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await listOrganizedChats(page);
+      await page.route("**/api/conversations/bulk", (route) =>
+        route.fulfill({ json: { affected: 1 } }),
+      );
+      await openList(page, path);
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page.getByTestId("sidebar-select-mobile").click();
+      await page.locator(".g-rowwrap", { hasText: "Loose note" }).click();
+
+      // The toolbar replaces Search and New chat, for every kind of input.
+      const search = page.getByRole("searchbox", {
+        name: "Search conversations",
+      });
+      const list = page.locator(".g-list-phone");
+      await expect(list.getByRole("searchbox")).toHaveCount(0);
+      await expect(list.getByRole("button", { name: "New chat" })).toHaveCount(
+        0,
+      );
+
+      const archive = page.getByTestId("sidebar-bulk-archive");
+      const remove = page.getByTestId("sidebar-bulk-delete");
+      // A covered button still counts as visible, so ask what a press hits.
+      for (const button of [archive, remove]) {
+        await expect
+          .poll(() =>
+            button.evaluate((node) => {
+              const box = node.getBoundingClientRect();
+              return node.contains(
+                document.elementFromPoint(
+                  box.x + box.width / 2,
+                  box.y + box.height / 2,
+                ),
+              );
+            }),
+          )
+          .toBe(true);
+      }
+      await remove.click();
+      await expect(
+        page.getByTestId("sidebar-bulk-delete-confirm"),
+      ).toBeVisible();
+      await page.getByTestId("sidebar-bulk-delete-cancel").click();
+      const sent = page.waitForRequest("**/api/conversations/bulk");
+      await archive.click();
+      await sent;
+
+      await page.getByTestId("sidebar-bulk-cancel").click();
+      await expect(
+        page.getByRole("button", { name: "More", exact: true }),
+      ).toBeFocused();
+      await expect(search).toBeVisible();
+      await expect(list.getByRole("button", { name: "New chat" })).toBeVisible();
+    });
+  }
+
   test("the heading names the project, tag or archive shown", async ({
     page,
   }) => {

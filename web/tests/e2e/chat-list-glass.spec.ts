@@ -232,6 +232,40 @@ test.describe("glass chat list and search", () => {
     await expect(title).toBeHidden();
   });
 
+  // Only the phone menu kept focus from the field.
+  test("Rename from the row menu puts focus in the field on a phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    // The list is closed, so the chat is not waited for in it.
+    await page.getByTestId("composer-textarea").fill("Rename me");
+    await page.getByTestId("composer-send").click();
+    await expect(page.getByTestId("assistant-message")).toHaveAttribute(
+      "data-status",
+      "done",
+      { timeout: 20_000 },
+    );
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.locator('[data-glass-mount="sidebar-glass"]'),
+    ).toBeAttached();
+    const row = page.locator("[data-conversation-id]").first();
+    await row.getByRole("button", { name: "Conversation actions" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    const field = page.getByTestId("sidebar-conversation-rename-input");
+    await expect(field).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Renamed by keyboard");
+    await page.keyboard.press("Enter");
+    await expect(field).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(row.getByTestId("sidebar-conversation-title")).toHaveText(
+      "Renamed by keyboard",
+    );
+  });
+
   test("Filters empty prompt and one hit stay fully visible", async ({
     page,
   }) => {

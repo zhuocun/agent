@@ -389,6 +389,10 @@ function ChatRow({
   const [draftSource, setDraftSource] = useState(conversation.title);
   const [organizeOpen, setOrganizeOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const renameRef = useRef<HTMLInputElement | null>(null);
+  // A closing menu gives focus back to its trigger. After Rename it belongs in
+  // the field, which the phone menu would otherwise keep it from.
+  const menuFinalFocus = () => renameRef.current ?? true;
   const hint = expiresHint(conversation.retentionDays, conversation.updatedAt);
 
   if (renaming && draftSource !== `${conversation.id}:${conversation.title}`) {
@@ -444,6 +448,7 @@ function ChatRow({
       >
         {renaming ? (
           <input
+            ref={renameRef}
             className="g-ren"
             value={draft}
             aria-label="Rename conversation"
@@ -528,7 +533,7 @@ function ChatRow({
           >
             <Ellipsis aria-hidden className="size-4" />
           </MenuGlassTrigger>
-          <MenuGlassContent>
+          <MenuGlassContent finalFocus={menuFinalFocus}>
             <RowMenuItems
               conversation={conversation}
               bulkEnabled={bulkEnabled}
@@ -553,7 +558,7 @@ function ChatRow({
   return (
     <ContextMenuGlass>
       <ContextMenuGlassTrigger render={row} />
-      <MenuGlassContent>
+      <MenuGlassContent finalFocus={menuFinalFocus}>
         <RowMenuItems
           conversation={conversation}
           bulkEnabled={bulkEnabled}

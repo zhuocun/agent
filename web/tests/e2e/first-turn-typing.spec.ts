@@ -3,6 +3,14 @@ import { expect, test, type Page } from "./coverage-fixture";
 import { waitForBootstrap } from "./helpers";
 import { FE_PROD_URL } from "./shared-config";
 
+// This file times a paint, and a screencast adds to the measured time: the
+// config's video, and the frames a retry trace records. Both are off here
+// only. A failure still has its screenshot, and a retry its DOM snapshots.
+test.use({
+  video: "off",
+  trace: { mode: "on-first-retry", screenshots: false },
+});
+
 type TimedWindow = { firstIndicator: Promise<number | null> };
 
 // Times, inside the page, from the click event on Send to the first painted
@@ -63,6 +71,9 @@ test.describe("first-turn typing indicator", () => {
     const elapsed = await page.evaluate(
       () => (window as unknown as TimedWindow).firstIndicator,
     );
+
+    // Printed on passing runs too, so CI logs show a drift before it fails.
+    console.log(`first-turn typing indicator: ${elapsed} ms`);
 
     expect(elapsed).not.toBeNull();
     // The 150 ms budget is a user-facing e2e check. Coverage runs the same

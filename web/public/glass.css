@@ -1290,6 +1290,20 @@ html[data-glass] .fp-status-card .g-row .fp-row-value {
   color: var(--label2); text-align: right; max-width: 55%;
   font-variant-numeric: tabular-nums;
 }
+/* Large text: the title stops growing with the screen's width, and each card
+   value goes under its label. */
+html[data-glass] :is(.fp-status-hero, .status-wait-hero) {
+  --st-t: min(var(--t1), 12.5vw);
+  --st-l: min(var(--t1-l), 15.2vw);
+}
+html[data-glass] :is(.fp-status-hero, .status-wait-hero) .t-t1 {
+  font-size: var(--st-t); line-height: var(--st-l);
+  max-width: 100%; overflow-wrap: break-word;
+}
+html[data-glass].ax .fp-status-card .g-row { flex-wrap: wrap; row-gap: 2px; }
+html[data-glass].ax .fp-status-card .g-row :is(.fp-row-label, .fp-row-value) {
+  flex: 1 0 100%; max-width: 100%; text-align: left; overflow-wrap: break-word;
+}
 /* Without motion these bars too wait 200 ms. */
 html[data-glass].rm .status-wait-text .sk,
 html[data-glass].rm .status-wait-hero > .sk,

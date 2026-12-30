@@ -18,8 +18,7 @@ const UNSEEN_ROWS = [
 
 // The glass Status page's grey bars for its heading and card. The loaded text is
 // laid out unseen and the bars are drawn over it, so they take its size in any
-// font, width or text size. Styled in
-// public/glass.css.
+// font, width or text size. Styled in public/glass.css.
 export function StatusWaitBars({ heroClassName }: { heroClassName: string }) {
   return (
     // One element, so the column's gap does not push the card down.
@@ -31,7 +30,7 @@ export function StatusWaitBars({ heroClassName }: { heroClassName: string }) {
           text={OPERATIONAL_TITLE}
           lines={["100%", "100%"]}
           lastLine="100%"
-          style={{ "--line": "var(--t1-l)", "--bar": "28px" }}
+          style={{ "--line": "var(--st-l)", "--bar": "28px" }}
         />
         <WaitText
           className="t-bd"

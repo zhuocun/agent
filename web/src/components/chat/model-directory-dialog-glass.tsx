@@ -58,7 +58,7 @@ function capabilityPhrase(model: ModelOption): string {
 
 const FOOTNOTES: Record<string, string> = {
   deepseek:
-    "Prices shown are off-peak. They double at peak hours: Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC, except Chinese public holidays. Effort can be Instant, Low, High or Max.",
+    "Prices shown are off-peak, per million tokens. They double at peak hours: Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC, except Chinese public holidays. Effort can be Instant, Low, High or Max.",
   anthropic: "With your own key. These models have no effort setting.",
   openai: "With your own key.",
 };

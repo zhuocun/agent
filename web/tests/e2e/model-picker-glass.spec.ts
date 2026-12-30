@@ -1729,7 +1729,7 @@ test.describe("default model and effort in Settings", () => {
       page.getByTestId("directory-model").filter({ hasText: "V4.1 Flash" }),
     ).toContainText("$0.15 in, $0.60 out, $0.003 cached");
     await expect(page.getByTestId("model-directory-dialog")).toContainText(
-      "Prices shown are off-peak. They double at peak hours: Monday to Friday",
+      "Prices shown are off-peak, per million tokens. They double at peak hours: Monday to Friday",
     );
   });
 

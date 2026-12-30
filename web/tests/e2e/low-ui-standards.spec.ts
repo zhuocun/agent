@@ -253,7 +253,7 @@ test.describe("C29 RTL chevron mirroring", () => {
     await expectMirrored(reasoning);
     const pre = page.locator(".chat-md pre").last();
     await expect(pre).toBeVisible();
-    // The highlighted block replaces the plain one shortly after it shows.
+    // The code block is replaced shortly after it shows, so retry the read.
     await expect(pre).toHaveCSS("direction", "ltr");
 
     await page.keyboard.press("ControlOrMeta+k");

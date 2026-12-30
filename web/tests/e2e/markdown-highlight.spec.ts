@@ -124,9 +124,9 @@ test.describe("code highlighting", () => {
     await expect(body).toBeVisible({ timeout: 15_000 });
     await expect(body).toContainText(PYTHON_SNIPPET);
 
-    // The highlighter replaces the unhighlighted block, and `boundingBox()` is
-    // null while that swap is in flight. Keep the box the wait itself read: a
-    // second read can land in the swap.
+    // The code block is replaced as the answer finishes, and `boundingBox()` is
+    // null for the element that just left. Keep the box the wait itself read: a
+    // second read can land in the replacement.
     let before: Awaited<ReturnType<typeof body.boundingBox>> = null;
     await expect
       .poll(async () => (before = await body.boundingBox()), {

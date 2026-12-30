@@ -131,6 +131,13 @@ export default defineConfig({
         // server picks up the same value the tests will assert against.
         NEXT_PUBLIC_API_BASE_URL: BE_URL,
         PORT: String(FE_PORT),
+        // Keep idle connections open for longer than route.fetch reuses them.
+        NODE_OPTIONS: [
+          process.env.NODE_OPTIONS,
+          `--require "${path.resolve(__dirname, "tests/e2e/dev-server-keep-alive.cjs")}"`,
+        ]
+          .filter(Boolean)
+          .join(" "),
         // FE-only: turns on the next.config.ts istanbul webpack pass.
         ...(COVERAGE ? { COVERAGE: "1" } : {}),
       },
@@ -151,7 +158,7 @@ export default defineConfig({
             // baked in. CI already ran `pnpm build` with no BE_ORIGIN, so
             // reusing `.next` would proxy /api to Fly even if BE_ORIGIN is set
             // at `next start`.
-            command: `sh -c 'pnpm build && node scripts/assert-e2e-prod-origin.mjs && pnpm exec next start -p ${FE_PROD_PORT}'`,
+            command: `sh -c 'pnpm build && node scripts/assert-e2e-prod-origin.mjs && pnpm exec next start -p ${FE_PROD_PORT} --keepAliveTimeout 65000'`,
             cwd: __dirname,
             url: FE_PROD_URL,
             reuseExistingServer: false,

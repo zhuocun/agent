@@ -16,6 +16,8 @@
 
 import { expect, test, type BrowserContext, type Page } from "./coverage-fixture";
 
+import { gotoWithGlass } from "./glass-helpers";
+import { waitForBootstrap } from "./helpers";
 import { FE_PROD_URL } from "./shared-config";
 
 async function registrationCount(page: Page): Promise<number> {
@@ -164,5 +166,41 @@ test.describe("service worker", () => {
     }
 
     await context.close();
+  });
+});
+
+// Only a production build reports a stylesheet that fails to the import() that
+// asked for it, as the deployed app does.
+test.describe("glass chat list styles that fail, production build", () => {
+  test.skip(
+    process.env.COVERAGE === "1",
+    "The production server is not started in coverage mode.",
+  );
+  test.use({
+    baseURL: FE_PROD_URL,
+    serviceWorkers: "block",
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("the phone keeps the current chat list", async ({ page }) => {
+    let failed = 0;
+    await page.route("**/*.css", async (route) => {
+      const response = await route.fetch();
+      // Named by hash, so told apart by a rule only the chat list has.
+      if ((await response.text()).includes(".g-rowacts")) {
+        failed += 1;
+        return route.abort();
+      }
+      await route.fulfill({ response });
+    });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeAttached();
+    await expect.poll(() => failed).toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(
+      page.getByRole("button", { name: "Account menu" }),
+    ).toBeVisible();
+    await expect(page.locator("[data-sidebar-wait]")).toHaveCount(0);
   });
 });

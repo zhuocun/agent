@@ -1727,6 +1727,48 @@ test.describe("phone chat list heading, dock and large text", () => {
       ).toHaveCSS("font-size", size);
     });
   }
+
+  test("a filtered list can be cleared and is marked", async ({ page }) => {
+    await listOrganizedChats(page);
+    await openList(page);
+    const filter = page.getByRole("button", { name: /^Filter chats/ });
+    const dot = () =>
+      filter.evaluate((node) => getComputedStyle(node, "::after").content);
+    for (const [item, kind] of [
+      ["Atlas", "Project"],
+      ["Travel", "Tag"],
+      ["Archived", "Archived"],
+    ]) {
+      await expect(filter).toHaveAccessibleName("Filter chats");
+      expect(await dot()).toBe("none");
+      await filter.click();
+      await page.getByRole("menuitem", { name: item, exact: true }).click();
+      await expect(filter).toHaveAccessibleName(`Filter chats, ${item}`);
+      await expect(filter).toBeFocused();
+      await expect(
+        page.getByRole("status").filter({ hasText: `Showing ${item}` }),
+      ).toBeAttached();
+      expect(await dot()).toBe('""');
+      const clear = page.getByRole("button", {
+        name: `${kind}, show all chats`,
+      });
+      await expect(clear).toHaveText(kind!);
+      await clear.click();
+      await expect(clear).toHaveCount(0);
+    }
+  });
+
+  test("selected chats hold the filter", async ({ page }) => {
+    await listOrganizedChats(page);
+    await openList(page);
+    await page.getByRole("button", { name: /^Filter chats/ }).click();
+    await page.getByRole("menuitem", { name: "Atlas" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Select" }).click();
+    await expect(
+      page.getByRole("button", { name: "Project, show all chats" }),
+    ).toBeDisabled();
+  });
 });
 
 async function openPhoneFilters(page: Page, width: number, query: string) {

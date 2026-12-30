@@ -12,6 +12,7 @@ import type { ChatListSidebarProps } from "@/components/chat/chat-list-area";
 import {
   AccountFace,
   ChatRowText,
+  ClearFilter,
   GROUP_ORDER,
   groupConversations,
   RECENCY_LABELS,
@@ -92,6 +93,7 @@ export function SidebarWaitGlass({
   activeId,
   tags = [],
   activeTagId,
+  onSetTagFilter,
   projects = [],
   onSelect,
   showNewChatDraft,
@@ -167,6 +169,9 @@ export function SidebarWaitGlass({
           </IconButtonGlass>
         ) : null}
       </div>
+      {!query && tags.some((tag) => tag.id === activeTagId) ? (
+        <ClearFilter kind="Tag" onClear={() => onSetTagFilter?.(null)} />
+      ) : null}
       {query ? <SearchFilters onOpen={() => onOpenAdvancedSearch?.()} /> : null}
       <div className="g-list-scroll">
         <div className="g-list-body">

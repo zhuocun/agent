@@ -68,6 +68,7 @@ import {
 import {
   AccountFace,
   ChatRowText,
+  ClearFilter,
   expiresHint,
   GROUP_ORDER,
   groupConversations,
@@ -786,6 +787,7 @@ export function SidebarGlass({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(activeId);
   const [localFilter, setLocalFilter] = useState<ListFilter>({ type: "all" });
+  const [announced, setAnnounced] = useState("");
   const filter: ListFilter = useMemo(
     () =>
       activeTagId ? { type: "tag", id: activeTagId } : localFilter,
@@ -876,6 +878,12 @@ export function SidebarGlass({
     setLocalFilter(next);
     if (next.type === "tag") onSetTagFilter?.(next.id);
     else onSetTagFilter?.(null);
+  };
+
+  // A menu closes over the list, so say what it now shows.
+  const chooseFilter = (next: ListFilter, name: string) => {
+    applyFilter(next);
+    setAnnounced(`Showing ${name}`);
   };
 
   const toggleSelect = (id: string) => {
@@ -1065,23 +1073,34 @@ export function SidebarGlass({
             <span style={{ flex: 1 }} />
             <MenuGlass>
               <MenuGlassTrigger
-                className="g-ibtn"
-                aria-label="Filter chats"
+                className={filterName ? "g-ibtn g-filtered" : "g-ibtn"}
+                aria-label={
+                  filterName ? `Filter chats, ${filterName}` : "Filter chats"
+                }
               >
                 <ListFilter aria-hidden className="size-5" />
               </MenuGlassTrigger>
               <MenuGlassContent>
-                <MenuGlassItem onClick={() => applyFilter({ type: "all" })}>
+                <MenuGlassItem
+                  onClick={() => chooseFilter({ type: "all" }, "Chats")}
+                >
                   All Chats
                 </MenuGlassItem>
-                <MenuGlassItem onClick={() => applyFilter({ type: "arch" })}>
+                <MenuGlassItem
+                  onClick={() => chooseFilter({ type: "arch" }, "Archived")}
+                >
                   Archived
                 </MenuGlassItem>
                 {projects.map((project) => (
                   <MenuGlassItem
                     key={project.id}
                     data-testid="sidebar-project"
-                    onClick={() => applyFilter({ type: "proj", id: project.id })}
+                    onClick={() =>
+                      chooseFilter(
+                        { type: "proj", id: project.id },
+                        project.name,
+                      )
+                    }
                   >
                     <span data-testid="sidebar-project-name">{project.name}</span>
                   </MenuGlassItem>
@@ -1090,7 +1109,9 @@ export function SidebarGlass({
                   <MenuGlassItem
                     key={tag.id}
                     data-testid="sidebar-tag"
-                    onClick={() => applyFilter({ type: "tag", id: tag.id })}
+                    onClick={() =>
+                      chooseFilter({ type: "tag", id: tag.id }, tag.name)
+                    }
                   >
                     <span data-testid="sidebar-tag-filter">{tag.name}</span>
                   </MenuGlassItem>
@@ -1247,6 +1268,25 @@ export function SidebarGlass({
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      <p className="sr-only" role="status">
+        {announced}
+      </p>
+
+      {phone && !searching && filter.type !== "all" ? (
+        <ClearFilter
+          kind={
+            filter.type === "arch"
+              ? "Archived"
+              : filter.type === "proj"
+                ? "Project"
+                : "Tag"
+          }
+          // Selected chats must not carry over to another list.
+          disabled={selecting}
+          onClear={() => applyFilter({ type: "all" })}
+        />
       ) : null}
 
       {phone && searching ? (

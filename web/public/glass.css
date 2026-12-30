@@ -1635,6 +1635,26 @@ html[data-glass] .g-tok {
   font-size: 15px;
   color: inherit;
 }
+html[data-glass] .g-tok.on {
+  background: var(--tint-soft);
+  color: var(--tint);
+  font-weight: 600;
+}
+html[data-glass] .g-tok:disabled { opacity: .4; }
+/* In line with the heading above it. */
+html[data-glass] .g-clear { display: flex; flex: none; padding: 8px 20px 4px; }
+/* A dot on Filter chats while a filter is on. */
+html[data-glass] .g-list .g-ibtn.g-filtered { position: relative; }
+html[data-glass] .g-filtered::after {
+  content: ""; position: absolute; top: 9px; right: 8px;
+  width: 8px; height: 8px; border-radius: 4px; background: var(--tint);
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] .g-filtered::after { top: 6px; right: 6px; }
+}
+@media (forced-colors: active) {
+  html[data-glass] .g-filtered::after { background: Highlight; forced-color-adjust: none; }
+}
 html[data-glass] .g-skr { padding: 14px 20px; min-height: 62px; }
 /* Each bar sits where the text it stands for will. */
 html[data-glass] .g-list-phone .g-gh .sk { margin: calc((var(--hl-l) - 10px) / 2) 0; }

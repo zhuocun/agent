@@ -193,11 +193,6 @@ html[data-glass] .g-selw button {
 }
 html[data-glass] .g-selw button:disabled { color: var(--label3); }
 html[data-glass] .g-selw button.red { color: var(--red); }
-html[data-glass] .g-tok.on {
-  background: var(--tint-soft);
-  color: var(--tint);
-  font-weight: 600;
-}
 html[data-glass] .g-ren {
   position: absolute;
   inset: 2px 0;

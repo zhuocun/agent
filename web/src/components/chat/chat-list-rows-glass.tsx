@@ -5,7 +5,7 @@
 // does not change when the sidebar arrives.
 
 import { Fragment, useSyncExternalStore, type ReactNode } from "react";
-import { Search, User } from "lucide-react";
+import { Search, User, X } from "lucide-react";
 
 import {
   getNewChatDraftPreview,
@@ -282,5 +282,31 @@ export function SearchResults({
         {children}
       </div>
     </>
+  );
+}
+
+// The phone's visible way out of a filtered list.
+export function ClearFilter({
+  kind,
+  disabled,
+  onClear,
+}: {
+  kind: "Archived" | "Project" | "Tag";
+  disabled?: boolean;
+  onClear: () => void;
+}) {
+  return (
+    <div className="g-clear">
+      <button
+        type="button"
+        className="g-tok on"
+        aria-label={`${kind}, show all chats`}
+        disabled={disabled}
+        onClick={onClear}
+      >
+        {kind}
+        <X aria-hidden size={17} />
+      </button>
+    </div>
   );
 }

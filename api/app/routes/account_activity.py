@@ -26,7 +26,7 @@ from app.auth.dependency import current_user
 from app.config import get_settings
 from app.db.models import User
 from app.db.repositories import audit_events
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import AppError, ErrorEnvelope
 from app.middleware.ratelimit import limiter
 from app.providers.tiers import get_provider_route
@@ -85,7 +85,7 @@ async def list_activity(
     before: str | None = Query(default=None),
     limit: int = Query(default=_ACTIVITY_LIMIT_DEFAULT, ge=1, le=_ACTIVITY_LIMIT_MAX),
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> list[ActivityEvent]:
     """Return the caller's own activity events, newest-first.
 
@@ -116,7 +116,7 @@ async def data_processing(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> DataProcessingRollup:
     """Return a provider rollup of where the caller's messages were processed.
 
@@ -159,7 +159,7 @@ async def moderation_appeal(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     """Capture a request for review of a blocked turn.
 

@@ -22,7 +22,7 @@ from app.config import Settings, get_settings
 from app.db.models import User
 from app.db.repositories import conversations as conversations_repo
 from app.db.repositories import preferences as preferences_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.db.web_search_choice import resolve_choice
 from app.errors import AppError, ErrorEnvelope
 from app.providers.models import legacy_effort, legacy_tier, store_effort, store_model
@@ -74,7 +74,7 @@ async def put_preferences(
     body: UserPreferencesRequest,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
     settings: Settings = Depends(get_settings),
 ) -> None:
     """Replace the user's preferences row with `body`.

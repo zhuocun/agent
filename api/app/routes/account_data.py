@@ -48,7 +48,7 @@ from app.db.repositories import (
     usage,
     users,
 )
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import AppError, ErrorEnvelope
 from app.middleware.ratelimit import limiter
 from app.schemas.account import (
@@ -98,7 +98,7 @@ def _expected_delete_confirmation(user: User) -> str:
 async def export_account(
     request: Request,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> Response:
     """Return a single JSON document of everything we hold for the caller.
 
@@ -259,7 +259,7 @@ async def account_spend(
     response: Response,
     days: Annotated[int, Query()] = 30,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> SpendAnalytics:
     """Return the caller's longitudinal spend analytics.
 
@@ -278,7 +278,7 @@ async def delete_account(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
     settings: Settings = Depends(get_settings),
 ) -> None:
     """Permanently delete the caller's account + all data, then clear the cookie.

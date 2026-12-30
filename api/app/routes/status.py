@@ -10,12 +10,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.repositories import streams as streams_repo
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.schemas.status import PlatformStatus
 
 router = APIRouter(tags=["status"])
@@ -23,7 +23,7 @@ router = APIRouter(tags=["status"])
 
 @router.get("/api/status", response_model=PlatformStatus)
 async def get_platform_status(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> PlatformStatus:
     """Return the public platform health summary.
 

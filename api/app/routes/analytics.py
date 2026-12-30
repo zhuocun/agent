@@ -13,7 +13,7 @@ from app.auth.dependency import current_user
 from app.config import get_settings
 from app.db.models import User
 from app.db.repositories import analytics
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.middleware.ratelimit import limiter
 from app.schemas.analytics import AnalyticsEventRequest
 
@@ -27,7 +27,7 @@ async def post_analytics_event(
     request: Request,
     response: Response,
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> None:
     await analytics.record(
         db,

@@ -19,7 +19,7 @@ from app.auth.dependency import current_user
 from app.config import get_settings
 from app.db.models import User
 from app.db.repositories import conversations, preferences, projects, tags, usage
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.providers.models import model_options
 from app.providers.pricing import pricing_now
 from app.providers.tiers import (
@@ -39,7 +39,7 @@ router = APIRouter(prefix="/api", tags=["bootstrap"])
 @router.get("/bootstrap", response_model=BootstrapResponse)
 async def bootstrap(
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
 ) -> BootstrapResponse:
     settings = get_settings()
     account = await account_info_for_user(db, user, settings)

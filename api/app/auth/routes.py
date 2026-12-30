@@ -49,7 +49,7 @@ from app.config import Settings, get_settings
 from app.db.models import Session as DbSession
 from app.db.models import User
 from app.db.repositories import audit_events, users
-from app.db.session import get_db
+from app.db.session import REQUEST_DB
 from app.errors import AppError, ErrorEnvelope
 from app.middleware.ratelimit import limiter
 from app.schemas.account import AccountInfo
@@ -297,7 +297,7 @@ async def upgrade(
     response: Response,
     user: User = Depends(current_user),
     session: DbSession | None = Depends(current_session),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
     settings: Settings = Depends(get_settings),
 ) -> AccountInfo:
     """Promote anonymous user to email/password.
@@ -372,7 +372,7 @@ async def login(
     response: Response,
     user: User = Depends(current_user),
     session: DbSession | None = Depends(current_session),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
     settings: Settings = Depends(get_settings),
 ) -> AccountInfo:
     """Authenticate against an existing registered user (session handoff).
@@ -466,7 +466,7 @@ async def login(
 )
 async def signout(
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = REQUEST_DB,
     settings: Settings = Depends(get_settings),
     session: DbSession | None = Depends(current_session),
 ) -> None:

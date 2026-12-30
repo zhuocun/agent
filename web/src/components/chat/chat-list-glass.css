@@ -353,6 +353,15 @@ html[data-glass] .g-fld input {
   outline: none;
 }
 html[data-glass] .g-fld input[type="date"] { width: 128px; }
+html[data-glass] .g-fld:has(> select) { max-width: 100%; }
+html[data-glass] .g-fld select {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 100%;
+  color: var(--label);
+  text-overflow: ellipsis;
+  field-sizing: content;
+}
 html[data-glass] .g-fld:focus-within { outline: 3px solid var(--tint); outline-offset: 0; }
 html[data-glass] .g-plist {
   overflow-y: auto;

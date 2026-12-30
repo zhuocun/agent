@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useState, type ComponentProps, type JSX } from "react";
+import {
+  useContext,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type JSX,
+} from "react";
 
 import type { ActivityBody } from "@/components/chat/activity-dialog";
+import { hasOtherModel } from "@/components/chat/model-copy-glass";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { fetchActivity, fetchDataProcessing } from "@/lib/apiClient";
+import { ModelChoiceContext } from "@/lib/model-choice";
 import type { ActivityEvent, DataProcessingRollup } from "@/lib/types";
 
 import "./dialogs-e2-glass.css";
@@ -95,6 +103,8 @@ export function ActivityBodyGlass({
     };
   }, [active]);
 
+  const choice = useContext(ModelChoiceContext);
+  const canChangeModel = choice !== null && hasOtherModel(choice);
   const loading = active && !loaded && error === null;
   const buckets = rollup?.byProvider ?? [];
   const substitutions = buckets.reduce(
@@ -171,12 +181,14 @@ export function ActivityBodyGlass({
             )}
             <p className="e2-foot">
               Last 30 days.
-              {substitutions > 0
-                ? ` ${substitutions} messages were answered by a different model than you chose.`
-                : ""}
+              {substitutions === 1
+                ? " 1 message was answered by a different model than you chose."
+                : substitutions > 1
+                  ? ` ${substitutions} messages were answered by a different model than you chose.`
+                  : ""}
             </p>
           </section>
-          {onSwitchRoute ? (
+          {onSwitchRoute && canChangeModel ? (
             <section className="g-card e2-group">
               <button
                 type="button"
@@ -184,7 +196,7 @@ export function ActivityBodyGlass({
                 data-testid="activity-switch-route"
                 onClick={onSwitchRoute}
               >
-                Change Model or Provider
+                Change Model
               </button>
             </section>
           ) : null}

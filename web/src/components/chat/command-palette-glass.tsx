@@ -14,7 +14,6 @@ import {
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
   Archive,
-  ChevronDown,
   LoaderCircle,
   MessageSquare,
   Search,
@@ -22,7 +21,11 @@ import {
 } from "lucide-react";
 
 import { Glass } from "@/components/glass/glass";
-import { searchConversations, searchHistory } from "@/lib/apiClient";
+import {
+  apiClient,
+  searchConversations,
+  searchHistory,
+} from "@/lib/apiClient";
 import { formatShortcut, usePlatform } from "@/lib/shortcut-format";
 import { useLayout } from "@/lib/use-layout";
 import { useOverlayHistory } from "@/lib/use-overlay-history";
@@ -30,7 +33,6 @@ import { Spring, SPRING } from "@/lib/use-spring";
 import { prefersReducedMotion } from "@/lib/motion";
 import type {
   ConversationSummary,
-  ModelTierId,
   Project,
   SearchFilters,
 } from "@/lib/types";
@@ -44,13 +46,6 @@ import type {
 import "./chat-list-glass.css";
 
 export type { CommandAction, CommandPaletteProps, PaletteFilterTag };
-
-const SERVED_MODEL_OPTIONS: { value: ModelTierId; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "fast", label: "Fast" },
-  { value: "smart", label: "Smart" },
-  { value: "pro", label: "Pro" },
-];
 
 function toIsoStart(date: string): string | undefined {
   return date ? new Date(`${date}T00:00:00`).toISOString() : undefined;
@@ -213,7 +208,9 @@ export function CommandPaletteGlass({
     results: ConversationSummary[];
   } | null>(null);
   const [filterMode, setFilterMode] = useState(false);
-  const [servedModel, setServedModel] = useState<ModelTierId | "">("");
+  const [servedModel, setServedModel] = useState("");
+  // The names recorded on answers, which the Model filter offers.
+  const [modelNames, setModelNames] = useState<string[]>([]);
   const [costMin, setCostMin] = useState("");
   const [costMax, setCostMax] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -266,6 +263,21 @@ export function CommandPaletteGlass({
 
   const trimmedQuery = query.trim();
   const historySearch = filterMode || phone;
+
+  // Read each time the filters open, so a failed read is tried again.
+  useEffect(() => {
+    if (!open || !historySearch) return;
+    const controller = new AbortController();
+    void apiClient
+      .get<string[]>("/api/conversations/search/models", controller.signal)
+      .then((names) => {
+        if (!controller.signal.aborted) setModelNames(names);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setModelNames([]);
+      });
+    return () => controller.abort();
+  }, [open, historySearch]);
   const searchPending =
     open &&
     !historySearch &&
@@ -568,17 +580,20 @@ export function CommandPaletteGlass({
                     data-testid="search-filter-model"
                     value={servedModel}
                     onChange={(e) =>
-                      setServedModel(e.currentTarget.value as ModelTierId | "")
+                      setServedModel(e.currentTarget.value)
                     }
                   >
                     <option value="">Any</option>
-                    {SERVED_MODEL_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
+                    {/* A chosen name stays while the list can't be read. */}
+                    {(servedModel && !modelNames.includes(servedModel)
+                      ? [...modelNames, servedModel]
+                      : modelNames
+                    ).map((name) => (
+                      <option key={name} value={name}>
+                        {name}
                       </option>
                     ))}
                   </select>
-                  <ChevronDown aria-hidden className="size-4" />
                 </label>
                 <label className="g-fld">
                   Project

@@ -321,7 +321,8 @@ html[data-glass] .g-pq input {
   border: 0;
   background: transparent;
   color: var(--label);
-  font-size: max(17px, var(--bd));
+  font-size: clamp(17px, var(--bd), 23px);
+  text-overflow: ellipsis;
   outline: none;
 }
 html[data-glass] .g-pf {
@@ -337,7 +338,7 @@ html[data-glass] .g-fld {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: var(--sh);
+  font-size: min(var(--sh), 23px);
   color: var(--label2);
   height: var(--ct);
   padding: 0 4px 0 12px;
@@ -346,13 +347,13 @@ html[data-glass] .g-fld {
 }
 html[data-glass] .g-fld input {
   color: var(--label);
-  width: 64px;
+  width: max(64px, 4.26em);
   height: 100%;
   border: 0;
   background: transparent;
   outline: none;
 }
-html[data-glass] .g-fld input[type="date"] { width: 128px; }
+html[data-glass] .g-fld input[type="date"] { width: max(128px, 8.53em); }
 html[data-glass] .g-fld:has(> select) { max-width: 100%; }
 html[data-glass] .g-fld select {
   flex: 0 1 auto;

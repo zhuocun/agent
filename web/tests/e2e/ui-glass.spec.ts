@@ -3,7 +3,40 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./coverage-fixture";
 
 import { enableGlass, expectGlassOff } from "./glass-helpers";
-import { waitForBootstrap } from "./helpers";
+import { BE_URL, createAccount, waitForBootstrap } from "./helpers";
+
+// The scale of the overlay `selector` finds, as each frame painted it.
+async function recordScales(page: Page, selector: string): Promise<void> {
+  await page.evaluate((selector) => {
+    const scales: number[] = [];
+    Object.assign(window, { paintedScales: scales });
+    // A ResizeObserver runs after every animation frame callback and before
+    // the paint, so it reads what the frame shows however slow the machine is.
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;visibility:hidden;width:1px;height:1px";
+    document.body.append(probe);
+    new ResizeObserver(() => {
+      const node = document.querySelector(selector);
+      if (!node) return;
+      const { transform } = getComputedStyle(node);
+      scales.push(transform === "none" ? 1 : new DOMMatrix(transform).a);
+    }).observe(probe);
+    const tick = () => {
+      probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, selector);
+}
+
+async function expectGrows(page: Page): Promise<void> {
+  const scales = () =>
+    page.evaluate(
+      () => (window as unknown as { paintedScales: number[] }).paintedScales,
+    );
+  await expect.poll(async () => (await scales()).at(-1)).toBe(1);
+  expect((await scales())[0]).toBeLessThan(1);
+}
 
 test.describe("glass shared UI", () => {
   test("flag off keeps current controls", async ({ page }) => {
@@ -751,6 +784,51 @@ test.describe("glass shared UI", () => {
     });
     // The first step away from the 44px circle, whichever frame it lands on.
     expect(widths.find((width) => width > 45)).toBeLessThan(80);
+  });
+
+  test("a dialog or popover closed by code grows again when reopened", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await createAccount(page);
+    for (const [path, data] of [
+      ["conversations", { selectedTierId: "smart", isTemporary: false }],
+      ["account/prompt-templates", { title: "Weekly", body: "Summarise." }],
+    ] as const) {
+      const made = await page.request.post(`${BE_URL}/api/${path}`, { data });
+      expect(made.ok()).toBe(true);
+    }
+    await page.goto("/");
+    await waitForBootstrap(page);
+
+    // Cancel and picking a template both just set `open` to false.
+    const dialog = page.locator(".g-dlg");
+    const askToDelete = async () => {
+      const row = page.locator("[data-conversation-id]").first();
+      await row.hover();
+      await row.getByRole("button", { name: "Conversation actions" }).click();
+      await page.getByRole("menuitem", { name: /^Delete/ }).click();
+    };
+    await askToDelete();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await recordScales(page, ".g-dlg");
+    await askToDelete();
+    await expectGrows(page);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const popover = page.locator(".g-pop-popup");
+    const openTemplates = async () => {
+      await page.locator('[data-composer-part="more"]').click();
+      await page.getByRole("menuitem", { name: "Use a Template" }).click();
+    };
+    await openTemplates();
+    await page.getByTestId("template-picker-option").click();
+    await expect(popover).toHaveCount(0);
+    await recordScales(page, ".g-pop-popup");
+    await openTemplates();
+    await expectGrows(page);
   });
 
   test("phone submenu fills the same menu and Back restores it", async ({

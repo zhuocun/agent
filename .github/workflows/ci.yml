@@ -216,7 +216,7 @@ jobs:
           pnpm exec playwright test $specs
         # A guard against a hung run. On main, shards of a growing suite
         # ran past 20 minutes while still passing tests.
-        timeout-minutes: 30
+        timeout-minutes: 35
 
       - name: Upload Playwright report
         if: failure()

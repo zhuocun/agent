@@ -108,7 +108,7 @@ export function PublicConversationView({
   return (
     <div
       className="relative flex min-h-dvh flex-col bg-background text-foreground"
-      data-share-wait={waiting ? "" : undefined}
+      data-glass-wait={waiting ? "" : undefined}
     >
       <PublicHeader />
       <main className="chat-column mx-auto flex w-full flex-1 flex-col px-4 pt-[calc(env(safe-area-inset-top)+4rem)] pb-16 md:pt-[calc(env(safe-area-inset-top)+5.5rem)]">
@@ -348,14 +348,14 @@ const WAIT_BARS = [
 function LoadingState({ waiting }: { waiting: boolean }) {
   return (
     <div
-      className="share-wait-status flex flex-1 items-center justify-center py-24 text-muted-foreground"
+      className="glass-wait-status flex flex-1 items-center justify-center py-24 text-muted-foreground"
       role="status"
     >
       <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden />
       <span className="sr-only">Loading shared conversation…</span>
       {waiting ? (
-        <div className="share-wait-bars hidden" aria-hidden="true">
-          <div className="share-wait-user">
+        <div className="glass-wait-bars hidden" aria-hidden="true">
+          <div className="glass-wait-user">
             <span className="sk" style={{ width: "56%", height: 44 }} />
           </div>
           {WAIT_BARS.map(([width, height], index) => (

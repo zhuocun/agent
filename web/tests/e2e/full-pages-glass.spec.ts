@@ -489,7 +489,7 @@ test.describe("glass full pages", () => {
       state.emptyFrames = 0;
       let waited = false;
       const sample = () => {
-        const bars = document.querySelector(".share-wait-bars");
+        const bars = document.querySelector(".glass-wait-bars");
         const chat = document.querySelector(
           '[data-testid="public-user-message"]',
         );
@@ -518,7 +518,7 @@ test.describe("glass full pages", () => {
     await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
     await expect.poll(() => codeIn, { timeout: 15_000 }).toBe(true);
     await page.waitForTimeout(500);
-    await expect(page.locator(".share-wait-bars")).toBeVisible();
+    await expect(page.locator(".glass-wait-bars")).toBeVisible();
     await expect(
       page.locator('[data-glass-mount="public-conversation-view-glass"]'),
     ).toHaveCount(0);
@@ -610,7 +610,7 @@ test.describe("glass full pages", () => {
     await expect(
       page.getByRole("status").filter({ hasText: "Loading shared conversation" }),
     ).toHaveCount(1);
-    await expect(page.locator(".share-wait-bars")).toBeVisible();
+    await expect(page.locator(".glass-wait-bars")).toBeVisible();
     await expect(
       page.locator('[data-glass-mount="public-conversation-view-glass"]'),
     ).toHaveCount(0);

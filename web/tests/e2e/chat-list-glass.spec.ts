@@ -202,6 +202,9 @@ test.describe("glass chat list and search", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await gotoWithGlass(page);
     await waitForBootstrap(page);
+    await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+      timeout: 15_000,
+    });
     await seedChat(page, "Organize this glass chat");
     const row = page.locator("[data-conversation-id]").first();
     await row.hover();

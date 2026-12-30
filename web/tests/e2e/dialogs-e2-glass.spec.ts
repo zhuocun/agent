@@ -897,6 +897,9 @@ test.describe("E2 glass dialogs", () => {
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
     await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
+      timeout: 15_000,
+    });
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Sign in" }).click();
     // Read in the frame the sheet arrives, while the faded menu is still there.

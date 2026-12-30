@@ -357,6 +357,10 @@ export function MessageListGlass({
   const openEndRef = useRef<{ top: number; height: number } | null>(null);
   // Where the reader was at the last size the list saw, for a resize to keep.
   const sizeRef = useRef("");
+  // For the list's observer: how far short of the end the reader last was, and
+  // the height of that end.
+  const endGapRef = useRef(0);
+  const tailRef = useRef("");
   const heldPlaceRef = useRef<"question" | "end" | null>(null);
   // Where the content ended at that size, for an opening keyboard.
   const endPlaceRef = useRef<EndPlace | null>(null);
@@ -372,7 +376,11 @@ export function MessageListGlass({
   const jumpTimerRef = useRef<number>(0);
   const jumpWasFarRef = useRef(false);
   const [jumpVisible, setJumpVisible] = useState(false);
-  const jumpSpring = useSpring(0, { response: 0.36, damping: 0.88 });
+  // The hook returns a new object each render; its ref and setter are stable.
+  const { valueRef: jumpOpacityRef, to: fadeJump } = useSpring(0, {
+    response: 0.36,
+    damping: 0.88,
+  });
   const syncJumpRef = useRef<(moved: boolean) => void>(() => undefined);
   const pinQuestion =
     scrollPolicy === "pin-question" && pinnedQuestionId != null;
@@ -622,7 +630,7 @@ export function MessageListGlass({
         );
       }
       setJumpVisible(on);
-      jumpSpring.to(on ? 1 : 0);
+      fadeJump(on ? 1 : 0);
       atBottomRef.current = !far;
       // A move up with nothing resized is the reader's, such as a screen
       // reader's scroll, which sends no touch or key event.
@@ -632,6 +640,7 @@ export function MessageListGlass({
       }
       // Until then the scroll event from our own jump may find the end further
       // down, which does not mean the reader left it.
+      endGapRef.current = openEndRef.current ? 0 : absoluteGapPx(el);
       atAbsoluteBottomRef.current =
         openEndRef.current !== null || absoluteGapPx(el) < 8;
       // Mid-resize geometry says nothing about where the reader chose to be.
@@ -667,7 +676,7 @@ export function MessageListGlass({
     },
     [
       items.length,
-      jumpSpring,
+      fadeJump,
       layout.controlSize,
       layout.conversationWidth,
       pinnedQuestionId,
@@ -872,6 +881,21 @@ export function MessageListGlass({
       const size = scrollerSize(el);
       const resized = sizeRef.current !== "" && sizeRef.current !== size;
       sizeRef.current = size;
+      // A reader who has stepped off the end follows it only when it changes:
+      // the last row or what comes after it. Rows above also change height, as
+      // when they mount, and a new observer reports though nothing did.
+      const lastRow = [
+        ...content.querySelectorAll("[data-testid='message-list-row']"),
+      ].at(-1);
+      const tail = lastRow
+        ? `${size} ${content.getBoundingClientRect().bottom - lastRow.getBoundingClientRect().top}`
+        : size;
+      const tailChanged = tailRef.current !== tail;
+      tailRef.current = tail;
+      if (!tailChanged && !openEndRef.current && endGapRef.current >= 1) {
+        syncJump(false);
+        return;
+      }
       const before = endPlaceRef.current;
       if (keepEnd(el, content, before)) {
         if (openEndRef.current) {
@@ -984,13 +1008,13 @@ export function MessageListGlass({
     const tick = () => {
       const slot = jumpSlotRef.current;
       if (slot) {
-        slot.style.opacity = String(jumpSpring.valueRef.current);
+        slot.style.opacity = String(jumpOpacityRef.current);
       }
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [jumpSpring]);
+  }, [jumpOpacityRef]);
 
   const last = items[items.length - 1];
   const { noteJump } = useApprovalRevealGlass({

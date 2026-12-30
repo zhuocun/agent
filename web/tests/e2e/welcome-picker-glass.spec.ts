@@ -659,9 +659,14 @@ test.describe("glass new chat at the largest text size", () => {
 });
 
 test.describe("glass picker arriving while the current one is in use", () => {
+  // Compare's script publishes the new picker too, so it is held back with the
+  // picker's own wherever the current one has to be on screen.
+  const holdCompare = (page: Page) => holdScript(page, "compare-view-glass");
+
   for (const width of [1280, 390] as const) {
     test(`an open panel stays until it closes at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
+      await holdCompare(page);
       const release = await holdScript(page, "model-mode-picker-glass");
       await gotoWithGlass(page);
       await waitForBootstrap(page);
@@ -679,6 +684,7 @@ test.describe("glass picker arriving while the current one is in use", () => {
 
     test(`a held button still opens a panel at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
+      await holdCompare(page);
       const release = await holdScript(page, "model-mode-picker-glass");
       await gotoWithGlass(page);
       await waitForBootstrap(page);
@@ -693,6 +699,7 @@ test.describe("glass picker arriving while the current one is in use", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
+      await holdCompare(page);
       await holdScript(page, "model-mode-picker-glass");
       const release = await holdScript(page, "composer-glass");
       await gotoWithGlass(page);
@@ -712,6 +719,7 @@ test.describe("glass picker arriving while the current one is in use", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
+      await holdCompare(page);
       const release = await holdScript(page, "model-mode-picker-glass");
       await gotoWithGlass(page);
       await waitForBootstrap(page);
@@ -731,6 +739,41 @@ test.describe("glass picker arriving while the current one is in use", () => {
         page.locator('[data-glass-mount="model-mode-picker-glass"]'),
       ).toBeAttached();
       await expect(trigger).toBeFocused();
+    });
+
+    test(`Compare's script leaves an open panel in place at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await holdScript(page, "model-mode-picker-glass");
+      const release = await holdCompare(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      const glass = page.locator('[data-glass-mount="model-mode-picker-glass"]');
+      await page.locator('[data-testid="model-mode-trigger"]:visible').click();
+      const panel = page.getByTestId("picker-advanced");
+      await expect(panel).toBeVisible();
+      await release();
+      await expect(panel).toBeVisible();
+      await expect(glass).toHaveCount(0);
+
+      await page.keyboard.press("Escape");
+      await expect(glass).toBeAttached();
+    });
+
+    test(`a held button still opens a panel as Compare's script lands at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await holdScript(page, "model-mode-picker-glass");
+      const release = await holdCompare(page);
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await page.locator('[data-testid="model-mode-trigger"]:visible').hover();
+      await page.mouse.down();
+      await release();
+      await page.mouse.up();
+      await expect(page.getByTestId("picker-advanced")).toBeVisible();
     });
   }
 });

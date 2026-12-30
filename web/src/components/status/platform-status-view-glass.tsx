@@ -5,18 +5,24 @@ import Link from "next/link";
 import { CircleCheck, CloudOff, TriangleAlert } from "lucide-react";
 
 import { PublicPageHeaderGlass } from "@/components/share/public-page-header-glass";
+import {
+  OPERATIONAL_BODY,
+  OPERATIONAL_TITLE,
+  STATUS_ROW_LABELS,
+  StatusWaitBars,
+} from "@/components/status/platform-status-wait";
 import { ButtonGlass } from "@/components/ui/button-glass";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
-import { SkeletonGlass } from "@/components/ui/skeleton-glass";
 import { fetchPlatformStatus } from "@/lib/apiClient";
 import type { PlatformStatus } from "@/lib/types";
 
 import "@/components/share/full-pages-glass.css";
 
-type LoadState =
-  | { kind: "loading" }
+export type StatusResult =
   | { kind: "ready"; status: PlatformStatus }
   | { kind: "error" };
+
+type LoadState = { kind: "loading" } | StatusResult;
 
 const TIME_FMT = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -29,11 +35,19 @@ function formatTimestamp(iso: string): string {
   return TIME_FMT.format(parsed);
 }
 
-export function PlatformStatusViewGlass(): JSX.Element {
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
+export function PlatformStatusViewGlass({
+  initialResult,
+}: {
+  // The first load, when the caller has already made it.
+  initialResult?: StatusResult;
+}): JSX.Element {
+  const [state, setState] = useState<LoadState>(
+    initialResult ?? { kind: "loading" },
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (attempt === 0 && initialResult) return;
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (attempt > 0) setState({ kind: "loading" });
@@ -48,7 +62,7 @@ export function PlatformStatusViewGlass(): JSX.Element {
       }
     })();
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, initialResult]);
 
   return (
     <div className="fp-page" data-glass-mount="platform-status-view-glass">
@@ -84,27 +98,27 @@ function StatusBodyGlass({ status }: { status: PlatformStatus }): JSX.Element {
           )}
         </span>
         <h1 className="t-t1">
-          {degraded ? "Some Requests Are Failing" : "All Systems Operational"}
+          {degraded ? "Some Requests Are Failing" : OPERATIONAL_TITLE}
         </h1>
         <p className="t-bd sec">
           {degraded
             ? "We're seeing an elevated error rate on recent requests. You may hit failures or retries. We're on it."
-            : "Recent requests are completing normally. There are no known platform issues right now."}
+            : OPERATIONAL_BODY}
         </p>
       </div>
       <CardGlass className="fp-status-card">
         <CardRowGlass>
-          <span className="fp-row-label">Time Window</span>
+          <span className="fp-row-label">{STATUS_ROW_LABELS.window}</span>
           <span className="fp-row-value">Last {windowMinutes} minutes</span>
         </CardRowGlass>
         <CardRowGlass>
-          <span className="fp-row-label">Recent Requests</span>
+          <span className="fp-row-label">{STATUS_ROW_LABELS.requests}</span>
           <span className="fp-row-value">
             {status.sampleSize.toLocaleString()}
           </span>
         </CardRowGlass>
         <CardRowGlass>
-          <span className="fp-row-label">Errors</span>
+          <span className="fp-row-label">{STATUS_ROW_LABELS.errors}</span>
           <span className="fp-row-value">
             {status.errorCount.toLocaleString()}
           </span>
@@ -131,12 +145,7 @@ function StatusLoadingGlass(): JSX.Element {
         Loading platform status
       </p>
       <div className="fp-skel" aria-hidden="true">
-        <div className="fp-status-hero">
-          <SkeletonGlass width={24} height={24} announce={false} />
-          <SkeletonGlass width="62%" height={28} announce={false} />
-          <SkeletonGlass width="80%" height={16} announce={false} />
-        </div>
-        <SkeletonGlass width="100%" height={156} announce={false} />
+        <StatusWaitBars heroClassName="fp-status-hero" />
       </div>
     </main>
   );

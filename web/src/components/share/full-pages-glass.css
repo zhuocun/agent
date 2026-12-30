@@ -266,18 +266,6 @@
   margin: 0 0 28px;
 }
 
-:root[data-glass] .fp-status-card .g-row .fp-row-label {
-  flex: 1;
-  min-width: 0;
-}
-
-:root[data-glass] .fp-status-card .g-row .fp-row-value {
-  color: var(--label2);
-  text-align: right;
-  max-width: 55%;
-  font-variant-numeric: tabular-nums;
-}
-
 :root[data-glass] .fp-status-note {
   margin: 8px 0 0;
   padding: 0 16px;

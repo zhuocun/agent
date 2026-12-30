@@ -1254,34 +1254,104 @@ html[data-glass] .g-steps {
   padding: 2px 0 2px 16px; display: grid; gap: 12px; color: var(--label2);
 }
 
-/* The share page while the glass code is on its way. The server renders the old
+/* The Status page's grey bars, sized like the loaded page. The old page's wait
+   and the glass loading state both use them. */
+html[data-glass] { --status-card-r: 26px; }
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] { --status-card-r: 16px; }
+}
+html[data-glass] .status-wait-hero {
+  font-family: var(--font); text-align: center;
+}
+/* The unseen text sizes the box. Every line but the last takes a bar from the
+   clipped stack, and the last line takes the bar at the bottom. */
+html[data-glass] .status-wait-text { position: relative; }
+html[data-glass] .status-wait-text > div:first-child { visibility: hidden; }
+html[data-glass] .status-wait-lines {
+  position: absolute; inset: 0 0 var(--line); overflow: hidden;
+  display: flex; flex-direction: column; align-items: center;
+}
+html[data-glass] .status-wait-text .sk {
+  flex: none; height: var(--bar); max-width: min(100%, calc(100vw - 40px));
+  margin-block: calc((var(--line) - var(--bar)) / 2);
+}
+html[data-glass] .status-wait-text > .status-wait-last {
+  position: absolute; inset-inline: 0; bottom: 0; margin-inline: auto;
+}
+html[data-glass] .status-wait-card { position: relative; align-self: stretch; }
+html[data-glass] .status-wait-card > .g-card { visibility: hidden; }
+html[data-glass] .status-wait-card > .sk {
+  position: absolute; inset: 0; border-radius: var(--status-card-r);
+}
+/* The loaded card's rows. Here because the unseen ones need them before the
+   glass view's styles are in. */
+html[data-glass] .fp-status-card .g-row .fp-row-label { flex: 1; min-width: 0; }
+html[data-glass] .fp-status-card .g-row .fp-row-value {
+  color: var(--label2); text-align: right; max-width: 55%;
+  font-variant-numeric: tabular-nums;
+}
+/* Large text: the title stops growing with the screen's width, and each card
+   value goes under its label. */
+html[data-glass] :is(.fp-status-hero, .status-wait-hero) {
+  --st-t: min(var(--t1), 12.5vw);
+  --st-l: min(var(--t1-l), 15.2vw);
+}
+html[data-glass] :is(.fp-status-hero, .status-wait-hero) .t-t1 {
+  font-size: var(--st-t); line-height: var(--st-l);
+  max-width: 100%; overflow-wrap: break-word;
+}
+html[data-glass].ax .fp-status-card .g-row { flex-wrap: wrap; row-gap: 2px; }
+html[data-glass].ax .fp-status-card .g-row :is(.fp-row-label, .fp-row-value) {
+  flex: 1 0 100%; max-width: 100%; text-align: left; overflow-wrap: break-word;
+}
+/* Without motion these bars too wait 200 ms. */
+html[data-glass].rm .status-wait-text .sk,
+html[data-glass].rm .status-wait-hero > .sk,
+html[data-glass].rm .status-wait-card > .sk {
+  animation: glass-wait-in 0s .2s both !important;
+}
+
+/* A public page while the glass code is on its way. The server renders the old
    page's loading state; these rules give it the glass header size and grey bars
    from the first paint. */
-html[data-glass] [data-share-wait] > header {
+html[data-glass] [data-glass-wait] > header {
   height: calc(env(safe-area-inset-top, 0px) + var(--ct) + 13px);
   padding-top: calc(env(safe-area-inset-top, 0px) + 2px);
   padding-bottom: 10px;
   background: var(--bg);
   border-bottom: 1px solid var(--sep);
 }
-html[data-glass] [data-share-wait] > header > div:last-child { visibility: hidden; }
-html[data-glass] [data-share-wait] > main {
+html[data-glass] [data-glass-wait] > header > div:last-child { visibility: hidden; }
+html[data-glass] [data-glass-wait] > main {
   max-width: 680px;
   padding: calc(env(safe-area-inset-top, 0px) + var(--ct) + 37px) 20px 48px;
 }
-html[data-glass] [data-share-wait] .share-wait-status {
+/* Where the header has its label, large text makes it taller than a button. */
+@media (min-width: 768px) and (min-height: 480px) {
+  html[data-glass] [data-glass-wait] > header {
+    height: calc(env(safe-area-inset-top, 0px) + max(var(--ct), var(--sh-l)) + 13px);
+  }
+  html[data-glass] [data-glass-wait] > main {
+    padding-top: calc(env(safe-area-inset-top, 0px) + max(var(--ct), var(--sh-l)) + 37px);
+  }
+}
+html[data-glass] [data-glass-wait] .glass-wait-status {
   display: block; padding: 0;
 }
-html[data-glass] [data-share-wait] .share-wait-status svg { display: none; }
-html[data-glass] [data-share-wait] .share-wait-bars {
+html[data-glass] [data-glass-wait] .glass-wait-status svg { display: none; }
+html[data-glass] [data-glass-wait] .glass-wait-bars {
   display: flex; flex-direction: column; gap: 13px;
 }
-html[data-glass] [data-share-wait] .share-wait-user {
+html[data-glass] [data-glass-wait] .glass-wait-hero {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 44px 0 32px;
+}
+html[data-glass] [data-glass-wait] .glass-wait-user {
   display: flex; justify-content: flex-end; padding-top: 18px;
 }
-html[data-glass] [data-share-wait] .sk { background: var(--fill2); }
-html[data-glass] [data-share-wait] .share-wait-user .sk { border-radius: 22px; }
+html[data-glass] [data-glass-wait] .sk { background: var(--fill2); }
+html[data-glass] [data-glass-wait] .glass-wait-user .sk { border-radius: 22px; }
 /* Without motion the bars still wait 200 ms, then appear at once. */
-html[data-glass].rm [data-share-wait] .sk {
+html[data-glass].rm [data-glass-wait] .sk {
   animation: glass-wait-in 0s .2s both !important;
 }

@@ -68,19 +68,21 @@ import {
 import {
   AccountFace,
   ChatRowText,
-  ClearFilter,
   expiresHint,
   GROUP_ORDER,
   groupConversations,
   initials,
   RECENCY_LABELS,
-  SearchFilters,
   searchChats,
   SearchResults,
   shortWhen,
   useDraftPreview,
 } from "@/components/chat/chat-list-rows-glass";
-import { useListTitle } from "@/lib/glass-shell-context";
+import {
+  PhoneListHeading,
+  PhoneListTop,
+} from "@/components/chat/phone-list-top-glass";
+import { Glass } from "@/components/glass/glass";
 import { PhoneDockGlass } from "@/components/chat/phone-dock-glass";
 
 import "./chat-list-glass.css";
@@ -871,9 +873,6 @@ export function SidebarGlass({
     }
   })();
 
-  // A search looks through every chat, whatever the filter.
-  useListTitle(searching ? "" : (filterName ?? ""));
-
   const applyFilter = (next: ListFilter) => {
     setLocalFilter(next);
     if (next.type === "tag") onSetTagFilter?.(next.id);
@@ -1022,8 +1021,283 @@ export function SidebarGlass({
       />
     ));
 
+  const filterKind =
+    filter.type === "all"
+      ? null
+      : filter.type === "arch"
+        ? "Archived"
+        : filter.type === "proj"
+          ? "Project"
+          : "Tag";
+
   const headingLevel = phone ? "h2" : "h3";
   const Heading = headingLevel;
+
+  const filterMenu = (
+    <MenuGlass>
+      <MenuGlassTrigger
+        className={filterName ? "g-ibtn g-filtered" : "g-ibtn"}
+        aria-label={
+          filterName ? `Filter chats, ${filterName}` : "Filter chats"
+        }
+      >
+        <ListFilter aria-hidden className="size-5" />
+      </MenuGlassTrigger>
+      <MenuGlassContent>
+        <MenuGlassItem
+          onClick={() => chooseFilter({ type: "all" }, "Chats")}
+        >
+          All Chats
+        </MenuGlassItem>
+        <MenuGlassItem
+          onClick={() => chooseFilter({ type: "arch" }, "Archived")}
+        >
+          Archived
+        </MenuGlassItem>
+        {projects.map((project) => (
+          <MenuGlassItem
+            key={project.id}
+            data-testid="sidebar-project"
+            onClick={() =>
+              chooseFilter(
+                { type: "proj", id: project.id },
+                project.name,
+              )
+            }
+          >
+            <span data-testid="sidebar-project-name">{project.name}</span>
+          </MenuGlassItem>
+        ))}
+        {tags.map((tag) => (
+          <MenuGlassItem
+            key={tag.id}
+            data-testid="sidebar-tag"
+            onClick={() =>
+              chooseFilter({ type: "tag", id: tag.id }, tag.name)
+            }
+          >
+            <span data-testid="sidebar-tag-filter">{tag.name}</span>
+          </MenuGlassItem>
+        ))}
+      </MenuGlassContent>
+    </MenuGlass>
+  );
+
+  const moreMenu = (
+    <MenuGlass>
+      <MenuGlassTrigger className="g-ibtn" aria-label="More">
+        <MoreHorizontal aria-hidden className="size-5" />
+      </MenuGlassTrigger>
+      <MenuGlassContent>
+        {onOpenAdvancedSearch ? (
+          <MenuGlassItem
+            data-testid={
+              phone
+                ? "sidebar-advanced-search-mobile"
+                : "sidebar-advanced-search"
+            }
+            onClick={onOpenAdvancedSearch}
+          >
+            Advanced search
+          </MenuGlassItem>
+        ) : null}
+        {bulkEnabled && !searching ? (
+          <MenuGlassItem
+            data-testid={
+              phone ? "sidebar-select-mobile" : "sidebar-select-toggle"
+            }
+            icon={<CircleCheck className="size-4" />}
+            onClick={() => setSelecting(true)}
+          >
+            Select
+          </MenuGlassItem>
+        ) : null}
+        <MenuGlassItem
+          data-testid="sidebar-collections-toggle"
+          onClick={() => setCollectionsOpen((value) => !value)}
+        >
+          Collections
+        </MenuGlassItem>
+        {onCreateProject ? (
+          <MenuGlassItem
+            data-testid="sidebar-new-project"
+            onClick={() => {
+              setProjectDraft("");
+              setProjectDialog({ mode: "create" });
+            }}
+          >
+            New project
+          </MenuGlassItem>
+        ) : null}
+        {onCreateTag ? (
+          <MenuGlassItem
+            data-testid="sidebar-new-tag"
+            onClick={() => {
+              setTagDraft("");
+              setTagDialog({ mode: "create" });
+            }}
+          >
+            New tag
+          </MenuGlassItem>
+        ) : null}
+        {onManageProjects ? (
+          <MenuGlassItem onClick={onManageProjects}>
+            Manage projects
+          </MenuGlassItem>
+        ) : null}
+        <MenuGlassItem onClick={onOpenSettings}>Settings</MenuGlassItem>
+      </MenuGlassContent>
+    </MenuGlass>
+  );
+
+  const accountMenu = (
+    <MenuGlass>
+      <MenuGlassTrigger
+        className="g-ibtn g-acct-phone"
+        data-testid="sidebar-account"
+        aria-label={`${account.name}, ${account.planLabel}, Account menu`}
+      >
+        <AccountFace account={account} />
+      </MenuGlassTrigger>
+      <MenuGlassContent>
+        {anonymous ? (
+          <MenuGlassItem
+            icon={<LogIn className="size-4" />}
+            onClick={onSignIn}
+          >
+            Sign in
+          </MenuGlassItem>
+        ) : null}
+        <MenuGlassItem
+          icon={<Settings className="size-4" />}
+          onClick={onOpenSettings}
+        >
+          Settings
+        </MenuGlassItem>
+        {!anonymous ? (
+          <>
+            <MenuGlassSeparator />
+            <MenuGlassItem
+              icon={<LogOut className="size-4" />}
+              onClick={onSignOut}
+            >
+              Sign out
+            </MenuGlassItem>
+          </>
+        ) : null}
+      </MenuGlassContent>
+    </MenuGlass>
+  );
+
+  const selectedTitle = selectedIds.size
+    ? `${selectedIds.size} Selected`
+    : "Select Chats";
+
+  const doneButton = (
+    <ButtonGlass
+      size="sm"
+      data-testid="sidebar-bulk-cancel"
+      onClick={() => {
+        setSelecting(false);
+        setSelectedIds(new Set());
+      }}
+    >
+      Done
+    </ButtonGlass>
+  );
+
+  const collections = collectionsOpen ? (
+    <div className="g-collections" data-testid="sidebar-collections">
+      {filter.type === "tag" ? (
+        <button
+          type="button"
+          data-testid="sidebar-collections-clear-filter"
+          onClick={() => applyFilter({ type: "all" })}
+        >
+          Clear filter
+        </button>
+      ) : null}
+      {filter.type === "tag" ? (
+        <span data-testid="sidebar-collections-active-filter">
+          {filterName}
+        </span>
+      ) : null}
+      <div data-testid="sidebar-projects">
+        {projects.map((project) => (
+          <div key={project.id} data-testid="sidebar-project">
+            <button
+              type="button"
+              data-testid="sidebar-project-name"
+              onClick={() => applyFilter({ type: "proj", id: project.id })}
+            >
+              {project.name}
+            </button>
+            {onRenameProject ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setProjectDraft(project.name);
+                  setProjectDialog({
+                    mode: "rename",
+                    id: project.id,
+                    name: project.name,
+                  });
+                }}
+              >
+                Rename
+              </button>
+            ) : null}
+            {onDeleteProject ? (
+              <button
+                type="button"
+                onClick={() => setPendingProjectDelete(project)}
+              >
+                Delete
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <div data-testid="sidebar-tags">
+        {tags.map((tag) => (
+          <div key={tag.id} data-testid="sidebar-tag">
+            <button
+              type="button"
+              data-testid="sidebar-tag-filter"
+              onClick={() => applyFilter({ type: "tag", id: tag.id })}
+            >
+              <span data-testid="sidebar-tag-name">{tag.name}</span>
+            </button>
+            {onRenameTag ? (
+              <button
+                type="button"
+                data-testid="sidebar-tag-rename"
+                onClick={() => {
+                  setTagDraft(tag.name);
+                  setTagDialog({
+                    mode: "rename",
+                    id: tag.id,
+                    name: tag.name,
+                  });
+                }}
+              >
+                Rename
+              </button>
+            ) : null}
+            {onDeleteTag ? (
+              <button
+                type="button"
+                data-testid="sidebar-tag-delete"
+                onClick={() => setPendingTagDelete(tag)}
+              >
+                Delete
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  ) : null;
 
   return (
     <nav
@@ -1039,188 +1313,62 @@ export function SidebarGlass({
         .join(" ")}
     >
       <span hidden data-glass-mount="sidebar-glass" />
-      <div className="g-list-top">
-        {selecting ? (
-          <>
-            <b className="g-list-select-title">
-              {selectedIds.size ? `${selectedIds.size} Selected` : "Select Chats"}
-            </b>
-            <span style={{ flex: 1 }} />
-            <ButtonGlass
-              size="sm"
-              data-testid="sidebar-bulk-cancel"
-              onClick={() => {
-                setSelecting(false);
-                setSelectedIds(new Set());
-              }}
-            >
-              Done
-            </ButtonGlass>
-          </>
-        ) : (
-          <>
-            {phone ? null : onCollapse ? (
-              <IconButtonGlass
-                label="Collapse sidebar"
-                data-sidebar-collapse=""
-                onClick={onCollapse}
-              >
-                <PanelLeft aria-hidden className="size-5" />
-              </IconButtonGlass>
-            ) : (
-              <span />
-            )}
-            <span style={{ flex: 1 }} />
-            <MenuGlass>
-              <MenuGlassTrigger
-                className={filterName ? "g-ibtn g-filtered" : "g-ibtn"}
-                aria-label={
-                  filterName ? `Filter chats, ${filterName}` : "Filter chats"
-                }
-              >
-                <ListFilter aria-hidden className="size-5" />
-              </MenuGlassTrigger>
-              <MenuGlassContent>
-                <MenuGlassItem
-                  onClick={() => chooseFilter({ type: "all" }, "Chats")}
+      {phone ? (
+        <PhoneListTop
+          title={
+            selecting
+              ? selectedTitle
+              : searching
+                ? null
+                : (filterName ?? "Chats")
+          }
+          selecting={selecting}
+          view={
+            searching
+              ? "search"
+              : `${filter.type}:${"id" in filter ? filter.id : ""}`
+          }
+        >
+          {selecting ? (
+            <Glass level="control" radius={22} className="g-tb-plate right">
+              {doneButton}
+            </Glass>
+          ) : searching ? null : (
+            <>
+              <Glass level="control" radius={22} className="g-tb-plate left">
+                {accountMenu}
+              </Glass>
+              <Glass level="control" radius={22} className="g-tb-plate right">
+                {filterMenu}
+                {moreMenu}
+              </Glass>
+            </>
+          )}
+        </PhoneListTop>
+      ) : (
+        <div className="g-list-top">
+          {selecting ? (
+            <>
+              <b className="g-list-select-title">{selectedTitle}</b>
+              <span style={{ flex: 1 }} />
+              {doneButton}
+            </>
+          ) : (
+            <>
+              {onCollapse ? (
+                <IconButtonGlass
+                  label="Collapse sidebar"
+                  data-sidebar-collapse=""
+                  onClick={onCollapse}
                 >
-                  All Chats
-                </MenuGlassItem>
-                <MenuGlassItem
-                  onClick={() => chooseFilter({ type: "arch" }, "Archived")}
-                >
-                  Archived
-                </MenuGlassItem>
-                {projects.map((project) => (
-                  <MenuGlassItem
-                    key={project.id}
-                    data-testid="sidebar-project"
-                    onClick={() =>
-                      chooseFilter(
-                        { type: "proj", id: project.id },
-                        project.name,
-                      )
-                    }
-                  >
-                    <span data-testid="sidebar-project-name">{project.name}</span>
-                  </MenuGlassItem>
-                ))}
-                {tags.map((tag) => (
-                  <MenuGlassItem
-                    key={tag.id}
-                    data-testid="sidebar-tag"
-                    onClick={() =>
-                      chooseFilter({ type: "tag", id: tag.id }, tag.name)
-                    }
-                  >
-                    <span data-testid="sidebar-tag-filter">{tag.name}</span>
-                  </MenuGlassItem>
-                ))}
-              </MenuGlassContent>
-            </MenuGlass>
-            <MenuGlass>
-              <MenuGlassTrigger className="g-ibtn" aria-label="More">
-                <MoreHorizontal aria-hidden className="size-5" />
-              </MenuGlassTrigger>
-              <MenuGlassContent>
-                {onOpenAdvancedSearch ? (
-                  <MenuGlassItem
-                    data-testid={
-                      phone
-                        ? "sidebar-advanced-search-mobile"
-                        : "sidebar-advanced-search"
-                    }
-                    onClick={onOpenAdvancedSearch}
-                  >
-                    Advanced search
-                  </MenuGlassItem>
-                ) : null}
-                {bulkEnabled && !searching ? (
-                  <MenuGlassItem
-                    data-testid={
-                      phone ? "sidebar-select-mobile" : "sidebar-select-toggle"
-                    }
-                    icon={<CircleCheck className="size-4" />}
-                    onClick={() => setSelecting(true)}
-                  >
-                    Select
-                  </MenuGlassItem>
-                ) : null}
-                <MenuGlassItem
-                  data-testid="sidebar-collections-toggle"
-                  onClick={() => setCollectionsOpen((value) => !value)}
-                >
-                  Collections
-                </MenuGlassItem>
-                {onCreateProject ? (
-                  <MenuGlassItem
-                    data-testid="sidebar-new-project"
-                    onClick={() => {
-                      setProjectDraft("");
-                      setProjectDialog({ mode: "create" });
-                    }}
-                  >
-                    New project
-                  </MenuGlassItem>
-                ) : null}
-                {onCreateTag ? (
-                  <MenuGlassItem
-                    data-testid="sidebar-new-tag"
-                    onClick={() => {
-                      setTagDraft("");
-                      setTagDialog({ mode: "create" });
-                    }}
-                  >
-                    New tag
-                  </MenuGlassItem>
-                ) : null}
-                {onManageProjects ? (
-                  <MenuGlassItem onClick={onManageProjects}>
-                    Manage projects
-                  </MenuGlassItem>
-                ) : null}
-                <MenuGlassItem onClick={onOpenSettings}>Settings</MenuGlassItem>
-              </MenuGlassContent>
-            </MenuGlass>
-            {phone ? (
-              <MenuGlass>
-                <MenuGlassTrigger
-                  className="g-ibtn g-acct-phone"
-                  data-testid="sidebar-account"
-                  aria-label={`${account.name}, ${account.planLabel}, Account menu`}
-                >
-                  <AccountFace account={account} />
-                </MenuGlassTrigger>
-                <MenuGlassContent>
-                  {anonymous ? (
-                    <MenuGlassItem
-                      icon={<LogIn className="size-4" />}
-                      onClick={onSignIn}
-                    >
-                      Sign in
-                    </MenuGlassItem>
-                  ) : null}
-                  <MenuGlassItem
-                    icon={<Settings className="size-4" />}
-                    onClick={onOpenSettings}
-                  >
-                    Settings
-                  </MenuGlassItem>
-                  {!anonymous ? (
-                    <>
-                      <MenuGlassSeparator />
-                      <MenuGlassItem
-                        icon={<LogOut className="size-4" />}
-                        onClick={onSignOut}
-                      >
-                        Sign out
-                      </MenuGlassItem>
-                    </>
-                  ) : null}
-                </MenuGlassContent>
-              </MenuGlass>
-            ) : null}
-            {!phone ? (
+                  <PanelLeft aria-hidden className="size-5" />
+                </IconButtonGlass>
+              ) : (
+                <span />
+              )}
+              <span style={{ flex: 1 }} />
+              {filterMenu}
+              {moreMenu}
               <IconButtonGlass
                 label="New chat"
                 data-testid="sidebar-new-chat"
@@ -1228,10 +1376,10 @@ export function SidebarGlass({
               >
                 <SquarePen aria-hidden className="size-5" />
               </IconButtonGlass>
-            ) : null}
-          </>
-        )}
-      </div>
+            </>
+          )}
+        </div>
+      )}
 
       {!phone && !selecting ? (
         <div className="g-list-search-wrap">
@@ -1274,117 +1422,7 @@ export function SidebarGlass({
         {announced}
       </p>
 
-      {phone && !searching && filter.type !== "all" ? (
-        <ClearFilter
-          kind={
-            filter.type === "arch"
-              ? "Archived"
-              : filter.type === "proj"
-                ? "Project"
-                : "Tag"
-          }
-          // Selected chats must not carry over to another list.
-          disabled={selecting}
-          onClear={() => applyFilter({ type: "all" })}
-        />
-      ) : null}
-
-      {phone && searching ? (
-        <SearchFilters onOpen={() => onOpenAdvancedSearch?.()} />
-      ) : null}
-
-      {collectionsOpen ? (
-        <div className="g-collections" data-testid="sidebar-collections">
-          {filter.type === "tag" ? (
-            <button
-              type="button"
-              data-testid="sidebar-collections-clear-filter"
-              onClick={() => applyFilter({ type: "all" })}
-            >
-              Clear filter
-            </button>
-          ) : null}
-          {filter.type === "tag" ? (
-            <span data-testid="sidebar-collections-active-filter">
-              {filterName}
-            </span>
-          ) : null}
-          <div data-testid="sidebar-projects">
-            {projects.map((project) => (
-              <div key={project.id} data-testid="sidebar-project">
-                <button
-                  type="button"
-                  data-testid="sidebar-project-name"
-                  onClick={() => applyFilter({ type: "proj", id: project.id })}
-                >
-                  {project.name}
-                </button>
-                {onRenameProject ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProjectDraft(project.name);
-                      setProjectDialog({
-                        mode: "rename",
-                        id: project.id,
-                        name: project.name,
-                      });
-                    }}
-                  >
-                    Rename
-                  </button>
-                ) : null}
-                {onDeleteProject ? (
-                  <button
-                    type="button"
-                    onClick={() => setPendingProjectDelete(project)}
-                  >
-                    Delete
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
-          <div data-testid="sidebar-tags">
-            {tags.map((tag) => (
-              <div key={tag.id} data-testid="sidebar-tag">
-                <button
-                  type="button"
-                  data-testid="sidebar-tag-filter"
-                  onClick={() => applyFilter({ type: "tag", id: tag.id })}
-                >
-                  <span data-testid="sidebar-tag-name">{tag.name}</span>
-                </button>
-                {onRenameTag ? (
-                  <button
-                    type="button"
-                    data-testid="sidebar-tag-rename"
-                    onClick={() => {
-                      setTagDraft(tag.name);
-                      setTagDialog({
-                        mode: "rename",
-                        id: tag.id,
-                        name: tag.name,
-                      });
-                    }}
-                  >
-                    Rename
-                  </button>
-                ) : null}
-                {onDeleteTag ? (
-                  <button
-                    type="button"
-                    data-testid="sidebar-tag-delete"
-                    onClick={() => setPendingTagDelete(tag)}
-                  >
-                    Delete
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {phone ? null : collections}
 
       <div
         className="g-list-scroll"
@@ -1393,6 +1431,20 @@ export function SidebarGlass({
         aria-busy={listLoading || (searching && searchPending) || undefined}
       >
         <div className="g-list-body">
+          {phone ? (
+            <>
+              <PhoneListHeading
+                title={filterName ?? "Chats"}
+                searching={searching}
+                onOpenFilters={() => onOpenAdvancedSearch?.()}
+                filter={filterKind}
+                // Selected chats must not carry over to another list.
+                filterHeld={selecting}
+                onClearFilter={() => applyFilter({ type: "all" })}
+              />
+              {collections}
+            </>
+          ) : null}
           {listLoading ? (
             <ListSkeleton phone={phone} />
           ) : listFailed ? (

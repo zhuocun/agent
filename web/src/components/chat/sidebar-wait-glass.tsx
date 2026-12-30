@@ -12,11 +12,9 @@ import type { ChatListSidebarProps } from "@/components/chat/chat-list-area";
 import {
   AccountFace,
   ChatRowText,
-  ClearFilter,
   GROUP_ORDER,
   groupConversations,
   RECENCY_LABELS,
-  SearchFilters,
   searchChats,
   SearchResults,
   useDraftPreview,
@@ -25,7 +23,11 @@ import { ButtonGlass } from "@/components/ui/button-glass";
 import { IconButtonGlass } from "@/components/ui/icon-button-glass";
 import { PhoneDockGlass } from "@/components/chat/phone-dock-glass";
 
-import { useListTitle } from "@/lib/glass-shell-context";
+import {
+  PhoneListHeading,
+  PhoneListTop,
+} from "@/components/chat/phone-list-top-glass";
+import { Glass } from "@/components/glass/glass";
 import type { ConversationSummary } from "@/lib/types";
 
 const BAR_WIDTHS = [78, 62, 86, 54, 72, 66, 80, 48];
@@ -115,9 +117,8 @@ export function SidebarWaitGlass({
   const draft = useDraftPreview();
   const preview = showNewChatDraft ? draft : null;
   const query = search.trim();
-  useListTitle(
-    query ? "" : (tags.find((tag) => tag.id === activeTagId)?.name ?? ""),
-  );
+  const tag = tags.find((one) => one.id === activeTagId);
+  const title = tag?.name ?? "Chats";
   // Unknown while the chats are still loading. Archived chats are searched, but
   // are not in the list otherwise.
   const listed = listLoading
@@ -157,24 +158,32 @@ export function SidebarWaitGlass({
       className="g-list g-list-phone g-list-touch"
       data-sidebar-wait=""
     >
-      <div className="g-list-top">
-        {account && !listLoading && !failed ? (
-          <IconButtonGlass
-            label="Settings"
-            className="g-acct-phone"
-            data-testid="sidebar-account"
-            onClick={onOpenSettings}
-          >
-            <AccountFace account={account} />
-          </IconButtonGlass>
+      <PhoneListTop
+        title={query ? null : title}
+        view={query ? "search" : (tag?.id ?? "")}
+      >
+        {account && !listLoading && !failed && !query ? (
+          <Glass level="control" radius={22} className="g-tb-plate left">
+            <IconButtonGlass
+              label="Settings"
+              className="g-acct-phone"
+              data-testid="sidebar-account"
+              onClick={onOpenSettings}
+            >
+              <AccountFace account={account} />
+            </IconButtonGlass>
+          </Glass>
         ) : null}
-      </div>
-      {!query && tags.some((tag) => tag.id === activeTagId) ? (
-        <ClearFilter kind="Tag" onClear={() => onSetTagFilter?.(null)} />
-      ) : null}
-      {query ? <SearchFilters onOpen={() => onOpenAdvancedSearch?.()} /> : null}
+      </PhoneListTop>
       <div className="g-list-scroll">
         <div className="g-list-body">
+          <PhoneListHeading
+            title={title}
+            searching={query !== ""}
+            onOpenFilters={() => onOpenAdvancedSearch?.()}
+            filter={tag ? "Tag" : null}
+            onClearFilter={() => onSetTagFilter?.(null)}
+          />
           <p className="sr-only" role="status">
             {loading ? "Loading chats" : ""}
           </p>

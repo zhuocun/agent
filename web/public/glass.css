@@ -950,6 +950,10 @@ html[data-glass] .g-chats-title {
   flex: none; overflow: hidden; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
+/* It scrolls with the list, so at the accessibility sizes it shows in full. */
+html[data-glass].ax .g-chats-title {
+  display: block; overflow: visible; margin-bottom: 6px; padding-bottom: 0;
+}
 html[data-glass] .g-compare-slot {
   position: absolute; left: 0; right: 0; top: var(--g-top); z-index: var(--z-chrome);
   height: var(--ct, 44px); pointer-events: none;
@@ -1389,12 +1393,50 @@ html[data-glass] .g-list-top {
   min-height: calc(var(--ct) + 8px);
   padding: 6px 6px 2px;
 }
+/* The phone's page scrolls from the top of the screen, under fixed buttons. */
+html[data-glass] .g-shell-list-screen:has(.g-list-phone) { padding-top: 0; }
 html[data-glass] .g-list-phone .g-list-top {
-  min-height: 44px;
-  padding: 0 16px 0;
-  justify-content: space-between;
+  position: absolute; inset: 0 0 auto; z-index: calc(var(--z-edge) + 1);
+  height: calc(var(--g-top) + 44px); min-height: 0; padding: 0;
+  pointer-events: none;
 }
-html[data-glass] .g-list-phone .g-acct-phone { order: -1; }
+html[data-glass] .g-list-top .g-tb-plate { pointer-events: auto; }
+html[data-glass] .g-list-top .g-tb-plate .lg-body { gap: 4px; }
+html[data-glass] .g-bar-title {
+  position: absolute; top: calc(var(--g-top) + 11.5px); left: 120px; right: 120px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: center; font-size: 17px; line-height: 21px; font-weight: 600;
+  opacity: 0;
+}
+/* The list's own top edge follows its own scrolling, not the conversation's. */
+html[data-glass] .g-list .g-edge-top.g-list-edge { height: calc(var(--g-top) + 74px); }
+html[data-glass] .g-list .g-edge-top.g-list-edge i,
+html[data-glass] .g-list .g-edge-top.g-list-edge::before {
+  opacity: 0; visibility: hidden;
+}
+html[data-glass] .g-list .g-edge-top.g-list-edge.on i,
+html[data-glass] .g-list .g-edge-top.g-list-edge.on::before {
+  opacity: 1; visibility: inherit; transition-delay: 0s;
+}
+html[data-glass].rt .g-list-edge .g-edge-fade,
+html[data-glass].ic .g-list-edge .g-edge-fade {
+  background: linear-gradient(var(--bg) 84%, transparent);
+  -webkit-mask-image: none; mask-image: none;
+}
+@media (forced-colors: active) {
+  html[data-glass] .g-list .g-edge-top.g-list-edge { height: calc(var(--g-top) + 50px); }
+  html[data-glass] .g-list-edge .g-edge-fade {
+    background: Canvas; -webkit-mask-image: none; mask-image: none;
+  }
+}
+html[data-glass] .g-list-phone .g-list-scroll {
+  scroll-padding-top: calc(var(--g-top) + 64px);
+}
+html[data-glass] .g-chats-title:focus { outline: none !important; }
+html[data-glass] h1.g-vh {
+  position: absolute; width: 1px; height: 1px; margin: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 html[data-glass] .g-lsearch {
   display: flex;
   align-items: center;
@@ -1432,7 +1474,10 @@ html[data-glass] .g-list-scroll {
   overscroll-behavior: contain;
 }
 html[data-glass] .g-list-body { padding: 0 0 10px; }
-html[data-glass] .g-list-phone .g-list-body { padding-bottom: 96px; }
+html[data-glass] .g-list-phone .g-list-body {
+  padding-top: calc(var(--g-top) + 48px);
+  padding-bottom: 96px;
+}
 html[data-glass] .g-gh {
   margin: 0;
   padding: 22px 20px 6px;
@@ -1546,7 +1591,7 @@ html[data-glass] .g-list .g-empty {
 /* The failed state keeps its own centred padding. */
 html[data-glass] .g-list:not(.g-list-phone) .g-empty:not(.g-list-fail) { padding: 56px 20px 0; }
 /* No Matches sits under the Filters row while searching. */
-html[data-glass] .g-list-phone .g-toks ~ .g-list-scroll .g-empty:not(.g-list-fail) { padding-top: 64px; }
+html[data-glass] .g-list-phone .g-toks ~ .g-empty:not(.g-list-fail) { padding-top: 64px; }
 html[data-glass] .g-empty p { max-width: 300px; color: var(--label2); }
 html[data-glass] .g-empty .g-empty-title {
   margin: 0;

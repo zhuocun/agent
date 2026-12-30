@@ -188,9 +188,8 @@ test.describe("glass chat list and search", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("search-dialog")).toHaveCount(0);
     const more = page.getByRole("button", { name: "More", exact: true });
-    if (!(await more.isVisible())) {
-      await page.getByRole("button", { name: "Open sidebar" }).click();
-    }
+    // The list's buttons are away while there is search text.
+    await search.fill("");
     await more.click();
     await page.getByTestId("sidebar-advanced-search-mobile").click();
     await expect(page.getByTestId("search-dialog")).toBeVisible();
@@ -1566,35 +1565,48 @@ test.describe("phone chat list heading, dock and large text", () => {
       name: "Search conversations",
     });
     await search.fill("note");
-    await expect(heading).toHaveText("Chats");
+    await expect(heading).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Search" })).toBeAttached();
     await search.fill("");
     await expect(heading).toHaveText("Atlas");
   });
 
-  test("a long name stays within two lines at the largest text", async ({
-    page,
-  }) => {
-    const name = "Northern-coast-expedition-logistics and family summer travel";
-    await listOrganizedChats(page, name);
-    await openList(page, "/?text=AX3");
-    await page.getByRole("button", { name: "Filter chats" }).click();
-    await page.getByRole("menuitem", { name }).click();
-    const heading = page.locator(".g-chats-title");
-    await expect(heading).toHaveText(name);
-    const size = await heading.evaluate((node) => {
-      const style = getComputedStyle(node);
-      return {
-        over: node.scrollWidth - node.clientWidth,
-        lines:
-          (node.clientHeight -
-            parseFloat(style.paddingTop) -
-            parseFloat(style.paddingBottom)) /
-          parseFloat(style.lineHeight),
-      };
+  for (const [at, path, capped] of [
+    ["regular", "/", true],
+    ["the largest", "/?text=AX3", false],
+  ] as const) {
+    test(`a long name at ${at} text ${capped ? "stays within two lines" : "shows in full"}`, async ({
+      page,
+    }) => {
+      const name =
+        "Northern-coast-expedition-logistics and family summer travel plans";
+      await listOrganizedChats(page, name);
+      await openList(page, path);
+      await page.getByRole("button", { name: /^Filter chats/ }).click();
+      await page.getByRole("menuitem", { name }).click();
+      const heading = page.locator(".g-chats-title");
+      await expect(heading).toHaveText(name);
+      const size = await heading.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return {
+          over: node.scrollWidth - node.clientWidth,
+          overflow: style.overflowY,
+          lines:
+            (node.clientHeight -
+              parseFloat(style.paddingTop) -
+              parseFloat(style.paddingBottom)) /
+            parseFloat(style.lineHeight),
+        };
+      });
+      expect(size.over).toBeLessThanOrEqual(0);
+      if (capped) {
+        expect(size.lines).toBeLessThanOrEqual(2.05);
+      } else {
+        expect(size.overflow).toBe("visible");
+        expect(size.lines).toBeGreaterThan(2.5);
+      }
     });
-    expect(size.over).toBeLessThanOrEqual(0);
-    expect(size.lines).toBeLessThanOrEqual(2.05);
-  });
+  }
 
   test("wrapped rows at the largest text do not crop descenders", async ({
     page,
@@ -1769,6 +1781,189 @@ test.describe("phone chat list heading, dock and large text", () => {
       page.getByRole("button", { name: "Project, show all chats" }),
     ).toBeDisabled();
   });
+
+  // Enough chats to scroll, all with one tag.
+  async function listManyChats(page: Page, tagName = "Travel"): Promise<void> {
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const tagId = "20000000-0000-4000-8000-000000000000";
+      body.tags = [{ id: tagId, name: tagName }];
+      body.conversations = Array.from({ length: 30 }, (_, n) => ({
+        id: `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`,
+        title: `Chat ${n}`,
+        updatedAt: "2026-06-01T10:00:00Z",
+        isTemporary: false,
+        tagIds: [tagId],
+      }));
+      await route.fulfill({ response, json: body });
+    });
+  }
+
+  const scrollList = (page: Page, top: number) =>
+    page.locator(".g-list-scroll").evaluate((node, next) => {
+      node.scrollTop = next;
+    }, top);
+  const scrolledTo = (page: Page) =>
+    page.locator(".g-list-scroll").evaluate((node) => node.scrollTop);
+  const smallTitle = (page: Page) => page.locator(".g-bar-title");
+  const chooseTag = async (page: Page, name: string) => {
+    await page.getByRole("button", { name: /^Filter chats/ }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+
+  const LONG_TAG = "Northern coast expedition logistics";
+
+  // The fade ends 11 px past the large title's own height and takes 32 px.
+  for (const { title, path, tag, start } of [
+    { title: "a one-line title", path: "/", tag: null, start: 20 },
+    { title: "a two-line title", path: "/", tag: LONG_TAG, start: 61 },
+    { title: "the largest text", path: "/?text=AX3", tag: null, start: 40 },
+  ]) {
+    test(`the small title fades in under ${title}`, async ({ page }) => {
+      await listManyChats(page, LONG_TAG);
+      await openList(page, path);
+      if (tag) await chooseTag(page, tag);
+      for (const [top, opacity] of [
+        [start, "0"],
+        [start + 16, "0.5"],
+        [start + 32, "1"],
+        [0, "0"],
+      ] as const) {
+        await scrollList(page, top);
+        await expect(smallTitle(page)).toHaveCSS("opacity", opacity);
+      }
+    });
+  }
+
+  test("rows scroll from the top of the screen under a fade", async ({
+    page,
+  }) => {
+    await listManyChats(page);
+    await openList(page);
+    const fade = page.locator(".g-list-edge .g-edge-fade");
+    expect((await page.locator(".g-list-scroll").boundingBox())!.y).toBe(0);
+    await expect(fade).toBeHidden();
+    await scrollList(page, 4);
+    await expect(fade).toBeVisible();
+    // A row reached by keyboard stops below the fade.
+    const rows = page.getByTestId("sidebar-conversation-link");
+    await rows.first().focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Home");
+    await expect(rows.first()).toBeFocused();
+    await scrollList(page, 0);
+    await rows.nth(12).focus();
+    await rows.nth(12).evaluate((node) => node.scrollIntoView());
+    await page.keyboard.press("ArrowUp");
+    await expect(rows.nth(11)).toBeFocused();
+    expect((await rows.nth(11).boundingBox())!.y).toBeGreaterThanOrEqual(73);
+  });
+
+  test("clearing the filter moves focus to the heading", async ({ page }) => {
+    await listManyChats(page);
+    await openList(page);
+    await chooseTag(page, "Travel");
+    await scrollList(page, 40);
+    await scrollList(page, 0);
+    await page.getByRole("button", { name: "Tag, show all chats" }).click();
+    await expect(page.getByRole("heading", { name: "Chats" })).toBeFocused();
+  });
+
+  test("search replaces the heading and starts and ends at the top", async ({
+    page,
+  }) => {
+    await listManyChats(page);
+    await openList(page);
+    await chooseTag(page, "Travel");
+    const headings = page
+      .locator(".g-shell-list-screen")
+      .getByRole("heading", { level: 1 });
+    await expect(headings).toHaveText(["Travel"]);
+    const search = page.getByRole("searchbox", {
+      name: "Search conversations",
+    });
+    await scrollList(page, 200);
+    await search.fill("Chat");
+    await expect(headings).toHaveText(["Search"]);
+    expect(await scrolledTo(page)).toBe(0);
+    await expect(smallTitle(page)).toHaveCount(0);
+    for (const name of [/Account menu$/, /^Filter chats/, "More"]) {
+      await expect(
+        page.getByRole("button", { name, exact: typeof name === "string" }),
+      ).toHaveCount(0);
+    }
+    await expect(
+      page.locator(".g-list-body > :not(h1)").first(),
+    ).toContainText("Filters");
+    await scrollList(page, 200);
+    await search.fill("");
+    await expect(headings).toHaveText(["Travel"]);
+    expect(await scrolledTo(page)).toBe(0);
+    await expect(
+      page.getByRole("button", { name: "Tag, show all chats" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Filter chats/ }),
+    ).toBeVisible();
+  });
+
+  test("the count of selected chats takes the small title's place", async ({
+    page,
+  }) => {
+    await listManyChats(page);
+    await openList(page);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Select" }).click();
+    await expect(smallTitle(page)).toHaveText("Select Chats");
+    await expect(smallTitle(page)).toHaveCSS("opacity", "1");
+    await expect(page.locator(".g-chats-title")).toHaveText("Chats");
+  });
+
+  for (const { title, tag } of [
+    { title: "a one-line", tag: "Travel" },
+    { title: "a two-line", tag: LONG_TAG },
+  ]) {
+    test(`the scrolled list with ${title} tag title does not move when the sidebar arrives`, async ({
+      page,
+    }) => {
+      await listManyChats(page, tag);
+      const release = await holdScript(page, "sidebar-glass");
+      const releaseShell = await holdScript(page, "app-shell-glass");
+      await gotoWithGlass(page);
+      await waitForBootstrap(page);
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+      // Chosen in the current sidebar, before the placeholder replaces it.
+      await page.getByRole("button", { name: "Collections" }).click();
+      await page.getByTestId("sidebar-tag-filter").click();
+      await releaseShell();
+      const placeholder = page.locator("[data-sidebar-wait]");
+      await expect(placeholder).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Tag, show all chats" }),
+      ).toBeVisible();
+      await scrollList(page, 60);
+      const at = async () => ({
+        y: (await page.getByRole("button", { name: "Chat 5", exact: true }).boundingBox())!.y,
+        scrolled: await scrolledTo(page),
+        small: await smallTitle(page).evaluate(
+          (node) => getComputedStyle(node).opacity,
+        ),
+      });
+      await expect(smallTitle(page)).not.toHaveCSS("opacity", "");
+      const before = await at();
+      expect(before.scrolled).toBe(60);
+      await release();
+      await expect(
+        page.locator('[data-glass-mount="sidebar-glass"]'),
+      ).toBeAttached();
+      await expect(placeholder).toHaveCount(0);
+      await expect.poll(at).toEqual(before);
+      await expect(
+        page.locator(".g-shell-list-screen").getByRole("heading", { level: 1 }),
+      ).toHaveText([tag]);
+    });
+  }
 });
 
 async function openPhoneFilters(page: Page, width: number, query: string) {

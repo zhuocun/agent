@@ -98,7 +98,7 @@ export function GlassShellChrome({
   const [detailsTitle, setDetailsTitleState] = useState("Details");
   const [compareFromArea, setCompareFromArea] = useState(false);
   const [underTop, setUnderTop] = useState(false);
-  const [listTitle, setListTitle] = useState("");
+  const [listHasHeading, setListHeading] = useState(false);
   const [listScreenHeld, setListScreenHeld] = useState(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const compareWasOpenRef = useRef(false);
@@ -252,7 +252,7 @@ export function GlassShellChrome({
       },
       setDetailsTitle,
       phoneList: listPlace === "screen",
-      setListTitle,
+      setListHeading,
     }),
     [
       closeCompare,
@@ -384,10 +384,15 @@ export function GlassShellChrome({
       list.tabIndex = -1;
       list.className = "g-shell-list-screen";
       list.style.width = "";
-      const heading = title ?? document.createElement("h1");
-      heading.className = "g-chats-title";
-      heading.textContent = listTitle || "Chats";
-      if (!title) list.insertBefore(heading, list.firstChild);
+      // Only the current sidebar needs one from here.
+      if (listHasHeading) {
+        title?.remove();
+      } else if (!title) {
+        const heading = document.createElement("h1");
+        heading.className = "g-chats-title";
+        heading.textContent = "Chats";
+        list.insertBefore(heading, list.firstChild);
+      }
       return;
     }
     title?.remove();

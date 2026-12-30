@@ -3,6 +3,7 @@ import type { APIResponse, Route } from "@playwright/test";
 import { expect, test, type Page } from "./coverage-fixture";
 
 import {
+  answerAfterScripts,
   answerShareAfterGlassView,
   disableGlass,
   enableGlass,
@@ -11,6 +12,7 @@ import {
   gotoWithGlass,
   MARKDOWN_RENDERER_CODE,
   scriptReceived,
+  STATUS_VIEW_CODE,
 } from "./glass-helpers";
 
 const SHARE_TOKEN = "glass-share-token";
@@ -251,6 +253,7 @@ test.describe("glass full pages", () => {
         body: JSON.stringify(OPERATIONAL_STATUS),
       });
     });
+    await answerAfterScripts(page, "**/api/status", [STATUS_VIEW_CODE]);
     await gotoWithGlass(page, "/status");
     const status = page.getByTestId("platform-status");
     await expect(status).toBeVisible({ timeout: 15_000 });
@@ -383,10 +386,10 @@ test.describe("glass full pages", () => {
     });
   }
 
-  function countShareReads(page: Page): () => number {
+  function countReads(page: Page, path: string): () => number {
     let reads = 0;
     page.on("request", (request) => {
-      if (request.url().endsWith(`/api/share/${SHARE_TOKEN}`)) reads += 1;
+      if (request.url().endsWith(path)) reads += 1;
     });
     return () => reads;
   }
@@ -404,7 +407,7 @@ test.describe("glass full pages", () => {
       await held;
       await route.fulfill({ response });
     });
-    const reads = countShareReads(page);
+    const reads = countReads(page, `/api/share/${SHARE_TOKEN}`);
     const answered = page.waitForResponse(`**/api/share/${SHARE_TOKEN}`);
     await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
     await answered;
@@ -442,7 +445,7 @@ test.describe("glass full pages", () => {
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
     const release = await holdGlassViewScript(page);
-    const reads = countShareReads(page);
+    const reads = countReads(page, `/api/share/${SHARE_TOKEN}`);
     await page.goto(`/share/${SHARE_TOKEN}?glass=1`, { waitUntil: "commit" });
     await page
       .getByTestId("citation-marker")
@@ -562,7 +565,7 @@ test.describe("glass full pages", () => {
     await enableGlass(page);
     await stubShare(page, SHARE_TOKEN, CITED_CONVERSATION);
     await onScript(page, GLASS_VIEW_CODE, (route) => route.abort("failed"));
-    const reads = countShareReads(page);
+    const reads = countReads(page, `/api/share/${SHARE_TOKEN}`);
     await page.goto(`/share/${SHARE_TOKEN}?glass=1`);
     await page.getByTestId("citation-marker").first().click();
     await expect(page.getByTestId("source-card").first()).toBeVisible();
@@ -677,21 +680,109 @@ test.describe("glass full pages", () => {
         body: JSON.stringify(OPERATIONAL_STATUS),
       });
     });
+    const { scriptsIn } = await answerAfterScripts(page, "**/api/status", [
+      STATUS_VIEW_CODE,
+    ]);
     await gotoWithGlass(page, "/status");
-    await expect(page.locator(".fp-head")).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('p[role="status"]')).toHaveText(
-      "Loading platform status",
-    );
+    // The glass view takes the page once the status is in, so the wait is the
+    // old page's loading state.
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading platform status" }),
+    ).toHaveCount(1);
+    await expect(page.locator(".glass-wait-bars")).toBeVisible();
+    await expect(
+      page.locator('[data-glass-mount="platform-status-view-glass"]'),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Back to chat" }),
+    ).toBeHidden();
     mode = "fail";
+    // The answer below should not also have to wait for the script.
+    await scriptsIn;
     release?.();
     await expect(
       page.getByRole("heading", { name: "Couldn't Load Platform Status" }),
     ).toBeVisible();
+    await expect(page.locator(".fp-head")).toBeVisible();
     mode = "ok";
     await page.getByRole("button", { name: "Try Again" }).click();
     await expect(
       page.getByRole("heading", { name: "All Systems Operational" }),
     ).toBeVisible();
+  });
+
+  async function stubStatus(page: Page): Promise<void> {
+    await page.route("**/api/status", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(OPERATIONAL_STATUS),
+      }),
+    );
+  }
+
+  test("the glass status page takes the answer the visit already asked for", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubStatus(page);
+    await answerAfterScripts(page, "**/api/status", [STATUS_VIEW_CODE]);
+    const reads = countReads(page, "/api/status");
+    await gotoWithGlass(page, "/status");
+    await expect(page.getByTestId("platform-status")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.locator('[data-glass-mount="platform-status-view-glass"]'),
+    ).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(reads()).toBe(1);
+  });
+
+  test("the old status page stands in when the glass code fails", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubStatus(page);
+    await onScript(page, STATUS_VIEW_CODE, (route) => route.abort("failed"));
+    const reads = countReads(page, "/api/status");
+    await gotoWithGlass(page, "/status");
+    await expect(
+      page.getByRole("heading", { name: "All systems operational" }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByRole("button", { name: "Back to chat" }),
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-glass-mount="platform-status-view-glass"]'),
+    ).toHaveCount(0);
+    expect(reads()).toBe(1);
+  });
+
+  test("a late glass status page never replaces the old one", async ({
+    page,
+  }) => {
+    await enableGlass(page);
+    await stubStatus(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await onScript(page, STATUS_VIEW_CODE, async (route, response) => {
+      await held;
+      await route.fulfill({ response });
+    });
+    const codeIn = scriptReceived(page, STATUS_VIEW_CODE);
+    await page.goto("/status?glass=1", { waitUntil: "commit" });
+    const old = page.getByRole("heading", { name: "All systems operational" });
+    await expect(old).toBeVisible({ timeout: 15_000 });
+    release();
+    await codeIn;
+    await page.waitForTimeout(1000);
+    await expect(old).toBeVisible();
+    await expect(
+      page.locator('[data-glass-mount="platform-status-view-glass"]'),
+    ).toHaveCount(0);
   });
 
   test("tablet keeps the shared-chat header label and wide action", async ({

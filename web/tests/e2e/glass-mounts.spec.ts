@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import {
+  answerAfterScripts,
   disableGlass,
   enableGlass,
   expectGlassOff,
   gotoWithGlass,
   setGlassToolToggle,
+  STATUS_VIEW_CODE,
 } from "./glass-helpers";
 import {
   BE_URL,
@@ -308,6 +310,7 @@ async function exerciseFlaggedSurfaces(page: Page): Promise<Set<string>> {
   await expectMount(page, "agentic-assistant-parts-glass");
   await remember();
 
+  await answerAfterScripts(page, "**/api/status", [STATUS_VIEW_CODE]);
   await page.goto("/status?glass=1");
   await expect(page.locator("html")).toHaveAttribute("data-glass", "");
   await expectMount(page, "platform-status-view-glass");

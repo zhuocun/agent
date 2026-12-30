@@ -32,17 +32,29 @@ function formatTimestamp(iso: string): string {
   return TIME_FMT.format(parsed);
 }
 
-export function PlatformStatusView() {
+export function PlatformStatusView({
+  initialRequest,
+  waiting = false,
+}: {
+  // A request already in flight for the first load. Null means wait: another
+  // view may be about to take this page.
+  initialRequest?: Promise<PlatformStatus> | null;
+  // The glass page may still replace this one. public/glass.css then draws the
+  // glass page's waiting state over these elements.
+  waiting?: boolean;
+}) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (initialRequest === null) return;
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (attempt > 0) setState({ kind: "loading" });
     void (async () => {
       try {
-        const status = await fetchPlatformStatus(controller.signal);
+        const status = await ((attempt === 0 && initialRequest) ||
+          fetchPlatformStatus(controller.signal));
         if (controller.signal.aborted) return;
         setState({ kind: "ready", status });
       } catch {
@@ -51,13 +63,16 @@ export function PlatformStatusView() {
       }
     })();
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, initialRequest]);
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-background text-foreground">
+    <div
+      className="relative flex min-h-dvh flex-col bg-background text-foreground"
+      data-glass-wait={waiting ? "" : undefined}
+    >
       <StatusHeader />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-[calc(env(safe-area-inset-top)+4rem)] pb-16 md:pt-[calc(env(safe-area-inset-top)+5.5rem)]">
-        {state.kind === "loading" ? <LoadingState /> : null}
+        {state.kind === "loading" ? <LoadingState waiting={waiting} /> : null}
         {state.kind === "error" ? (
           <ErrorState onRetry={() => setAttempt((n) => n + 1)} />
         ) : null}
@@ -170,14 +185,24 @@ function StatusBody({ status }: { status: PlatformStatus }) {
   );
 }
 
-function LoadingState() {
+function LoadingState({ waiting }: { waiting: boolean }) {
   return (
     <div
-      className="flex flex-1 items-center justify-center py-24 text-muted-foreground"
+      className="glass-wait-status flex flex-1 items-center justify-center py-24 text-muted-foreground"
       role="status"
     >
       <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden />
       <span className="sr-only">Loading platform status…</span>
+      {waiting ? (
+        <div className="glass-wait-bars hidden" aria-hidden="true">
+          <div className="glass-wait-hero">
+            <span className="sk" style={{ width: 24, height: 24 }} />
+            <span className="sk" style={{ width: "62%", height: 28 }} />
+            <span className="sk" style={{ width: "80%", height: 16 }} />
+          </div>
+          <span className="sk" style={{ width: "100%", height: 156 }} />
+        </div>
+      ) : null}
     </div>
   );
 }

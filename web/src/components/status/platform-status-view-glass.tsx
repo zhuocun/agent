@@ -13,10 +13,11 @@ import type { PlatformStatus } from "@/lib/types";
 
 import "@/components/share/full-pages-glass.css";
 
-type LoadState =
-  | { kind: "loading" }
+export type StatusResult =
   | { kind: "ready"; status: PlatformStatus }
   | { kind: "error" };
+
+type LoadState = { kind: "loading" } | StatusResult;
 
 const TIME_FMT = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -29,11 +30,19 @@ function formatTimestamp(iso: string): string {
   return TIME_FMT.format(parsed);
 }
 
-export function PlatformStatusViewGlass(): JSX.Element {
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
+export function PlatformStatusViewGlass({
+  initialResult,
+}: {
+  // The first load, when the caller has already made it.
+  initialResult?: StatusResult;
+}): JSX.Element {
+  const [state, setState] = useState<LoadState>(
+    initialResult ?? { kind: "loading" },
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (attempt === 0 && initialResult) return;
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (attempt > 0) setState({ kind: "loading" });
@@ -48,7 +57,7 @@ export function PlatformStatusViewGlass(): JSX.Element {
       }
     })();
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, initialResult]);
 
   return (
     <div className="fp-page" data-glass-mount="platform-status-view-glass">

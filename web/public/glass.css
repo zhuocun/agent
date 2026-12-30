@@ -1276,6 +1276,10 @@ html[data-glass] [data-glass-wait] .glass-wait-status svg { display: none; }
 html[data-glass] [data-glass-wait] .glass-wait-bars {
   display: flex; flex-direction: column; gap: 13px;
 }
+html[data-glass] [data-glass-wait] .glass-wait-hero {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 44px 0 32px;
+}
 html[data-glass] [data-glass-wait] .glass-wait-user {
   display: flex; justify-content: flex-end; padding-top: 18px;
 }

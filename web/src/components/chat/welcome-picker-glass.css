@@ -194,8 +194,11 @@
   :root[data-glass] .g-model-pane .g-compare-side .g-grp + .g-grp {
     margin-top: 14px;
   }
+  /* A model with no effort setting keeps the control's room, so the sheet
+     doesn't grow when another model brings the control back. */
   :root[data-glass] .g-model-pane .g-compare-side .g-seg,
-  :root[data-glass] .g-model-pane .g-compare-side .g-seg button {
+  :root[data-glass] .g-model-pane .g-compare-side .g-seg button,
+  :root[data-glass] .g-model-pane .g-compare-side .g-ft {
     min-height: 44px;
   }
 }

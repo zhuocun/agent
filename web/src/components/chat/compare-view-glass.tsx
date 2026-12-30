@@ -589,8 +589,9 @@ export function CompareViewGlass({
       {history.length === 0 ? (
         <div className="g-compare-empty">
           <Columns2 aria-hidden="true" size={24} />
-          <h2 className="t-t3">Same Prompt, Two Models</h2>
+          <h2 className="t-t3">Same Prompt, Two Answers</h2>
           <p className="t-sh">
+            Compare two models, or one model at two efforts.{" "}
             {phone
               ? "Send a message below. Switch between the answers at the top. Each question is answered on its own."
               : "Both answers appear side by side. Each question is answered on its own. Comparisons aren't saved."}

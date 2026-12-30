@@ -18,6 +18,11 @@ import { ArrowDown } from "lucide-react";
 import { answeredPlanPart } from "@/components/chat/answered-plan-glass";
 import type { MessageList } from "@/components/chat/message-list";
 import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
+import {
+  keepEnd,
+  readEndPlace,
+  type EndPlace,
+} from "@/components/chat/keep-end-glass";
 import { Glass } from "@/components/glass/glass";
 import {
   CHAT_CHROME_PAD_CLASS,
@@ -353,6 +358,8 @@ export function MessageListGlass({
   // Where the reader was at the last size the list saw, for a resize to keep.
   const sizeRef = useRef("");
   const heldPlaceRef = useRef<"question" | "end" | null>(null);
+  // Where the content ended at that size, for an opening keyboard.
+  const endPlaceRef = useRef<EndPlace | null>(null);
   // The question already pinned: its place in the thread and the ids then. Only
   // a new local id that replaces rows pins again. A swap to server ids brings no
   // new local id, and a resumed approval only appends one.
@@ -629,6 +636,20 @@ export function MessageListGlass({
         openEndRef.current !== null || absoluteGapPx(el) < 8;
       // Mid-resize geometry says nothing about where the reader chose to be.
       if (scrollerSize(el) !== sizeRef.current) return;
+      const col = contentRef.current;
+      if (col) {
+        const spacer = col.querySelector("[data-testid='pin-question-spacer']");
+        // Waiting buttons in view are what has to stay, whatever follows them.
+        const buttons = waiting?.getBoundingClientRect().bottom;
+        const endY =
+          buttons !== undefined && buttons > el.getBoundingClientRect().top
+            ? buttons
+            : spacer
+              ? spacer.getBoundingClientRect().top
+              : col.getBoundingClientRect().bottom -
+                Number.parseFloat(getComputedStyle(col).paddingBottom);
+        endPlaceRef.current = readEndPlace(el, col, endY);
+      }
       const row = pinnedQuestionId
         ? el.querySelector<HTMLElement>(
             `[data-message-id="${CSS.escape(pinnedQuestionId)}"]`,
@@ -851,6 +872,15 @@ export function MessageListGlass({
       const size = scrollerSize(el);
       const resized = sizeRef.current !== "" && sizeRef.current !== size;
       sizeRef.current = size;
+      const before = endPlaceRef.current;
+      if (keepEnd(el, content, before)) {
+        if (openEndRef.current) {
+          openEndRef.current = { top: el.scrollTop, height: el.scrollHeight };
+        }
+        refreshVirtualViewport();
+        syncJump(false);
+        return;
+      }
       if (pinQuestion) {
         // A rotation reflows the rows: keep the reader where they were.
         if (resized && heldPlaceRef.current === "question") {
@@ -883,7 +913,9 @@ export function MessageListGlass({
         syncJump(false);
         return;
       }
-      if (atBottomRef.current) scrollToLatest(false);
+      // A closing keyboard moves nothing that the browser does not.
+      const grew = !!before && el.clientHeight > before.height;
+      if (atBottomRef.current && !grew) scrollToLatest(false);
       syncJump(false);
     });
     observer.observe(content, { box: "border-box" });

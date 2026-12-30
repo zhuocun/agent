@@ -593,8 +593,9 @@ export function GlassShellChrome({
         observed = composer;
       }
       const box = composer.getBoundingClientRect();
-      const view = window.visualViewport;
-      const viewBottom = view ? view.offsetTop + view.height : window.innerHeight;
+      // The shell's own foot, which moves with the composer. The visual viewport
+      // shrinks a frame before either does.
+      const viewBottom = shell.getBoundingClientRect().bottom;
       const dockb = Math.max(0, viewBottom - composerRestTop(composer));
       shell.style.setProperty("--dockb", `${Math.round(dockb)}px`);
       shell.style.setProperty("--ch", `${Math.round(box.height)}px`);

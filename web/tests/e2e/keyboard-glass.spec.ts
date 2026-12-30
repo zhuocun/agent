@@ -236,13 +236,17 @@ test("the keyboard moves a short glass answer only by what it covers", async ({
 
 test("the keyboard moves a streaming glass answer once", async ({ page }) => {
   await open(page);
-  // The answer streams in just above the composer, where the keyboard covers it.
-  await send(page, `SLOW: ${"Tell me more about this. ".repeat(20)}`);
+  // The answer streams in where the keyboard covers it. The question is short
+  // enough that even the finished answer stays clear of the composer in a wider
+  // font, so a slow run cannot start from a covered one.
+  await send(page, `SLOW: ${"Tell me more about this. ".repeat(12)}`);
   const answer = page.getByTestId("assistant-message");
   await expect(answer).toContainText("part 8 ", { timeout: 15_000 });
   await install(page);
   const start = await place(page);
   expect(start.covered).toBe(false);
+  // The keyboard has to reach the answer, or nothing below is tested.
+  expect(start.gap).toBeLessThan(FULL - UP);
   await watchFrames(page);
   await setVisibleHeight(page, "ios", UP);
   await expect(answer).toHaveAttribute("data-status", "done", {

@@ -5,7 +5,7 @@ import {
   hideNextDevOverlay,
   waitForGlassAreas,
 } from "./glass-helpers";
-import { BE_URL, waitForBootstrap } from "./helpers";
+import { BE_URL, createAccount, waitForBootstrap } from "./helpers";
 
 async function box(locator: Locator) {
   const handle = await locator.boundingBox();
@@ -67,14 +67,17 @@ async function openSignIn(page: Page): Promise<void> {
   });
 }
 
-async function openSettingsTab(page: Page, testId: string): Promise<void> {
+async function openSettingsTab(
+  page: Page,
+  testId: string,
+  // Guests land on General, accounts on Account.
+  landing = /^(Settings|General)$/,
+): Promise<void> {
   await waitForGlassAreas(page);
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   // The glass sheet names itself after the section on screen.
-  await expect(
-    page.getByRole("dialog", { name: /^(Settings|General)$/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: landing })).toBeVisible();
   await page.getByTestId(testId).click();
 }
 
@@ -244,9 +247,11 @@ test.describe("E2 glass dialogs", () => {
   });
 
   test("activity and models keep their current ids", async ({ page }) => {
+    // Change Model needs a second model to change to, which a guest lacks.
+    await createAccount(page);
     await gotoWithGlass(page, "/");
     await waitForBootstrap(page);
-    await openSettingsTab(page, "open-activity-button");
+    await openSettingsTab(page, "open-activity-button", /^Account$/);
     await expect(page.getByTestId("activity-dialog")).toBeVisible();
     await expect(page.getByTestId("activity-switch-route")).toBeVisible();
     await page.getByTestId("open-model-directory-button").click();

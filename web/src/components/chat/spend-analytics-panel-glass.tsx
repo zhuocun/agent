@@ -54,6 +54,11 @@ function csvField(value: string | number): string {
   return text;
 }
 
+// The API's name for answers with no recorded model.
+function modelName(label: string): string {
+  return label === "Stopped/uncosted" ? "Model not recorded" : label;
+}
+
 function toCsv(data: SpendAnalytics): string {
   const rows: string[] = ["section,label,costUsd,messageCount"];
   rows.push(
@@ -67,7 +72,7 @@ function toCsv(data: SpendAnalytics): string {
   }
   for (const model of data.byModel) {
     rows.push(
-      `model,${csvField(model.label)},${model.costUsd},${model.messageCount}`,
+      `model,${csvField(modelName(model.label))},${model.costUsd},${model.messageCount}`,
     );
   }
   for (const convo of data.byConversation) {
@@ -417,7 +422,7 @@ export function SpendAnalyticsPanelGlass({
                   {displayed.byModel.map((model) => (
                     <div key={model.label} className="g-row g-spend-model">
                       <div className="g-spend-model-line">
-                        <span className="g-m">{model.label}</span>
+                        <span className="g-m">{modelName(model.label)}</span>
                         <span className="g-sec g-num">
                           {formatUsdCurrency(model.costUsd)}
                         </span>

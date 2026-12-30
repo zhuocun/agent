@@ -768,7 +768,7 @@ zhuocun decided on 28 December 2026 that people choose a model and an effort. Th
 | Claude Haiku 4.5, Sonnet 4.6, Opus 4.7 | Haiku 4.5, Sonnet 4.6, Opus 4.7 | As today | With the reader's own Anthropic key | As today |
 | The OpenAI models the operator configured | Their ids | As today | With the reader's own OpenAI key | As today |
 
-- DeepSeek prices are exactly double from 01:00 to 04:00 and 06:00 to 10:00 UTC, Monday to Friday, except Chinese public holidays. Every price on screen is the price now.
+- DeepSeek prices are exactly double from 01:00 to 04:00 and 06:00 to 10:00 UTC, Monday to Friday, except Chinese public holidays. Every price on screen is the price now, except in Models and Data, which lists off-peak prices and says so.
 - **The model is always "V4 Pro", never "Pro". The plan is always "Pro plan",** or "Pro" beside the word Plan. Nothing may suggest that V4 Pro needs the plan.
 - The monthly limit of $5 for each account does not change.
 
@@ -881,7 +881,7 @@ Accessible names never change with the width. Scenes: the "Composer button" grou
 | Part | Decision |
 | --- | --- |
 | Models | Radio rows, `model-option-<id>`: the full name, then what it is for and its price now, as in "For most questions · $0.15 in, $0.60 out". If the chat uses another provider's model, it is the third row |
-| Under them | "Per million tokens. Double at peak hours." During peak: "Per million tokens. Peak until 18:00, double price.", in the reader's own time |
+| Under them | "Per million tokens. Double at peak hours." During peak: "Per million tokens. Peak until 18:00, double.", in the reader's own time. At 1280x800 this stays on one line, with times as long as "10:30 AM" |
 | Effort | A segmented control named `Effort`, `effort-option-<value>`, with one line under it: what it does, then "Applies to all your chats." |
 | Other Models | A row, `picker-other-models`, with "Claude and OpenAI, with your own key". It opens a page of the same popover or sheet. A provider with a key lists its models and "Billed to your Anthropic key." One without a key has one row, "Add an OpenAI Key", which opens the key page. Hidden for guests |
 | Provider | **There is no Provider control.** Choosing a model chooses its provider. The last line of the picker gives that provider's data policy and whether it reads files and images. `olune.preferredProviderId` is no longer written |
@@ -1172,7 +1172,7 @@ Each request sends `webSearch` on its own: the question's setting, and that side
 | Memory and Prompt Templates | A list, and a page to add or edit one item. Delete is on that page and asks first. All current `memory-*` and `template-*` ids move with their function |
 | Keyboard Shortcuts | A row in Settings on both layouts. Press a shortcut to change it. Each changed row has Reset, and the page has Reset All. Keep the default keys, the refusals and their messages, and `shortcut-rebind-`, `shortcut-reset-`, `shortcut-error-<id>` and `shortcut-reset-all` |
 | Activity | As drawn, and keep what the drawing leaves out: counts by provider and key, re-routed answers, and Load More (`activity-load-more`). Change Model keeps `activity-switch-route` |
-| Models and Data | As drawn, and keep the policy label and the text when a policy is unavailable. One row for each model: price in, out and cached, context, what it can read and who can use it. Peak hours are under the DeepSeek card |
+| Models and Data | As drawn, and keep the policy label and the text when a policy is unavailable. One row for each model: off-peak price in, out and cached, context, what it can read and who can use it. The note under the DeepSeek card starts "Prices shown are off-peak. They double at peak hours: …". Under the OpenAI card it says only "With your own key."; each OpenAI row lists the efforts that model really takes, as in "Effort can be Low or High", or says "No effort setting" |
 
 ### F. Compare
 

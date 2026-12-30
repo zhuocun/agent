@@ -16,6 +16,7 @@ import {
   useVirtualMessageWindow,
   type VirtualMessageItem,
 } from "@/lib/use-virtual-message-window";
+import { messageKey } from "@/components/chat/chat-thread-types";
 import { prefersReducedMotion } from "@/lib/motion";
 import {
   CHAT_CHROME_PAD_CLASS,
@@ -33,6 +34,12 @@ function messageIdOf(child: React.ReactNode): string | null {
   const props = child.props as { message?: { id?: unknown } };
   const id = props.message?.id;
   return typeof id === "string" ? id : null;
+}
+
+function messageKeyOf(child: React.ReactNode): string | null {
+  if (!isValidElement(child)) return null;
+  const props = child.props as { message?: { id: string; clientKey?: string } };
+  return props.message ? messageKey(props.message) : null;
 }
 
 function messageRoleOf(child: React.ReactNode): "assistant" | "user" | null {
@@ -179,7 +186,7 @@ export function MessageList({
       const id = messageIdOf(child);
       const role = messageRoleOf(child);
       return {
-        key: id ?? `message-${index}`,
+        key: messageKeyOf(child) ?? `message-${index}`,
         id,
         role,
         child,

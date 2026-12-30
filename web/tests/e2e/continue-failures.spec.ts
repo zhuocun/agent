@@ -369,6 +369,10 @@ test.describe("Continue failures", () => {
       timeout: 15_000,
     });
     await expect(page.getByTestId("assistant-error-retry")).toBeVisible();
+    // The answer's text is drawn a frame or two after the error box.
+    await expect(
+      page.getByTestId("assistant-message").last().getByTestId("assistant-answer"),
+    ).toContainText(CONTINUE_PREFIX);
     const failedLive =
       (await page
         .getByTestId("assistant-message")
@@ -453,6 +457,10 @@ test.describe("Continue failures", () => {
     await expect(page.getByTestId("assistant-error")).toBeVisible({
       timeout: 15_000,
     });
+    // The answer's text is drawn a frame or two after the error box.
+    await expect(
+      page.getByTestId("assistant-message").last().getByTestId("assistant-answer"),
+    ).toContainText(CONTINUE_PREFIX);
     expect(
       prefixCount(
         (await page
@@ -467,6 +475,9 @@ test.describe("Continue failures", () => {
     await expect(page.getByTestId("assistant-error")).toBeVisible({
       timeout: 15_000,
     });
+    await expect(
+      page.getByTestId("assistant-message").last().getByTestId("assistant-answer"),
+    ).toContainText(CONTINUE_RETRY_PARTIAL);
     const secondLive =
       (await page
         .getByTestId("assistant-message")

@@ -2,6 +2,7 @@
 
 import { AnswerArea } from "@/components/chat/answer-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
+import { messageKey } from "@/components/chat/chat-thread-types";
 import { MessageListArea } from "@/components/chat/message-list-area";
 import type { QuestionScrollPolicy } from "@/components/chat/use-question-scroll-policy";
 import { UserMessageArea } from "@/components/chat/user-message-area";
@@ -131,7 +132,9 @@ export function ConversationArea({
         scrollPolicy={scrollPolicy}
         pinnedQuestionId={pinnedQuestionId}
       >
-        {messages.map((m, index) => {
+        {/* One array, so the answer being generated keeps its component when it
+            moves into the messages. */}
+        {[...messages.map((m, index) => {
           let precedingUserIsLocal = false;
           if (m.role === "assistant") {
             for (let i = index - 1; i >= 0; i--) {
@@ -158,7 +161,7 @@ export function ConversationArea({
           }
           return m.role === "user" ? (
             <UserMessageArea
-              key={m.id}
+              key={messageKey(m)}
               message={m}
               newestQuestion={m.id === newestQuestionId}
               canEdit={
@@ -173,7 +176,7 @@ export function ConversationArea({
             />
           ) : (
             <AnswerArea
-              key={m.id}
+              key={messageKey(m)}
               message={m}
               status={m.status ?? "done"}
               requireSearchRanForUngrounded={requireSearchRanForUngrounded}
@@ -233,10 +236,10 @@ export function ConversationArea({
               onDismissError={() => onDismissError(m.id)}
             />
           );
-        })}
-
-        {pendingTurn ? (
+        }),
+        pendingTurn ? (
           <AnswerArea
+            key={messageKey(pendingTurn.message)}
             message={pendingTurn.message}
             status={pendingTurn.status}
             reasoningStreaming={pendingTurn.reasoningStreaming}
@@ -245,7 +248,7 @@ export function ConversationArea({
             liveRunCost={pendingTurn.liveRunCost}
             agenticCoercion={pendingTurn.agenticCoercion}
           />
-        ) : null}
+        ) : null]}
       </MessageListArea>
     </div>
   );

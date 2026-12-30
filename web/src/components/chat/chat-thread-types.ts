@@ -10,6 +10,9 @@ import type { AttachmentPart, ChatMessage } from "@/lib/types";
 // same field from the private GET envelope.
 export type LocalChatMessage = Omit<ChatMessage, "error"> & {
   error?: ApiError;
+  // What React keys the row on once the server's id has replaced the local one,
+  // so that the row is not rebuilt. Never stored or sent.
+  clientKey?: string;
   runCost?: RunCostState | null;
   agenticCoercion?: AgenticCoercionState | null;
   // Plain-send replay while this row still has a local- id. `submitted`
@@ -24,3 +27,7 @@ export type LocalChatMessage = Omit<ChatMessage, "error"> & {
     deepResearch: boolean;
   };
 };
+
+export function messageKey(message: { id: string; clientKey?: string }): string {
+  return message.clientKey ?? message.id;
+}

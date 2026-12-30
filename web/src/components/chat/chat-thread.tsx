@@ -91,6 +91,7 @@ import {
 } from "@/lib/lazy-overlay";
 import { CompareArea, CompareComposerBar } from "@/components/chat/compare-area";
 import type { LocalChatMessage } from "@/components/chat/chat-thread-types";
+import { messageKey } from "@/components/chat/chat-thread-types";
 import { ResearchArea } from "@/components/chat/research-area";
 import {
   SettingsAccountAuth,
@@ -472,6 +473,24 @@ function firstTextPart(parts: MessagePart[]): string {
   return "";
 }
 
+// Rows of the same chat, read again from the server, keep their keys. A row
+// still under a local id is matched by its place.
+function withKeysFrom(
+  shown: LocalChatMessage[],
+  read: LocalChatMessage[],
+): LocalChatMessage[] {
+  const keys = new Map(shown.map((m) => [m.id, m.clientKey]));
+  return read.map((message, index) => {
+    const at = shown[index];
+    const clientKey =
+      keys.get(message.id) ??
+      (at?.role === message.role && at.id.startsWith("local-")
+        ? messageKey(at)
+        : undefined);
+    return clientKey ? { ...message, clientKey } : message;
+  });
+}
+
 function withServerUserId(
   message: LocalChatMessage,
   serverUserId: string,
@@ -479,6 +498,7 @@ function withServerUserId(
   return {
     ...message,
     id: serverUserId,
+    clientKey: messageKey(message),
     clientMessageId: undefined,
     sendAttachments: undefined,
   };
@@ -1545,7 +1565,8 @@ export function ChatThread() {
           const conversation = await fetchConversation(conversationId);
           if (turnGenerationRef.current !== generation) return;
           if (activeConversationIdRef.current !== conversationId) return;
-          setMessages(hydrateConversationMessages(conversation.messages));
+          const read = hydrateConversationMessages(conversation.messages);
+          setMessages((prev) => withKeysFrom(prev, read));
         } catch (cause) {
           const title =
             cause instanceof ApiError ? cause.title : "Couldn't load chat";
@@ -1745,6 +1766,8 @@ export function ChatThread() {
 
     const finalized: LocalChatMessage = {
       id: serverAssistantId,
+      // A Continue that appends a row must not share the answer's key.
+      ...(continueTargetId ? {} : { clientKey: assistantId }),
       role: "assistant",
       createdAt: new Date().toISOString(),
       status: result.status,
@@ -1802,6 +1825,7 @@ export function ChatThread() {
               ? {
                   ...base,
                   id: serverId ?? base.id,
+                  clientKey: messageKey(base),
                   status: mergedStatus,
                   feedback: base.feedback,
                   attribution:
@@ -1849,7 +1873,7 @@ export function ChatThread() {
             ) {
               return prev;
             }
-            return hydrated;
+            return withKeysFrom(prev, hydrated);
           });
         })
         .catch(() => {

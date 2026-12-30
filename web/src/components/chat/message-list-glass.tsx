@@ -1007,6 +1007,11 @@ export function MessageListGlass({
       if (slot) {
         slot.style.opacity = String(jumpOpacityRef.current);
       }
+      // Pressable as long as it can be seen, also while it fades.
+      if (jumpRef.current) {
+        jumpRef.current.style.pointerEvents =
+          jumpOpacityRef.current > 0.1 ? "auto" : "none";
+      }
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
@@ -1105,7 +1110,8 @@ export function MessageListGlass({
             aria-label="Jump to latest"
             aria-hidden={!jumpVisible}
             tabIndex={jumpVisible ? 0 : -1}
-            style={{ pointerEvents: jumpVisible ? "auto" : "none" }}
+            // A finger on the button keeps it there.
+            onPointerDown={() => syncJump(true)}
             onClick={() => {
               haptic("light");
               noteJump();

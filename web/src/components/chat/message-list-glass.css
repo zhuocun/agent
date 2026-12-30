@@ -228,7 +228,8 @@
 }
 
 :root[data-glass] .g-jump-btn {
-  pointer-events: auto;
+  /* The list turns this on while the button can be seen. */
+  pointer-events: none;
   width: var(--ct, 44px);
   height: var(--ct, 44px);
   display: grid;

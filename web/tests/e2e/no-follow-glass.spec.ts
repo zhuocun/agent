@@ -3,7 +3,7 @@
 
 import { expect, test, type Locator, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass, hideNextDevOverlay } from "./glass-helpers";
+import { gotoWithGlass, hideNextDevOverlay, holdScript } from "./glass-helpers";
 import { holdAnswerAt, openFromSidebar, waitForBootstrap } from "./helpers";
 import { BE_URL } from "./shared-config";
 
@@ -197,4 +197,59 @@ test("an approved call leaves a reopened glass chat where it is", async ({ page 
   const list = messages(page);
   await settle(list);
   await stepUp(page, list, release);
+});
+
+// The list opens on an answer that is already being written, so nothing about it
+// is left to settle.
+test("a glass list that arrives during an answer does not follow it", async ({ page }) => {
+  const release = await holdAnswerAt(page, "tool approved");
+  await open(page);
+  const id = await saveChat(page, [`TOOL_APPROVE: ${LINES}`]);
+  const arrive = await holdScript(page, "message-list-glass");
+  await reopen(page, id);
+  await page.getByTestId("tool-approve").click();
+  await expect(lastAnswer(page)).toHaveAttribute("data-status", /streaming|submitted/);
+  await arrive();
+  await expect(page.locator('[data-glass-mount="message-list-glass"]')).toBeAttached();
+  const list = messages(page);
+  await settle(list);
+  const moved = await watch(list);
+  await finish(page, release);
+  expect(await moved()).toBeLessThanOrEqual(1);
+});
+
+test.describe("with touch", () => {
+  test.use({ hasTouch: true });
+
+  // Jump hides 2.2 s after the last scroll, and a finger can be on it then.
+  test("a press on Jump to latest that outlasts its timer still jumps", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "touch events are sent over CDP");
+    await open(page);
+    await reopen(page, await saveChat(page, ["Earlier question", LINES]));
+    await page.setViewportSize({ width: 390, height: 844 });
+    const list = messages(page);
+    await settle(list);
+    await list.evaluate((el) => {
+      el.scrollTop -= 600;
+    });
+    const scrolled = Date.now();
+    await expect(jump(page)).toHaveAttribute("aria-hidden", "false");
+    const box = (await jump(page).boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchEnd") =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints:
+          type === "touchEnd" ? [] : [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+      });
+    await page.waitForTimeout(scrolled + 2000 - Date.now());
+    await touch("touchStart");
+    // Past the timer, and short of a long press.
+    await page.waitForTimeout(350);
+    await touch("touchEnd");
+    await expect.poll(() => below(list)).toBeLessThan(2);
+  });
 });

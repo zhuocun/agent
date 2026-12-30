@@ -746,6 +746,10 @@ test.describe("glass full pages", () => {
     await stubStatus(page);
     await onScript(page, STATUS_VIEW_CODE, (route) => route.abort("failed"));
     const reads = countReads(page, "/api/status");
+    // With the clock stopped the 4 s limit never runs out, so only the failure
+    // itself can bring the old page back.
+    await page.clock.install({ time: new Date("2026-12-01T12:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-01T12:00:01Z"));
     await gotoWithGlass(page, "/status");
     await expect(
       page.getByRole("heading", { name: "All systems operational" }),

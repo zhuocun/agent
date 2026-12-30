@@ -195,12 +195,22 @@ function LoadingState({ waiting }: { waiting: boolean }) {
       <span className="sr-only">Loading platform status…</span>
       {waiting ? (
         <div className="glass-wait-bars hidden" aria-hidden="true">
-          <div className="glass-wait-hero">
-            <span className="sk" style={{ width: 24, height: 24 }} />
-            <span className="sk" style={{ width: "62%", height: 28 }} />
-            <span className="sk" style={{ width: "80%", height: 16 }} />
+          {/* One child, so the column's gap does not push the card down. */}
+          <div>
+            <div className="glass-wait-hero status-wait-hero">
+              <span className="sk" style={{ width: 24, height: 24 }} />
+              <span className="sk" style={{ width: "62%", height: 28 }} />
+              <div className="status-wait-lines">
+                <span className="sk" style={{ width: "100%", height: 16 }} />
+                <span className="sk" style={{ width: "92%", height: 16 }} />
+                <span className="sk" style={{ width: "60%", height: 16 }} />
+              </div>
+            </div>
+            <span
+              className="sk"
+              style={{ width: "100%", height: "var(--status-card-h)" }}
+            />
           </div>
-          <span className="sk" style={{ width: "100%", height: 156 }} />
         </div>
       ) : null}
     </div>

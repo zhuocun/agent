@@ -140,12 +140,23 @@ function StatusLoadingGlass(): JSX.Element {
         Loading platform status
       </p>
       <div className="fp-skel" aria-hidden="true">
-        <div className="fp-status-hero">
-          <SkeletonGlass width={24} height={24} announce={false} />
-          <SkeletonGlass width="62%" height={28} announce={false} />
-          <SkeletonGlass width="80%" height={16} announce={false} />
+        {/* One child, so the column's gap does not push the card down. */}
+        <div>
+          <div className="fp-status-hero status-wait-hero">
+            <SkeletonGlass width={24} height={24} announce={false} />
+            <SkeletonGlass width="62%" height={28} announce={false} />
+            <div className="status-wait-lines">
+              <SkeletonGlass width="100%" height={16} announce={false} />
+              <SkeletonGlass width="92%" height={16} announce={false} />
+              <SkeletonGlass width="60%" height={16} announce={false} />
+            </div>
+          </div>
+          <SkeletonGlass
+            width="100%"
+            announce={false}
+            style={{ height: "var(--status-card-h)" }}
+          />
         </div>
-        <SkeletonGlass width="100%" height={156} announce={false} />
       </div>
     </main>
   );

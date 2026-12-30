@@ -1254,6 +1254,34 @@ html[data-glass] .g-steps {
   padding: 2px 0 2px 16px; display: grid; gap: 12px; color: var(--label2);
 }
 
+/* The Status page's grey bars, sized like the loaded page: a 34 or 29 px title
+   line, the description's lines and three rows. The old page's wait and the
+   glass loading state both use them. */
+html[data-glass] { --status-card-h: 156px; }
+@media (min-width: 768px) and (min-height: 480px) and (hover: hover) and (pointer: fine) {
+  html[data-glass] { --status-card-h: 126px; }
+}
+html[data-glass] .status-wait-hero > .sk:nth-child(2) {
+  margin-block: calc((var(--t1-l) - 28px) / 2);
+}
+html[data-glass] .status-wait-lines {
+  display: flex; flex-direction: column; align-items: center;
+  width: min(100%, 380px);
+}
+html[data-glass] .status-wait-lines > .sk {
+  margin-block: calc((var(--bd-l) - 16px) / 2);
+}
+/* The description takes a third line under 406 px, and the title a second one
+   under 368 px. */
+@media (min-width: 406px) {
+  html[data-glass] .status-wait-lines > .sk:nth-child(2) { display: none; }
+}
+@media (max-width: 367.98px) {
+  html[data-glass] .status-wait-hero > .sk:nth-child(2) {
+    margin-bottom: calc((var(--t1-l) - 28px) / 2 + var(--t1-l));
+  }
+}
+
 /* A public page while the glass code is on its way. The server renders the old
    page's loading state; these rules give it the glass header size and grey bars
    from the first paint. */

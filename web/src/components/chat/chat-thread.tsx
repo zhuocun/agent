@@ -2864,6 +2864,7 @@ export function ChatThread() {
     })();
     // Drop trailing assistant turn(s), then re-stream a fresh response.
     rememberCutSnapshot("regenerate");
+    if (glass && question) pinQuestion(question.id);
     setMessages((prev) => {
       const next = [...prev];
       while (next.length && next[next.length - 1].role === "assistant") next.pop();
@@ -2931,6 +2932,8 @@ export function ChatThread() {
       return "";
     })();
     rememberCutSnapshot("regenerate");
+    const question = [...messages].reverse().find((m) => m.role === "user");
+    if (glass && question) pinQuestion(question.id);
     setMessages((prev) => {
       const next = [...prev];
       while (next.length && next[next.length - 1].role === "assistant") next.pop();
@@ -3242,6 +3245,7 @@ export function ChatThread() {
     const text = firstTextPart(user.parts);
     const userId = user.id;
     rememberCutSnapshot("retry");
+    if (glass) pinQuestion(userId);
     setMessages((prev) => {
       const idx = prev.findIndex((message) => message.id === assistantMessageId);
       if (idx === -1) return prev;

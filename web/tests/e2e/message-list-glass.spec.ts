@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
 import { enableGlass, gotoWithGlass } from "./glass-helpers";
-import { waitForBootstrap } from "./helpers";
+import { holdAnswerAt, waitForBootstrap } from "./helpers";
 
 async function sendAndSettle(page: Page, text: string): Promise<void> {
   await page.getByTestId("composer-textarea").fill(text);
@@ -11,53 +11,6 @@ async function sendAndSettle(page: Page, text: string): Promise<void> {
     "done",
     { timeout: 20_000 },
   );
-}
-
-// Keeps the first answer from finishing: the app gets the stream up to the event
-// with `text`, and the rest once the returned function is called.
-async function holdAnswerAt(page: Page, text: string): Promise<() => Promise<void>> {
-  await page.addInitScript((marker) => {
-    const real = window.fetch.bind(window);
-    let release: () => void = () => undefined;
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let held = false;
-    Object.assign(window, { finishAnswer: () => release() });
-    window.fetch = async (input, init) => {
-      const response = await real(input, init);
-      const url = input instanceof Request ? input.url : String(input);
-      if (held || init?.method !== "POST" || !url.endsWith("/messages")) {
-        return response;
-      }
-      held = true;
-      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-      const encoder = new TextEncoder();
-      let pending = "";
-      const body = new ReadableStream<Uint8Array>({
-        async start(controller) {
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            // Whole events only, so the marker cannot be split across reads.
-            const events = (pending + value).split(/(?<=\r?\n\r?\n)/);
-            pending = /\n\r?\n$/.test(events.at(-1)!) ? "" : events.pop()!;
-            for (const event of events) {
-              if (event.includes(marker)) await released;
-              controller.enqueue(encoder.encode(event));
-            }
-          }
-          if (pending) controller.enqueue(encoder.encode(pending));
-          controller.close();
-        },
-      });
-      return new Response(body, response);
-    };
-  }, text);
-  return () =>
-    page.evaluate(() =>
-      (window as unknown as { finishAnswer: () => void }).finishAnswer(),
-    );
 }
 
 async function userRowTop(page: Page): Promise<number> {

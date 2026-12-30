@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass, hideNextDevOverlay } from "./glass-helpers";
+import {
+  gotoWithGlass,
+  hideNextDevOverlay,
+  waitForGlassAreas,
+} from "./glass-helpers";
 import {
   BE_URL,
   createAccount,
@@ -252,6 +256,7 @@ test.describe("model and effort picker", () => {
     await start(page);
 
     const setDefault = async (name: string) => {
+      await waitForGlassAreas(page);
       await page.getByRole("button", { name: "Account menu" }).click();
       await page.getByRole("menuitem", { name: "Settings" }).click();
       await page.getByRole("button", { name: /^Chat Defaults/ }).click();

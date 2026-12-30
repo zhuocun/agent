@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass, holdScript } from "./glass-helpers";
+import {
+  gotoWithGlass,
+  holdScript,
+  waitForGlassAreas,
+} from "./glass-helpers";
 import { BE_URL, waitForBootstrap } from "./helpers";
 
 async function seedChat(page: Page, prompt: string): Promise<void> {
@@ -53,6 +57,7 @@ test.describe("glass chat list and search", () => {
       await expect(page.locator('[data-glass-mount="sidebar-glass"]')).toBeAttached({
         timeout: 15_000,
       });
+      await waitForGlassAreas(page);
       await page.getByRole("button", { name: "Search", exact: true }).click();
       await expect(
         page.locator('[data-glass-mount="command-palette-glass"]'),

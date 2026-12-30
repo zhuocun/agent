@@ -299,6 +299,7 @@ test.describe("on-demand script recovery", () => {
     test(`${glass ? "glass" : "old UI"}: the banner does not move the composer`, async ({
       page,
     }) => {
+      recordGlassLoading(page);
       await page.setViewportSize({ width: 390, height: 844 });
       if (glass) {
         await page.addInitScript(() => localStorage.setItem("olune.glass", "1"));

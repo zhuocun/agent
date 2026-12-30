@@ -43,6 +43,8 @@
   line-height: calc(var(--fn) * 1.42);
 }
 
+:root[data-glass] .e2-group > .e2-lead { margin-inline: 16px; }
+
 :root[data-glass] .e2-group {
   margin: 0 0 20px;
 }

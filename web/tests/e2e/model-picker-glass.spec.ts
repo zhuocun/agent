@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test, type Page } from "./coverage-fixture";
 
 import {
@@ -1911,4 +1913,213 @@ test.describe("Instant on a model that can't answer without thinking", () => {
     ).toBeVisible();
     await expect(page.getByText(cannot)).toHaveCount(0);
   });
+});
+
+async function openSearchFilters(page: Page): Promise<void> {
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByTestId("palette-filter-toggle").click();
+  await expect(page.getByTestId("search-filter-model")).toBeVisible();
+}
+
+function modelFilterNames(page: Page) {
+  return page.getByTestId("search-filter-model").locator("option");
+}
+
+test.describe("search, usage and Activity by recorded model", () => {
+  test("the Model filter offers the recorded names and filters by the writer", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    // Asked of V4 Pro, written by V4.1 Flash.
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await send(page, "FORCE_V4_PRO_DOWN: zebra switched");
+    await answered(page);
+    await newChat(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await send(page, "zebra direct");
+    await answered(page);
+
+    await openSearchFilters(page);
+    await expect(modelFilterNames(page)).toHaveText([
+      "Any",
+      "DeepSeek V4 Pro",
+      "DeepSeek V4.1 Flash",
+    ]);
+    await page.getByTestId("search-query-input").fill("zebra");
+    const results = page.getByTestId("search-result");
+    await expect(results).toHaveCount(2);
+    await page.getByTestId("search-filter-model").selectOption("DeepSeek V4.1 Flash");
+    await expect(results).toHaveCount(1);
+    await expect(results).toContainText("switched");
+    await page.getByTestId("search-filter-model").selectOption("DeepSeek V4 Pro");
+    await expect(results).toContainText("direct");
+    await expect(results).toHaveCount(1);
+  });
+
+  test("a failed read of the names keeps the chosen one, and opening again reads them", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    await send(page, "zebra one");
+    await answered(page);
+    await newChat(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await send(page, "zebra two");
+    await answered(page);
+    const names = "**/api/conversations/search/models";
+    const refuse = () =>
+      page.route(names, (route) => route.fulfill({ status: 500, json: {} }));
+    const filter = page.getByTestId("search-filter-model");
+    const toggle = page.getByTestId("palette-filter-toggle");
+
+    await refuse();
+    await openSearchFilters(page);
+    await expect(modelFilterNames(page)).toHaveText(["Any"]);
+    await page.unroute(names);
+    await toggle.click();
+    await toggle.click();
+    await expect(modelFilterNames(page)).toHaveText([
+      "Any",
+      "DeepSeek V4 Pro",
+      "DeepSeek V4.1 Flash",
+    ]);
+
+    await filter.selectOption("DeepSeek V4.1 Flash");
+    await toggle.click();
+    await refuse();
+    await toggle.click();
+    // The name not chosen leaves only once the failed read has taken effect.
+    await expect(modelFilterNames(page)).toHaveText(["Any", "DeepSeek V4.1 Flash"]);
+    await expect(filter).toHaveValue("DeepSeek V4.1 Flash");
+  });
+
+  for (const width of [320, 390]) {
+    test(`a long model name stays inside the filters at ${width}`, async ({
+      page,
+    }) => {
+      const name = "ft:gpt-4.1-mini-2025-04-14:acme:support-triage:AbCd1234x";
+      await page.setViewportSize({ width, height: 844 });
+      await page.route("**/api/conversations/search/models", (route) =>
+        route.fulfill({ json: [name] }),
+      );
+      await start(page);
+      await page.getByRole("button", { name: "Open sidebar" }).click();
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page.getByTestId("sidebar-advanced-search-mobile").click();
+      await expect(modelFilterNames(page)).toHaveText(["Any", name]);
+
+      const filter = page.getByTestId("search-filter-model");
+      for (const value of ["", name]) {
+        await filter.selectOption(value);
+        const overflow = await filter.evaluate((select) => {
+          const field = select.parentElement!;
+          const area = field.parentElement!;
+          const box = field.getBoundingClientRect();
+          const bounds = area.getBoundingClientRect();
+          return {
+            scroll: area.scrollWidth - area.clientWidth,
+            left: Math.max(0, bounds.left - box.left),
+            right: Math.max(0, box.right - Math.min(bounds.right, innerWidth)),
+          };
+        });
+        expect(overflow).toEqual({ scroll: 0, left: 0, right: 0 });
+      }
+    });
+  }
+
+  test("usage names the answers with no recorded model", async ({ page }) => {
+    await createAccount(page);
+    await start(page);
+    const sent = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/messages"),
+    );
+    await page.getByTestId("composer-textarea").fill("SLOW: regenerate this one");
+    await page.getByTestId("composer-send").click();
+    const first = await sent;
+    await expect(page.getByTestId("assistant-answer")).toContainText("part 39");
+    // A regenerated answer has no model recorded while it streams, and the
+    // server groups it under its own name. Start one just before the panel's
+    // own request, so the real backend reports that group.
+    const regenerate = () =>
+      page.evaluate(
+        async ({ url, body }) => {
+          const response = await fetch(url, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body,
+          });
+          if (!response.ok) throw new Error(`regenerate: ${response.status}`);
+          void response.text();
+        },
+        {
+          url: first.url(),
+          body: JSON.stringify({
+            ...first.postDataJSON(),
+            clientMessageId: crypto.randomUUID(),
+            regenerate: true,
+          }),
+        },
+      );
+    // The panel asks twice, and the server allows five a minute: fetch once.
+    let report: Promise<{ status: number; body: string }> | null = null;
+    await page.route("**/api/account/spend**", async (route) => {
+      report ??= regenerate().then(async () => {
+        const response = await route.fetch();
+        return { status: response.status(), body: await response.text() };
+      });
+      await route.fulfill({ ...(await report), contentType: "application/json" });
+    });
+
+    await openSettingsAt(page, /^Usage and Spend/);
+    const byModel = page.getByTestId("spend-by-model");
+    await expect(byModel).toContainText("Model not recorded");
+    await expect(byModel).not.toContainText("Stopped/uncosted");
+    const download = page.waitForEvent("download");
+    await page.getByTestId("spend-export-csv").click();
+    const csv = await readFile(await (await download).path(), "utf8");
+    expect(csv).toContain("Model not recorded");
+    expect(csv).not.toContain("Stopped/uncosted");
+  });
+
+  test("Activity offers Change Model when another model can be used", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await start(page);
+    await choose(page, [`model-option-${V4_PRO}`]);
+    await send(page, "FORCE_V4_PRO_DOWN: one switched answer");
+    await answered(page);
+    await openSettingsAt(page, /^Activity/);
+    await expect(page.getByTestId("activity-dialog")).toContainText(
+      "1 message was answered by a different model than you chose.",
+    );
+    const change = page.getByTestId("activity-switch-route");
+    await expect(change).toHaveText("Change Model");
+    await change.click();
+    await expect(page.getByTestId(`model-option-${V4_PRO}`)).toBeVisible();
+  });
+
+  for (const who of ["a guest", "an account with V4 Pro down and no keys"]) {
+    test(`Activity has no Change Model for ${who}`, async ({ page }) => {
+      if (who !== "a guest") {
+        await createAccount(page);
+        await page.route("**/api/bootstrap", async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          for (const model of body.models) {
+            if (model.id === V4_PRO) model.available = false;
+          }
+          await route.fulfill({ response, json: body });
+        });
+      }
+      await start(page);
+      await openSettingsAt(page, /^Activity/);
+      await expect(page.getByTestId("activity-dialog")).toBeVisible();
+      await expect(page.getByText("Account Events")).toBeVisible();
+      await expect(page.getByTestId("activity-switch-route")).toHaveCount(0);
+    });
+  }
 });

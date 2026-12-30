@@ -557,7 +557,8 @@ export interface ConversationSummary {
 // (`servedModel`, `costMin`, `costMax`, `dateFrom`, `dateTo`, `projectId`,
 // `tagId`). Dates are ISO-8601 strings; cost is in USD; ids are UUID strings.
 export interface SearchFilters {
-  servedModel?: ModelTierId;
+  // A tier id from the current UI, or a recorded model name from the new one.
+  servedModel?: string;
   costMin?: number;
   costMax?: number;
   dateFrom?: string;

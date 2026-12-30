@@ -1,5 +1,6 @@
 "use client";
 
+import { PickMenu } from "@/components/ui/pick-menu-glass";
 import {
   createContext,
   useContext,
@@ -55,15 +56,6 @@ import {
   DialogGlassContent,
 } from "@/components/ui/dialog-glass";
 import { FieldAreaGlass, FieldGlass } from "@/components/ui/field-glass";
-import {
-  MenuGlass,
-  MenuGlassContent,
-  MenuGlassItem,
-  MenuGlassRadioGroup,
-  MenuGlassRadioItem,
-  MenuGlassSeparator,
-  MenuGlassTrigger,
-} from "@/components/ui/menu-glass";
 import {
   SheetGlassPage,
   SheetGlassPages,
@@ -378,83 +370,6 @@ function ToggleRow({
         onCheckedChange={onCheckedChange}
       />
     </CardRowGlass>
-  );
-}
-
-function PickMenu({
-  label,
-  value,
-  selected,
-  options,
-  onPick,
-  testId,
-  width = 220,
-  extra,
-}: {
-  label: string;
-  value: string;
-  selected: string;
-  options: Array<{
-    value: string;
-    label: string;
-    subtitle?: string;
-    disabled?: boolean;
-  }>;
-  onPick: (value: string) => void;
-  testId?: string;
-  width?: number;
-  // An action after the choices, under a separator.
-  extra?: { label: string; onClick: () => void };
-}) {
-  return (
-    <MenuGlass>
-      <MenuGlassTrigger
-        render={
-          <button
-            type="button"
-            className="g-row"
-            aria-haspopup="menu"
-            data-testid={testId}
-          >
-            <span className="g-m">{label}</span>
-            <span className="g-v">{value}</span>
-            <span className="g-pick" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="15" height="15">
-                <path
-                  d="m8 9 4-4 4 4M8 15l4 4 4-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                />
-              </svg>
-            </span>
-          </button>
-        }
-      />
-      <MenuGlassContent width={width} aria-label={label}>
-        <MenuGlassRadioGroup
-          value={selected}
-          onValueChange={(next) => onPick(String(next))}
-        >
-          {options.map((option) => (
-            <MenuGlassRadioItem
-              key={option.value}
-              value={option.value}
-              subtitle={option.subtitle}
-              disabled={option.disabled}
-            >
-              {option.label}
-            </MenuGlassRadioItem>
-          ))}
-        </MenuGlassRadioGroup>
-        {extra ? (
-          <>
-            <MenuGlassSeparator />
-            <MenuGlassItem onClick={extra.onClick}>{extra.label}</MenuGlassItem>
-          </>
-        ) : null}
-      </MenuGlassContent>
-    </MenuGlass>
   );
 }
 

@@ -567,7 +567,8 @@ export function CompareViewGlass({
           </div>
           <div className="g-compare-phone-meta">
             <span className="g-compare-meta-tx t-fn">
-              {shown?.modelLabel ? `${shown.modelLabel}. ` : ""}
+              {/* Another model may have written the answer below. */}
+              {!sides && shown?.modelLabel ? `${shown.modelLabel}. ` : ""}
               {stale && !equal
                 ? `Next message: ${pair[0].label} and ${pair[1].label}.`
                 : "Comparisons aren't saved."}

@@ -357,6 +357,9 @@ export function CompareColumnGlass({
               compare={{
                 modelName: tier.modelLabel ?? tier.label,
                 retryTestId: "compare-column-retry",
+                also: sameAsOther
+                  ? "Both answers now come from the same model and effort."
+                  : undefined,
                 notes: (
                   <>
                     {/* A failed answer's error box draws its own. */}
@@ -370,11 +373,6 @@ export function CompareColumnGlass({
                       >
                         Try Again
                       </ButtonGlass>
-                    ) : null}
-                    {sameAsOther ? (
-                      <p className="g-compare-note t-fn">
-                        Both answers now come from the same model and effort.
-                      </p>
                     ) : null}
                     {showCantSearch ? (
                       <p className="g-compare-note t-fn">

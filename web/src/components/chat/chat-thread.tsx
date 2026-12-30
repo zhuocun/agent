@@ -165,7 +165,9 @@ import {
   withDefaultModel,
   withChosenEffort,
   sameSides,
-  seedSides,
+  missingKeys,
+  openingSides,
+  type CompareSide,
   type CompareSides,
   type ModelChoice,
 } from "@/lib/model-choice";
@@ -708,6 +710,10 @@ function buildSubagentParts(
   return parts;
 }
 
+function pairOwner(account: AccountInfo | null | undefined): string {
+  return account ? `${account.id}:${isAnonymousAccount(account)}` : "";
+}
+
 export function ChatThread() {
   // Bootstrap-derived state. `null` until `fetchBootstrap()` resolves.
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
@@ -885,6 +891,10 @@ export function ChatThread() {
   >(["fast", "pro"]);
   // The new UI's Compare: a model and an effort for each side.
   const [compareSides, setCompareSides] = useState<CompareSides | null>(null);
+  // The pair the person left, in memory only, for the account that chose it.
+  const leftPairRef = useRef<{ owner: string; sides: CompareSides } | null>(
+    null,
+  );
   // The active fan-out turn handed to CompareView, or null before the first
   // compare send. The `token` makes each send fire the fan-out exactly once.
   const [compareTurn, setCompareTurn] = useState<CompareTurn | null>(null);
@@ -934,6 +944,8 @@ export function ChatThread() {
   const [signInForDefault, setSignInForDefault] = useState<string | null>(null);
   // Why the sign-in sheet opened, when a guest asked for V4 Pro.
   const [signInForPro, setSignInForPro] = useState(false);
+  // The Compare side a guest picked V4 Pro for.
+  const [signInForSide, setSignInForSide] = useState<0 | 1 | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
   const prebootTemporary = useSyncExternalStore(
@@ -2550,6 +2562,15 @@ export function ChatThread() {
 
   // --- Compare-mode handlers --------------------------------------------------
 
+  // The person changed a side. `owner` keeps another account from getting it.
+  const setCompareSide = (index: 0 | 1, side: CompareSide, owner: string) => {
+    if (!sides) return;
+    const next: CompareSides =
+      index === 0 ? [side, sides[1]] : [sides[0], side];
+    setCompareSides(next);
+    leftPairRef.current = { owner, sides: next };
+  };
+
   // Reset every transient compare turn artifact. Shared by toggling compare off
   // and by any navigation that abandons compare (new chat, select conversation,
   // toggle temporary), so leaving compare never strands a streaming column or
@@ -2608,7 +2629,15 @@ export function ChatThread() {
       : (baseModelTiers.find((t) => t.id !== first)?.id ??
         (first === "fast" ? "pro" : "fast"));
     setCompareTierIds([first, second]);
-    setCompareSides(picked ? seedSides(picked) : null);
+    const left = leftPairRef.current;
+    setCompareSides(
+      picked
+        ? openingSides(
+            picked,
+            left && left.owner === pairOwner(account) ? left.sides : undefined,
+          )
+        : null,
+    );
     setCompareTurn(null);
     setCompareUserMessage(null);
     setCompareMode(true);
@@ -4711,6 +4740,26 @@ export function ChatThread() {
           setBootstrap(refreshed);
           seedFromPreferences(refreshed.preferences);
           setAuthOpen(false);
+          // Signing in forgets a kept pair, unless Compare stayed open.
+          const owner = pairOwner(refreshed.account);
+          leftPairRef.current =
+            compareMode && leftPairRef.current
+              ? { owner, sides: leftPairRef.current.sides }
+              : null;
+          // The side they asked from becomes V4 Pro. The chat keeps its model.
+          const pro = refreshed.models?.find(
+            (model) => model.id === V4_PRO_MODEL_ID,
+          );
+          if (signInForSide !== null && sides) {
+            showToast({ severity: "info", title: "Signed in." });
+            if (pro?.available) {
+              setCompareSide(
+                signInForSide,
+                { ...sides[signInForSide], modelId: V4_PRO_MODEL_ID },
+                owner,
+              );
+            }
+          }
         })
         .catch(() => {
           reloadAfterIdentityChange();
@@ -4740,14 +4789,11 @@ export function ChatThread() {
         compare: sides
           ? {
               sides,
-              setSide: (index, side) => {
-                setCompareSides((prev) =>
-                  prev
-                    ? index === 0
-                      ? [side, prev[1]]
-                      : [prev[0], side]
-                    : prev,
-                );
+              setSide: (index, side) =>
+                setCompareSide(index, side, pairOwner(account)),
+              signIn: (index) => {
+                setSignInForSide(index);
+                setAuthOpen(true);
               },
               searchWanted: searchEnabled && !guestSearchBlocked,
             }
@@ -6283,9 +6329,10 @@ export function ChatThread() {
                 appReady={appReady}
                 sendBlockedReason={
                   sides && picked
-                    ? sameSides(picked.models, sides)
-                      ? "Both sides are the same. Change one to compare."
-                      : sendBlockedReason
+                    ? (missingKeys(picked.models, sides) ??
+                      (sameSides(picked.models, sides)
+                        ? "Both sides are the same. Change one to compare."
+                        : sendBlockedReason))
                     : picked?.model.requiresOwnKey && !picked.model.available
                       ? `${picked.model.shortName} needs your ${picked.model.providerLabel} key`
                       : sendBlockedReason
@@ -6439,12 +6486,13 @@ export function ChatThread() {
           setAuthOpen(open);
           if (!open) {
             setSignInForPro(false);
+            setSignInForSide(null);
             setSignInForDefault(null);
           }
         }}
         onSuccess={handleAuthSuccess}
         guestSignInCopy={
-          signInForPro || signInForDefault !== null
+          signInForPro || signInForDefault !== null || signInForSide !== null
             ? "Sign in to use V4 Pro. Any account works."
             : guestSearchBlocked || guestDeepResearchBlocked
             ? "Sign in to use Web Search and Deep Research."

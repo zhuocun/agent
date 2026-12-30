@@ -22,6 +22,7 @@ import type {
   ModelModePickerProps,
 } from "@/components/chat/model-mode-picker";
 import { CardGlass, CardRowGlass } from "@/components/ui/card-glass";
+import { PickMenu, type PickOption } from "@/components/ui/pick-menu-glass";
 import {
   PopoverGlass,
   PopoverGlassContent,
@@ -30,7 +31,6 @@ import {
 import { SegmentGlass } from "@/components/ui/segment-glass";
 import {
   appliedEffort,
-  canUseModel,
   FLASH_MODEL_ID,
   ModelChoiceContext,
   sameSides,
@@ -236,6 +236,7 @@ function sideChoice(choice: ModelChoice, index: 0 | 1): ModelChoice | null {
     noteAccepted: true,
     deepResearch: false,
     messages: [],
+    signIn: () => choice.compare?.signIn(index),
     selectModel: (modelId) => setSide(index, { ...side, modelId }),
     selectEffort: (effort) => setSide(index, { ...side, effort }),
   };
@@ -298,7 +299,7 @@ function ComparePicker({
       choice={choice}
       disabled={disabled}
       title="Compare Models"
-      body={() => <CompareModels choice={choice} />}
+      body={(close) => <CompareModels choice={choice} close={close} />}
       button={{
         "aria-label": label,
         "data-testid": "model-mode-trigger",
@@ -329,7 +330,56 @@ function ComparePicker({
   );
 }
 
-function CompareModels({ choice }: { choice: ModelChoice }): JSX.Element {
+// A side's menu: the DeepSeek models with their prices, then those the person
+// has a key for. A chosen model whose key is gone stays listed.
+function sideOptions(side: ModelChoice): PickOption[] {
+  const { models, model, guest } = side;
+  const canSearch = models.some(
+    (item) => item.available && item.supportsWebSearch,
+  );
+  return models
+    .filter(
+      (item) =>
+        item.providerId === "deepseek" ||
+        (!guest && (item.available || item.id === model.id)),
+    )
+    .map((item) => {
+      const deepseek = item.providerId === "deepseek";
+      const locked = guest && item.requiresAccount;
+      const note = locked
+        ? `Sign in to use ${item.shortName}.`
+        : !item.available
+          ? item.requiresOwnKey
+            ? `Needs your ${item.providerLabel} key`
+            : "Not available right now"
+          : deepseek
+            ? price(item)
+            : "";
+      const cantSearch =
+        !guest &&
+        side.comparing?.searchWanted &&
+        canSearch &&
+        !item.supportsWebSearch
+          ? "Can't search"
+          : "";
+      return {
+        value: item.id,
+        label: deepseek ? item.shortName : item.name,
+        head: deepseek ? undefined : item.providerLabel,
+        subtitle: [note, cantSearch].filter(Boolean).join(" · ") || undefined,
+        disabled: !locked && !item.available,
+        testId: `model-option-${item.id}`,
+      };
+    });
+}
+
+function CompareModels({
+  choice,
+  close,
+}: {
+  choice: ModelChoice;
+  close: () => void;
+}): JSX.Element {
   const same =
     !!choice.compare && sameSides(choice.models, choice.compare.sides);
   return (
@@ -339,9 +389,6 @@ function CompareModels({ choice }: { choice: ModelChoice }): JSX.Element {
         if (!side) return null;
         const which = SIDE_NAMES[index];
         const { model, guest } = side;
-        const rows = side.models.filter((item) =>
-          canUseModel(item, guest) ? true : item.id === model.id,
-        );
         const effort = appliedEffort(model, side.effort);
         return (
           <div
@@ -352,13 +399,27 @@ function CompareModels({ choice }: { choice: ModelChoice }): JSX.Element {
             className="g-compare-side"
           >
             <section className="g-grp">
-              <h3>{which} Model</h3>
-              <ModelRadios
-                choice={side}
-                models={rows}
-                label={`${which} model`}
-                line={price}
-              />
+              <h3>{which}</h3>
+              <CardGlass>
+                <PickMenu
+                  label="Model"
+                  name={`${which} model, ${model.shortName}`}
+                  value={model.shortName}
+                  selected={model.id}
+                  width={280}
+                  options={sideOptions(side)}
+                  onPick={(id) => {
+                    haptic("selection");
+                    const picked = side.models.find((item) => item.id === id);
+                    if (guest && picked?.requiresAccount) {
+                      close();
+                      side.signIn();
+                    } else {
+                      side.selectModel(id);
+                    }
+                  }}
+                />
+              </CardGlass>
             </section>
             <section className="g-grp">
               {effort ? (
@@ -382,10 +443,14 @@ function CompareModels({ choice }: { choice: ModelChoice }): JSX.Element {
           </div>
         );
       })}
-      <p className="g-ft" role="status">
-        {same
-          ? "Both sides are the same. Change a model or an effort."
-          : "Effort here is for this comparison only."}
+      <p className="g-ft g-compare-foot-line" role="status">
+        {same ? (
+          <span className="g-compare-same">
+            Both sides are the same. Change a model or an effort.
+          </span>
+        ) : (
+          "Effort here is for this comparison only."
+        )}
       </p>
     </>
   );
@@ -515,7 +580,11 @@ function ModelRadios({
           const unread = unreadableInChat(model, choice.messages);
           const notes = [
             line(model),
-            model.available ? "" : "Not available right now",
+            model.available
+              ? ""
+              : choice.comparing && model.requiresOwnKey
+                ? `Needs your ${model.providerLabel} key`
+                : "Not available right now",
             unread ? `Can't read the ${unread} in this chat` : "",
             !choice.guest &&
             choice.comparing?.searchWanted !== false &&

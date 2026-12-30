@@ -9,7 +9,9 @@ import {
   setGlassToolToggle,
 } from "./glass-helpers";
 import {
+  createAccount,
   modelModeTrigger,
+  openFromSidebar,
   signInAsNewAccount,
   waitForBootstrap,
 } from "./helpers";
@@ -38,7 +40,7 @@ const V4_PRO = "deepseek-v4-pro";
 const SIDES = ["First", "Second"] as const;
 
 function sideButton(page: Page, slot: 0 | 1): Locator {
-  return page.getByRole("button", { name: new RegExp(`^${SIDES[slot]} model`) });
+  return page.getByRole("button", { name: new RegExp(`^${SIDES[slot]} model:`) });
 }
 
 async function pickSide(
@@ -62,6 +64,75 @@ function sentBodies(page: Page): Sent[] {
     bodies.push(request.postDataJSON() as Sent);
   });
   return bodies;
+}
+
+type StubModel = { id: string; available: boolean; supportsWebSearch: boolean };
+
+async function patchModels(
+  page: Page,
+  patch: (model: StubModel) => void,
+): Promise<void> {
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.models.forEach(patch);
+    await route.fulfill({ response, json: body });
+  });
+}
+
+const SONNET = "claude-sonnet-4-6";
+
+// A chat on Claude Sonnet, opened; `key` is whether its key is still there.
+async function openClaudeChat(page: Page, key: boolean): Promise<void> {
+  await enableGlass(page);
+  await hideNextDevOverlay(page);
+  await createAccount(page);
+  const added = await page.request.put(`${BE_URL}/api/account/byok`, {
+    data: { provider: "anthropic", apiKey: "sk-ant-test-0123456789" },
+  });
+  expect(added.ok()).toBe(true);
+  const created = await page.request.post(`${BE_URL}/api/conversations`, {
+    data: { selectedModelId: SONNET },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = (await created.json()) as { id: string };
+  const sent = await page.request.post(
+    `${BE_URL}/api/conversations/${id}/messages`,
+    {
+      data: {
+        clientMessageId: crypto.randomUUID(),
+        modelId: SONNET,
+        text: "a claude chat",
+      },
+    },
+  );
+  expect(sent.ok()).toBe(true);
+  if (!key) {
+    const removed = await page.request.delete(
+      `${BE_URL}/api/account/byok/anthropic`,
+    );
+    expect(removed.ok()).toBe(true);
+  }
+  await gotoWithGlass(page);
+  await waitForBootstrap(page);
+  await openFromSidebar(page, id);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+}
+
+async function signUp(page: Page): Promise<void> {
+  await page.getByText("Create Account", { exact: true }).first().click();
+  await page.getByLabel("Email").fill(`compare-${Date.now()}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("supersecret");
+  await page
+    .getByRole("button", { name: "Create Account", exact: true })
+    .last()
+    .click();
+  await expect(page.getByTestId("guest-sign-in-copy")).toHaveCount(0);
+}
+
+async function closeCompare(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Close Compare" }).click();
+  await expect(page.getByTestId("compare-view")).toHaveCount(0);
 }
 
 // A model that can't search, in the list Compare reads.
@@ -100,37 +171,6 @@ async function expectDone(page: Page, count: number): Promise<void> {
   await expect(
     page.locator('[data-testid="assistant-message"][data-status="done"]'),
   ).toHaveCount(count, { timeout: 15_000 });
-}
-
-async function grantPro(page: Page): Promise<void> {
-  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const upgrade = await page.request.post(`${BE_URL}/api/auth/upgrade`, {
-    data: { email: `compare-pro-${unique}@example.com`, password: "pro-e2e-pass" },
-  });
-  expect(upgrade.ok()).toBe(true);
-  const checkout = await page.request.post(`${BE_URL}/api/billing/checkout`, {
-    data: { kind: "pro_subscription" },
-  });
-  expect(checkout.ok()).toBe(true);
-  const { url } = (await checkout.json()) as { url: string };
-  const userId = new URL(url, BE_URL).searchParams.get("user");
-  const webhook = await page.request.post(`${BE_URL}/api/billing/webhook`, {
-    data: {
-      id: `evt_compare_${unique}`,
-      type: "customer.subscription.created",
-      created: Math.floor(Date.now() / 1000),
-      data: {
-        object: {
-          id: `sub_compare_${unique}`,
-          customer: `cus_compare_${unique}`,
-          status: "active",
-          current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
-          metadata: { user_id: userId },
-        },
-      },
-    },
-  });
-  expect(webhook.ok()).toBe(true);
 }
 
 async function box(locator: Locator) {
@@ -208,10 +248,20 @@ test.describe("glass compare", () => {
     const bodies = sentBodies(page);
     await page.getByRole("button", { name: "Change Models" }).click();
     const second = page.getByTestId("compare-side-1");
-    await second.getByTestId(`model-option-${FLASH}`).click();
+    await second.getByRole("button", { name: "Second model, V4 Pro" }).click();
+    await page.getByTestId(`model-option-${FLASH}`).click();
     await expect(
       page.getByText("Both sides are the same. Change a model or an effort."),
     ).toBeVisible();
+    // Both sides and the last line, without scrolling.
+    await expect
+      .poll(() =>
+        second.evaluate((node) => {
+          const pane = node.closest(".g-pane")!;
+          return pane.scrollHeight - pane.clientHeight;
+        }),
+      )
+      .toBeLessThanOrEqual(0);
     await page.keyboard.press("Escape");
     await page.getByTestId("composer-textarea").fill("Nothing to compare");
     await expect(page.getByTestId("model-note")).toContainText(
@@ -233,8 +283,162 @@ test.describe("glass compare", () => {
     await sendCompare(page, "FORCE_V4_PRO_DOWN: same answer twice");
     await expectDone(page, 2);
     const note = "Both answers now come from the same model and effort.";
-    await expect(page.getByTestId("compare-column").nth(1)).toContainText(note);
+    // In the switched answer's own note, after what happened.
+    await expect(
+      page
+        .getByTestId("compare-column")
+        .nth(1)
+        .getByTestId("attribution-substitution"),
+    ).toContainText(`which wasn't available. ${note}`);
     await expect(page.getByTestId("compare-column").nth(0)).not.toContainText(note);
+  });
+
+  test("at 320 with the largest text, two Instant sides leave the placeholder whole", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await enableGlass(page);
+    await hideNextDevOverlay(page);
+    await createAccount(page);
+    await gotoWithGlass(page, "/?text=AX5");
+    await waitForBootstrap(page);
+    await modelModeTrigger(page).click();
+    await page.getByTestId("effort-option-off").click();
+    await page.keyboard.press("Escape");
+    await enableCompare(page);
+    await expect(modelModeTrigger(page)).toHaveAccessibleName(
+      "V4.1 Flash · Instant + V4 Pro · Instant. Models being compared. Change.",
+    );
+    const field = page.getByTestId("composer-textarea");
+    // Whole or gone, never cut off.
+    await expect
+      .poll(() =>
+        field.evaluate((node: HTMLTextAreaElement) => {
+          const style = getComputedStyle(node);
+          const canvas = document.createElement("canvas").getContext("2d")!;
+          canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          return canvas.measureText(node.placeholder).width - node.clientWidth;
+        }),
+      )
+      .toBeLessThanOrEqual(0);
+    await expect(field).toHaveAccessibleName("Message Glassbell");
+    const card = await box(page.locator(".g-composer-card"));
+    const pill = await box(modelModeTrigger(page));
+    expect(pill.height).toBeGreaterThanOrEqual(44);
+    expect(pill.x + pill.width).toBeLessThanOrEqual(card.x + card.width);
+  });
+
+  test("a side without its key can't be sent", async ({ page }) => {
+    await openClaudeChat(page, false);
+    const bodies = sentBodies(page);
+    await enableCompare(page);
+    const line = "Sonnet 4.6 needs your Anthropic key.";
+    await expect(page.getByTestId("model-note")).toContainText(line);
+    await page.getByTestId("composer-textarea").fill("No key");
+    await expect(page.getByTestId("composer-send")).toBeDisabled();
+    await page.getByTestId("composer-textarea").press("Enter");
+    await page.getByRole("button", { name: "Change models", exact: true }).click();
+    await page
+      .getByTestId("compare-side-0")
+      .getByRole("button", { name: "First model, Sonnet 4.6" })
+      .click();
+    const kept = page.getByTestId(`model-option-${SONNET}`);
+    await expect(kept).toHaveAttribute("aria-checked", "true");
+    await expect(kept).toHaveAttribute("aria-disabled", "true");
+    await expect(kept).toContainText("Needs your Anthropic key");
+    await page.keyboard.press("Escape");
+    await expect(kept).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("compare-side-0")).toHaveCount(0);
+    // The picker over its column keeps it too.
+    await sideButton(page, 0).click();
+    const row = page.getByTestId(`model-option-${SONNET}`);
+    await expect(row).toHaveAttribute("aria-checked", "true");
+    await expect(row).toHaveAttribute("aria-disabled", "true");
+    await expect(row).toContainText("Needs your Anthropic key");
+    expect(bodies).toHaveLength(0);
+  });
+
+  test("Claude compares with V4.1 Flash while V4 Pro is unavailable", async ({
+    page,
+  }) => {
+    await patchModels(page, (model) => {
+      if (model.id === V4_PRO) model.available = false;
+    });
+    await openClaudeChat(page, true);
+    await enableCompare(page);
+    await expect(sideButton(page, 0)).toHaveAccessibleName(
+      "First model: Sonnet 4.6. Change.",
+    );
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · High. Change.",
+    );
+    await expect(page.getByTestId("model-note")).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  test("a changed pair stays for this account only", async ({ page }) => {
+    await openCompare(page, 1280);
+    await pickSide(page, 1, ["effort-option-low"]);
+    await closeCompare(page);
+    await enableCompare(page);
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · Low. Change.",
+    );
+    await closeCompare(page);
+
+    await modelModeTrigger(page).click();
+    await page.getByTestId("model-sign-in").click();
+    await signUp(page);
+    await enableCompare(page);
+    // The first opening again: the chat, now on V4 Pro, against V4.1 Flash,
+    // and not the Low the guest left.
+    await expect(sideButton(page, 0)).toHaveAccessibleName(
+      "First model: V4 Pro · High. Change.",
+    );
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4.1 Flash · High. Change.",
+    );
+  });
+
+  test("signing in from a side leaves the chat's model alone", async ({
+    page,
+  }) => {
+    await openCompare(page, 1280);
+    await sideButton(page, 1).click();
+    await page.getByTestId("model-sign-in").click();
+    await signUp(page);
+    await expect(sideButton(page, 1)).toHaveAccessibleName(
+      "Second model: V4 Pro · Instant. Change.",
+    );
+    await expect(page.getByTestId("toast-glass")).toContainText("Signed in.");
+    await expect(page.getByText("This chat uses V4 Pro")).toHaveCount(0);
+    await closeCompare(page);
+    await expect(modelModeTrigger(page)).toHaveAccessibleName(
+      "DeepSeek V4.1 Flash · High. Model and effort. Change.",
+    );
+  });
+
+  test("when neither side can search, the globe says so for both", async ({
+    page,
+  }) => {
+    // Another model still can, so the globe stays.
+    await patchModels(page, (model) => {
+      if (model.id === FLASH || model.id === V4_PRO) {
+        model.supportsWebSearch = false;
+      } else if (model.id === SONNET) {
+        model.available = true;
+        model.supportsWebSearch = true;
+      }
+    });
+    await openCompare(page, 1280, { signedIn: true });
+    const globe = page.getByTestId("composer-search-toggle");
+    await expect(globe).toHaveAccessibleName(
+      "Can't Search with either model. Change models.",
+    );
+    await globe.click();
+    await expect(page.getByTestId("compare-side-0")).toBeVisible();
+    await page.unrouteAll({ behavior: "wait" });
   });
 
   test("a guest compares V4.1 Flash at two efforts", async ({ page }) => {

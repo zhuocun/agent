@@ -160,6 +160,45 @@
 :root[data-glass] .g-model-pane .g-compare-side {
   margin-bottom: 24px;
 }
+:root[data-glass] .g-model-pane .g-compare-side .g-row {
+  align-items: center;
+  min-height: 52px;
+  font-size: var(--bd);
+  line-height: var(--bd-l);
+}
+:root[data-glass] .g-model-pane .g-compare-side .g-m {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+:root[data-glass] .g-model-pane .g-compare-side .g-v,
+:root[data-glass] .g-model-pane .g-compare-side .g-pick {
+  flex: none;
+  color: var(--label2);
+}
+:root[data-glass] .g-model-pane .g-compare-same {
+  color: var(--orange);
+}
+@media (max-width: 767px), (max-height: 479px) {
+  :root[data-glass] .g-model-pane .g-compare-side {
+    margin-bottom: 28px;
+  }
+  /* The sheet keeps the height it opened with, so the last line holds room for
+     the longer text about equal sides. */
+  :root[data-glass] .g-model-pane .g-compare-foot-line {
+    min-height: calc(var(--fn) * 2.84);
+  }
+  :root[data-glass] .g-model-pane .g-compare-side .g-grp {
+    margin: 0;
+  }
+  :root[data-glass] .g-model-pane .g-compare-side .g-grp + .g-grp {
+    margin-top: 14px;
+  }
+  :root[data-glass] .g-model-pane .g-compare-side .g-seg,
+  :root[data-glass] .g-model-pane .g-compare-side .g-seg button {
+    min-height: 44px;
+  }
+}
 :root[data-glass] .g-model-pane .g-grp:last-child {
   margin-bottom: 0;
 }

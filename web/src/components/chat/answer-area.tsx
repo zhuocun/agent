@@ -11,6 +11,8 @@ export interface CompareAnswerExtras {
   modelName: string;
   // Sits between the answer and its model line.
   notes: ReactNode;
+  // Said after the note on a switched answer.
+  also?: string;
   // The id of the error box's Try Again, which reruns this column only.
   retryTestId: string;
 }

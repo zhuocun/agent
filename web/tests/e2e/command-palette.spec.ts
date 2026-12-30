@@ -12,7 +12,7 @@
 //
 // Each test gets a fresh browser context => fresh anon user => clean slate.
 
-import { expect, test } from "./coverage-fixture";
+import { expect, test, type Page } from "./coverage-fixture";
 
 import { BE_URL, waitForBootstrap } from "./helpers";
 
@@ -36,12 +36,44 @@ async function seedConversation(
 
 const PALETTE_PLACEHOLDER = "Search actions & chats…";
 
+// The palette and popovers load their code after the page is ready, so a press
+// can be answered later than an assertion waits. These find a chunk by a string
+// only it holds, which survives hashed file names.
+const PALETTE_CODE = "palette-filter-toggle";
+const POPOVER_CODE = "popover-description";
+
+// Counts the scripts holding `code` that reached the page. `gate` holds them
+// back until it resolves. The route reads each body itself, because the browser
+// does not always keep a large script's body to be read afterwards.
+async function watchCode(page: Page, code: string, gate?: Promise<void>) {
+  const scripts = { held: 0, served: 0 };
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "script") return route.fallback();
+    const response = await route.fetch();
+    const wanted = (await response.text()).includes(code);
+    if (wanted) {
+      scripts.held += 1;
+      await gate;
+    }
+    await route.fulfill({ response });
+    if (wanted) scripts.served += 1;
+  });
+  return scripts;
+}
+
+// Load the app and wait for the code the next key press needs.
+async function openWith(page: Page, code: string): Promise<void> {
+  const scripts = await watchCode(page, code);
+  await page.goto("/");
+  await waitForBootstrap(page);
+  await expect.poll(() => scripts.served).toBeGreaterThan(0);
+}
+
 test.describe("command palette", () => {
   test("arrow-key navigation moves the active option, Enter dispatches an action", async ({
     page,
   }) => {
-    await page.goto("/");
-    await waitForBootstrap(page);
+    await openWith(page, PALETTE_CODE);
 
     await page.keyboard.press("ControlOrMeta+k");
     const input = page.getByPlaceholder(PALETTE_PLACEHOLDER);
@@ -76,8 +108,7 @@ test.describe("command palette", () => {
     await page.request.get(`${BE_URL}/api/bootstrap`);
     const convoId = await seedConversation(page.request, "peregrine launch plan");
 
-    await page.goto("/");
-    await waitForBootstrap(page);
+    await openWith(page, PALETTE_CODE);
 
     // Watch the debounced /api/conversations/search round-trip the palette fires
     // (command-palette.tsx:254-265 — the `searchConversations` effect).
@@ -105,11 +136,31 @@ test.describe("command palette", () => {
     ).toBeVisible();
   });
 
+  test("a second Cmd/Ctrl+K while the palette loads does not cancel it", async ({
+    page,
+  }) => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const scripts = await watchCode(page, PALETTE_CODE, released);
+    await page.goto("/");
+    await waitForBootstrap(page);
+    await expect.poll(() => scripts.held).toBeGreaterThan(0);
+
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.press("ControlOrMeta+k");
+    release();
+    const input = page.getByPlaceholder(PALETTE_PLACEHOLDER);
+    await expect(input).toBeVisible();
+
+    // Once it is on screen, the shortcut closes it.
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(input).toHaveCount(0);
+  });
+
   test("the filter toggle enters advanced-search mode and Back returns to commands", async ({
     page,
   }) => {
-    await page.goto("/");
-    await waitForBootstrap(page);
+    await openWith(page, PALETTE_CODE);
 
     await page.keyboard.press("ControlOrMeta+k");
     await expect(page.getByPlaceholder(PALETTE_PLACEHOLDER)).toBeVisible();
@@ -130,8 +181,7 @@ test.describe("command palette", () => {
   test("the 'Advanced search' action row also enters filter mode", async ({
     page,
   }) => {
-    await page.goto("/");
-    await waitForBootstrap(page);
+    await openWith(page, PALETTE_CODE);
 
     await page.keyboard.press("ControlOrMeta+k");
     const input = page.getByPlaceholder(PALETTE_PLACEHOLDER);
@@ -152,8 +202,7 @@ test.describe("slash commands popover", () => {
   test("opens on '/', filters, and picking a command prefills the composer", async ({
     page,
   }) => {
-    await page.goto("/");
-    await waitForBootstrap(page);
+    await openWith(page, POPOVER_CODE);
 
     const textarea = page.getByTestId("composer-textarea");
     await textarea.click();
@@ -178,8 +227,7 @@ test.describe("slash commands popover", () => {
   });
 
   test("shows the no-match hint for an unknown command", async ({ page }) => {
-    await page.goto("/");
-    await waitForBootstrap(page);
+    await openWith(page, POPOVER_CODE);
 
     const textarea = page.getByTestId("composer-textarea");
     await textarea.click();
@@ -191,8 +239,7 @@ test.describe("slash commands popover", () => {
   });
 
   test("an outside click dismisses the popover", async ({ page }) => {
-    await page.goto("/");
-    await waitForBootstrap(page);
+    await openWith(page, POPOVER_CODE);
 
     const textarea = page.getByTestId("composer-textarea");
     await textarea.click();

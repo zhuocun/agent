@@ -83,6 +83,8 @@ import {
   type Project,
   type Tag,
   type UserPreferences,
+  type EffortId,
+  type ModelOption,
   type UsageBudget,
 } from "@/lib/types";
 import type { ProjectUpdateInput } from "@/lib/apiClient";
@@ -112,6 +114,12 @@ export interface SettingsDialogProps {
   onOpenChange: (open: boolean) => void;
   preferences: UserPreferences;
   onPreferencesChange: (next: UserPreferences) => void;
+  // Glass Settings only: defaults are a model and an effort there.
+  models?: ModelOption[];
+  onPickDefaultModel: (modelId: string) => void;
+  onPickDefaultEffort: (effort: EffortId) => void;
+  // A guest picked V4 Pro: for new chats, or for the project named.
+  onSignInForDefault: (projectId: string) => void;
   account: AccountInfo;
   onAccountChange: (next: AccountInfo) => void;
   usage: UsageBudget;

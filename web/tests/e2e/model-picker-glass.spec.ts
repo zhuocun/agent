@@ -251,26 +251,27 @@ test.describe("model and effort picker", () => {
     await createAccount(page);
     await start(page);
 
-    const setDefault = async (name: string) => {
-      await page.getByRole("button", { name: "Account menu" }).click();
-      await page.getByRole("menuitem", { name: "Settings" }).click();
-      await page.getByRole("button", { name: /^Chat Defaults/ }).click();
-      await page.getByRole("button", { name: /^Default Model/ }).click();
+    // With no chosen effort, a tier saved by an older client brings its own.
+    await storeDefault(page, { defaultTierId: "fast" });
+    await page.reload();
+    await waitForBootstrap(page);
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Instant");
+    await storeDefault(page, { defaultTierId: "smart" });
+    await page.reload();
+    await waitForBootstrap(page);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+
+    const setDefault = async (name: RegExp) => {
+      await openSettingsAt(page, /^Chat Defaults/);
       const saved = page.waitForResponse(
         (item) =>
           item.request().method() === "PUT" && item.url().endsWith("/api/preferences"),
       );
-      await page.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }).click();
+      await pickFrom(page, "default-model", name);
       await saved;
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("button", { name: /^Default Model/ })).toHaveCount(0);
+      await expect(page.getByTestId("default-model")).toHaveCount(0);
     };
-
-    // With no chosen effort, the tier brings its own.
-    await setDefault("Fast");
-    await expectChoice(page, "DeepSeek V4.1 Flash", "Instant");
-    await setDefault("Smart");
-    await expectChoice(page, "DeepSeek V4 Pro", "High");
 
     // A model picked in the composer is this chat's alone, and a chosen effort
     // survives a later save in Settings.
@@ -279,10 +280,10 @@ test.describe("model and effort picker", () => {
     await page.reload();
     await waitForBootstrap(page);
     await expectChoice(page, "DeepSeek V4 Pro", "Max");
-    await setDefault("Fast");
+    await setDefault(/^V4\.1 Flash/);
     await expectChoice(page, "DeepSeek V4.1 Flash", "Max");
     expect(await savedEffort(page)).toBe("max");
-    await setDefault("Smart");
+    await setDefault(/^V4 Pro/);
     await expectChoice(page, "DeepSeek V4 Pro", "Max");
     expect(await savedEffort(page)).toBe("max");
   });
@@ -1535,6 +1536,259 @@ test.describe("the whole signed-in picker is in view at 1280x800", () => {
             .evaluate((node) => node.scrollHeight - node.clientHeight),
         )
         .toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+async function storedDefaults(
+  page: Page,
+): Promise<{ defaultModelId: string; defaultEffort: string | null }> {
+  const response = await page.request.get(`${BE_URL}/api/bootstrap`);
+  return (await response.json()).modelDefaults;
+}
+
+// Save a default the way an older client, or another tab, would.
+async function storeDefault(
+  page: Page,
+  change: { defaultTierId: string } | { defaultModelId: string },
+): Promise<void> {
+  const bootstrap = await page.request.get(`${BE_URL}/api/bootstrap`);
+  const { preferences } = await bootstrap.json();
+  const saved = await page.request.put(`${BE_URL}/api/preferences`, {
+    data: { ...preferences, ...change },
+  });
+  expect(saved.ok()).toBe(true);
+}
+
+async function openSettingsAt(page: Page, section: RegExp): Promise<void> {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.getByRole("button", { name: section }).click();
+}
+
+function defaultModel(page: Page) {
+  return page.getByTestId("default-model").locator(".g-v");
+}
+
+async function pickFrom(page: Page, row: string, name: RegExp): Promise<void> {
+  await page.getByTestId(row).click();
+  await page.getByRole("menuitemradio", { name }).click();
+}
+
+// Change a setting that has nothing to do with the model, and wait for it.
+async function toggleReturnKey(page: Page): Promise<void> {
+  // Across origins the page can't read the new version, so the first try of a
+  // later save may conflict and be sent again.
+  const saved = page.waitForResponse(
+    (item) =>
+      item.request().method() === "PUT" &&
+      item.url().endsWith("/api/preferences") &&
+      item.status() === 204,
+  );
+  await page.getByRole("switch", { name: "Return Key Sends" }).click();
+  await saved;
+}
+
+test.describe("default model and effort in Settings", () => {
+  test("a picked model survives a later save of another setting", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await storeDefault(page, { defaultTierId: "smart" });
+    await start(page);
+    await openSettingsAt(page, /^Chat Defaults/);
+    await expect(defaultModel(page)).toHaveText("V4 Pro");
+    await pickFrom(page, "default-model", /^V4\.1 Flash/);
+    await expect.poll(async () => (await storedDefaults(page)).defaultModelId).toBe(FLASH);
+    await toggleReturnKey(page);
+    await page.reload();
+    await waitForBootstrap(page);
+    expect((await storedDefaults(page)).defaultModelId).toBe(FLASH);
+    await openSettingsAt(page, /^Chat Defaults/);
+    await expect(defaultModel(page)).toHaveText("V4.1 Flash");
+  });
+
+  test("a stored Fast keeps Instant when another setting is saved", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    await storeDefault(page, { defaultTierId: "fast" });
+    await start(page);
+    await openSettingsAt(page, /^Chat Defaults/);
+    await expect(page.getByTestId("default-effort").locator(".g-v")).toHaveText("Instant");
+    await toggleReturnKey(page);
+    await page.reload();
+    await waitForBootstrap(page);
+    expect((await storedDefaults(page)).defaultEffort).toBeNull();
+    await expectChoice(page, "DeepSeek V4.1 Flash", "Instant");
+  });
+
+  test("a guest with a stored Smart saves settings, and cancelling sign-in changes nothing", async ({
+    page,
+  }) => {
+    await storeDefault(page, { defaultTierId: "smart" });
+    await start(page);
+    await openSettingsAt(page, /^Chat Defaults/);
+    await expect(defaultModel(page)).toHaveText("V4.1 Flash");
+    await toggleReturnKey(page);
+    expect((await storedDefaults(page)).defaultModelId).toBe(V4_PRO);
+    await expect(defaultModel(page)).toHaveText("V4.1 Flash");
+
+    await page.getByTestId("default-model").click();
+    const pro = page.getByRole("menuitemradio", { name: /^V4 Pro/ });
+    await expect(pro).toHaveAccessibleName(/^V4 Pro\s+Sign in to use V4 Pro\.$/);
+    await pro.click();
+    await expect(page.getByTestId("guest-sign-in-copy")).toHaveText(
+      "Sign in to use V4 Pro. Any account works.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("guest-sign-in-copy")).toHaveCount(0);
+    expect((await storedDefaults(page)).defaultModelId).toBe(V4_PRO);
+  });
+
+  test("a sign-in that was cancelled leaves no pending default", async ({
+    page,
+  }) => {
+    await start(page);
+    await openSettingsAt(page, /^Chat Defaults/);
+    await pickFrom(page, "default-model", /^V4 Pro/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("guest-sign-in-copy")).toHaveCount(0);
+
+    // Signing in later, for this chat, leaves the default alone.
+    await trigger(page).click();
+    await page.getByTestId("model-sign-in").click();
+    await page.getByText("Create Account", { exact: true }).first().click();
+    await page.getByLabel("Email").fill(`default-${Date.now()}@example.com`);
+    await page.getByLabel("Password", { exact: true }).fill("supersecret");
+    await page.getByRole("button", { name: "Create Account", exact: true }).last().click();
+    await expect(page.getByText("Signed in. This chat uses V4 Pro.")).toBeVisible();
+    expect((await storedDefaults(page)).defaultModelId).toBe(FLASH);
+  });
+
+  test("a guest who signs in from the menu gets V4 Pro as the default", async ({
+    page,
+  }) => {
+    await start(page);
+    await openSettingsAt(page, /^Chat Defaults/);
+    await pickFrom(page, "default-model", /^V4 Pro/);
+    await page.getByText("Create Account", { exact: true }).first().click();
+    await page.getByLabel("Email").fill(`default-${Date.now()}@example.com`);
+    await page.getByLabel("Password", { exact: true }).fill("supersecret");
+    await page.getByRole("button", { name: "Create Account", exact: true }).last().click();
+    await expect.poll(async () => (await storedDefaults(page)).defaultModelId).toBe(V4_PRO);
+    await expectChoice(page, "DeepSeek V4 Pro", "High");
+  });
+
+  test("a default whose key was removed stays listed and is kept", async ({
+    page,
+  }) => {
+    await createAccount(page);
+    const added = await page.request.put(`${BE_URL}/api/account/byok`, {
+      data: { provider: "anthropic", apiKey: "sk-ant-test-0123456789" },
+    });
+    expect(added.ok()).toBe(true);
+    await storeDefault(page, { defaultModelId: "claude-sonnet-4-6" });
+    const removed = await page.request.delete(`${BE_URL}/api/account/byok/anthropic`);
+    expect(removed.ok()).toBe(true);
+    await start(page);
+    await openSettingsAt(page, /^Chat Defaults/);
+    await toggleReturnKey(page);
+    expect((await storedDefaults(page)).defaultModelId).toBe("claude-sonnet-4-6");
+
+    await page.getByTestId("default-model").click();
+    const menu = page.getByRole("menu", { name: "Default Model" });
+    const options = menu.getByRole("menuitemradio");
+    await expect(options).toHaveCount(3);
+    const kept = menu.getByRole("menuitemradio", { name: /^Sonnet 4\.6/ });
+    await expect(kept).toHaveAttribute("aria-checked", "true");
+    await expect(kept).toHaveAttribute("aria-disabled", "true");
+    await expect(kept).toContainText("Needs your Anthropic key");
+  });
+
+  test("Models and Data lists off-peak prices during peak hours too", async ({
+    page,
+  }) => {
+    await page.route("**/api/bootstrap", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const model of body.models) {
+        if (model.id !== FLASH) continue;
+        Object.assign(model, {
+          isPeakPrice: true,
+          priceInPerM: 0.3,
+          priceOutPerM: 1.2,
+          cacheReadPerM: 0.006,
+        });
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await start(page);
+    await openSettingsAt(page, /^Models and Data/);
+    await expect(
+      page.getByTestId("directory-model").filter({ hasText: "V4.1 Flash" }),
+    ).toContainText("$0.15 in, $0.60 out, $0.003 cached");
+  });
+
+  test("a project takes a model and then inherits again", async ({ page }) => {
+    await createAccount(page);
+    const created = await page.request.post(`${BE_URL}/api/projects`, {
+      data: { name: "Stock" },
+    });
+    expect(created.ok()).toBe(true);
+    const projectModel = async () => {
+      const list = await page.request.get(`${BE_URL}/api/bootstrap`);
+      return (await list.json()).projects[0].defaultModelId;
+    };
+    await start(page);
+    await openSettingsAt(page, /^Projects and Tags/);
+    await page.getByRole("button", { name: "Stock" }).click();
+    const row = page.getByTestId("project-default-model").locator(".g-v");
+    await expect(row).toHaveText("Inherit (V4.1 Flash)");
+    await pickFrom(page, "project-default-model", /^V4 Pro/);
+    await expect(row).toHaveText("V4 Pro");
+    await expect.poll(projectModel).toBe(V4_PRO);
+    await pickFrom(page, "project-default-model", /^Inherit/);
+    await expect(row).toHaveText("Inherit (V4.1 Flash)");
+    await expect.poll(projectModel).toBeNull();
+  });
+
+  for (const { failure, status, error } of [
+    { failure: "a failed save", status: 500, error: undefined },
+    {
+      failure: "a second version conflict",
+      status: 409,
+      error: {
+        code: "PREFERENCES_STALE",
+        severity: "error",
+        title: "Preferences are out of date",
+        body: "Reload preferences and try the change again.",
+        meta: { updatedAt: null },
+      },
+    },
+  ]) {
+    test(`${failure} puts both menus and the composer back`, async ({ page }) => {
+      await createAccount(page);
+      await start(page);
+      await openSettingsAt(page, /^Chat Defaults/);
+      const refuse = "**/api/preferences";
+      await page.route(refuse, (route) =>
+        route.fulfill({ status, json: { error } }),
+      );
+      await pickFrom(page, "default-model", /^V4 Pro/);
+      await expect(defaultModel(page)).toHaveText("V4.1 Flash");
+      await pickFrom(page, "default-effort", /^Max/);
+      await expect(page.getByTestId("default-effort").locator(".g-v")).toHaveText("High");
+
+      // A later save doesn't carry the refused choices.
+      await page.unroute(refuse);
+      await toggleReturnKey(page);
+      expect(await storedDefaults(page)).toMatchObject({
+        defaultModelId: FLASH,
+        defaultEffort: null,
+      });
+      await page.keyboard.press("Escape");
+      await expectChoice(page, "DeepSeek V4.1 Flash", "High");
     });
   }
 });

@@ -55,6 +55,7 @@ export function useModelChoice({
   isTemporary,
   composerRef,
   onTier,
+  onDefaultPro,
 }: {
   glass: boolean;
   bootstrap: BootstrapResponse | null;
@@ -64,6 +65,8 @@ export function useModelChoice({
   composerRef: { current: ComposerHandle | null };
   // Keeps the tier that Compare still starts from in step with the model.
   onTier: (tier: ModelTierId) => void;
+  // A guest picked V4 Pro as a default: Settings', or a project's by id.
+  onDefaultPro: (projectId: string) => void;
 }) {
   // What the open chat holds; null for a new chat, which follows the default.
   const [chat, setOpenChat] = useState<StoredChoice | null>(null);
@@ -92,7 +95,7 @@ export function useModelChoice({
     (preferences
       ? choiceForTier(
           preferences.defaultTierId,
-          bootstrap?.modelDefaults?.defaultModelId,
+          preferences.defaultModelId,
         )
       : null);
   const find = (id: string) => models.find((model) => model.id === id);
@@ -315,9 +318,10 @@ export function useModelChoice({
     return true;
   };
 
-  const wantPro = useCallback(() => {
+  // `target` is this chat, or "default:" with a project id when one was named.
+  const wantPro = useCallback((target = "chat") => {
     try {
-      window.sessionStorage.setItem(WANTS_PRO_KEY, "1");
+      window.sessionStorage.setItem(WANTS_PRO_KEY, target);
     } catch {
       // Blocked storage: the reader picks V4 Pro again after a reload.
     }
@@ -340,20 +344,27 @@ export function useModelChoice({
     }
   };
   const pickPro = useRef(choosePro);
+  const pickDefaultPro = useRef(onDefaultPro);
   useLayoutEffect(() => {
     pickPro.current = choosePro;
+    pickDefaultPro.current = onDefaultPro;
   });
   useEffect(() => {
     if (!signedIn) return;
     // After the render that signed in, so the pick sees the account's models.
     const timer = window.setTimeout(() => {
+      let target: string | null;
       try {
-        if (!window.sessionStorage.getItem(WANTS_PRO_KEY)) return;
+        target = window.sessionStorage.getItem(WANTS_PRO_KEY);
         window.sessionStorage.removeItem(WANTS_PRO_KEY);
       } catch {
         return;
       }
-      void pickPro.current();
+      if (target?.startsWith("default:")) {
+        pickDefaultPro.current(target.slice("default:".length));
+      } else if (target) {
+        void pickPro.current();
+      }
     }, 0);
     return () => window.clearTimeout(timer);
   }, [signedIn]);

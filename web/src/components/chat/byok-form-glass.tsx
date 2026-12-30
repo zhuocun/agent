@@ -305,7 +305,9 @@ export function ByokFormGlass({
         </CardGlass>
         <p className="g-ft">
           Encrypted on {PRODUCT_NAME}&apos;s servers and never sent to other
-          providers. Messages on your key are billed by that provider.
+          providers. Messages on your key are billed by that provider. If a model
+          fails, another may answer, on your key or on your monthly limit. The
+          answer says so.
         </p>
       </section>
     );

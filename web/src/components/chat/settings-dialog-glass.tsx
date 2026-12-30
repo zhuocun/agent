@@ -92,6 +92,8 @@ import { MODEL_TIERS } from "@/lib/model-tiers";
 import { formatUsdCurrency, formatUsdCurrencyOrNa } from "@/lib/money";
 import {
   isAnonymousAccount,
+  type EffortId,
+  type ModelOption,
   type ModelTier,
   type PlatformStatus,
   type Project,
@@ -100,6 +102,12 @@ import {
 } from "@/lib/types";
 import { useLayout } from "@/lib/use-layout";
 import { promptPwaInstall, usePwaInstallMode } from "@/lib/use-pwa-install";
+import { EFFORTS } from "@/components/chat/effort-tag-glass";
+import {
+  choiceForTier,
+  FLASH_MODEL_ID,
+  V4_PRO_MODEL_ID,
+} from "@/lib/model-choice";
 import { useSpeechSynthesis } from "@/lib/use-speech-synthesis";
 import { composerSearchSeed } from "@/lib/web-search-seed";
 
@@ -1139,7 +1147,11 @@ function SectionBody({ section }: { section: SectionId }) {
     case "models":
       return (
         <div className="g-hosted">
-          <ModelDirectoryBodyGlass active />
+          <ModelDirectoryBodyGlass
+            active
+            models={props.models}
+            tiers={args.tiers}
+          />
         </div>
       );
     case "keys":
@@ -1627,10 +1639,53 @@ function AmountPage({
   );
 }
 
+const EFFORT_IDS: EffortId[] = ["off", "low", "high", "max"];
+
+// The default a new chat gets. A guest gets V4.1 Flash for a stored V4 Pro.
+function defaultChoice(preferences: UserPreferences, guest: boolean) {
+  const stored = choiceForTier(
+    preferences.defaultTierId,
+    preferences.defaultModelId,
+  );
+  return guest && stored.modelId === V4_PRO_MODEL_ID
+    ? { modelId: FLASH_MODEL_ID, heldEffort: null }
+    : stored;
+}
+
+// V4.1 Flash, V4 Pro and the models the reader has a key for. A stored model
+// whose key is gone stays listed, so it can be seen.
+function modelOptions(
+  models: ModelOption[] = [],
+  current: string | null,
+  guest: boolean,
+) {
+  return models
+    .filter(
+      (model) =>
+        model.providerId === "deepseek" ||
+        model.available ||
+        model.id === current,
+    )
+    .map((model) => ({
+      value: model.id,
+      label: model.shortName,
+      subtitle: !model.available
+        ? model.requiresOwnKey
+          ? `Needs your ${model.providerLabel} key`
+          : "Not available right now"
+        : guest && model.requiresAccount
+          ? `Sign in to use ${model.shortName}.`
+          : undefined,
+      disabled: !model.available,
+    }));
+}
+
 function DefaultsPage(args: SettingsLive) {
   const { props, anonymous, searchOn, anyProviderCanSearch, speech } = args;
-  const tiers = args.tiers;
-  const selected = tiers.find((tier) => tier.id === props.preferences.defaultTierId);
+  const stored = defaultChoice(props.preferences, anonymous);
+  const selected = props.models?.find((model) => model.id === stored.modelId);
+  const effort: EffortId =
+    props.preferences.chosenEffort ?? stored.heldEffort ?? "high";
   const deep = args.agenticEnabled;
   // The guest row names only what signing in would give.
   const gated = anyProviderCanSearch
@@ -1647,22 +1702,35 @@ function DefaultsPage(args: SettingsLive) {
         <CardGlass>
           <PickMenu
             label="Default Model"
-            value={selected?.label ?? ""}
-            selected={props.preferences.defaultTierId}
+            testId="default-model"
+            value={selected?.shortName ?? stored.modelId}
+            selected={stored.modelId}
             width={280}
-            options={tiers.map((tier) => ({
-              value: tier.id,
-              label: tier.label,
-              subtitle: tier.description,
-              disabled: tier.providerRouteStatus !== "available",
+            options={modelOptions(props.models, stored.modelId, anonymous)}
+            onPick={(value) => {
+              if (anonymous && value === V4_PRO_MODEL_ID) {
+                props.onSignInForDefault("");
+              } else {
+                props.onPickDefaultModel(value);
+              }
+            }}
+          />
+          <PickMenu
+            label="Effort"
+            testId="default-effort"
+            value={EFFORTS[effort].label}
+            selected={effort}
+            options={EFFORT_IDS.map((id) => ({
+              value: id,
+              label: EFFORTS[id].label,
             }))}
-            onPick={(value) =>
-              args.patchPreferences({
-                defaultTierId: value as UserPreferences["defaultTierId"],
-              })
-            }
+            onPick={(value) => props.onPickDefaultEffort(value as EffortId)}
           />
         </CardGlass>
+        <p className="g-ft">
+          New chats start with this model. Effort applies to all your chats. You
+          can also change both beside the message box.
+        </p>
       </section>
       {anonymous ? (
         <section className="g-grp">
@@ -2011,9 +2079,13 @@ function ProjectPage({ id }: { id: string }) {
   useSheetGlassPageHeader(project ? { title: project.name } : {});
   if (!project) return <p className="g-ft">This project is gone.</p>;
   const onSave = args.saveProject;
-  const tierLabel =
-    args.tiers.find((tier) => tier.id === project.defaultTierId)?.label ??
-    "Inherit";
+  const models = args.props.models;
+  const nameOf = (id: string) =>
+    models?.find((model) => model.id === id)?.shortName ?? id;
+  const own = project.defaultModelId ?? null;
+  const inherited = nameOf(
+    defaultChoice(args.props.preferences, args.anonymous).modelId,
+  );
   return (
     <div data-testid="project-settings-panel">
       <section className="g-grp">
@@ -2021,21 +2093,23 @@ function ProjectPage({ id }: { id: string }) {
         <CardGlass>
           <PickMenu
             label="Default Model"
-            value={tierLabel}
-            selected={project.defaultTierId ?? "inherit"}
+            testId="project-default-model"
+            value={own ? nameOf(own) : `Inherit (${inherited})`}
+            selected={own ?? "inherit"}
+            width={280}
             options={[
-              { value: "inherit", label: "Inherit" },
-              ...args.tiers.map((tier) => ({
-                value: tier.id,
-                label: tier.label,
-                disabled: tier.providerRouteStatus !== "available",
-              })),
+              { value: "inherit", label: "Inherit", subtitle: inherited },
+              ...modelOptions(models, own, args.anonymous),
             ]}
-            onPick={(value) =>
-              onSave(project.id, {
-                defaultTierId: value === "inherit" ? null : (value as Project["defaultTierId"]),
-              })
-            }
+            onPick={(value) => {
+              if (args.anonymous && value === V4_PRO_MODEL_ID) {
+                args.props.onSignInForDefault(project.id);
+              } else {
+                void onSave(project.id, {
+                  defaultModelId: value === "inherit" ? null : value,
+                });
+              }
+            }}
           />
           <PickMenu
             label="Keep Chats"
@@ -2067,6 +2141,9 @@ function ProjectPage({ id }: { id: string }) {
             onCustom={() => pages.push(amountPage("project", project.id))}
           />
         </CardGlass>
+        <p className="g-ft">
+          Effort isn&apos;t set for a project. It is the same in all your chats.
+        </p>
       </section>
       <section className="g-grp">
         <CardGlass>

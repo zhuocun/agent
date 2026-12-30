@@ -16,7 +16,7 @@
 
 import { expect, test, type BrowserContext, type Page } from "./coverage-fixture";
 
-import { gotoWithGlass } from "./glass-helpers";
+import { gotoWithGlass, routeListStyles } from "./glass-helpers";
 import { waitForBootstrap } from "./helpers";
 import { FE_PROD_URL } from "./shared-config";
 
@@ -169,9 +169,9 @@ test.describe("service worker", () => {
   });
 });
 
-// Only a production build reports a stylesheet that fails to the import() that
-// asked for it, as the deployed app does.
-test.describe("glass chat list styles that fail, production build", () => {
+// Only a production build, like the deployed app, reports a stylesheet that fails
+// to the import() that asked for it, and renders on while one is on its way.
+test.describe("glass chat list styles that fail or stall, production build", () => {
   test.skip(
     process.env.COVERAGE === "1",
     "The production server is not started in coverage mode.",
@@ -182,16 +182,13 @@ test.describe("glass chat list styles that fail, production build", () => {
     viewport: { width: 390, height: 844 },
   });
 
-  test("the phone keeps the current chat list", async ({ page }) => {
+  test("the phone keeps the current chat list when they fail", async ({
+    page,
+  }) => {
     let failed = 0;
-    await page.route("**/*.css", async (route) => {
-      const response = await route.fetch();
-      // Named by hash, so told apart by a rule only the chat list has.
-      if ((await response.text()).includes(".g-rowacts")) {
-        failed += 1;
-        return route.abort();
-      }
-      await route.fulfill({ response });
+    await routeListStyles(page, (route) => {
+      failed += 1;
+      return route.abort();
     });
     await gotoWithGlass(page);
     await waitForBootstrap(page);
@@ -202,5 +199,21 @@ test.describe("glass chat list styles that fail, production build", () => {
       page.getByRole("button", { name: "Account menu" }),
     ).toBeVisible();
     await expect(page.locator("[data-sidebar-wait]")).toHaveCount(0);
+  });
+
+  test("the phone placeholder does not wait for them", async ({ page }) => {
+    let asked = 0;
+    // Never answered.
+    await routeListStyles(page, () => {
+      asked += 1;
+    });
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await expect(page.getByTestId("app-shell-glass")).toBeAttached();
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await expect(
+      page.locator("[data-sidebar-wait] .g-phone-dock"),
+    ).toHaveCSS("position", "absolute");
   });
 });

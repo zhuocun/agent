@@ -4,6 +4,7 @@ import {
   gotoWithGlass,
   holdScript,
   waitForGlassAreas,
+  routeListStyles,
 } from "./glass-helpers";
 import { BE_URL, waitForBootstrap } from "./helpers";
 
@@ -748,6 +749,22 @@ test.describe("phone list before the glass sidebar arrives", () => {
     await expect(page.locator(".g-shell-list-screen")).toHaveCount(0);
   });
 
+  // On a phone the placeholder replaces the list as the shell arrives.
+  test("a press holds the current list while the shell arrives", async ({
+    page,
+  }) => {
+    const releaseShell = await openListBeforeShell(page);
+    const row = page.getByTestId("sidebar-conversation-link");
+    const touch = { pointerType: "touch", pointerId: 99, bubbles: true };
+    await row.dispatchEvent("pointerdown", touch);
+    const pressed = await row.elementHandle();
+    await releaseShell();
+    await expect(placeholder(page)).toHaveCount(0);
+    expect(await pressed!.evaluate((node) => node.isConnected)).toBe(true);
+    await row.dispatchEvent("pointerup", touch);
+    await expect(placeholder(page)).toBeVisible();
+  });
+
   const inUse: {
     name: string;
     start: (page: Page) => Promise<void>;
@@ -897,77 +914,34 @@ test.describe("phone list before the glass sidebar arrives", () => {
     );
   });
 
-  for (const outcome of ["slow", "failed"] as const) {
-    test(`the placeholder waits for its stylesheet when it is ${outcome}`, async ({
+  test("the list shown when its stylesheet fails is styled", async ({
+    page,
+  }) => {
+    await holdScript(page, "sidebar-glass");
+    let asked = 0;
+    await routeListStyles(
       page,
-    }) => {
-      await holdScript(page, "sidebar-glass");
-      let asked = 0;
-      let load: () => void = () => {};
-      const held = new Promise<void>((resolve) => {
-        load = resolve;
-      });
-      await page.route(
-        (url) =>
-          url.pathname.includes("chat-list-glass") &&
-          url.pathname.endsWith(".css"),
-        async (route) => {
-          asked += 1;
-          if (outcome === "failed") return route.abort();
-          await held;
-          await route.continue();
-        },
-      );
-      await gotoWithGlass(page);
-      if (outcome === "failed") {
-        await waitForBootstrap(page);
-        await shellReady(page);
-        await page.getByRole("button", { name: "Open sidebar" }).click();
-        await expect.poll(() => asked).toBeGreaterThan(0);
-        // A webpack dev build's import() of a stylesheet succeeds whether or
-        // not the file arrives, so which list shows depends on the bundler.
-        // Either has its styles. service-worker.spec covers a production build.
-        const dock = placeholder(page).locator(".g-phone-dock");
-        await expect(
-          page.getByRole("button", { name: "Account menu" }).or(dock),
-        ).toBeVisible();
-        if ((await dock.count()) > 0) {
-          await expect(dock).toHaveCSS("position", "absolute");
-        }
-        return;
-      }
-      await expect.poll(() => asked).toBeGreaterThan(0);
-      // A webpack build holds the shell, and sometimes the whole app, on this
-      // stylesheet; a Turbopack build does not. Without the shell there is no
-      // list to watch yet, so it is opened once the stylesheet is in.
-      const shell = await page
-        .getByTestId("app-shell-glass")
-        .waitFor({ state: "attached", timeout: 5_000 })
-        .then(
-          () => true,
-          () => false,
-        );
-      const open = page.getByRole("button", { name: "Open sidebar" });
-      if (shell) await open.click();
-      await expect(placeholder(page)).toHaveCount(0);
-      // A press that is down when the stylesheet arrives keeps its control.
-      const touch = { pointerType: "touch", pointerId: 99, bubbles: true };
-      await page.locator("body").dispatchEvent("pointerdown", touch);
-      const arrived = page.waitForResponse(/chat-list-glass[^/]*\.css/);
-      load();
-      await (await arrived).finished();
-      await page.waitForTimeout(500);
-      // Counted once: a placeholder that had shown would give up and leave.
-      expect(await placeholder(page).count()).toBe(0);
-      await page.locator("body").dispatchEvent("pointerup", touch);
-      if (!shell) {
-        await waitForBootstrap(page);
-        await shellReady(page);
-        await open.click();
-      }
-      await expect(placeholder(page)).toBeVisible();
-    });
-  }
+      (route) => {
+        asked += 1;
+        return route.abort();
+      },
+    );
+    await gotoWithGlass(page);
+    await waitForBootstrap(page);
+    await shellReady(page);
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    // Turbopack reports the failure and the current list stays; a webpack dev
+    // build does not, and the placeholder shows. Either has its styles.
+    // service-worker.spec covers a production build.
+    const dock = placeholder(page).locator(".g-phone-dock");
+    await expect(
+      page.getByRole("button", { name: "Account menu" }).or(dock),
+    ).toBeVisible();
+    if ((await dock.count()) > 0) {
+      await expect(dock).toHaveCSS("position", "absolute");
+    }
+  });
 
   // The dialog code holds back the swap, so the list opens on the current
   // sidebar although the glass one has already loaded.

@@ -29,7 +29,7 @@ assignment into a different shell unchanged.
 - [Grok Build: `grok -p`](#grok-build-grok--p)
 - [Devin: `devin -p`](#devin-devin--p)
 - [Antigravity: `agy -p`](#antigravity-agy--p)
-- [TRAE CLI: `trae-cli exec`](#trae-cli-trae-cli-exec)
+- [TRAE: `trae-cli exec`](#trae-trae-cli-exec)
 - [Amp: `amp -x`](#amp-amp--x)
 - [Factory Droid: `droid exec`](#factory-droid-droid-exec)
 
@@ -106,7 +106,7 @@ assignment into a different shell unchanged.
 - **Reviewers running code**: give a reviewer or verifier that runs code its
   own disposable `git worktree` or artifact copy, holding the exact artifact
   under review, uncommitted changes included, and the access needed for tests,
-  builds or reproductions. Where supported and authorized, use Codex or TRAE CLI
+  builds or reproductions. Where supported and authorized, use Codex or TRAE
   workspace-write with required network access, Grok Build allow rules under the `workspace` sandbox
   profile, or Claude acceptEdits plus shell allow rules. Verify the host's
   effective enforcement. The brief
@@ -142,7 +142,7 @@ assignment into a different shell unchanged.
   `-r <SESSION_ID>`; Antigravity uses
   `--conversation <conversation_id>` from JSON `.conversation_id` (or
   `stream-json` `init` `.conversation_id` / `result` `.result.conversation_id`);
-  TRAE CLI, Amp and Factory Droid follow **Resume** in their respective sections.
+  TRAE, Amp and Factory Droid follow **Resume** in their respective sections.
   Try print-mode resume once where supported. If the ID is missing, resume
   fails or ignores print mode, or the session cannot apply the settings, start fresh with
   the original brief, current artifact and outstanding issues.
@@ -630,14 +630,14 @@ saving it.
   background tasks before exiting. Local `init` and catalog fields record
   outgoing selection, not independent backend serving identity.
 
-## TRAE CLI: `trae-cli exec`
+## TRAE: `trae-cli exec`
 
 Check the installed build's help, configuration schema, configuration roots and
 live account catalog before invoking it. The executable can be installed as
 `trae-cli`, `traecli`, `traex` or `trae-agent`, commonly under `~/.local/bin`,
-which minimal non-login shells may omit from `PATH`. Identify it by `--version`,
-which prints `traecli ...`, and `--help`, which names `TRAE CLI`, and use the
-identified name wherever this section writes `trae-cli`. `TRAE_HOME`, `~/.trae`
+which minimal non-login shells may omit from `PATH`. Verify that `--version`
+prints `traecli ...` and `--help` identifies the command-line client for TRAE.
+Use that executable wherever this section writes `trae-cli`. `TRAE_HOME`, `~/.trae`
 by default, holds shared configuration: `traecli.toml`, `<name>.traecli.toml`
 profiles, `skills/`, `agents/` and `rules/`. `TRAECLI_HOME`, `$TRAE_HOME/cli`
 by default, holds CLI runtime state: `auth.json`, `sessions/`,

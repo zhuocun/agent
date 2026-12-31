@@ -157,15 +157,15 @@ The source supplies the model. The route determines how you dispatch the agent. 
 | Grok Build | `grok -p` |
 | Devin | `devin -p` |
 | Antigravity | `agy -p` |
-| TRAE CLI | `trae-cli exec` |
+| TRAE | `trae-cli exec` |
 | Amp | `amp -x` |
 | Factory Droid | `droid exec` |
 
 **Source order.** Each family checks its sources in this order (see **Selecting who runs a role**):
 
-- **Claude-family models**: Claude Code → Grok Build → Devin → Antigravity → Amp → Factory Droid.
-- **GPT-family models**: Codex → Devin → TRAE CLI → Amp → Factory Droid.
-- **Gemini-family models**: Antigravity → Grok Build → Devin → Amp → Factory Droid.
+- **Claude-family models**: Factory Droid → Devin → Amp → Grok Build → Antigravity → Claude Code.
+- **GPT-family models**: TRAE → Factory Droid → Devin → Amp → Grok Build → Codex.
+- **Gemini-family models**: Factory Droid → Devin → Amp → Grok Build → Antigravity.
 
 **Route order.** A source's place in **Source order** ranks all its routes. Use only the CLI for Factory Droid. For other sources, use **Native delegation** if it can carry the assignment; otherwise use that source's eligible CLI. A host tool never promotes its source.
 
@@ -189,7 +189,7 @@ Keep these restrictions when assessing eligibility:
 - Claude Code's `Workflow` requires separate opt-in, even for one agent. The user opts in for the session by invoking or naming this skill, requesting delegated agents or a workflow, or enabling ultracode. Automatic skill loading does not count. Use `claude -p` for Fast or for Standard under a Fast parent.
 - Exclude any Devin launcher that inherits the parent's model without independent speed control. For Amp reviewers and verifiers running code, require the isolation in **Reviewers running code** in `cli-dispatch.md`.
 
-**Leaf delegates.** Apply these controls only when the assignment requires a leaf under **In every brief** in `SKILL.md`. For a CLI, enforce the source's leaf controls in `cli-dispatch.md`. For native delegation, disable delegation and workflow tools on Claude Code and, where supported, Antigravity. On Grok Build, TRAE CLI and Amp, verify that the agent has neither direct nor indirect access to those native tools, including through deferred tools on Amp. Otherwise use another eligible route.
+**Leaf delegates.** Apply these controls only when the assignment requires a leaf under **In every brief** in `SKILL.md`. For a CLI, enforce the source's leaf controls in `cli-dispatch.md`. For native delegation, disable delegation and workflow tools on Claude Code and, where supported, Antigravity. On Grok Build, TRAE and Amp, verify that the agent has neither direct nor indirect access to those native tools, including through deferred tools on Amp. Otherwise use another eligible route.
 
 ## Mapping to dispatch fields
 
@@ -210,12 +210,12 @@ Fill the slots when you first write an agent's role line under **Role line** in 
 - **Model**: the model's name with its version, not its ID or an alias. For a dispatch that carried a mode instead of a model, the product name and the mode, "<product> <mode>", with no separate speed slot when the mode carried the speed request.
 - **Effort**: the level the dispatch carries, an explicit override included, written Low, Medium, High, xHigh, Max or Ultra. If a known cap lowers that level when you first write the role line, show the effective level. Left out when the dispatch carries no effort.
 - **Fast or Ultrafast**: the mode the dispatch requested for that agent; left out for Standard or an unestablished request.
-- **Route**: left out when the call goes through the host's own native delegation, whatever the host calls it; otherwise, for a headless command line, "<source> CLI", or "<source>" alone when the source's name already ends in "CLI", such as "TRAE CLI"; for any other interface, the product name plus the kind of interface; never a command, flag or internal tool identifier.
+- **Route**: omit it for the host's own native delegation, whatever the host calls it. For a headless command line, use only the source name from **Agent sources**. For any other interface, use the product name plus the kind of interface. Never use a command, flag or internal tool identifier.
 - **Tags**: comma-separated, only those that apply:
   - "fallback model": the agent's family is outside the row's original choices, and at least one original choice had a source present but did not qualify under step 2 of **Selecting who runs a role** for that dispatch. The original choices are the first choice on a single-family row and the first two choices on a two-family row.
   - "Fast unavailable" or "Ultrafast unavailable": the selected mode could not be requested for that agent on the source carrying it.
 
-For example: "Reviewer: <model> xHigh via <source> CLI", "Reviewer: <model> High (fallback model)", "Designer: <model> High", "Researcher: <product> <mode> via <product> child session".
+For example: "Reviewer: <model> xHigh via <source>", "Reviewer: <model> High (fallback model)", "Designer: <model> High", "Researcher: <product> <mode> via <product> child session".
 
 ## Dispatch check
 

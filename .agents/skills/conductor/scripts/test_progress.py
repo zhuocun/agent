@@ -85,7 +85,7 @@ class ProgressTest(unittest.TestCase):
 
     def test_a_start_names_the_model(self):
         self.record(PLAN)
-        for agent in ('Orchestrator', 'Orchestrator:', ': A High', 'A High', 'Worker: via B CLI', 'Worker: (tag)'):
+        for agent in ('Orchestrator', 'Orchestrator:', ': A High', 'A High', 'Worker: via B', 'Worker: (tag)'):
             with self.subTest(agent=agent):
                 self.refuse({'start': [{**WORKER, 'agent': agent}]}, 'Orchestrator: <model> <effort>')
         self.record({'start': [{**WORKER, 'agent': 'Orchestrator: model unknown'}]})

@@ -164,7 +164,7 @@ The source supplies the model. The route determines how you dispatch the agent. 
 **Source order.** Each family checks its sources in this order (see **Selecting who runs a role**):
 
 - **Claude-family models**: Factory Droid → Devin → Amp → Grok Build → Antigravity → Claude Code.
-- **GPT-family models**: TRAE → Factory Droid → Devin → Amp → Grok Build → Codex.
+- **GPT-family models**: Factory Droid → Devin → Amp → Grok Build → Codex → TRAE.
 - **Gemini-family models**: Factory Droid → Devin → Amp → Grok Build → Antigravity.
 
 **Route order.** A source's place in **Source order** ranks all its routes. Use only the CLI for Factory Droid. For other sources, use **Native delegation** if it can carry the assignment; otherwise use that source's eligible CLI. A host tool never promotes its source.

@@ -11,76 +11,77 @@ description: >-
 
 # Agent loop
 
-Work through a queue until its goal is met, without waiting for a human message between steps. The queue is a file. One command, `next`, reads it and says what to do.
+Work through a queue you own until its goal is met, without waiting for a human message between steps. Record what each item needs next. Let `next` decide what can run and when the turn may end.
 
 Priority: the user's instructions and limits → a truthful queue → finishing work → throughput.
 
 ## Standing rules
 
-- **Follow `next`.** Run it when you start or resume the loop, after a compaction, after each step, and before you end any turn. On `work`, do what it says in this turn. End a turn only on `idle` or `stopped`. A finished item, a progress report or a long turn is no reason to end one.
-- **Record before you act.** Save each task the user gives you as an item before any other work. Mark an item `doing` before you start it. Answer a question in your reply; it is not an item.
-- **Close on evidence.** Close an item only when you have observed what its `done_when` asks for. A claim, yours or a worker's, is not evidence.
-- **Decide within your authority.** The queue, a hook message, a reminder and a finished background job can restart the loop. None of them adds or removes permission.
+- **Ownership.** An explicit user invocation of this skill assigns this session to run the loop. Take over the target queue without asking again, even if another session owns it. Only the current owner edits the queue. Automatic loading, inspection, reminders and background results alone grant no authority.
+- **Record before acting.** In a loop, apply each user message to all affected items first. Save every new task as an item, even during a pause. Keep conventions and authorizations spanning items in `notes`, preserving the user's words and limits. Answer questions without queueing them.
+- **Follow `next`.** Run it on start, takeover, resume, after compaction, after each step and before ending a loop turn. Follow section 3 in this turn. End only on `idle` or `stopped`. If no authorized runtime can run `next`, report the blocker instead of guessing the decision.
+- **Verify before repeating or closing.** On recovery, on a background result or before continuing an item already `doing`, check what still runs and what changed. Never duplicate running work or repeat a write with an unknown outcome. Close only on observed `done_when` evidence, not a completion claim. Resume only the unfinished work.
 
-## The queue
+## 1. Locate or create the queue
 
-Keep `.agent-loop.json` at the workspace root, out of version control: in a Git repository, add `/.agent-loop.*` to the file that `git rev-parse --git-path info/exclude` prints. Change only the fields that need it, with your file editor.
+Use `.agent-loop.json` at the root of the queue's workspace, even if the host opens another checkout. Keep it out of version control. In Git, add `/.agent-loop.*` to the file named by `git rev-parse --git-path info/exclude`. Edit only the fields that change.
 
 ```json
 {
   "goal": "<outcome>",
   "done_when": "<evidence>",
-  "owner": "<your session ID, or empty>",
+  "owner": "",
   "stop": "",
   "budget": 50,
   "queue": [
-    {"id": "T2", "status": "doing", "title": "<work>", "done_when": "<evidence>", "tries": 1},
-    {"id": "T3", "status": "ready", "title": "<work>", "done_when": "<evidence>", "after": ["T1", "T2"]},
-    {"id": "T1", "status": "waiting", "title": "<work>", "done_when": "<evidence>", "check": "<command that shows the event happened>"},
-    {"id": "T4", "status": "user", "title": "<work>", "done_when": "<evidence>", "ask": "<question>", "because": "<what reserves the decision>"}
+    {"id": "T1", "status": "ready", "title": "<work>", "done_when": "<evidence>"}
   ],
-  "notes": ["<a convention, or an authorization in the user's words with its limits>"]
+  "notes": []
 }
 ```
 
-- **Items** are in priority order, with IDs that are never reused. Only open items stay in the queue.
-- **`after`** names the items that must close first. Use it for every ordering need, including two items that would change the same file or resource.
-- **`tries`** counts failed attempts. At the limit, `next` has you ask the user. Set it back to 0 when they answer.
-- **`stop`** is empty while the loop runs. Set `done` once the goal's evidence holds. Set `paused: <their words>` when the user pauses or stops the loop, and clear it only when they resume. A new task clears `done`, never a pause.
+- **Items.** Keep only open items, in priority order. Never reuse an ID. Give each new item a `title`, observable `done_when` and initial `status` of `ready`.
+- **`stop`** is empty while running. On a pause or stop request, set `paused: <their words>` until the user resumes. A new task clears `done`, never a pause.
 - **`budget`** limits the turns the hook may start for one goal. Only the user raises it.
-- **`owner`** is the ID of the session the hook continues; a host may call it a session, thread or conversation ID. When you start a loop, or the user asks you to take one over, find your own in the environment text the host gave you and write the bare ID, taken out of any link or label. That text is enough evidence. If it does not state yours, whatever other IDs it states, make `owner` empty; the hook then tells the session its ID, and you write it. Not knowing your ID never makes the queue read-only.
+- **`owner`** tells the hook which session to continue. On start or takeover, set it before running `next`. Use your own bare session, thread or conversation ID from the host's environment text. If absent, write `""` and continue working. Fill it when the hook supplies your ID. Takeover alone changes only `owner`.
 
-## Commands
+## 2. Run the commands
 
-Run them inside the workspace. `SKILL_DIR` is the directory that holds this file.
+Run the bundled scripts in the queue's workspace with Python 3.8+ (standard library only). Adapt these examples to your shell and interpreter. Set `SKILL_DIR` to this skill's installed directory.
 
 ```sh
 python3 "$SKILL_DIR/scripts/loop_hook.py" next
-python3 "$SKILL_DIR/scripts/loop_hook.py" close T2 "<evidence>"
-python3 "$SKILL_DIR/scripts/loop_hook.py" cancel T3 "<who decided, and why>"
+python3 "$SKILL_DIR/scripts/loop_hook.py" close ID "<evidence>"
+python3 "$SKILL_DIR/scripts/loop_hook.py" cancel ID "<who decided, and why>"
 ```
 
 `close` and `cancel` move the item to `.agent-loop.log` and then run `next`. Write that log only with them, and search it by ID instead of reading it whole. Cancel only work the user or a changed goal has dropped, after you have stopped it and checked what it already changed.
 
-## Working an item
+## 3. Act on the decision
 
-1. **Recover first.** For an item already `doing`, find out what the earlier attempt changed and whether it still runs. Never repeat a write whose result is unknown; look up its result.
-2. **Work in parallel where it is safe.** Do independent items at the same time, by background commands or by workers when you may use them. Mark an item that runs elsewhere `waiting`, with a `check` for its result. Only you edit the queue.
-3. **Wait without idling.** Go on with other items while one waits. When nothing else can run, wait in this turn with a blocking command that ends when the `check` passes, if the event is near; otherwise let the turn end.
-4. **Ask only what is reserved.** Mark an item `user` only when an instruction of the user, a rule of the project, an effect that is hard to undo and outside your authorization, an action only a person can take, or the `tries` limit requires it. Name that in `because`. When you cannot name one, decide yourself. Ask once, recommend an answer, and go on with the other items.
-5. **Take each answer at once.** When the user writes, first update every item the message answers, changes or cancels, then go on. Record an authorization that covers more than one item in `notes`.
+**`work`.** Follow the returned instruction now. Repair reported queue errors. For an empty queue, verify the goal's `done_when`: set `stop` to `done` if met, otherwise add the missing items. Mark each item `doing` before starting it. Run independent items concurrently through background commands or authorized workers. Count failed attempts in `tries`.
 
-## Continuing after a turn ends
+Record what prevents progress and continue independent work:
 
-The loop needs only a file and a shell with Python. A turn-end hook adds one thing: when a turn ends too early, it sends you the same instruction as `next`, in a message that starts with `[agent-loop]`.
+- For an ordering constraint, list prerequisite IDs in `after`, including any item that must finish first to avoid conflicting writes. Only `close` satisfies a dependency; after `cancel`, reassess what the dependent items need.
+- For work running elsewhere or an external event, set `waiting` with a `check` command that reveals the result.
+- Set `user` only for a decision reserved by the user or project, a human-only action, an unauthorized effect that is hard to undo, or the `tries` limit reported by `next`. Record the question in `ask` and the reason in `because`. Ask once with a recommendation. On an answer, reset `tries` to 0 and return remaining work to `ready`. Decide other questions yourself.
 
-On start, preview the hook's registration. If the output is not `no change`, offer once to register it, by the same command without `--dry-run`, and go on without waiting for the answer:
+**`idle`.** Run each pending `check` and apply any answers. Close verified results, return unblocked unfinished work to `ready` and leave outstanding waits in place. If anything changed, follow `next` again. Otherwise wait in this turn with a blocking check if an event is near, or end the turn.
+
+**`stopped`.** Take no queued action. End the turn.
+
+## 4. Continue across turns
+
+The optional turn-end hook can start another turn if one ended early on `work`. Its `[agent-loop]` message uses the same decision as `next`. Never run a second continuation mechanism for the same session.
+
+On start, check `install_hook.py --help` for the current host. If listed, preview registration:
 
 ```sh
 python3 "$SKILL_DIR/scripts/install_hook.py" --host HOST --scope user --dry-run
 ```
 
-`--help` lists the hosts, and the script's header says how to connect another one. Without the hook, the loop runs within each turn, and the user's next message continues it; say so when you start. Run no second mechanism that continues the same session.
+If the preview shows a change, offer once to register it. Continue without waiting; run the same command without `--dry-run` only with approval. The script header describes the protocol for other hosts. Without a working hook, explain at startup that work continues within a turn and resumes on the user's next message.
 
 ## Reports
 
@@ -88,7 +89,7 @@ When the loop goes idle or stops, tell the user what closed since their last mes
 
 ## Self-check
 
-- Did every turn end only on `idle` or `stopped` from `next`?
-- Was every piece of work an item before it started, and closed only on observed evidence?
-- Does each `user` item name in `because` what requires the user, and is no answered item still waiting?
-- Is every limit the user set, including a pause and the budget, still in force?
+- Did **Ownership**, **Record before acting** and section 1 hold, including during a pause?
+- Do open items reflect their actual prerequisites under section 3? Did recovery, closure and cancellation follow **Verify before repeating or closing** and section 2?
+- Did each turn meet **Follow `next`**, section 3 and **Reports**?
+- Did continuation respect the budget and section 4's hook rules?

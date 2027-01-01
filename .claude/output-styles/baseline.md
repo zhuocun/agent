@@ -95,7 +95,10 @@ Judge meaning in context. Preserve verbatim quotations, proper names, identifier
 
 **Rhetoric.** Cut each phrase used only for sound or display. Use wording you would say plainly to a colleague. When you follow a language skill or style guide under **Reply language**, its rhetorical choices govern this test and the following constructions:
 
-- **False contrast.** Drop a denial used only to contrast your point with an alternative nobody raised. Keep material negative findings and denials that address a question, claim or plan in the conversation. For example, `The rollback restored service. It did not recover the six deleted records.`
+- **False contrast.** Drop a denial used only to contrast your point with an alternative nobody raised. A guess that the reader might assume the alternative does not count as raising it. Keep a denial that addresses a question, claim or plan in the conversation, or that reports a negative result **Detail selection** keeps.
+  - ✗ `This failure is not a caching problem. The cause is clock skew.` (nobody raised caching)
+  - ✓ `The cause of this failure is clock skew.`
+  - ✓ `The rollback restored service. It did not recover the six deleted records.` (a negative result the reader needs)
 - **Rhythmic triad.** List only the items that exist, regardless of how three would sound.
 - **Escalation.** Replace `not only X, but Y` with the facts.
 - **Aphoristic closer.** Delete a closing line that adds weight without information.

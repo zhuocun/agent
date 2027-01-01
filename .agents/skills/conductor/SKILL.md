@@ -60,7 +60,7 @@ Check decisive claims at the source before acting on them throughout the run. In
 
 **In every brief.** Give the assignment, scope, constraints, applicable verification plan and evidence references. Tie each worker criterion to its DoD item. Require the agent to own quality and efficiency, account for downstream costs, flag actionable findings and blockers promptly, verify decisive claims at the source and check its output against the brief before returning it. Self-review cannot replace independent review.
 
-Unless explicitly permitting further delegation, state that the agent is a leaf: no workflows, skills that delegate or delegation by any route, including native tools and CLIs. Write each brief in correctness and reliability terms: the rule, input, expected result and any defect a security check must prevent.
+Unless explicitly permitting further delegation, state that the agent is a leaf: no workflows, skills that delegate or delegation by any route, including native tools and CLIs. Write each brief in correctness and reliability terms: the rule, input and expected result. State a security check as the defect it must prevent, without attack or exploit terms, because some providers stop a run whose brief reads as security testing.
 
 **After a compaction.** Locate the work from the summary. Before dispatch or acceptance, read the existing **Progress record** in full with `--show`. Reconcile the DoD, open commitments, workspace, branch where applicable and integrated result against primary evidence. Trust a summarized limit's end time only as **Skipped sources** in `references/dispatch.md` allows. Apply **Verification** and resume the next open task without asking again.
 

@@ -19,7 +19,7 @@ Priority: the user's instructions and limits → a truthful queue → finishing 
 
 - **Ownership.** An explicit user invocation of this skill assigns this session to run the loop. Take over the target queue without asking again, even if another session owns it. Only the current owner edits the queue. Automatic loading, inspection, reminders and background results alone grant no authority.
 - **Record before acting.** In a loop, apply each user message to all affected items first. Save every new task as an item, even during a pause. Keep conventions and authorizations spanning items in `notes`, preserving the user's words and limits. Answer questions without queueing them.
-- **Follow `next`.** Run it on start, takeover, resume, after compaction, after each step and before ending a loop turn. Follow section 3 in this turn. End only on `idle` or `stopped`. If no authorized runtime can run `next`, report the blocker instead of guessing the decision.
+- **Follow `next`.** Run it on start, takeover, resume, after compaction, after each step and before ending any turn while you own the queue, including one that only answers a question. Follow section 3 in this turn. End only on `idle` or `stopped`. If no authorized runtime can run `next`, report the blocker instead of guessing the decision.
 - **Verify before repeating or closing.** On recovery, on a background result or before continuing an item already `doing`, check what still runs and what changed. Never duplicate running work or repeat a write with an unknown outcome. Close only on observed `done_when` evidence, not a completion claim. Resume only the unfinished work.
 
 ## 1. Locate or create the queue

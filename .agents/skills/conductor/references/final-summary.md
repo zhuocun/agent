@@ -1,14 +1,12 @@
 # Final summary
 
-**Reference files** in `SKILL.md` says when to read this file in full. **Communication** in `SKILL.md` says when the summary is written.
+**Reference files** in `SKILL.md` sets the read times. **Final summary** there sets the required form and order.
 
-Write the final summary for a reader who saw none of the working thread: a re-grounding, not a continuation of it.
+Write for someone who saw none of the work. In prose, use complete sentences and spell out terms. Give every file, commit, flag or other identifier its own plain-language clause explaining its relevance. Omit working labels, shorthand, arrow chains and hyphen-stacked compounds. Leave role lines unchanged.
 
-In the summary's prose, which excludes its role lines, drop the working thread's shorthand. Write complete sentences. Spell out terms. Don't use arrow chains, hyphen-stacked compounds, or labels you made up mid-run. Give each file, commit, flag or other identifier in the prose its own plain-language clause.
-
-Take the same order every time. The task, in one or two bullets naming what the reader asked for in their words rather than the run's. The outcome, in one sentence on what happened or what was found. The definition of done as a checklist — the one you fixed before dispatch, plus the items the user approved since, never one written afterwards to fit the result — with every ticked item naming the evidence that proves it, and every unticked item saying what is missing and why. Any risk the checklist does not already carry. What remains as open work. The **Delegated agents** section, when a delegated agent ran (see **Role line** in `SKILL.md`). Last, and separately, each thing you need from the reader — anything that blocks the work or needs their decision — explained as if new; if you need nothing, ask nothing.
+If a skipped check or known gap leaves a DoD item unmet or unverified, leave that item unchecked and explain the gap beside it. Otherwise name the gap as a risk or open work. Use the evidence for the integrated result, not the status of an earlier run.
 
 **Summary check.** At the **Self-check** in `SKILL.md`, confirm:
 
-- [ ] Final summary carries every skipped check and known gap, as an unticked item where it is a DoD item and otherwise as a risk or open work, and re-grounds a reader who saw none of the working thread — in the prescribed order, with complete sentences and no run-internal shorthand in the prose (see **Final summary**).
-- [ ] The checklist in the summary is the definition of done fixed before dispatch, plus the items the user approved since, never one written to fit the result; every ticked item names its evidence, and every unticked item says what is missing and why.
+- [ ] Can a reader understand the outcome, evidence, limits and any decision without the working thread, under the prose rules here?
+- [ ] Does the checklist match the DoD under **Run it to done**, with every gap and skipped check accounted for as this file directs?

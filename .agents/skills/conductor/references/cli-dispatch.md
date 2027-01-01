@@ -83,6 +83,12 @@ assignment into a different shell unchanged.
   source's **Output and verification** help identify the model, effort and
   speed request the invocation carried; a label never establishes a
   serving tier.
+- **Usage limits**: distinguish a queue or a warning from a limit that stops
+  execution. For a stopped dispatch, apply **Failure at run time** in
+  `dispatch.md` or **Advisor model** in `advisor.md` for an advisor. For later
+  dispatches, preserve the provider's wording and scope. Apply **Stated end**
+  in `dispatch.md` to a reported reset time; without one, recheck under
+  **Skipped sources** there.
 - **Output and completion**: require exit 0, the format's terminal success
   event where defined, and the requested answer. Even all three can accompany
   a denied tool call. Verify each required outcome against this turn's stderr,
@@ -467,12 +473,6 @@ configuration the CLI discovers for a directory.
   the substitute never fills the role. Report the mismatch under **Reporting**
   in `dispatch.md` and apply **Failure at run time** there or, for an advisor,
   step 5 of **Advisor model** in `advisor.md`.
-- **Usage limits**: when an error names a usage limit and states when it
-  resets, keep the provider's wording and apply **Stated end** in
-  `dispatch.md` to the scope that the message reports when you check source
-  eligibility. For the failed dispatch, apply **Failure at run time** there,
-  or step 5 of **Advisor model** in `advisor.md` for an advisor. Check a limit
-  with no stated end again as **Skipped sources** in `dispatch.md` directs.
 
 ## Devin: `devin -p`
 
@@ -769,13 +769,7 @@ loads only in a trusted directory. `--ignore-user-config` skips the base user
   the run is queued, not failed, so give the run a generous timeout. A depleted
   `dailyQuota` in the model catalog can lower the run's priority under
   contention; treat it as a hard limit only when the provider reports a
-  hard-limit error. When an error
-  names a usage or rate limit and states when it resets, keep the provider's
-  wording and apply **Stated end** in `dispatch.md` to the scope and period
-  that the message reports. For the failed dispatch, apply **Failure at run
-  time** there, or step 5 of **Advisor model** in `advisor.md` for an advisor.
-  Check a limit with no stated end again as **Skipped sources** in
-  `dispatch.md` directs.
+  hard-limit error.
 
 ## Amp: `amp -x`
 
@@ -927,15 +921,8 @@ the run.
   `reasoningEffort`); in the export, inspect `usage.model` on the assistant
   messages of the assigned turn. These records show the selection, not
   independent proof of the serving model.
-- **Usage limits**: treat a usage-limit or exhausted-credit error that stops
-  execution as a failed dispatch, and read it from stderr and any terminal
-  `result` event; the exact messages are unverified. When an
-  error names a usage limit and states when it resets, keep the provider's
-  wording and apply **Stated end** in `dispatch.md` to the scope that the
-  message reports. For the failed dispatch, apply **Failure at run time**
-  there, or step 5 of **Advisor model** in `advisor.md` for an advisor. Check
-  a limit with no stated end again as **Skipped sources** in `dispatch.md`
-  directs.
+- **Usage limits**: check stderr and any terminal `result` event for usage
+  limits or exhausted credits that stop execution. Exact messages are unverified.
 
 ## Factory Droid: `droid exec`
 

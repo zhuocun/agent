@@ -1,6 +1,6 @@
 # Review and evidence
 
-**Reference files** in `SKILL.md` says when to read this file in full. **Reviewer** and **Verification** in `SKILL.md` say when a reviewer runs, how its verdict is handled and how verification is planned.
+**Reference files** in `SKILL.md` sets the read times. **Reviewer** there sets the reviewer's output and verdict handling. **Verification** sets the verification plan.
 
 - [Reviewer handoff](#reviewer-handoff)
 - [Verifiers](#verifiers)
@@ -14,20 +14,13 @@
 - the surrounding files needed for context
 - the applicable verification plan and raw-evidence references, with the provenance and scope **Evidence reuse** requires, plus failed or uncovered checks
 
-The reviewer does not see the worker's intermediate reasoning, scratch work, or chat — it judges the artifact, not the process. Beyond the handoff in **Reviewer handoff**, the reviewer may pull whatever it needs to check the work — primary sources, the wider repo, a test run.
+Withhold the worker's intermediate reasoning, scratch work and chat. The reviewer may independently consult primary sources, inspect surrounding work and run checks.
 
-**Reviewer output** — structured:
-
-- **verdict**: `pass` / `revise` / `redo`
-- **issues**: concrete problems with `file:line` references
-- **suggested fixes**: precise corrections, not paraphrased rewordings
-- **confidence**: low / medium / high, called out explicitly on judgment calls
-
-The reviewer must **ground its verdict against external truth** wherever that signal exists: inspect the artifact and applicable raw evidence under **Verification** in `SKILL.md` and **Evidence reuse**, re-check research claims against primary sources, identify risks the worker missed, and perform the checks its review requires. It neither edits the artifact or any shared deliverable nor authors the fix. Mark a verdict reached without such grounding low confidence.
+**Grounding.** The reviewer inspects the artifact and applicable raw evidence under **Verification** in `SKILL.md` and **Evidence reuse** here. The reviewer checks research claims against primary sources, identifies missed risks and runs the required checks. Require external evidence wherever it exists and low confidence for any verdict without such grounding. Reviewers must not edit shared deliverables or the artifact under review, or author the fix.
 
 ## Verifiers
 
-A **verifier** is the same gate in narrower form: a delegated agent dispatched to confirm one specific claim or behavior that a worker, artifact or reviewer asserted — run the test suite, reproduce a bug, re-check a cited source — rather than judge a whole artifact. Verifiers follow the reviewer's rules: independent, grounded in external truth, never the author of the fix.
+A verifier applies the reviewer's rules to a specific claim or behavior asserted by a worker, artifact or reviewer. For example, a verifier may reproduce a bug or check a cited source without judging the whole artifact.
 
 ## Evidence reuse
 

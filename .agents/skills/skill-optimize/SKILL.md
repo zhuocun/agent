@@ -12,19 +12,20 @@ description: >-
 
 Create and revise skills that an agent can select correctly and execute reliably. Follow applicable instructions and the user's authorized scope; preserve intended behavior unless the task calls for a change. Optimize useful, reliable guidance per word, with this priority: correct behavior → clear routing and execution → independent composition → concise expression.
 
+**Design from first principles.** Determine what makes a result correct from the task's goal, verified facts and binding constraints. Distinguish these from assumptions and customary practice. Derive or reuse a method that explains which facts change the required action and how to decide from them, even in cases the skill does not list. Choose the method that lets the agent act most accurately, with the fewest rules and decision branches needed to achieve that accuracy. Keep a special case only where the general method alone cannot reliably guide the agent.
+
+**Design for portability.** Make the skill and its bundled files self-contained so a fresh agent can apply the method with the stated inputs and prerequisites, without prior conversations or private memory. Specify the capabilities the task requires. Depend on a particular platform, machine, model, tool, version or project only when the task requires it. Separate the stable method from environment-specific procedures. Place those procedures according to when the agent needs them, as pass 2 directs.
+
 ## Reference files
 
 Read each file in full when its condition first holds, before applying its rules, and again after a compaction while the condition holds.
 
-- [Repository workflow](references/repository-workflow.md) (distribution, validation, commit and merge procedures): in a checkout of the `agent-skills`, `agent` or `pulse` repository, you are about to edit a skill, run skill validation, sync or verify a distributed copy, commit or publish a skill change, or monitor the checks of a skill pull request, or you started that work in this task and part of it is unfinished.
 - [Reference files](references/reference-files.md) (placement of pointers, wording of read conditions, division of content, read tests): you are about to add, edit or assess a pointer to a reference file, a file under `references/`, or a body summary of a rule that such a file holds, or to move text between `SKILL.md` and such a file, or you started that work in this task and part of it is unfinished.
 - [Behavior testing](references/behavior-testing.md) (cases, readers, judges, reporting): you are about to build the cases for a comparison of a revised skill with its previous version, or you started that comparison in this task and it is unfinished.
 
 ## 1. Establish the contract
 
 Read the target skill, relevant source requirements and applicable project conventions. Identify the intended outcome, triggering requests, exclusions, required decisions and observable completion conditions. For an existing skill, distinguish behavior to preserve from behavior the user wants changed. Classify each proposed edit as creation, clarification, reorganization, behavior-neutral shortening or intentional behavior change; make changes in the final category deliberately and within scope.
-
-Keep portable instructions in the core and environment-specific procedures in a scoped reference. [Repository workflow](references/repository-workflow.md) holds the procedures for the `agent-skills`, `agent` and `pulse` repositories.
 
 ## 2. Shape the routing and structure
 
@@ -40,7 +41,9 @@ Make each bundled script run unattended: state its interpreter and dependencies,
 
 ## 3. Make execution unambiguous and independent
 
-Write imperative, concrete, self-contained instructions for the executing agent. Give each sentence one reading; use one term for each concept throughout the skill, prefer standard professional terms to coined jargon, and include reasons only when they help the agent apply a rule. Express source requirements as operating rules; keep maintainer notes, provenance and attribution outside the skill body.
+Write imperative, concrete instructions for the executing agent. Give each sentence one reading; use one term for each concept throughout the skill, prefer standard professional terms to coined jargon, and include reasons only when they help the agent apply a rule. Express source requirements as operating rules; keep maintainer notes, provenance and attribution outside the skill body.
+
+When execution depends on facts that vary by environment or over time, tell the agent how to discover and verify them at run time. Let it use optional capabilities that improve the result without making them prerequisites. If a required capability is missing, direct the agent to use an authorized alternative that meets the same requirements or, if none qualifies, report what it cannot complete and why.
 
 Make an ordinary skill work with no other skill loaded and compose without conflicting responsibilities. Do not name another skill, rely on its terminology or output, or add rules for its cases; describe exclusions by domain. A skill-loading shortcut may name its declared members on explicit request only when applicable project instructions authorize that exception. Keep skills whose subject is not software-specific usable outside software. Review agent instructions against their execution contract rather than applying a prose-editing procedure that excludes them.
 
@@ -68,10 +71,12 @@ Validate applicable schema and repository constraints, then review whether the i
 
 ## Self-check
 
+- **Design from first principles:** Does the method follow from the goal, verified facts and binding constraints? Can the agent apply it correctly to an unlisted case? What error would each extra rule or branch prevent that the general method would not?
+- **Design for portability:** Could a fresh agent use the skill in another environment with just the stated inputs and prerequisites? Does the task require each dependency? Are environment-specific procedures separate from the method and placed according to pass 2?
 - **Reference files:** Did you follow the read rule in **Reference files** for each file whose condition held?
-- **Contract:** Does each change match pass 1's intended behavior, classification and authorized scope, with local procedures scoped to their reference?
+- **Contract:** Does each change match pass 1's intended behavior, classification and authorized scope?
 - **Routing and structure:** Does the artifact satisfy pass 2's naming, layout, metadata, description, body order, line and token limits, content kept in `SKILL.md`, reference pointers, link resolution, tables of contents, and script requirements?
-- **Execution and composition:** Can an agent apply pass 3's instructions unambiguously and independently in the intended domains?
+- **Execution and composition:** Can an agent apply pass 3 unambiguously and independently in the intended domains, verify changing facts and benefit from optional capabilities without relying on them? If a required capability is missing, does the skill direct the agent to an authorized alternative that meets the same requirements or, failing that, to report what it cannot complete and why?
 - **Rule integrity:** Are pass 4's rules stated once, exceptions attached, Self-check lines checking their rules exactly without restating them, references stable, each dependency on a rule, list or table that can change made by its label and worded to hold whatever that part comes to contain, without repeating its current content or basing the rule, its reasons or its examples on that content, and whole-rule revisions complete? Do cuts claimed behavior-neutral leave routing, decisions, constraints, exceptions and completion conditions unchanged, and are behavior-changing removals deliberate, classified under pass 1 and within authorized scope?
 - **Examples:** Does the method remain sufficient without examples, and does each conditional exception covered by pass 5 have its positive example?
 - **Evidence:** Are pass 6's facts current, applicable checks complete, any behavior comparison run as [Behavior testing](references/behavior-testing.md) directs, and effect claims limited to what the evidence establishes?

@@ -119,7 +119,7 @@ Two roles are exceptions:
 Select afresh for each dispatch, once per comparison for **A/B test runs**. Use **Tiers** for the model line. Start at step 1 unless **Failure at run time**, **Rejected `pass`** or **Advisor model** in `advisor.md` specifies other steps. Resuming a worker or retrying a rejected CLI model ID keeps the source; follow **Rework** or **Model and effort** in `cli-dispatch.md` respectively.
 
 1. **Family.** Use only the role's row in **Task types**. Try families in column order, each with its assigned effort.
-2. **Sources before families.** For each family, follow **Source order** and **Skipped sources**. Select the first source with an eligible route that can run an eligible version of the line and set effort. If none can set effort, select the first otherwise eligible source and accept its default effort. Only if neither exists does the family fail to qualify for this position. Consider native delegation only for the current host's own source. Evaluate speed at step 7.
+2. **Sources before families.** For each family, follow **Source order** and **Skipped sources**. Select the first source with an eligible route that can run an eligible version of the line and set effort. If none can set effort, select the first otherwise eligible source and accept its default effort. Only if neither exists does the family fail to qualify for this position. **Route order** defines the routes each source can use. Evaluate speed at step 7.
 3. **Positions.** Take the first qualifying family on a single-family row. On a two-family row take the first two distinct qualifying families, or the only one available. For each filled position complete steps 5–7 before launch. Run one agent per position, subject to the counts in **Task types** rules 1 and 4. Run both families concurrently unless a concurrency limit requires sequential runs.
 4. **No qualifying family.** Only in this case, fill one position through an eligible route under **Mode-only routes**. Apply **Mapping to dispatch fields**; the mode determines parameters the route cannot carry. It establishes no family diversity. If no route qualifies, report that the role cannot be dispatched. Either outcome ends selection for this row, independently of other rows in the review.
 5. **Version.** On the chosen source take the newest eligible version with a route meeting step 2's effort requirement. Apply **Model ID**.
@@ -165,7 +165,7 @@ The source supplies the model. The route determines how you dispatch the agent. 
 - **GPT-family models**: Factory Droid → Devin → Amp → Grok Build → Codex → TRAE.
 - **Gemini-family models**: Factory Droid → Devin → Amp → Grok Build → Antigravity.
 
-**Route order.** A source's place in **Source order** ranks all its routes. Use only the CLI for Factory Droid. For other sources, use **Native delegation** if it can carry the assignment; otherwise use that source's eligible CLI. A host tool never promotes its source.
+**Route order.** Rank sources by **Source order** before comparing routes. Being the current host gives a source no priority. Within the current host's own source, use **Native delegation** if it supports the selected version, effort and speed request and the assignment's restrictions; otherwise use that source's eligible CLI. For every other source, use only its eligible CLI.
 
 **Mode-only routes.** A mode-only route lets the caller pick a product mode that bundles model, effort and speed, but not a model or an effort; Devin child sessions are one. It is never a source's native delegation. For an advisor, **Advisor model** in `advisor.md` says when one runs; for any other role, step 4 of **Selecting who runs a role** does.
 
@@ -187,7 +187,7 @@ Keep these restrictions when assessing eligibility:
 - Claude Code's `Workflow` requires separate opt-in, even for one agent. The user opts in for the session by invoking or naming this skill, requesting delegated agents or a workflow, or enabling ultracode. Automatic skill loading does not count. Use `claude -p` for Fast or for Standard under a Fast parent.
 - Exclude any Devin launcher that inherits the parent's model without independent speed control. For Amp reviewers and verifiers running code, require the isolation in **Reviewers running code** in `cli-dispatch.md`.
 
-**Leaf delegates.** Apply these controls only when the assignment requires a leaf under **In every brief** in `SKILL.md`. For a CLI, enforce the source's leaf controls in `cli-dispatch.md`. For native delegation, disable delegation and workflow tools on Claude Code and, where supported, Antigravity. On Grok Build, TRAE and Amp, verify that the agent has neither direct nor indirect access to those native tools, including through deferred tools on Amp. Otherwise use another eligible route.
+**Leaf delegates.** Apply these controls only when the assignment requires a leaf under **In every brief** in `SKILL.md`. For a CLI, enforce the source's leaf controls in `cli-dispatch.md`. For native delegation, disable delegation and workflow tools on Claude Code and, where supported, Antigravity. On Grok Build, TRAE, Amp and Factory Droid, verify that the agent has neither direct nor indirect access to those native tools, including through deferred tools on Amp and `Script` on Factory Droid. Otherwise use another eligible route.
 
 ## Mapping to dispatch fields
 
